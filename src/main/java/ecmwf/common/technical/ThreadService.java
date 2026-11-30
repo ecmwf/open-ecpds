@@ -661,8 +661,9 @@ public final class ThreadService {
          */
         public final boolean join(final long timeout)
                 throws InterruptedException, ExecutionException, TimeoutException {
-            if (isAlive() && thread != null) {
-                thread.join(timeout);
+            final var current = thread;
+            if (current != null && current.isAlive()) {
+                current.join(timeout);
                 return true;
             }
             return false;

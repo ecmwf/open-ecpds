@@ -77,7 +77,7 @@
 											<filemode>0644</filemode>
 											<sources>
 												<source>
-													<location>${project.basedir}/../lib</location>
+													<location>${project.basedir}/../ecpds-core/target/rpm-runtime-libs</location>
 													<includes>
 														<include>opentelemetry-*.jar</include>
 													</includes>

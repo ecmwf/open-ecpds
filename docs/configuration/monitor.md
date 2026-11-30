@@ -21,6 +21,10 @@ values such as the Master address, listener ports and keystore password.
 `${...}` placeholders in the template reference JVM properties or other
 sections; they are not arbitrary environment-variable substitutions.
 
+The Monitor's Jakarta dependencies are isolated under
+`/usr/local/ecpds/lib/monitor`. Build the Monitor RPM with
+`IN_DEV_CONTAINER=true mvn package`.
+
 The final `#include "${monitor.etc}/ecmwf.properties"` loads local overrides,
 normally from `/etc/ecpds/monitor/ecmwf.properties`. **It is already an active
 directive despite its leading `#`.** The include must not refer back to the
@@ -449,7 +453,7 @@ Authentication, secret protection, socket TLS and optional HTTPS store defaults.
 | `SSLTrustStoreType` | `System.getProperty("javax.net.ssl.trustStoreType", storeType)` | - | [HttpPlugin:375](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/HttpPlugin.java#L375) |
 | `SSLVersion` | `TLSv1.3` | - | [SSLSocketFactory:61](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L61) |
 | `checkCertificates` | `true` | - | [SSLSocketFactory:373](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L373) |
-| `cliSharedSecret` | Empty string | - | [SimplePlugin:62](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/plugin/SimplePlugin.java#L62); [ECpdsClient:98](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L98) |
+| `cliSharedSecret` | `${clisharedsecret.value}` | Shared secret matching the Data Movers for authenticated proxy downloads. | [ProxySocket](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java) |
 
 ### [Server]
 

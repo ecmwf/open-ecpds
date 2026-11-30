@@ -11,8 +11,90 @@
 	</parent>
 
 	<artifactId>ecpds-monitor</artifactId>
-	<packaging>pom</packaging>
-	<name>OpenECPDS Monitor Server RPM</name>
+	<name>OpenECPDS Monitor Server</name>
+
+	<properties>
+		<monitor.testSourceDirectory>${project.basedir}/src/test/java</monitor.testSourceDirectory>
+	</properties>
+
+	<dependencies>
+		<dependency>
+			<groupId>ecmwf</groupId>
+			<artifactId>ecpds-core</artifactId>
+			<version>${project.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework</groupId>
+			<artifactId>spring-webmvc</artifactId>
+			<version>7.1.0</version>
+		</dependency>
+		<dependency>
+			<groupId>jakarta.servlet</groupId>
+			<artifactId>jakarta.servlet-api</artifactId>
+			<version>6.1.0</version>
+		</dependency>
+		<dependency>
+			<groupId>jakarta.annotation</groupId>
+			<artifactId>jakarta.annotation-api</artifactId>
+			<version>3.0.0</version>
+		</dependency>
+		<dependency>
+			<groupId>org.glassfish.web</groupId>
+			<artifactId>jakarta.servlet.jsp.jstl</artifactId>
+			<version>3.0.1</version>
+		</dependency>
+		<dependency>
+			<groupId>jakarta.servlet.jsp.jstl</groupId>
+			<artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
+			<version>3.0.0</version>
+		</dependency>
+		<dependency>
+			<groupId>org.eclipse.jetty.ee11.websocket</groupId>
+			<artifactId>jetty-ee11-websocket-jetty-server</artifactId>
+			<version>12.1.12</version>
+		</dependency>
+		<dependency>
+			<groupId>junit</groupId>
+			<artifactId>junit</artifactId>
+			<version>4.13.2</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>com.h2database</groupId>
+			<artifactId>h2</artifactId>
+			<version>2.3.232</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.eclipse.jetty.ee11</groupId>
+			<artifactId>jetty-ee11-webapp</artifactId>
+			<version>12.1.12</version>
+		</dependency>
+		<dependency>
+			<groupId>org.eclipse.jetty.ee11</groupId>
+			<artifactId>jetty-ee11-apache-jsp</artifactId>
+			<version>12.1.12</version>
+		</dependency>
+		<dependency>
+			<groupId>jakarta.el</groupId>
+			<artifactId>jakarta.el-api</artifactId>
+			<version>6.0.1</version>
+		</dependency>
+	</dependencies>
+
+	<build>
+		<testSourceDirectory>${monitor.testSourceDirectory}</testSourceDirectory>
+		<resources>
+			<resource>
+				<directory>src/main/webapp</directory>
+				<targetPath>META-INF/resources</targetPath>
+			</resource>
+			<resource>
+				<directory>../etc/monitor/htdocs/js</directory>
+				<targetPath>META-INF/resources/js</targetPath>
+			</resource>
+		</resources>
+	</build>
 
 	<profiles>
 		<profile>
@@ -25,6 +107,43 @@
 			</activation>
 			<build>
 				<plugins>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-antrun-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>clear-monitor-runtime-staging</id>
+								<phase>process-classes</phase>
+								<goals>
+									<goal>run</goal>
+								</goals>
+								<configuration>
+									<target>
+										<delete dir="${project.build.directory}/monitor-runtime" />
+									</target>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+					<plugin>
+						<groupId>org.apache.maven.plugins</groupId>
+						<artifactId>maven-dependency-plugin</artifactId>
+						<executions>
+							<execution>
+								<id>copy-monitor-runtime</id>
+								<phase>prepare-package</phase>
+								<goals>
+									<goal>copy-dependencies</goal>
+								</goals>
+								<configuration>
+									<includeScope>runtime</includeScope>
+									<excludeArtifactIds>ecpds-core</excludeArtifactIds>
+									<includeArtifactIds>spring-aop,spring-beans,spring-context,spring-core,spring-expression,spring-jcl,spring-web,spring-webmvc,micrometer-observation,micrometer-commons,jakarta.servlet-api,jakarta.servlet.jsp.jstl,jakarta.servlet.jsp.jstl-api,jakarta.servlet.jsp-api,jakarta.el-api,jakarta.annotation-api,jakarta.enterprise.cdi-api,jakarta.enterprise.lang-model,jakarta.interceptor-api,jetty-ee11-annotations,jetty-ee11-plus,jetty-ee11-servlet,jetty-ee11-webapp,jetty-ee11-apache-jsp,jetty-ee11-websocket-jetty-server,jetty-ee11-websocket-servlet,jetty-websocket-jetty-common,jetty-websocket-jetty-server,mortbay-apache-jsp,mortbay-apache-el,ecj</includeArtifactIds>
+									<outputDirectory>${project.build.directory}/monitor-runtime</outputDirectory>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
 					<plugin>
 						<groupId>org.codehaus.mojo</groupId>
 						<artifactId>rpm-maven-plugin</artifactId>
@@ -45,15 +164,38 @@
 									<packager>${packager.name} - ${packager.email}</packager>
 									<distribution>${packager.distribution}</distribution>
 									<license>Apache License 2.0</license>
+									<defaultFilemode>0644</defaultFilemode>
+									<defaultDirmode>0755</defaultDirmode>
 									<requires>
 										<require>ecpds-common = ${project.version}-${build.number}</require>
 									</requires>
+									<obsoletes>
+										<obsolete>ecpds-monitor-spring</obsolete>
+									</obsoletes>
 									<mappings>
+										<mapping>
+											<directory>/usr/local/ecpds/lib/monitor</directory>
+											<directoryIncluded>true</directoryIncluded>
+											<filemode>0755</filemode>
+										</mapping>
+										<mapping>
+											<directory>/usr/local/ecpds/lib/monitor</directory>
+											<directoryIncluded>false</directoryIncluded>
+											<filemode>0644</filemode>
+											<dirmode>0755</dirmode>
+											<sources>
+												<source>
+													<location>${project.build.directory}/${project.build.finalName}.jar</location>
+													<destination>ecpds-monitor.jar</destination>
+												</source>
+												<source>
+													<location>${project.build.directory}/monitor-runtime</location>
+												</source>
+											</sources>
+										</mapping>
 										<mapping>
 											<directory>/usr/local/ecpds/monitor/conf</directory>
 											<directoryIncluded>true</directoryIncluded>
-											<filemode>0644</filemode>
-											<dirmode>0755</dirmode>
 											<sources>
 												<source>
 													<location>${project.basedir}/../etc/monitor/conf</location>
@@ -74,8 +216,6 @@
 										<mapping>
 											<directory>/usr/local/ecpds/monitor/htdocs</directory>
 											<directoryIncluded>true</directoryIncluded>
-											<filemode>0644</filemode>
-											<dirmode>0755</dirmode>
 											<sources>
 												<source>
 													<location>${project.basedir}/../etc/monitor/htdocs</location>

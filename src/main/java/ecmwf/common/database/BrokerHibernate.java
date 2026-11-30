@@ -167,7 +167,10 @@ final class BrokerHibernate implements Broker {
      *             Signals that a broker exception has occurred.
      */
     BrokerHibernate() throws BrokerException {
-        final var sessionFactory = HibernateSessionFactory.getSessionFactory();
+        this(HibernateSessionFactory.getSessionFactory());
+    }
+
+    BrokerHibernate(final org.hibernate.SessionFactory sessionFactory) throws BrokerException {
         if (sessionFactory == null) {
             throw new BrokerException("Hibernate session initialization failed");
         }
@@ -245,16 +248,31 @@ final class BrokerHibernate implements Broker {
         @Override
         @SuppressWarnings("unchecked")
         public <T extends DataBaseObject> T get(final T object) {
-            session.setCacheMode(org.hibernate.CacheMode.IGNORE);
-            return (T) session.find(object.getClass(), getObjectIdentifier(object, session),
-                    java.util.Map.of("jakarta.persistence.cache.retrieveMode",
-                            jakarta.persistence.CacheRetrieveMode.BYPASS, "jakarta.persistence.cache.storeMode",
-                            jakarta.persistence.CacheStoreMode.BYPASS));
+            final var previousCacheMode = session.getCacheMode();
+            try {
+                session.setCacheMode(org.hibernate.CacheMode.IGNORE);
+                return (T) session.find(object.getClass(), getObjectIdentifier(object, session),
+                        java.util.Map.of("jakarta.persistence.cache.retrieveMode",
+                                jakarta.persistence.CacheRetrieveMode.BYPASS, "jakarta.persistence.cache.storeMode",
+                                jakarta.persistence.CacheStoreMode.BYPASS));
+            } finally {
+                session.setCacheMode(previousCacheMode);
+            }
         }
 
         @Override
         public <T extends DataBaseObject> T merge(final T object) {
             return session.merge(object);
+        }
+
+        @Override
+        public void persist(final DataBaseObject object) {
+            session.persist(object);
+        }
+
+        @Override
+        public void remove(final DataBaseObject object) {
+            session.remove(object);
         }
 
         @Override

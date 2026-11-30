@@ -106,7 +106,7 @@ public abstract class ECaccessScheduler extends WakeupThread implements MonitorC
     private long lastStepTime = 0;
 
     /** The run. */
-    private boolean run = true;
+    private volatile boolean run = true;
 
     /** The state. */
     private int state = SCHEDULER_STATE_OFFLINE;
@@ -135,6 +135,7 @@ public abstract class ECaccessScheduler extends WakeupThread implements MonitorC
     public void shutdown() {
         state = SCHEDULER_STATE_CLOSING;
         run = false;
+        super.setOnhold(false);
         wakeup();
         if (monitor && MonitorManager.isActivated()) {
             try {
@@ -419,6 +420,9 @@ public abstract class ECaccessScheduler extends WakeupThread implements MonitorC
             } else if (step == NEXT_STEP_CONTINUE && MINIMUM_WAIT > 0) {
                 waitFor(MINIMUM_WAIT); // Minimum wait to avoid high CPU usage and DB overload!
             }
+            if (!run) {
+                break;
+            }
             if (!isOnHold()) {
                 onHold = false;
             } else {
@@ -430,6 +434,9 @@ public abstract class ECaccessScheduler extends WakeupThread implements MonitorC
                 if (waitFor(Timer.ONE_HOUR)) {
                     continue;
                 }
+            }
+            if (!run) {
+                break;
             }
             time = System.currentTimeMillis();
             try {

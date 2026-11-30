@@ -74,6 +74,12 @@ services:
         read_only: true
         bind:
           create_host_path: false
+      - type: bind
+        source: ${ECPDS_ROOT_PATH:-}/etc/ecpds/development-secrets/initial-accounts.sql
+        target: /run/ecpds-development/initial-accounts.sql
+        read_only: true
+        bind:
+          create_host_path: false
     networks:
       - backbone
 

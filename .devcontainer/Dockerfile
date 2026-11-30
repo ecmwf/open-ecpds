@@ -22,8 +22,11 @@ RUN dnf install -y yum-utils && \
     dnf install -y python3-pip && \
     dnf clean all
 
-# Install Mkdocs and documentation tools
-RUN python3 -m pip install mkdocs mkdocs-material mkdocs-minify-plugin ghp-import
+# Install Mkdocs, documentation tools and development credential hashing
+COPY requirements-dev-secrets.txt /tmp/requirements-dev-secrets.txt
+RUN python3 -m pip install mkdocs mkdocs-material mkdocs-minify-plugin ghp-import \
+        -r /tmp/requirements-dev-secrets.txt && \
+    rm /tmp/requirements-dev-secrets.txt
 
 # Install Playwright + Pillow for Monitor UI screenshot generation (docs-screenshots target)
 RUN python3 -m pip install playwright pillow && \

@@ -1,1 +1,0 @@
-<nav aria-label="breadcrumb"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="/"><i class="bi bi-house-fill"></i></a></li><li class="breadcrumb-item"><a href="/do/monitoring">Monitoring</a></li><li class="breadcrumb-item active">Arrival ${destination.name}: ${product}</li></ol></nav>

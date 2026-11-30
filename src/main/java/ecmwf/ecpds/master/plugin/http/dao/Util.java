@@ -38,9 +38,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
-import javax.servlet.http.HttpServletRequest;
-
-import ecmwf.common.database.DataBaseCursor;
 import ecmwf.common.database.DataBaseObject;
 import ecmwf.common.text.Format;
 import ecmwf.ecpds.master.ECpdsSession;
@@ -56,7 +53,7 @@ import ecmwf.ecpds.master.plugin.http.util.bean.Pair;
  */
 public final class Util {
 
-    public static void loadStorageLifecycle(final HttpServletRequest request, final long fileId) throws Exception {
+    public static java.util.Map<String, String> storageLifecycle(final long fileId) throws Exception {
         final var state = new java.util.LinkedHashMap<>(
                 ecmwf.ecpds.master.MasterManager.getMI().getStorageLifecycleState(fileId));
         for (final var field : List.of("SLC_PIN_UNTIL", "SLC_ELIGIBLE_AT", "SLC_GUARANTEED_UNTIL",
@@ -64,7 +61,7 @@ public final class Util {
             final long time = Long.parseLong(state.getOrDefault(field, "0"));
             state.put(field + "_TEXT", time == 0 ? "Not available" : java.time.Instant.ofEpochMilli(time).toString());
         }
-        request.setAttribute("storageLifecycle", state);
+        return state;
     }
 
     /**
@@ -333,123 +330,6 @@ public final class Util {
         // Replace separator lines with paragraph breaks
         Format.replaceAll(result, "------------------------------------------------------------------------", "<p>");
         return result.toString();
-    }
-
-    /**
-     * The Interface DefaultValue.
-     */
-    public interface DefaultValue {
-
-        /**
-         * Gets the default value.
-         *
-         * @return the default value
-         */
-        String getDefaultValue();
-    }
-
-    /**
-     * Gets the value.
-     *
-     * @param request
-     *            the request
-     * @param name
-     *            the name
-     * @param defaultValue
-     *            the default value
-     *
-     * @return the value
-     */
-    public static String getValue(final HttpServletRequest request, final String name, final String defaultValue) {
-        return getValue(request, name, () -> defaultValue);
-    }
-
-    /**
-     * Gets the value.
-     *
-     * @param request
-     *            the request
-     * @param name
-     *            the name
-     * @param defaultValue
-     *            the default value
-     *
-     * @return the value
-     */
-    public static String getValue(final HttpServletRequest request, final String name,
-            final DefaultValue defaultValue) {
-        final var session = request.getSession();
-        final var value = request.getParameter(name);
-        final var result = value != null ? value.trim() : (String) session.getAttribute(name);
-        final var finalResult = result == null || result.isEmpty() ? defaultValue.getDefaultValue() : result;
-        session.setAttribute(name, finalResult);
-        return finalResult;
-    }
-
-    /**
-     * Gets the data base cursor.
-     *
-     * @param displayId
-     *            the display id
-     * @param recordsPerPage
-     *            the records per page
-     * @param defaultSort
-     *            the default sort
-     * @param descending
-     *            the descending
-     * @param request
-     *            the request
-     *
-     * @return the data base cursor
-     */
-    public static DataBaseCursor getDataBaseCursor(final String displayId, final int recordsPerPage,
-            final int defaultSort, final boolean descending, final HttpServletRequest request) {
-        request.setAttribute("recordsPerPage", recordsPerPage);
-        // DisplayTag is no longer used; always return first page with default sort.
-        return new DataBaseCursor(String.valueOf(defaultSort), descending ? "2" : "1", 0, recordsPerPage);
-    }
-
-    /**
-     * Gets a DataBaseCursor from DataTables server-side protocol parameters (start, length, order[0][dir]).
-     *
-     * @param defaultSort
-     *            the default sort column index
-     * @param descending
-     *            the default order direction (true = descending)
-     * @param request
-     *            the HTTP request carrying DataTables parameters
-     *
-     * @return the data base cursor
-     */
-    public static DataBaseCursor getDataBaseCursorForDataTables(final int defaultSort, final boolean descending,
-            final HttpServletRequest request) {
-        var start = 0;
-        var length = 25;
-        try {
-            start = Integer.parseInt(request.getParameter("start"));
-        } catch (final Throwable _) {
-            // Ignored
-        }
-        try {
-            length = Integer.parseInt(request.getParameter("length"));
-            if (length < 1) {
-                length = 25;
-            }
-        } catch (final Throwable _) {
-            // Ignored
-        }
-        var sort = defaultSort;
-        try {
-            final var col = request.getParameter("order[0][column]");
-            if (col != null && !col.isBlank()) {
-                sort = Integer.parseInt(col);
-            }
-        } catch (final Throwable _) {
-            // Ignored
-        }
-        final var dir = request.getParameter("order[0][dir]");
-        final var order = "asc".equalsIgnoreCase(dir) ? "1" : (descending ? "2" : "1");
-        return new DataBaseCursor(String.valueOf(sort), order, start, start + length);
     }
 
     /**

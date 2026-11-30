@@ -663,6 +663,31 @@ function getEditorProperties(readOnly, autocompletion, name, mode) {
 	return editorProperties;
 }
 
+function ecpdsReplaceFrameDocument(iframe, html) {
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const existingBase = template.content.querySelector('base[href]');
+  const base = document.createElement('base');
+  try {
+    base.href = existingBase ? new URL(existingBase.getAttribute('href'), document.baseURI).href : document.baseURI;
+  } catch (error) {
+    base.href = document.baseURI;
+  }
+  html = html.replace(/^(\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype[^>]*>\s*)?)/i,
+    prefix => prefix + base.outerHTML);
+  const url = URL.createObjectURL(new Blob([html], {type: 'text/html;charset=utf-8'}));
+  const previous = iframe.dataset.ecpdsDocumentUrl;
+  try {
+    // Replace the child entry so repeated tests and previews do not consume Back.
+    iframe.contentWindow.location.replace(url);
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+  iframe.dataset.ecpdsDocumentUrl = url;
+  if (previous) URL.revokeObjectURL(previous);
+}
+
 function testSource(aceEditor) {
   const userCode = aceEditor.getValue();
   // Build HTML content for the iframe
@@ -684,9 +709,8 @@ function testSource(aceEditor) {
     <\/script>
   </body>
   </html>`;
-  const blob = new Blob([iframeHTML], { type: 'text/html' });
   const iframe = document.getElementById("sandboxFrame");
-  iframe.src = URL.createObjectURL(blob);
+  ecpdsReplaceFrameDocument(iframe, iframeHTML);
 }
 
 /**
@@ -713,6 +737,18 @@ var _testDirRunning = false;
  *                                  testDirTextOnServerPreflight())
  * @param {object} [manualValues] - explicit placeholder -> value map, used instead of transferId
  */
+function hostPreviewUrl(operation, hostId) {
+  var config = document.getElementById('hostEditConfig') || document.getElementById('hostPreviewConfig');
+  return (config ? config.dataset.base : '') + '/do/transfer/host/edit/' + operation + '/' + encodeURIComponent(hostId);
+}
+
+function hostPreviewHeaders(contentType) {
+  var config = document.getElementById('hostEditConfig') || document.getElementById('hostPreviewConfig');
+  var headers = { 'Content-Type': contentType };
+  if (config && config.dataset.csrf) headers['X-CSRF-Token'] = config.dataset.csrf;
+  return headers;
+}
+
 function testDirTextOnServer(aceEditor, hostId, transferId, manualValues) {
   if (_testDirRunning) return;
   _testDirRunning = true;
@@ -730,10 +766,10 @@ function testDirTextOnServer(aceEditor, hostId, transferId, manualValues) {
   var params = new URLSearchParams(paramObj);
   var controller = new AbortController();
   var timeoutId = setTimeout(function() { controller.abort(); }, 30000);
-  fetch('/do/transfer/host/edit/resolveDirText/' + encodeURIComponent(hostId), {
+  fetch(hostPreviewUrl('resolveDirText', hostId), {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: hostPreviewHeaders('application/x-www-form-urlencoded'),
     body: params.toString(),
     signal: controller.signal
   })
@@ -801,10 +837,10 @@ function testSourceServer(aceEditor, hostId, lang, transferId, manualValues) {
   var params = new URLSearchParams(paramObj);
   var controller = new AbortController();
   var timeoutId = setTimeout(function() { controller.abort(); }, 120000);
-  fetch('/do/transfer/host/edit/testScript/' + encodeURIComponent(hostId), {
+  fetch(hostPreviewUrl('testScript', hostId), {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: hostPreviewHeaders('application/x-www-form-urlencoded'),
     body: params.toString(),
     signal: controller.signal
   })
@@ -1223,10 +1259,10 @@ function _fetchUrlContentViaMover(paths, hostId) {
   var controller = new AbortController();
   var timeoutId = setTimeout(function() { controller.abort(); }, 120000);
 
-  fetch('/do/transfer/host/edit/fetchContent/' + encodeURIComponent(hostId), {
+  fetch(hostPreviewUrl('fetchContent', hostId), {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    headers: hostPreviewHeaders('application/x-www-form-urlencoded'),
     body: params.toString(),
     signal: controller.signal
   })
@@ -1472,10 +1508,10 @@ function _fcParseBlock(button, blockId) {
   button.disabled = true;
   button.textContent = 'Parsing...';
   output.textContent = 'Parsing...';
-  fetch('/do/transfer/host/edit/parseContent/' + encodeURIComponent(block.hostId), {
+  fetch(hostPreviewUrl('parseContent', block.hostId), {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
+    headers: hostPreviewHeaders('application/json'),
     body: JSON.stringify(payload)
   })
   .then(function(response) {
@@ -1670,7 +1706,7 @@ function _preflightAndRun(text, hostId, runFn) {
   var placeholders = _extractPlaceholders(text);
 
   // Fetch today's transfers for this host
-  fetch('/do/transfer/host/edit/recentTransfers/' + encodeURIComponent(hostId), {
+  fetch(hostPreviewUrl('recentTransfers', hostId), {
     credentials: 'same-origin'
   })
   .then(function(r) { return r.json(); })

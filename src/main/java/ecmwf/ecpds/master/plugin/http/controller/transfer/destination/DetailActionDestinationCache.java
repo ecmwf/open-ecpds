@@ -70,8 +70,13 @@ public class DetailActionDestinationCache {
     /** The Constant NONE. */
     protected static final String NONE = "None";
 
-    /** The daf. */
-    private DetailActionForm daf = null;
+    public interface Context {
+        String getId();
+
+        boolean isMemberState();
+    }
+
+    private final Context daf;
 
     /** The destination. */
     private String destination = null;
@@ -145,7 +150,7 @@ public class DetailActionDestinationCache {
      * @param daf
      *            the daf
      */
-    public DetailActionDestinationCache(final DetailActionForm daf) {
+    public DetailActionDestinationCache(final Context daf) {
         this.daf = daf;
     }
 
@@ -157,7 +162,7 @@ public class DetailActionDestinationCache {
      * @param destination
      *            the destination
      */
-    public DetailActionDestinationCache(final DetailActionForm daf, final String destination) {
+    public DetailActionDestinationCache(final Context daf, final String destination) {
         this.daf = daf;
         this.destination = destination;
     }
@@ -232,7 +237,7 @@ public class DetailActionDestinationCache {
     /**
      * The Class DataOptionsWithSizes.
      */
-    protected class DataOptionsWithSizes {
+    public class DataOptionsWithSizes {
 
         /** The data stream options with sizes. */
         final Collection<NameCountAndSizes> dataStreamOptionsWithSizes;
@@ -253,6 +258,14 @@ public class DetailActionDestinationCache {
             this.dataStreamOptionsWithSizes = dataStreamOptionsWithSizes;
             this.dataTimeOptionsWithSizes = dataTimeOptionsWithSizes;
         }
+
+        public Collection<NameCountAndSizes> getDataStreamOptionsWithSizes() {
+            return dataStreamOptionsWithSizes;
+        }
+
+        public Collection<NameCountAndSizes> getDataTimeOptionsWithSizes() {
+            return dataTimeOptionsWithSizes;
+        }
     }
 
     /**
@@ -260,7 +273,7 @@ public class DetailActionDestinationCache {
      *
      * @return the data options with sizes
      */
-    protected DataOptionsWithSizes getDataOptionsWithSizes() {
+    public DataOptionsWithSizes getDataOptionsWithSizes() {
         final var c = getOptions(MetaData.DATA_STREAM_TAG, status);
         final List<NameCountAndSizes> dataStreamOptionsWithSizes = new ArrayList<>(c.size());
         final var dataTimeOptionsWithSizes = new HashMap<String, NameCountAndSizes>();
@@ -370,7 +383,7 @@ public class DetailActionDestinationCache {
      *
      * @return the dissemination stream options with sizes
      */
-    protected Collection<NameCountAndSizes> getDisseminationStreamOptionsWithSizes() {
+    public Collection<NameCountAndSizes> getDisseminationStreamOptionsWithSizes() {
         final var c = getOptions(MetaData.DISSEMINATION_STREAM_TAG, status);
         final List<NameCountAndSizes> disseminationStreamOptionsWithSizes = new ArrayList<>(c.size());
         for (final Pair p : c) {
@@ -396,7 +409,7 @@ public class DetailActionDestinationCache {
      *
      * @return the status options with sizes
      */
-    protected Collection<NameCountAndSizes> getStatusOptionsWithSizes() {
+    public Collection<NameCountAndSizes> getStatusOptionsWithSizes() {
         final var c = getOptions(MetaData.STATUS_TAG, "All");
         final var isMemberState = daf.isMemberState();
         final List<NameCountAndSizes> statusOptionsWithSizes = new ArrayList<>(c.size());

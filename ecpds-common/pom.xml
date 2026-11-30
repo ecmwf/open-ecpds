@@ -53,15 +53,53 @@
 										<mapping>
 											<directory>/usr/local/ecpds/lib</directory>
 											<directoryIncluded>true</directoryIncluded>
+											<filemode>0755</filemode>
+										</mapping>
+										<mapping>
+											<directory>/usr/local/ecpds/lib</directory>
+											<directoryIncluded>false</directoryIncluded>
 											<filemode>0644</filemode>
-											<dirmode>0755</dirmode>
 											<sources>
 												<source>
-													<location>${project.basedir}/../lib</location>
+													<location>${project.basedir}/../ecpds-core/target/rpm-runtime-libs</location>
 													<excludes>
 														<exclude>opentelemetry-*.jar</exclude>
 														<exclude>ecmwf-webgrp-*.jar</exclude>
 													</excludes>
+												</source>
+											</sources>
+										</mapping>
+										<mapping>
+											<directory>/usr/local/ecpds/lib/agents</directory>
+											<directoryIncluded>true</directoryIncluded>
+											<filemode>0755</filemode>
+										</mapping>
+										<mapping>
+											<directory>/usr/local/ecpds/lib/agents</directory>
+											<directoryIncluded>false</directoryIncluded>
+											<filemode>0644</filemode>
+											<sources>
+												<source>
+													<location>${project.basedir}/../lib/agents</location>
+													<includes>
+														<include>jolokia-agent-jvm-javaagent.jar</include>
+														<include>jmx_prometheus_javaagent.jar</include>
+													</includes>
+												</source>
+											</sources>
+										</mapping>
+										<mapping>
+											<directory>/usr/local/ecpds/lib/hawtio</directory>
+											<directoryIncluded>true</directoryIncluded>
+											<filemode>0755</filemode>
+										</mapping>
+										<mapping>
+											<directory>/usr/local/ecpds/lib/hawtio</directory>
+											<directoryIncluded>false</directoryIncluded>
+											<filemode>0644</filemode>
+											<sources>
+												<source>
+													<location>${project.basedir}/../lib/hawtio</location>
 												</source>
 											</sources>
 										</mapping>

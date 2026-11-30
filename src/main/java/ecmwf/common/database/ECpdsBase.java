@@ -1750,9 +1750,7 @@ public final class ECpdsBase extends DataBase {
             final String status, final Date from, final Date to, final String fileName, final String type,
             final DataBaseCursor cursor) throws DataBaseException {
         try {
-            final var options = new SQLParameterParser(fileName, "target", "source", "ts=d", "priority=d", "checksum",
-                    "groupby", "identity", "size=b", "replicated=?", "asap=?", "event=?", "deleted=?", "expired=?",
-                    "proxy=?", "mover", "method", "delivered");
+            final var options = parseDataTransferSearch(fileName);
             // Extract the 'method' filter value early (index 15) so that
             // indexed get() calls below remain stable. The value is already wildcard-converted
             // (* → %, ? → _) by the parser; we SQL-escape it and pass it as a plain template
@@ -1807,6 +1805,7 @@ public final class ECpdsBase extends DataBase {
                     if (initialTransfer == null) {
                         initialTransfer = used;
                     }
+
                     array.add(used);
                 }
                 // Let's set the full size of the Collection in the first
@@ -1820,6 +1819,41 @@ public final class ECpdsBase extends DataBase {
         } catch (SQLException | IOException e) {
             _log.warn("getSortedDataTransfersByStatusCodeAndDate", e);
             throw new DataBaseException("getSortedDataTransfersByStatusCodeAndDate", e);
+        }
+    }
+
+    /**
+     * Parses the search language used by the global transfer list.
+     *
+     * @param search
+     *            the search expression
+     *
+     * @return the parsed options
+     *
+     * @throws IOException
+     *             if the expression is invalid
+     */
+    private static SQLParameterParser parseDataTransferSearch(final String search) throws IOException {
+        return new SQLParameterParser(search, "target", "source", "ts=d", "priority=d", "checksum", "groupby",
+                "identity", "size=b", "replicated=?", "asap=?", "event=?", "deleted=?", "expired=?", "proxy=?", "mover",
+                "method", "delivered");
+    }
+
+    /**
+     * Validates the same rules and operators used when executing a transfer search.
+     *
+     * @param search
+     *            the search expression
+     *
+     * @throws IOException
+     *             if the expression is invalid
+     */
+    public static void validateDataTransferSearch(final String search) throws IOException {
+        final var options = parseDataTransferSearch(search);
+        for (var index = 0; index <= 16; index++) {
+            // The method filter is extracted as a value rather than an SQL comparison.
+            if (index != 15)
+                options.get(index, "field");
         }
     }
 
@@ -3680,8 +3714,7 @@ public final class ECpdsBase extends DataBase {
     }
 
     /**
-     * Replaces ALL metadata values for a destination with the given list. Deletes old values not present in the new
-     * list, inserts/updates the rest.
+     * Atomically replaces all metadata values for a destination with the given list.
      *
      * @param destinationName
      *            the destination name
@@ -3693,24 +3726,83 @@ public final class ECpdsBase extends DataBase {
      */
     public void setDestinationMetaValues(final String destinationName, final Collection<DestinationMetaValue> values)
             throws DataBaseException {
-        // Delete all existing values for this destination
-        try (var it = ecpds.getDestinationMetaValuesByDestination(destinationName, DestinationMetaValue.class)) {
-            while (it.hasNext()) {
-                remove(it.next());
-            }
-        } catch (final Exception e) {
-            throw new DataBaseException(e.getMessage(), e);
+        try {
+            scriptTransaction("ECpdsBase", transaction -> {
+                replaceDestinationMetaValues(transaction, destinationName, values);
+                return null;
+            });
+        } catch (final RuntimeException failure) {
+            throw DataBaseException.withCause("Unable to replace destination metadata values", failure);
         }
-        // Insert new values
+    }
+
+    static void replaceDestinationMetaValues(final ScriptTransaction transaction, final String destinationName,
+            final Collection<DestinationMetaValue> values) throws SQLException {
+        replaceDestinationMetaValues(transaction, destinationName, values, null, null, null);
+    }
+
+    public String updateDestinationMetaValues(final String destinationName, final Collection<Integer> fields,
+            final Collection<DestinationMetaValue> values, final String revision, final String key)
+            throws DataBaseException {
+        try {
+            return scriptTransaction("ECpdsBase", transaction -> replaceDestinationMetaValues(transaction,
+                    destinationName, values, new java.util.HashSet<>(fields), revision, key));
+        } catch (final RuntimeException failure) {
+            throw DataBaseException.withCause("Unable to update destination metadata values", failure);
+        }
+    }
+
+    static String replaceDestinationMetaValues(final ScriptTransaction transaction, final String destinationName,
+            final Collection<DestinationMetaValue> values, final Set<Integer> fields, final String revision,
+            final String key) throws SQLException {
+        try (var query = transaction.prepare("lockDestinationMetadata", Map.of("destination", destinationName));
+                var rows = query.executeQuery()) {
+            if (!rows.next())
+                throw new SQLException("Destination not found");
+        }
+        final var ids = new ArrayList<Long>();
+        try (var query = transaction.prepare("getDestinationMetadataValueIds", Map.of("destination", destinationName));
+                var rows = query.executeQuery()) {
+            while (rows.next())
+                ids.add(rows.getLong(1));
+        }
+        final var current = new ArrayList<DestinationMetaValue>();
+        for (final var id : ids) {
+            final var recordKey = new DestinationMetaValue();
+            recordKey.setId(id);
+            final var existing = transaction.get(recordKey);
+            if (existing == null)
+                throw new SQLException("Destination metadata changed during replacement");
+            current.add(existing);
+        }
+        if (fields != null && !java.security.MessageDigest.isEqual(
+                DestinationMetadataRevision.of(destinationName, current, key)
+                        .getBytes(java.nio.charset.StandardCharsets.US_ASCII),
+                revision.getBytes(java.nio.charset.StandardCharsets.US_ASCII)))
+            return null;
+        if (fields != null && values.stream().anyMatch(value -> !fields.contains(value.getFieldId())))
+            throw new SQLException("Invalid metadata fields");
+        final var kept = new ArrayList<DestinationMetaValue>();
+        for (final var existing : current) {
+            if (fields == null || fields.contains(existing.getFieldId()))
+                transaction.remove(existing);
+            else
+                kept.add(existing);
+        }
         final var now = new java.sql.Timestamp(System.currentTimeMillis());
-        for (final DestinationMetaValue v : values) {
-            v.DMV_ID = null; // null = new entity; 0L would be mistaken for a detached entity by Hibernate
-            v.setDestinationName(destinationName);
-            if (v.DMV_UPDATED == null) {
-                v.setUpdated(now);
-            }
-            insert(v, true);
+        for (final var value : values) {
+            final var replacement = new DestinationMetaValue();
+            replacement.setDestinationName(destinationName);
+            replacement.setFieldId(value.getFieldId());
+            replacement.setValue(value.getValue());
+            replacement.setPosition(value.getPosition());
+            replacement.setUpdated(value.getUpdated() == null ? now : value.getUpdated());
+            replacement.setBy(value.getBy());
+            replacement.setIncludeInNotes(value.getIncludeInNotes());
+            transaction.persist(replacement);
+            kept.add(replacement);
         }
+        return fields == null ? null : DestinationMetadataRevision.of(destinationName, kept, key);
     }
 
     /**

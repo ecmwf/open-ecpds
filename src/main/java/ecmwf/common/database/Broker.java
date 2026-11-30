@@ -58,6 +58,10 @@ interface Broker extends AutoCloseable {
 
         <T extends DataBaseObject> T merge(T object);
 
+        void persist(DataBaseObject object);
+
+        void remove(DataBaseObject object);
+
         void flush();
 
         void refresh(DataBaseObject object);

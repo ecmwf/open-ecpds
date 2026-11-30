@@ -602,7 +602,7 @@
                     search.disabled = true;
                     feedback.textContent = "Searching transfer history\u2026";
                     timeout = setTimeout(function () { controller.abort(); }, 10000);
-                    var response = await root.fetch("/do/admin/networkweather", {
+                    var response = await root.fetch(document.getElementById("nwAutomationForm").action, {
                         method: "POST", body: parameters, signal: controller.signal,
                         headers: {"Accept": "application/json"}
                     });
@@ -724,7 +724,7 @@
             });
         }
         var initialFormState = formState();
-        document.querySelectorAll("a[href='/do/admin/networkweather?refreshChoices=true']").forEach(function (link) {
+        document.querySelectorAll("a[href$='/do/admin/networkweather?refreshChoices=true']").forEach(function (link) {
             link.addEventListener("click", function (event) {
                 if (!document.getElementById("nwRequestError") && formState() === initialFormState) return;
                 event.preventDefault();

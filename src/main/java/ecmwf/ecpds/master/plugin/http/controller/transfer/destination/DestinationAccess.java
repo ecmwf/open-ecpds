@@ -29,7 +29,7 @@ import ecmwf.ecpds.master.plugin.http.model.transfer.Host;
 import ecmwf.ecpds.master.plugin.http.model.transfer.TransferException;
 import ecmwf.ecpds.master.plugin.http.model.users.User;
 
-final class DestinationAccess {
+public final class DestinationAccess {
     private static final String BASE = "/do/transfer/destination/";
     private static final int BULK_PARALLELISM = 50;
 
@@ -71,7 +71,7 @@ final class DestinationAccess {
         }
     }
 
-    static void validateTransfers(final Collection<String> ids, final String destination,
+    public static void validateTransfers(final Collection<String> ids, final String destination,
             final List<Exception> exceptions) {
         final Map<String, String> current;
         try {
@@ -89,7 +89,7 @@ final class DestinationAccess {
         }
     }
 
-    static Map<String, DataTransfer> loadTransfers(final Collection<String> ids, final String destination)
+    public static Map<String, DataTransfer> loadTransfers(final Collection<String> ids, final String destination)
             throws TransferException {
         final var current = DataTransferHome.findDestinationsByPrimaryKeysUncached(ids);
         final Map<String, DataTransfer> transfers = new LinkedHashMap<>();
@@ -104,11 +104,11 @@ final class DestinationAccess {
     }
 
     @FunctionalInterface
-    interface TransferOperation {
+    public interface TransferOperation {
         void execute(DataTransfer transfer) throws Exception;
     }
 
-    static void executeTransfers(final Collection<String> ids, final String destination,
+    public static void executeTransfers(final Collection<String> ids, final String destination,
             final List<Exception> exceptions, final AtomicLong processedCount, final TransferOperation operation) {
         final var snapshot = new ArrayList<>(ids);
         final var batchSize = Math.max(1,

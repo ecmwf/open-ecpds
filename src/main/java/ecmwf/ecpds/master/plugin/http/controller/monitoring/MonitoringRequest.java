@@ -56,7 +56,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 import javax.management.timer.Timer;
-import javax.servlet.http.HttpServletRequest;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -272,31 +271,13 @@ public class MonitoringRequest {
         log.debug("{} contact(s) registered", contacts.size());
     }
 
-    /**
-     * Instantiates a new monitoring request.
-     *
-     * @param req
-     *            the req
-     * @param ses
-     *            the ses
-     *
-     * @throws ecmwf.ecpds.master.plugin.http.model.transfer.TransferException
-     *             the transfer exception
-     * @throws ecmwf.ecpds.master.plugin.http.model.monitoring.MonitoringException
-     *             the monitoring exception
-     */
-    public MonitoringRequest(final HttpServletRequest req, final MonitoringSessionActionForm ses)
-            throws TransferException, MonitoringException {
-        // Get request parameters
-        if (req != null) {
-            page = req.getParameter("page");
-        }
-        if (ses != null) {
-            filterNetworks = ses.getNetworksList();
-            filterTypes = ses.getTypesList();
-            filterStatus = ses.getStatusList();
-            application = ses.getApplication();
-        }
+    public MonitoringRequest(final String page, final List<String> networks, final List<String> types,
+            final List<String> statuses, final String application) throws TransferException, MonitoringException {
+        this.page = page;
+        this.filterNetworks = networks;
+        this.filterTypes = types;
+        this.filterStatus = statuses;
+        this.application = application;
         final var allDestinations = DestinationHome.findAllShowingInMonitor();
         setFilterOptions(allDestinations);
         destinations = new ArrayList<>(applyDestinationFilter(allDestinations));
@@ -435,7 +416,7 @@ public class MonitoringRequest {
      *             the monitoring exception
      */
     public MonitoringRequest() throws TransferException, MonitoringException {
-        this(null, null);
+        this("", null, null, null, "");
     }
 
     /**

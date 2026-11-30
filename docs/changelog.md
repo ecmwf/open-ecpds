@@ -5,6 +5,14 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.3.0-221020
 
 ---
 
+## open-ecpds 8.4.0-27112026
+
+- **Spring Monitor**: Replaced Struts/Tiles with Spring MVC 7 and Jakarta/Jetty EE11. As part of the migration, adapted existing WebSockets and content commands, enforced POST/CSRF protection, isolated Monitor runtime dependencies, and updated RPM packaging and Eclipse/VS Code support.
+- **Monitor presentation**: Restored legacy navigation, mobile menus/badges, association editors, certificate cards and application error pages; corrected change-log differences.
+- **Monitor downloads**: Fixed Mover authentication and local IDE addressing; unified attachment downloads and readable error dialogs across transfer, destination and basket pages.
+- **Destination metadata**: Atomic, permission-checked saves detect concurrent edits instead of overwriting them.
+- **Development credentials**: Automatic private credential setup on container creation and initial account passwords for new databases. `make dev-secrets` preserves credentials by default and offers explicitly confirmed runtime cleanup/regeneration without removing builds or images.
+
 ## open-ecpds 8.3.0-22112026
 
 - **HTTPS multipart downloads**: Cancel unused range tickets on failure, account for interrupted transfers, and limit multipart requests to 128 ranges by default.

@@ -208,6 +208,7 @@ dev-pull: ## Download, run and login into the development container (*) [ARCH=am
 		-p $(HOST_DOCS_PORT):$(DOCS_PORT) \
 		$(IMAGE_NAME) \
 		sleep infinity
+	@$(DOCKER) exec -w "$(WORKDIR)" $(CONTAINER_NAME) python3 scripts/dev-secrets.py < /dev/null
 
 login: ## Log in to the running development container (*) with GitHub Copilot and Claude Code tokens
 	@$(call is-dev-container,true,outside)
@@ -338,8 +339,8 @@ cli-manifest: ## Combine arch CLI images into a multi-arch manifest on CR (~)
 	@cd docker && $(MAKE) cli-manifest
 
 # ─── Local services (database + AI) ───────────────────────────────────────────
-dev-secrets: ## Prepare private credentials for local Compose and IDE launches
-	@python3 scripts/dev-secrets.py
+dev-secrets: ## Prepare local credentials or interactively choose regeneration
+	@python3 scripts/dev-secrets.py --interactive
 
 start-db: ## Build and start the database service (~)
 	@$(call check-docker)

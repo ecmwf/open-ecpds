@@ -19,4 +19,12 @@ install -d -o mysql -g mysql -m 0700 /run/ecpds-development-private
 install -o mysql -g mysql -m 0600 /dev/null /run/ecpds-development-private/database-password
 printf '%s\n' "$password" > /run/ecpds-development-private/database-password
 unset password ECPDS_DATABASE_PASSWORD
+if [ ! -d /var/lib/mysql/mysql ]; then
+    accounts=/run/ecpds-development/initial-accounts.sql
+    if [ ! -f "$accounts" ] || [ -L "$accounts" ] || [ ! -s "$accounts" ]; then
+        echo "Missing initial development account hashes. Run make dev-secrets before initializing a new database." >&2
+        exit 1
+    fi
+    install -o mysql -g mysql -m 0600 "$accounts" /run/ecpds-development-private/initial-accounts.sql
+fi
 exec /usr/local/bin/docker-entrypoint.sh "$@"

@@ -46,6 +46,17 @@ JAVA_OPTS="-XX:+CrashOnOutOfMemoryError -XX:+HeapDumpOnOutOfMemoryError \
 ####################
 ## Set the classpath
 ####################
+if [ "$1" = start ]; then
+  monitor_lib="$dir_lib/monitor"
+  if [ ! -r "$monitor_lib/ecpds-monitor.jar" ]; then
+    $echo "Monitor runtime $monitor_lib/ecpds-monitor.jar is missing" >&2
+    exit 1
+  fi
+  for n in "$monitor_lib"/*.jar; do
+    [ -f "$n" ] && STARTERPATH=$STARTERPATH":"$n
+  done
+fi
+
 for n in `$find $dir_lib/*.jar`; do
   STARTERPATH=$STARTERPATH":"$n
 done

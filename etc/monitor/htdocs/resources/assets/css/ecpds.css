@@ -1,3 +1,4 @@
+@charset "UTF-8";
 /* ============================================================
    ECPDS custom styles — loaded after Bootstrap so these act
    as targeted overrides.  Bootstrap handles base typography,
@@ -1181,7 +1182,7 @@ A.menusubitem:visited {
 
 /* Let Bootstrap handle base <button> styling.
    Plain <button> elements without .btn get a neutral look. */
-button:not(.btn):not(.btn-close):not(.date-pill):not(.accordion-button) {
+button:not(.btn):not(.btn-close):not(.date-pill):not(.accordion-button):not(.assoc-remove):not(.dropdown-item):not(.sidebar-action) {
  display: inline-block;
  border: 1px solid #bfbfbf;
  color: #555;
@@ -1192,7 +1193,7 @@ button:not(.btn):not(.btn-close):not(.date-pill):not(.accordion-button) {
  background: #f8f9fa;
  cursor: pointer;
 }
-button:not(.btn):not(.btn-close):not(.date-pill):not(.accordion-button):hover {
+button:not(.btn):not(.btn-close):not(.date-pill):not(.accordion-button):not(.assoc-remove):not(.dropdown-item):not(.sidebar-action):hover {
  border-color: #8c8c8c;
  background: #e9ecef;
 }
@@ -1472,6 +1473,7 @@ table.spareBox2 td, table.spareBox td {
 
 /* Nav links — full-width flex row with icon + text */
 #sidebarMenu table.spareBox2 td a:not(.mon-letter),
+#sidebarMenu table.spareBox2 td button.sidebar-action,
 #sidebarMenu table.editSpareBox td a:not(.mon-letter),
 #sidebarMenu table.spareBox td a:not(.mon-letter) {
     display: flex;
@@ -1486,7 +1488,15 @@ table.spareBox2 td, table.spareBox td {
     border-left: 2px solid transparent;
     transition: background 0.1s ease, color 0.1s ease, border-color 0.1s ease;
 }
+#sidebarMenu table.spareBox2 td button.sidebar-action {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    border-left: 2px solid transparent;
+    text-align: left;
+}
 #sidebarMenu table.spareBox2 td a:hover,
+#sidebarMenu table.spareBox2 td button.sidebar-action:not(:disabled):hover,
 #sidebarMenu table.editSpareBox td a:hover,
 #sidebarMenu table.spareBox td a:hover {
     background: #f6f8fa;
@@ -1507,6 +1517,7 @@ table.spareBox2 td, table.spareBox td {
     transition: color 0.1s ease;
 }
 #sidebarMenu table.spareBox2 td a:hover > i,
+#sidebarMenu table.spareBox2 td button.sidebar-action:not(:disabled):hover > i,
 #sidebarMenu table.editSpareBox td a:hover > i,
 #sidebarMenu table.spareBox td a:hover > i {
     color: #0969da;
@@ -1514,6 +1525,7 @@ table.spareBox2 td, table.spareBox td {
 
 /* Disabled (non-clickable) sidebar items */
 #sidebarMenu table.spareBox2 td span.sidebar-disabled-item,
+#sidebarMenu table.spareBox2 td button.sidebar-action:disabled,
 #sidebarMenu table.spareBox td span.sidebar-disabled-item {
     display: flex;
     align-items: center;
@@ -1521,6 +1533,8 @@ table.spareBox2 td, table.spareBox td {
     padding: 5px 12px 5px 16px;
     font-size: 1rem;
     font-weight: 400;
+    border-left: 2px solid transparent;
+    border-radius: 6px;
     opacity: 0.4;
     cursor: not-allowed;
 }
@@ -1807,12 +1821,12 @@ a.dest-type-link:hover .bi-globe {
     background-color: var(--bs-body-bg);
     border-color: var(--bs-border-color);
 }
-[data-bs-theme=dark] button:not(.btn):not(.btn-close):not(.date-pill) {
+[data-bs-theme=dark] button:not(.btn):not(.btn-close):not(.date-pill):not(.assoc-remove):not(.dropdown-item):not(.sidebar-action) {
     background: var(--bs-secondary-bg);
     color: var(--bs-body-color);
     border-color: var(--bs-border-color);
 }
-[data-bs-theme=dark] button:not(.btn):not(.btn-close):not(.date-pill):hover {
+[data-bs-theme=dark] button:not(.btn):not(.btn-close):not(.date-pill):not(.assoc-remove):not(.dropdown-item):not(.sidebar-action):hover {
     background: var(--bs-tertiary-bg);
     border-color: var(--bs-secondary-color);
 }
@@ -2021,9 +2035,11 @@ a.dest-type-link:hover .bi-globe {
 [data-bs-theme=dark] #sidebarMenu table.editSpareBox th a,
 [data-bs-theme=dark] #sidebarMenu table.spareBox th a { color: #e6edf3 !important; }
 [data-bs-theme=dark] #sidebarMenu table.spareBox2 td a,
+[data-bs-theme=dark] #sidebarMenu table.spareBox2 td button.sidebar-action,
 [data-bs-theme=dark] #sidebarMenu table.editSpareBox td a,
 [data-bs-theme=dark] #sidebarMenu table.spareBox td a { color: #e6edf3 !important; }
 [data-bs-theme=dark] #sidebarMenu table.spareBox2 td a:hover,
+[data-bs-theme=dark] #sidebarMenu table.spareBox2 td button.sidebar-action:not(:disabled):hover,
 [data-bs-theme=dark] #sidebarMenu table.editSpareBox td a:hover,
 [data-bs-theme=dark] #sidebarMenu table.spareBox td a:hover {
     background: rgba(177,186,196,.12);
@@ -2035,6 +2051,7 @@ a.dest-type-link:hover .bi-globe {
 [data-bs-theme=dark] #sidebarMenu table.editSpareBox td a > i,
 [data-bs-theme=dark] #sidebarMenu table.spareBox td a > i { color: #848d97; }
 [data-bs-theme=dark] #sidebarMenu table.spareBox2 td a:hover > i,
+[data-bs-theme=dark] #sidebarMenu table.spareBox2 td button.sidebar-action:not(:disabled):hover > i,
 [data-bs-theme=dark] #sidebarMenu table.editSpareBox td a:hover > i,
 [data-bs-theme=dark] #sidebarMenu table.spareBox td a:hover > i { color: #58a6ff; }
 [data-bs-theme=dark] #sidebarMenu table.spareBox td:last-child:not(:has(a)):not(:empty) {
@@ -2089,9 +2106,11 @@ a.dest-type-link:hover .bi-globe {
 .assoc-card .card-header { display:flex; align-items:center; gap:.4rem; padding:.5rem .75rem; background:var(--bs-tertiary-bg); }
 .assoc-card .card-header .ms-auto { margin-left:auto !important; }
 .assoc-chip { display:inline-flex; align-items:center; gap:.25rem; background:var(--bs-secondary-bg); border:1px solid var(--bs-border-color); border-radius:1rem; padding:.2rem .6rem; font-size:.8rem; margin:.15rem; }
-.assoc-chip a { color:var(--bs-secondary-color); text-decoration:none; line-height:1; }
-.assoc-chip a:hover { color:#dc3545; }
+.assoc-chip a, .assoc-chip button.assoc-remove { color:var(--bs-secondary-color); text-decoration:none; line-height:1; }
+.assoc-chip button.assoc-remove { border:0; padding:0; background:transparent; font:inherit; line-height:1; }
+.assoc-chip a:hover, .assoc-chip button.assoc-remove:hover { color:#dc3545; }
 .assoc-chooser-item { color:var(--bs-body-color); font-size:.82rem; transition:background .15s; }
+button.assoc-chooser-item { background:transparent; }
 .assoc-chooser-item:hover { background:var(--bs-secondary-bg); }
 .assoc-empty { display:flex; align-items:center; gap:.35rem; color:#856404; background:#fff3cd; border:1px solid #ffc107; border-radius:.25rem; font-size:.8rem; padding:.3rem .5rem; margin:0; }
 

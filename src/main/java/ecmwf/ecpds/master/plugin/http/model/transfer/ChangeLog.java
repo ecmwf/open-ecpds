@@ -83,4 +83,8 @@ public interface ChangeLog extends ModelBean {
      * @return the new object
      */
     String getNewObject();
+
+    String getDifferences();
+
+    String getDifferencesFromCurrent();
 }

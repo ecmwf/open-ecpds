@@ -141,6 +141,18 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
                 throw new SQLException("Database script unavailable: " + name, failure);
             }
         }
+
+        <T extends DataBaseObject> T get(final T object) {
+            return transaction.get(object);
+        }
+
+        void persist(final DataBaseObject object) {
+            transaction.persist(object);
+        }
+
+        void remove(final DataBaseObject object) {
+            transaction.remove(object);
+        }
     }
 
     <T> T scriptTransaction(final String menu, final ScriptWork<T> work) {
