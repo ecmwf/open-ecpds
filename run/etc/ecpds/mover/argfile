@@ -9,7 +9,7 @@
 -XX:ZUncommitDelay=5
 -XX:+UnlockDiagnosticVMOptions
 -XX:NativeMemoryTracking=detail
--Decaccess.hostName='0.0.0.0'
+-Decaccess.hostName='ecpds-mover'
 -Djava.rmi.server.hostname='127.0.0.1'
 -Dmover.internalAddress='127.0.0.1'
 -Dmaster.address='127.0.0.1'

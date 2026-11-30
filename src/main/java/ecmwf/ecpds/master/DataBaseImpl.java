@@ -1745,6 +1745,13 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
         monitor.done();
     }
 
+    @Override
+    public String updateDestinationMetaValues(final String destinationName, final Collection<Integer> fields,
+            final Collection<DestinationMetaValue> values, final String revision, final String key)
+            throws DataBaseException {
+        return ecpds.updateDestinationMetaValues(destinationName, fields, values, revision, key);
+    }
+
     /**
      * {@inheritDoc}
      */

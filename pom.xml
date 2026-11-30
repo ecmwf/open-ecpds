@@ -248,7 +248,94 @@
 					<url>file:${project.basedir}/ext</url>
 				</repository>
 			</repositories>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>org.codehaus.mojo</groupId>
+						<artifactId>build-helper-maven-plugin</artifactId>
+						<version>3.6.0</version>
+						<inherited>false</inherited>
+						<executions>
+							<execution>
+								<id>eclipse-monitor-sources</id>
+								<phase>generate-sources</phase>
+								<goals><goal>add-source</goal></goals>
+								<configuration>
+									<sources>
+										<source>${project.basedir}/ecpds-monitor/src/main/java</source>
+									</sources>
+								</configuration>
+							</execution>
+							<execution>
+								<id>eclipse-monitor-resources</id>
+								<phase>generate-resources</phase>
+								<goals><goal>add-resource</goal></goals>
+								<configuration>
+									<resources>
+										<resource>
+											<directory>${project.basedir}/src/main/resources</directory>
+										</resource>
+										<resource>
+											<directory>${project.basedir}/ecpds-monitor/src/main/webapp</directory>
+											<targetPath>META-INF/resources</targetPath>
+										</resource>
+										<resource>
+											<directory>${project.basedir}/etc/monitor/htdocs/js</directory>
+											<targetPath>META-INF/resources/js</targetPath>
+										</resource>
+									</resources>
+								</configuration>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
 			<dependencies>
+				<dependency>
+					<groupId>org.springframework</groupId>
+					<artifactId>spring-webmvc</artifactId>
+					<version>7.1.0</version>
+				</dependency>
+				<dependency>
+					<groupId>jakarta.servlet</groupId>
+					<artifactId>jakarta.servlet-api</artifactId>
+					<version>6.1.0</version>
+				</dependency>
+				<dependency>
+					<groupId>jakarta.annotation</groupId>
+					<artifactId>jakarta.annotation-api</artifactId>
+					<version>3.0.0</version>
+				</dependency>
+				<dependency>
+					<groupId>org.glassfish.web</groupId>
+					<artifactId>jakarta.servlet.jsp.jstl</artifactId>
+					<version>3.0.1</version>
+				</dependency>
+				<dependency>
+					<groupId>jakarta.servlet.jsp.jstl</groupId>
+					<artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
+					<version>3.0.0</version>
+				</dependency>
+				<dependency>
+					<groupId>org.eclipse.jetty.ee11.websocket</groupId>
+					<artifactId>jetty-ee11-websocket-jetty-server</artifactId>
+					<version>12.1.12</version>
+				</dependency>
+				<dependency>
+					<groupId>org.eclipse.jetty.ee11</groupId>
+					<artifactId>jetty-ee11-webapp</artifactId>
+					<version>12.1.12</version>
+				</dependency>
+				<dependency>
+					<groupId>org.eclipse.jetty.ee11</groupId>
+					<artifactId>jetty-ee11-apache-jsp</artifactId>
+					<version>12.1.12</version>
+				</dependency>
+				<dependency>
+					<groupId>jakarta.el</groupId>
+					<artifactId>jakarta.el-api</artifactId>
+					<version>6.0.1</version>
+				</dependency>
 				<dependency>
 					<groupId>org.snmp4j</groupId>
 					<artifactId>snmp4j</artifactId>
@@ -282,6 +369,21 @@
 					<groupId>commons-collections</groupId>
 					<artifactId>commons-collections</artifactId>
 					<version>3.2.2</version>
+				</dependency>
+				<dependency>
+					<groupId>commons-beanutils</groupId>
+					<artifactId>commons-beanutils</artifactId>
+					<version>1.9.4</version>
+				</dependency>
+				<dependency>
+					<groupId>commons-logging</groupId>
+					<artifactId>commons-logging</artifactId>
+					<version>1.2</version>
+				</dependency>
+				<dependency>
+					<groupId>oro</groupId>
+					<artifactId>oro</artifactId>
+					<version>2.0.7</version>
 				</dependency>
 				<dependency>
 					<groupId>com.sun.mail</groupId>
@@ -560,36 +662,6 @@
 					<groupId>io.github.java-diff-utils</groupId>
 					<artifactId>java-diff-utils</artifactId>
 					<version>4.12</version>
-				</dependency>
-				<dependency>
-					<groupId>struts</groupId>
-					<artifactId>struts</artifactId>
-					<version>1.2.9</version>
-					<exclusions>
-						<exclusion>
-							<groupId>xml-apis</groupId>
-							<artifactId>xml-apis</artifactId>
-						</exclusion>
-						<exclusion>
-							<groupId>xalan</groupId>
-							<artifactId>xalan</artifactId>
-						</exclusion>
-						<exclusion>
-							<groupId>commons-fileupload</groupId>
-							<artifactId>commons-fileupload</artifactId>
-						</exclusion>
-					</exclusions>
-				</dependency>
-				<dependency>
-					<groupId>org.apache.taglibs</groupId>
-					<artifactId>taglibs-standard-impl</artifactId>
-					<version>1.2.5</version>
-					<scope>runtime</scope>
-				</dependency>
-				<dependency>
-					<groupId>org.apache.taglibs</groupId>
-					<artifactId>taglibs-standard-spec</artifactId>
-					<version>1.2.5</version>
 				</dependency>
 				<dependency>
 					<groupId>software.amazon.awssdk</groupId>

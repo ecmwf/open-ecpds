@@ -28,6 +28,8 @@
 			"name": "OpenECPDS Monitor Server",
 			"request": "launch",
 			"mainClass": "ecmwf.common.starter.Starter",
+			"projectName": "ecpds-monitor",
+			"cwd": "${workspaceFolder}",
 			"vmArgs": [
 				"@run/etc/ecpds/monitor/argfile",
 				"@run/etc/ecpds/development-secrets/monitor.args"

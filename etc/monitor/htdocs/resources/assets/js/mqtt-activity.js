@@ -234,7 +234,7 @@
             topic: byId('mqttTopic').value, status: byId('mqttStatus').value, offset: offset
         });
         try {
-            const response = await fetch('/do/monitoring/mqtt?' + query, {
+            const response = await fetch((root.dataset.endpoint || '/do/monitoring/mqtt') + '?' + query, {
                 credentials: 'same-origin', headers: {'X-Requested-With': 'XMLHttpRequest'},
                 signal: AbortSignal.timeout(20000)
             });

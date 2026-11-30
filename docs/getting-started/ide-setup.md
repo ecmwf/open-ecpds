@@ -20,12 +20,39 @@ This command creates the Docker network for OpenECPDS and starts only the databa
 service, while the Master, Monitor, and Mover services can be launched directly from the
 IDE.
 
-Run `make dev-secrets` before the first IDE launch; `make start-db` also prepares
-these credentials. The Eclipse and VS Code configurations read private, generated
+Creating a development container with `make dev`, `make dev-pull` or VS Code
+automatically prepares credentials in the mounted checkout. This step preserves
+saved credentials without prompting and never selects regeneration. It runs
+before the Make workflow opens its shell, or as VS Code's post-create command.
+If existing database data or keystores require importing their current passwords,
+setup fails with instructions rather than replacing them automatically; complete
+`make dev-secrets` inside the container before launching IDE services.
+For an existing container or development without a container, run `make dev-secrets`
+before the first IDE launch; `make start-db` also prepares these credentials.
+The Eclipse and VS Code configurations read private, generated
 argument files from `run/etc/ecpds/development-secrets/`. These supply the local
 keystore password, CLI/RCC secrets, development API key and authenticated Jolokia
 connections. No fixed service-login password is needed: the services retain their
 normal generated registration credentials.
+
+For a newly initialized development database, the helper also prepares random
+passwords for the Monitor accounts `admin`, `monitor` and `operator`, and the
+Data Portal account `test`. They are saved in
+`run/etc/ecpds/development-secrets/initial-accounts`, not printed to the terminal.
+Existing databases retain their account passwords and produce a warning.
+When credentials already exist, `make dev-secrets` offers to keep them (the
+default), regenerate them, or cancel. Regeneration requires stopped services and
+explicit confirmation. If runtime data remains, it offers a separately confirmed
+`RESET` that permanently deletes the database, Master/Mover data, logs and
+temporary files, but keeps images and builds. Back up any data you need first; see
+[Installation](installation.md#regenerate-all-development-credentials) before
+selecting it. The helper does not stop services for you, and automatic setup never
+selects regeneration or runtime reset.
+
+The shared Mover IDE argument file sets `ecaccess.hostName=ecpds-mover`,
+matching its `[Login] hostName` in `run/etc/ecpds/mover/ecmwf.properties`.
+If you change the Mover's login `hostName` or `root`, also set
+`ecaccess.hostName` to that identity; the Master uses it to check registration.
 
 Generated secrets persist across launches and are excluded from Git. For existing
 database data or keystores, follow the current-password import instructions in
@@ -107,7 +134,35 @@ To open the OpenECPDS project in Eclipse:
   Eclipse will automatically detect the project files.
 - Once the project is detected, click **Finish** to complete the import.
 
-After dependency changes, select the root project and `ecpds-core`, then choose
+The **OpenECPDS Monitor Server** launch selects `open-ecpds`, like the Master and
+Mover launches. Its automatically activated `eclipse-m2e` profile includes the
+Spring Monitor sources from `ecpds-monitor/src/main/java`, the JSP resources and
+the Spring/Jakarta dependencies. A separately imported Monitor project is not
+required for this launch. After updating an existing workspace, run
+**Maven → Update Project...** on `open-ecpds` and **Project → Clean...** to rebuild
+the Monitor classes and copy its resources.
+Keep `src/main/resources` on the root project's Java build path: it supplies the
+Monitor message bundle and transfer-option definitions. A missing message bundle
+can break the authenticated landing page even when login itself succeeds.
+The Monitor launch includes the project's classes and Maven dependencies. If an
+existing launch still omits Spring dependencies, use **Restore Default Entries**
+on its **Classpath** tab; do not configure an empty custom classpath.
+The Eclipse Monitor launch sets `ecpds.monitor.webResources` to
+`ecpds-monitor/src/main/webapp` in the checkout so JSPs are read directly from
+source, without relying on Eclipse resource copying. Packaged deployments leave
+this property unset and use the web resources embedded in the Monitor JAR.
+It also sets `ecaccess.hostName=ecpds-monitor` so the generated registration
+credential matches the local Monitor service identity. If you override
+`[Login] hostName` or `root`, keep the registered identity consistent with
+`ecaccess.hostName`; otherwise the Master rejects registration.
+For local IDE use, set `[MonitorPlugin] listenAddress=127.0.0.1` in
+`run/etc/ecpds/monitor/ecmwf.properties`. The registration identity is not a local
+bind address; Docker service names such as `ecpds-monitor` need not resolve on
+the IDE host. The Monitor then listens on `https://localhost:3443` with the
+default IDE port.
+
+After dependency changes, select the root project (and `ecpds-core` or
+`ecpds-monitor` if imported separately), then choose
 **Maven → Update Project...** (++alt+f5++). The root project's automatically
 activated `eclipse-m2e` profile supplies its IDE dependencies; `ecpds-core` uses
 its own dependency list. If unresolved imports remain after the update, use

@@ -4,6 +4,7 @@
     "dockerfile": "Dockerfile"
   },
   "initializeCommand": "mkdir -p \"$HOME/.aws\" && { [ -f \"$HOME/.aws/credentials\" ] || cp .devcontainer/.aws-credentials \"$HOME/.aws/credentials\"; }",
+  "postCreateCommand": "python3 scripts/dev-secrets.py < /dev/null",
   "remoteUser": "root",
   "remoteEnv": {
     "DOCKER_HOST_WORKSPACE": "${localWorkspaceFolder}",

@@ -39,7 +39,7 @@
     }
 
     async function request(context, operation) {
-        if (context.busy) return;
+        if (context.busy || context.confirming) return;
         const requestedReference = context.reference;
         const options = { credentials: 'same-origin', cache: 'no-store', redirect: 'error' };
         if (operation !== 'REFRESH') {
@@ -49,9 +49,15 @@
                 password.focus();
                 return;
             }
-            if (operation === 'DISCARD' && !window.confirm('Discard this pending replacement?')) return;
-            if (operation === 'DRAIN' && !window.confirm(
-                'Fence legacy connections for this Host across the fleet? This persists across restart and cannot be undone here.')) return;
+            const warning = operation === 'DISCARD' ? 'Discard this pending replacement?'
+                : operation === 'DRAIN' ? 'Fence legacy connections for this Host across the fleet? This persists across restart and cannot be undone here.'
+                : null;
+            if (warning) {
+                context.confirming = true;
+                try { if (!await ecpdsConfirm(warning)) return; }
+                finally { context.confirming = false; }
+                if (active !== context || context.busy || context.reference !== requestedReference) return;
+            }
             const hours = Number(grace?.value ?? 24);
             if (operation === 'STAGE' && (!Number.isInteger(hours) || hours < 1 || hours > 720)) {
                 status.textContent = 'Choose a whole number of retirement hours from 1 to 720.';
@@ -149,16 +155,18 @@
     }
 
     modal.addEventListener('show.bs.modal', event => {
+        if (modal.dataset.ecpdsConfirmSuspended === 'true') return;
         const host = event.relatedTarget?.dataset.rotationHost;
         if (!/^[1-9]\d*$/.test(host || '')) {
             event.preventDefault();
             return;
         }
         const destination = encodeURIComponent(modal.dataset.destination);
-        active = { url: `/do/transfer/destination/passwordRotation/${destination}/${host}` };
+        active = { url: `${modal.dataset.context || ''}/do/transfer/destination/passwordRotation/${destination}/${host}` };
         request(active, 'REFRESH');
     });
     modal.addEventListener('hide.bs.modal', () => {
+        if (modal.dataset.ecpdsConfirmSuspended === 'true') return;
         active = null;
         password.value = '';
         render('');

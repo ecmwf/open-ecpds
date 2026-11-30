@@ -26,13 +26,12 @@ package ecmwf.ecpds.master.plugin.http;
  * @since 2024-07-01
  */
 
-import java.io.File;
 import java.io.IOException;
 import java.rmi.RemoteException;
-import java.security.cert.X509Certificate;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 import javax.management.AttributeNotFoundException;
 import javax.management.MBeanAttributeInfo;
@@ -40,21 +39,10 @@ import javax.management.MBeanException;
 import javax.management.MBeanInfo;
 import javax.management.MBeanOperationInfo;
 import javax.management.timer.Timer;
-import javax.servlet.DispatcherType;
-import javax.servlet.Filter;
-import javax.servlet.FilterChain;
-import javax.servlet.FilterConfig;
-import javax.servlet.ServletException;
-import javax.servlet.ServletRequest;
-import javax.servlet.ServletResponse;
-import javax.servlet.annotation.WebFilter;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
-import org.eclipse.jetty.ee8.servlet.FilterHolder;
-import org.eclipse.jetty.ee8.webapp.WebAppContext;
 import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
 import org.eclipse.jetty.ee10.servlet.ServletHolder;
-import org.eclipse.jetty.ee8.websocket.server.config.JettyWebSocketServletContainerInitializer;
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.alpn.server.ALPNServerConnectionFactory;
 import org.eclipse.jetty.http2.server.HTTP2ServerConnectionFactory;
@@ -87,7 +75,6 @@ import ecmwf.common.security.HttpCertificateProvider;
 import ecmwf.common.security.Tools;
 import ecmwf.common.technical.Cnf;
 import ecmwf.common.version.Version;
-import ecmwf.ecpds.master.plugin.http.model.users.User;
 import ecmwf.ecpds.master.ChangeHostEvent;
 import ecmwf.ecpds.master.DataBaseInterface;
 import ecmwf.ecpds.master.DataTransferEvent;
@@ -123,7 +110,8 @@ public final class HttpPlugin extends PluginThread implements HandlerReceiver, H
     private StatisticsHandler statisticsHandler = null;
 
     /** The eventHandler. */
-    private EventHandler eventHandler = null;
+    private volatile EventHandler eventHandler = null;
+    private final ReentrantReadWriteLock eventHandlerLock = new ReentrantReadWriteLock(true);
 
     /** The active SslContextFactory – kept for certificate hot-reload. */
     private SslContextFactory.Server sslContextFactory = null;
@@ -227,51 +215,9 @@ public final class HttpPlugin extends PluginThread implements HandlerReceiver, H
             ecpdsApplication.getSingletons().forEach(jerseyConfig::register);
             final var ecpds = new ServletContextHandler("/ecpds", ServletContextHandler.NO_SESSIONS);
             ecpds.addServlet(new ServletHolder(new org.glassfish.jersey.servlet.ServletContainer(jerseyConfig)), "/*");
-            // War deployer for monitor
-            final var monitor = new WebAppContext();
-            monitor.setContextPath("/");
-            monitor.setMaxFormContentSize(Cnf.at("MonitorPlugin", "maxFormContentSize", 200_000));
-            monitor.setParentLoaderPriority(false);
-            monitor.setAllowDuplicateFragmentNames(false);
-            monitor.setAttribute("ecpds.HttpPlugin", this);
-            monitor.setWar(new File(jettyHome).getAbsolutePath());
-            monitor.setExtractWAR(false);
-            monitor.addFilter(new FilterHolder(new AccessRestrictionFilter()), "/*",
-                    EnumSet.of(DispatcherType.REQUEST));
-            JettyWebSocketServletContainerInitializer.configure(monitor, (_, wsContainer) -> {
-                _log.debug("Configuring WebSocket container");
-                wsContainer.setMaxTextMessageSize(1_048_576); // 1 MB
-                wsContainer.addMapping("/ws/ai", (req, _) -> {
-                    _log.debug("WebSocket request from {}", req.getRemoteSocketAddress());
-                    var httpSession = req.getHttpServletRequest().getSession(false);
-                    if (httpSession == null || getAuthenticatedUser(httpSession) == null) {
-                        _log.warn("WebSocket connection rejected: no authenticated user");
-                        return null; // reject connection
-                    }
-                    return new AssistantWebSocket(httpSession);
-                });
-                wsContainer.addMapping("/ws/globe", (req, _) -> {
-                    _log.debug("WebSocket request from {}", req.getRemoteSocketAddress());
-                    var httpSession = req.getHttpServletRequest().getSession(false);
-                    final var user = httpSession == null ? null : getAuthenticatedUser(httpSession);
-                    // A session existing is not enough on its own (e.g. an anonymous visit to the login page
-                    // already creates one): require an authenticated user, AND the same page-level authorisation
-                    // enforced by GetGlobeDisplayAction/PDSAction for /do/monitoring/globe, so this WebSocket can
-                    // never expose live transfer data to a user who could not otherwise open the globe page itself.
-                    if (user == null || !hasMonitoringAccess(user)) {
-                        _log.warn("WebSocket connection rejected: no authenticated/authorised user");
-                        return null; // reject connection
-                    }
-                    return new GlobeWebSocket();
-                });
-            });
-            final var sessionHandler = monitor.getSessionHandler();
-            sessionHandler.setMaxInactiveInterval(-1);
-            final var cookieconfig = sessionHandler.getSessionCookieConfig();
-            cookieconfig.setName(Cnf.at("MonitorPlugin", "cookie", "ecpds" + httpsPort));
-            cookieconfig.setHttpOnly(true);
-            cookieconfig.setSecure(true);
-            cookieconfig.setMaxAge(-1);
+            final var monitor = createSpringMonitorHandler(jettyHome,
+                    Cnf.at("MonitorPlugin", "cookie", "ecpds" + httpsPort),
+                    Cnf.at("MonitorPlugin", "maxFormContentSize", 200_000));
             // Resources (static assets from htdocs/resources/ — served before the monitor
             // WebAppContext so that /assets/*, /bootstrap/*, etc. are found here rather than
             // causing a 404 from the DefaultServlet (which looks in htdocs/ docroot only).
@@ -323,7 +269,7 @@ public final class HttpPlugin extends PluginThread implements HandlerReceiver, H
             rewrite.addRule(getRule("*", "X-Frame-Options", "SAMEORIGIN"));
             rewrite.addRule(getRule("*", "Strict-Transport-Security", "max-age=31536000;includeSubDomains"));
             final var handlers = new Handler.Sequence(
-                    List.of(ecpds, globeImageryContext, globeLabelsContext, resource, monitor.get()));
+                    List.of(ecpds, globeImageryContext, globeLabelsContext, resource, monitor));
             rewrite.setHandler(handlers);
             httpServer.setHandler(rewrite);
             // Create HTTPS listener
@@ -348,6 +294,7 @@ public final class HttpPlugin extends PluginThread implements HandlerReceiver, H
                         "HttpPlugin SSL: keyStore from [HttpPlugin]={}, fallback [Security].SSLKeyStore={} → using {}",
                         localPath, Cnf.at("Security", "SSLKeyStore"), storePath);
             }
+
             // Auto-generate a self-signed certificate if none exists yet
             try {
                 CertificateManager.ensureSelfSigned(storePath, storePassword,
@@ -448,90 +395,16 @@ public final class HttpPlugin extends PluginThread implements HandlerReceiver, H
         return started;
     }
 
-    /**
-     * The Class AccessRestrictionFilter.
-     */
-    @WebFilter("/*")
-    public static class AccessRestrictionFilter implements Filter {
-
-        /**
-         * Inits the.
-         *
-         * @param filterConfig
-         *            the filter config
-         *
-         * @throws ServletException
-         *             the servlet exception
-         */
-        @Override
-        public void init(final FilterConfig filterConfig) throws ServletException {
-            // No initialization needed
-        }
-
-        /**
-         * Do filter.
-         *
-         * @param request
-         *            the request
-         * @param response
-         *            the response
-         * @param chain
-         *            the chain
-         *
-         * @throws IOException
-         *             Signals that an I/O exception has occurred.
-         * @throws ServletException
-         *             the servlet exception
-         */
-        @Override
-        public void doFilter(final ServletRequest request, final ServletResponse response, final FilterChain chain)
-                throws IOException, ServletException {
-            chain.doFilter(request, response);
-        }
-
-        /**
-         * Destroy.
-         */
-        @Override
-        public void destroy() {
-            // No cleanup needed
-        }
-    }
-
-    /**
-     * Gets the authenticated {@link User} stored in the given HTTP session by {@code LoginAction} upon login, or
-     * {@code null} if the session belongs to an anonymous visitor (e.g. someone who only loaded the login page, which
-     * creates a session before any credentials are checked). Used to gate WebSocket upgrades ({@code /ws/ai},
-     * {@code /ws/globe}), since merely having an HTTP session is not sufficient proof of authentication.
-     *
-     * @param httpSession
-     *            the http session
-     *
-     * @return the authenticated user, or null
-     */
-    private static User getAuthenticatedUser(final javax.servlet.http.HttpSession httpSession) {
-        final var attribute = httpSession.getAttribute(User.SESSION_KEY);
-        return attribute instanceof final User user ? user : null;
-    }
-
-    /**
-     * Whether the given (already authenticated) user is authorised to access the "Live Earth" globe page, mirroring
-     * exactly the check {@code PDSAction}/{@code GetGlobeDisplayAction} perform for {@code /do/monitoring/globe} before
-     * serving the page itself - so this WebSocket can never expose live transfer data to a user who could not otherwise
-     * open the page.
-     *
-     * @param user
-     *            the user
-     *
-     * @return true, if the user has access
-     */
-    private static boolean hasMonitoringAccess(final User user) {
-        try {
-            return user.hasAccess("/do/monitoring/globe");
-        } catch (final Exception e) {
-            _log.warn("Could not check monitoring access for user '{}'", user.getUid(), e);
-            return false;
-        }
+    private Handler createSpringMonitorHandler(final String home, final String cookieName, final int maxFormContentSize)
+            throws Exception {
+        final var bootstrap = Class.forName("ecmwf.ecpds.master.plugin.http.spring.SpringMonitorBootstrap", true,
+                HttpPlugin.class.getClassLoader());
+        final var factory = bootstrap.getMethod("createStandalone", String.class, String.class, int.class,
+                HttpPlugin.class);
+        final var handler = factory.invoke(null, home, cookieName, maxFormContentSize, this);
+        if (!(handler instanceof Handler springHandler))
+            throw new IllegalStateException("Spring Monitor bootstrap returned an invalid Jetty handler");
+        return springHandler;
     }
 
     /**
@@ -721,7 +594,20 @@ public final class HttpPlugin extends PluginThread implements HandlerReceiver, H
      */
     @Override
     public void registerEventHandler(final EventHandler eventHandler) {
-        this.eventHandler = eventHandler;
+        final var lock = eventHandlerLock.writeLock();
+        try {
+            if (!lock.tryLock(30, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Timed out waiting for Monitor events to finish");
+            }
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for Monitor events to finish", e);
+        }
+        try {
+            this.eventHandler = eventHandler;
+        } finally {
+            lock.unlock();
+        }
     }
 
     /**
@@ -929,10 +815,17 @@ public final class HttpPlugin extends PluginThread implements HandlerReceiver, H
      */
     @Override
     public void handle(final PluginEvent<?> event) {
-        if (eventHandler != null) {
-            eventHandler.handle(event);
-        } else {
-            _log.warn("MonitoringEventHandler not registered!");
+        final var lock = eventHandlerLock.readLock();
+        lock.lock();
+        try {
+            final var handler = eventHandler;
+            if (handler != null) {
+                handler.handle(event);
+            } else {
+                _log.warn("MonitoringEventHandler not registered!");
+            }
+        } finally {
+            lock.unlock();
         }
     }
 
@@ -983,7 +876,10 @@ public final class HttpPlugin extends PluginThread implements HandlerReceiver, H
                 protected boolean handle(final org.eclipse.jetty.server.Response response, final Callback callback)
                         throws Exception {
                     try {
-                        final var certs = (X509Certificate[]) getAttribute("jakarta.servlet.request.X509Certificate");
+                        // Servlet certificate attributes are not populated until after this core rewrite handler.
+                        final var tls = getAttribute(org.eclipse.jetty.io.EndPoint.SslSessionData.ATTRIBUTE);
+                        final var certs = tls instanceof org.eclipse.jetty.io.EndPoint.SslSessionData data
+                                ? data.peerCertificates() : null;
                         if (certs != null && certs.length > 0) {
                             final var domain = certs[0].getSubjectX500Principal().getName();
                             final var userId = getUserNameFromDomain(domain);

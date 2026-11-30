@@ -1131,9 +1131,21 @@ final class DataBaseProxy implements DataBaseInterface {
         if (destinationName == null) {
             throw new DataBaseException("Invalid parameter(s) for setDestinationMetaValues");
         }
+
         final var monitor = new MonitorCall("setDestinationMetaValues(" + destinationName + ")");
         dataBaseInterface.setDestinationMetaValues(destinationName, values);
         monitor.done();
+    }
+
+    @Override
+    public String updateDestinationMetaValues(final String destinationName, final Collection<Integer> fields,
+            final Collection<DestinationMetaValue> values, final String revision, final String key)
+            throws DataBaseException, RemoteException {
+        if (destinationName == null || fields == null || values == null || revision == null || key == null
+                || !revision.matches("[0-9a-f]{64}") || key.isEmpty()) {
+            throw new DataBaseException("Invalid parameter(s) for updateDestinationMetaValues");
+        }
+        return dataBaseInterface.updateDestinationMetaValues(destinationName, fields, values, revision, key);
     }
 
     /**

@@ -1257,6 +1257,10 @@ public interface DataBaseInterface extends Remote {
     void setDestinationMetaValues(String destinationName, Collection<DestinationMetaValue> values)
             throws DataBaseException, RemoteException;
 
+    String updateDestinationMetaValues(String destinationName, Collection<Integer> fields,
+            Collection<DestinationMetaValue> values, String revision, String key)
+            throws DataBaseException, RemoteException;
+
     /**
      * Replaces all metadata values for a destination, after checking that the given user is authorised.
      *
