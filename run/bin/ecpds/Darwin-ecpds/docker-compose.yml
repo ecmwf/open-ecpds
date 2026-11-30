@@ -83,23 +83,6 @@ services:
     networks:
       - backbone
 
-  # The AI backend (Ollama) provides language model capabilities for OpenECPDS
-  ai:
-    profiles: ["ai"]   # <-- disabled unless profile is enabled
-    container_name: ai
-    hostname: ecpds-ai
-    image: ${ECPDS_REPOSITORY:-open-ecpds}/ai:${TAG:-latest}
-    restart: unless-stopped
-    ports:
-      - "11434:11434" # Ollama API port
-    environment:
-      # Optional: limit memory/threads if desired
-      OLLAMA_MAX_MEMORY: 10g
-    volumes:
-      - "${ECPDS_ROOT_PATH:-}/var/lib/ecpds/ai:/var/lib/ai" # persistent models & metadata
-    networks:
-      - backbone
-
   # The OpenECPDS Master-Server (backend) implements the business logic of the application
   # Also check the following configuration file: 'etc/ecpds/master/ecmwf.properties'
   master:
@@ -200,6 +183,8 @@ services:
       LOG_LEVEL: debug
       # Password to unlock the 'etc/ecpds/monitor/ecpds-monitor.pfx' keystore
       KEYSTORE_PASSWORD: ${KEYSTORE_PASSWORD:-}
+      # Shared authentication for Monitor-to-Mover downloads
+      CLI_SHARED_SECRET: ${CLI_SHARED_SECRET:-}
       # Personalisation of monitoring web interface
       MONITOR_NICKNAME: "PDS"
       MONITOR_TITLE: "Personal Data Store"

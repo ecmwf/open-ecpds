@@ -32,11 +32,6 @@ RUN python3 -m pip install mkdocs mkdocs-material mkdocs-minify-plugin ghp-impor
 RUN python3 -m pip install playwright pillow && \
     playwright install chromium
 
-# Declare build argument for Ollama model names
-ENV OLLAMA_FAST_MODEL_NAME=qwen2.5:7b-instruct-q4_K_M
-ENV OLLAMA_DEEP_MODEL_NAME=llama3.1:70b-instruct-q4_K_M
-ENV OLLAMA_EMBD_MODEL_NAME=mxbai-embed-large
-
 # Install SDKMAN for GraalVM and Java
 ENV SDKMAN_DIR=/root/.sdkman
 ENV SDKMAN_MAVEN=3.9.9

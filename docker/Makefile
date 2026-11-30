@@ -55,7 +55,7 @@ ARCH ?= $(NATIVE_ARCH)
 HTTPS_ACCESS := $(shell curl -s --max-time 2 -I https://google.com | sed 's/^[^ ]*  *\([0-9]\).*/\1/; 1q')
 
 # Output the help for each task
-.PHONY: help all get-rpms get-licenses build-db build-ai build-backend build build-sa get-sa get-cli build-cli get-hawtio build-hawtio images bk-images rm-images clean .clean login push push-dev push-sa push-cli push-native push-sa-native push-cli-native manifest sa-manifest cli-manifest info
+.PHONY: help all get-rpms get-licenses build-db build-backend build build-sa get-sa get-cli build-cli get-hawtio build-hawtio images bk-images rm-images clean .clean login push push-dev push-sa push-cli push-native push-sa-native push-cli-native manifest sa-manifest cli-manifest info
 .PHONY: build-java build-openbao .checkcr .check-docker-release .check-native-release .push .push-native .manifest .build .get-rpm .https-access
 
 # Display help by default
@@ -108,9 +108,6 @@ build-db: .https-access ## Build database image for VS Code and Eclipse debuggin
 build-openbao: ## Build the optional OpenBao credential vault image
 	$(DOCKER) build --platform linux/$(ARCH) -t $(OPENBAO_IMAGE) ecpds/openbao
 
-build-ai: .https-access ## Build AI images for VS Code and Eclipse debugging/running
-	@$(MAKE) .build app=ai tag=$(TAG)
-
 build-java: .https-access ## Build the GraalVM base image
 	@$(MAKE) .build app=java tag=graalvm
 
@@ -129,7 +126,7 @@ build-hawtio: .https-access get-hawtio ## Build the Hawtio JMX web console image
 	fi; \
 	$(MAKE) .build app=hawtio tag=$(TAG) ARCH=$$java_arch
 
-build: build-db build-ai ## Build database, AI, Java, and service images
+build: build-db ## Build database, Java, and service images
 	@$(MAKE) .build app=java tag=graalvm
 	@$(MAKE) .build app=mover tag=$(TAG)
 	@$(MAKE) .build app=master tag=$(TAG)
@@ -173,9 +170,6 @@ build-cli: .https-access get-cli ## Build the ecpds CLI image
 	$(DOCKER) build $(BUILD_OPTS) \
 		--platform linux/$(ARCH) \
 		--build-arg SDKMAN_JDK=$(SDKMAN_JDK) \
-		--build-arg OLLAMA_FAST_MODEL_NAME=$(OLLAMA_FAST_MODEL_NAME) \
-		--build-arg OLLAMA_DEEP_MODEL_NAME=$(OLLAMA_DEEP_MODEL_NAME) \
-		--build-arg OLLAMA_EMBD_MODEL_NAME=$(OLLAMA_EMBD_MODEL_NAME) \
 		--build-arg TAG=$(tag) \
 		--label "app=$(app)" \
 		--label "tag=$(tag)" \
@@ -222,7 +216,6 @@ login: .checkcr ## Log in to the CR registry (according to '../.settings/.cr-cre
 
 push: .checkcr ## Push locally-built service images to CR as single-arch (no manifest)
 	@$(MAKE) .push app=database tag=$(TAG)
-	@$(MAKE) .push app=ai tag=$(TAG)
 	@$(MAKE) .push app=mover tag=$(TAG)
 	@$(MAKE) .push app=master tag=$(TAG)
 	@$(MAKE) .push app=monitor tag=$(TAG)
@@ -240,7 +233,6 @@ push-dev: .checkcr ## Push the locally-built development image to CR [ARCH=amd64
 push-native: .check-native-release .https-access .checkcr ## Build and push native arch image to CR with arch suffix (step 1 of 2-machine multi-arch workflow)
 	@$(MAKE) get-rpms
 	@$(MAKE) .push-native app=database tag=$(TAG)
-	@$(MAKE) .push-native app=ai tag=$(TAG)
 	@$(MAKE) .push-native app=java tag=graalvm
 	@$(MAKE) .push-native app=mover tag=$(TAG)
 	@$(MAKE) .push-native app=master tag=$(TAG)
@@ -256,7 +248,6 @@ push-cli-native: .check-native-release .https-access .checkcr ## Build and push 
 
 manifest: .checkcr ## Combine arch-specific images into a multi-arch manifest on CR (step 2 of 2-machine multi-arch workflow)
 	@$(MAKE) .manifest app=database tag=$(TAG)
-	@$(MAKE) .manifest app=ai tag=$(TAG)
 	@$(MAKE) .manifest app=java tag=graalvm
 	@$(MAKE) .manifest app=mover tag=$(TAG)
 	@$(MAKE) .manifest app=master tag=$(TAG)
@@ -292,9 +283,6 @@ cli-manifest: .checkcr ## Combine arch-specific CLI images into a multi-arch man
 		--platform linux/$(ARCH) \
 		--provenance=false \
 		--build-arg SDKMAN_JDK=$(SDKMAN_JDK) \
-		--build-arg OLLAMA_FAST_MODEL_NAME=$(OLLAMA_FAST_MODEL_NAME) \
-		--build-arg OLLAMA_DEEP_MODEL_NAME=$(OLLAMA_DEEP_MODEL_NAME) \
-		--build-arg OLLAMA_EMBD_MODEL_NAME=$(OLLAMA_EMBD_MODEL_NAME) \
 		--build-arg TAG=$(tag) \
 		--label "app=$(app)" \
 		--label "tag=$(tag)" \

@@ -153,26 +153,6 @@ are separate from the JDK distribution license.
 
 ---
 
-## Search & Indexing
-
-| Library | Version | License | Purpose |
-|---|---|---|---|
-| [Apache Lucene Core](https://lucene.apache.org/) | 9.10.x | Apache 2.0 | Full-text search index for transfers and metadata |
-| [Apache Lucene Query Parser](https://lucene.apache.org/) | 9.10.x | Apache 2.0 | Lucene query parsing |
-| [Apache Lucene Analysis](https://lucene.apache.org/) | 9.10.x | Apache 2.0 | Text analysis and tokenisation for Lucene |
-
----
-
-## AI / LLM Integration
-
-| Library | Version | License | Purpose |
-|---|---|---|---|
-| [LangChain4j](https://github.com/langchain4j/langchain4j) | 0.35.x | Apache 2.0 | LLM integration framework |
-| [LangChain4j Core](https://github.com/langchain4j/langchain4j) | 0.35.x | Apache 2.0 | LangChain4j core API |
-| [LangChain4j Ollama](https://github.com/langchain4j/langchain4j) | 0.35.x | Apache 2.0 | Ollama local LLM backend integration |
-
----
-
 ## Monitor UI (Web Framework)
 
 | Library | Version | License | Purpose |

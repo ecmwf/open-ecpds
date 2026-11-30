@@ -19,7 +19,6 @@
 package ecmwf.ecpds.master.plugin.http.spring.monitoring;
 
 import java.util.function.Supplier;
-import java.util.function.Function;
 
 import jakarta.servlet.http.HttpSession;
 
@@ -40,20 +39,13 @@ public final class MonitorWebSocketConfiguration {
     }
 
     public static void configure(final ServletContextHandler context) {
-        configure(context, GlobeWebSocketAdapter::new, AssistantWebSocketAdapter::new);
+        configure(context, GlobeWebSocketAdapter::new);
     }
 
     static void configure(final ServletContextHandler context,
-            final Supplier<Session.Listener.AutoDemanding> socketFactory,
-            final Function<HttpSession, Session.Listener.AutoDemanding> assistantFactory) {
+            final Supplier<Session.Listener.AutoDemanding> socketFactory) {
         JettyWebSocketServletContainerInitializer.configure(context, (servletContext, container) -> {
             container.setMaxTextMessageSize(1_048_576);
-            container.addMapping("/ws/ai", (upgrade, response) -> {
-                final var session = upgrade.getHttpServletRequest().getSession(false);
-                final var attribute = authenticated(session);
-                return attribute instanceof User user && !MonitorAccess.isAnonymous(user)
-                        ? MonitorSocketSessions.bind(session, user, () -> assistantFactory.apply(session)) : null;
-            });
             container.addMapping("/ws/globe", (upgrade, response) -> {
                 final var request = upgrade.getHttpServletRequest();
                 final var session = request.getSession(false);
