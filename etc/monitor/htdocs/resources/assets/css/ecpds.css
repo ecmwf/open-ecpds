@@ -1635,11 +1635,6 @@ img[src*="/assets/icons/"] {
     z-index: 1060 !important;
 }
 
-/* AI chat — keep above Bootstrap modals */
-#ai-chat-open, #ai-chat-widget {
-    z-index: 1070 !important;
-}
-
 /* ---- Help content (getHelpHtmlContent) ---- */
 .help-content { padding: 0.4rem 0.6rem; font-size: 0.78rem; }
 .help-title {

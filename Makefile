@@ -28,7 +28,6 @@ IMAGE_NAME := open-ecpds/dev:$(ARCH)
 CONTAINER_NAME := open-ecpds-dev-$(ARCH)
 WORKDIR := /workspaces/$(PROJECT_NAME)
 DB_DATA_DIR := run/var/lib/ecpds/database
-AI_DATA_DIR := run/var/lib/ecpds/ia
 DOCS_HOST ?= 0.0.0.0
 DOCS_PORT ?= 8000
 # Host-side port published for the docs preview. Kept at DOCS_PORT for the
@@ -150,7 +149,7 @@ build-dev-image = cd .devcontainer && $(DOCKER) build --platform linux/$(ARCH) -
 # Conditional targets based on the environment
 .PHONY: help dev dev-pull .dev-cntnr .run login rm-dev git-publish git-merge \
         get-geodb get-licenses build build-sa build-cli cr-login push push-dev push-sa push-cli push-native push-sa-native push-cli-native manifest sa-manifest cli-manifest release-tools \
-        dev-secrets start-db stop-db start-openbao stop-openbao start-ai stop-ai start-hawtio stop-hawtio start-otel stop-otel logs-otel start-backend stop-backend \
+        dev-secrets start-db stop-db start-openbao stop-openbao start-hawtio stop-hawtio start-otel stop-otel logs-otel start-backend stop-backend \
         docs docs-embed docs-screenshots docs-preview docs-publish \
         clean info
 
@@ -228,14 +227,13 @@ rm-dev: ## Stop the development container, then remove both its container and im
 	if [ "$$state" = "running" ]; then $(DOCKER) stop $(CONTAINER_NAME); fi; \
 	$(DOCKER) rm $(CONTAINER_NAME)
 	@$(DOCKER) rmi $(IMAGE_NAME)
-	@if [ -d "$(DOCKER_HOST_WORKSPACE)/$(DB_DATA_DIR)" ] || [ -d "$(DOCKER_HOST_WORKSPACE)/$(AI_DATA_DIR)" ]; then \
+	@if [ -d "$(DOCKER_HOST_WORKSPACE)/$(DB_DATA_DIR)" ]; then \
 		echo ""; \
 		echo "Note: local service data directories still exist:"; \
 		[ -d "$(DOCKER_HOST_WORKSPACE)/$(DB_DATA_DIR)" ] && echo "  $(DB_DATA_DIR)"; \
-		[ -d "$(DOCKER_HOST_WORKSPACE)/$(AI_DATA_DIR)" ] && echo "  $(AI_DATA_DIR)"; \
 		read -p "Delete them too? (y/N) " answer; \
 		if [ "$$answer" = "y" ] || [ "$$answer" = "Y" ]; then \
-			rm -rf "$(DOCKER_HOST_WORKSPACE)/$(DB_DATA_DIR)" "$(DOCKER_HOST_WORKSPACE)/$(AI_DATA_DIR)"; \
+			rm -rf "$(DOCKER_HOST_WORKSPACE)/$(DB_DATA_DIR)"; \
 			mkdir -p "$(DOCKER_HOST_WORKSPACE)/$(DB_DATA_DIR)"; \
 			printf '# Ignore everything in this directory\n*\n# Except this file\n!.gitignore\n' \
 				> "$(DOCKER_HOST_WORKSPACE)/$(DB_DATA_DIR)/.gitignore"; \
@@ -398,26 +396,6 @@ logs-otel: ## Follow decoded logs, traces and metrics received by the test Colle
 	@$(call check-docker)
 	@$(DOCKER) logs --follow ecpds-otel
 
-start-ai: ## Build and start the AI service (~)
-	@$(call check-docker)
-	@if [ -d "$(AI_DATA_DIR)" ] && find "$(AI_DATA_DIR)" -mindepth 1 -print -quit | grep -q .; then \
-		echo "WARNING: AI data already exists in '$(AI_DATA_DIR)'."; \
-		echo "If you keep it, preloaded models will NOT be pulled again."; \
-		read -p "Delete existing AI data and reinitialize? (y/N) " answer; \
-		if [ "$$answer" = "y" ] || [ "$$answer" = "Y" ]; then \
-			echo "Deleting existing AI data..."; \
-			rm -rf $(AI_DATA_DIR)/*; \
-		else \
-			echo "Keeping existing AI data..."; \
-		fi \
-	fi
-	@cd docker && $(MAKE) build-ai
-	@cd run/bin/ecpds && $(MAKE) up svc=ai
-
-stop-ai: ## Stop the AI service (~)
-	@$(call check-docker)
-	@cd run/bin/ecpds && $(MAKE) down svc=ai
-
 start-hawtio: ## Build and start the Hawtio JMX web console, with its integrated Basic Auth gateway (~)
 	@$(call check-docker)
 	@cd docker && $(MAKE) build-hawtio
@@ -437,12 +415,10 @@ stop-hawtio: ## Stop the Hawtio JMX web console and its integrated gateway (~)
 	@$(call check-docker)
 	@cd run/bin/ecpds && $(MAKE) down svc=hawtio
 
-start-backend: ## Build and start both database and AI services (~)
+start-backend: ## Build and start the development database (~)
 	@$(MAKE) start-db
-	@$(MAKE) start-ai
 
-stop-backend: ## Stop both database and AI services (~)
-	@$(MAKE) stop-ai
+stop-backend: ## Stop the development database (~)
 	@$(MAKE) stop-db
 
 # ─── Documentation ────────────────────────────────────────────────────────────
@@ -547,8 +523,6 @@ info: ## Output the configuration
 	@printf "$(GREEN)── Local services ───────────────────────────$(RESET)\n"
 	@printf "  %-24s %s\n" "DB data dir:" \
 		"$(if $(wildcard $(DB_DATA_DIR)/ecpds),$(DB_DATA_DIR) (exists),$(DB_DATA_DIR) (not initialised))"
-	@printf "  %-24s %s\n" "AI data dir:" \
-		"$(if $(wildcard $(AI_DATA_DIR)/*),$(AI_DATA_DIR) (exists),$(AI_DATA_DIR) (empty or absent))"
 	@printf "\n"
 	@printf "$(GREEN)── Toolchain (inside container only) ────────$(RESET)\n"
 	@if [ -n "$(IN_DEV_CONTAINER)" ]; then \

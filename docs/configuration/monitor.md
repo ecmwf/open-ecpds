@@ -109,29 +109,6 @@ content, not a path.
 
 <!-- BEGIN PROPERTY CATALOGUE -->
 
-### [AssistantService]
-
-Optional document-grounded assistant and Ollama models. Paths select the document corpus and local RAG index; model names must exist on the configured Ollama service. Listing these settings does not deploy a model server.
-
-| Option | Code fallback when absent | Shipped value | Reader |
-|--------|---------------------------|---------------|--------|
-| `baseUrl` | `http://localhost:11434` | - | [AssistantService:180](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L180) |
-| `checkAnswerGroundedInDocs` | `true` | - | [AssistantService:112](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L112) |
-| `deepModelMaxChars` | `-1` | - | [AssistantService:105](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L105) |
-| `deepModelName` | `llama3.1:70b-instruct-q4_K_M` | - | [AssistantService:182](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L182) |
-| `docsPath` | `.` | - | [AssistantService:184](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L184) |
-| `embeddingBatchSize` | `64` | - | [AssistantService:104](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L104) |
-| `embeddingModelName` | `mxbai-embed-large` | - | [AssistantService:183](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L183) |
-| `fastModelName` | `qwen2.5:7b-instruct-q4_K_M` | - | [AssistantService:181](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L181) |
-| `filter` | `.md` | - | [AssistantService:185](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L185) |
-| `includeSegmentTitlesOrFilenames` | `false` | - | [AssistantService:108](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L108) |
-| `indexPath` | `rag-index` | - | [AssistantService:217](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L217) |
-| `minTokenLengthForReranking` | `3` | - | [AssistantService:107](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L107) |
-| `rewritePromptWithFastModel` | `true` | - | [AssistantService:110](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L110) |
-| `rrfK` | `60` | - | [AssistantService:218](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L218) |
-| `streamingTimeout` | `180` ms (duration fallback) | - | [AssistantService:416](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L416) |
-| `topK` | `5` | - | [AssistantService:106](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ai/AssistantService.java#L106) |
-
 ### [CallBack]
 
 Exported callback endpoint. `serverFactory` and `clientFactory` are Java socket-factory classes. This section also accepts the named socket overrides described below.
