@@ -42,4 +42,16 @@ public final class MonitorException extends Exception {
     public MonitorException(final String message) {
         super(message);
     }
+
+    /**
+     * Instantiates a new monitor exception with its original cause.
+     *
+     * @param message
+     *            the message
+     * @param cause
+     *            the cause
+     */
+    public MonitorException(final String message, final Throwable cause) {
+        super(message, cause);
+    }
 }

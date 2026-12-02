@@ -254,14 +254,15 @@
             <div id="connectFtpCol" class="col-md-6">
               <div class="card h-100 border-success border-opacity-25">
                 <div class="card-header py-2 bg-success bg-opacity-10">
-                  <i class="bi bi-hdd-network-fill me-1 text-success"></i><strong class="small">FTP</strong>
+                  <i class="bi bi-hdd-network-fill me-1 text-success"></i><strong class="small" id="connectFtpLabel">FTP</strong>
                 </div>
                 <div class="card-body small">
-                  <p class="text-muted mb-2">Connect with any FTP client. Passive mode recommended.</p>
+                  <p class="text-muted mb-2" id="connectFtpMode">Connect with any FTP client. Passive mode recommended.</p>
                   <div class="mb-1"><span class="text-muted">Host: </span><code id="connectFtpHost"></code></div>
                   <div class="mb-1"><span class="text-muted">Port: </span><code id="connectFtpPort"></code></div>
                   <div class="mb-1"><span class="text-muted">Username: </span><code>${userid}</code></div>
                   <div class="mb-0"><span class="text-muted">Password: </span><span>any valid email address (e.g. <code>user@example.com</code>)</span></div>
+                  <div id="connectFtpExamples" class="mt-2"></div>
                 </div>
               </div>
             </div>
@@ -306,6 +307,9 @@
     data-s3-endpoint="${s3PublicEndpointUrl}"
     data-ftp-host="${ftpPublicHost}"
     data-ftp-port="${ftpPublicPort}"
+    data-ftps-host="${ftpsPublicHost}"
+    data-ftps-port="${ftpsPublicPort}"
+    data-ftps-enabled="${ftpsEnabled}"
     data-sftp-host="${sftpPublicHost}"
     data-sftp-port="${sftpPublicPort}"
     data-s3-enabled="${s3Enabled}"
@@ -354,7 +358,9 @@
     var host = window.location.hostname;
     // Remove disabled protocol cards immediately (before any other JS touches them)
     if (cfg.s3Enabled === 'false') { var el = document.getElementById('connectS3Col'); if (el) el.remove(); }
-    if (cfg.ftpEnabled === 'false') { var el = document.getElementById('connectFtpCol'); if (el) el.remove(); }
+    var disabledProtocols = (cfg.disabledProtocols || '').split(',').map(function(p) { return p.trim().toLowerCase(); });
+    var useFtps = cfg.ftpsEnabled === 'true' && disabledProtocols.indexOf('ftps') < 0;
+    if (cfg.ftpEnabled === 'false' && !useFtps) { var el = document.getElementById('connectFtpCol'); if (el) el.remove(); }
     if (cfg.sftpEnabled === 'false') { var el = document.getElementById('connectSftpCol'); if (el) el.remove(); }
     if (cfg.davEnabled === 'false') { var el = document.getElementById('connectDavCol'); if (el) el.remove(); }
     // Per-user disabled protocols (portal.disabledProtocols option): comma-separated list e.g. "ftp,sftp"
@@ -372,12 +378,17 @@
     var base = origin + '/ecpds/';
     var homeBase = cfg.httpsBase ? cfg.httpsBase.replace(/\/?$/, '/') : (base + 'home/${userid}/');
     var s3Endpoint = cfg.s3Endpoint || (origin + '${s3Path}');
-    var ftpHost = cfg.ftpHost || host;
-    var ftpPort = cfg.ftpPort || '${ftpPort}';
+    var ftpHost = (useFtps ? cfg.ftpsHost : '') || cfg.ftpHost || host;
+    var ftpPort = (useFtps ? cfg.ftpsPort : '') || cfg.ftpPort || '${ftpPort}';
     document.getElementById('connectHttpsUrl').textContent = homeBase;
     var s3UrlEl = document.getElementById('connectS3Url'); if (s3UrlEl) s3UrlEl.textContent = s3Endpoint;
     var ftpHostEl = document.getElementById('connectFtpHost'); if (ftpHostEl) ftpHostEl.textContent = ftpHost;
     var ftpPortEl = document.getElementById('connectFtpPort'); if (ftpPortEl) ftpPortEl.textContent = ftpPort;
+    var ftpLabel = document.getElementById('connectFtpLabel'); if (ftpLabel) ftpLabel.textContent = useFtps ? 'FTPS' : 'FTP';
+    var ftpMode = document.getElementById('connectFtpMode');
+    if (ftpMode && useFtps) ftpMode.textContent = 'Select explicit FTP over TLS. Require encrypted login and data connections, verify the server certificate, and use passive mode.';
+    var ftpExamples = document.getElementById('connectFtpExamples');
+    if (ftpExamples) copyBlock(ftpExamples, ['# Download a file (prompts for an email address)', 'curl ' + (useFtps ? '--ssl-reqd ' : '') + '--user ${userid} \\', '  ftp://' + ftpHost + ':' + ftpPort + '/DIR/FILE -o FILE'], true);
     var httpsEx = document.getElementById('connectHttpsExamples');
     copyBlock(httpsEx, ['# List a directory', 'curl ' + homeBase + 'DIR/']);
     copyBlock(httpsEx, ['# Download a file', 'curl \\', '  ' + homeBase + 'DIR/FILE -o FILE'], cfg.s3CanWrite !== 'true');
@@ -521,7 +532,7 @@
           var html = '<span class="badge rounded-pill border fw-normal ms-1 '
             + (remaining<=0 ? 'bg-danger-subtle text-danger-emphasis' : remaining<=2 ? 'bg-warning-subtle text-warning-emphasis' : 'bg-secondary-subtle text-secondary-emphasis')
             + '" data-bs-toggle="popover" data-bs-placement="bottom" data-bs-trigger="hover focus" tabindex="0"'
-            + ' data-bs-content="Number of active protocol sessions (HTTPS, S3, FTP, SFTP/SCP) for your account, against the configured maximum. A session is counted from authentication and released when it ends; short-lived operations such as individual S3 API calls open and close quickly. The counter is at least 1 while you are logged in. When the limit is reached, new connections will be refused."'
+            + ' data-bs-content="Number of active protocol sessions (HTTPS, S3, FTP/FTPS, SFTP/SCP) for your account, against the configured maximum. A session is counted from authentication and released when it ends; short-lived operations such as individual S3 API calls open and close quickly. The counter is at least 1 while you are logged in. When the limit is reached, new connections will be refused."'
             + ' style="cursor:default">';
           if(cur!=='') html += '<i class="bi bi-plug me-1"></i>' + displayCur + '\u200a/\u200a' + effectiveMax;
           else html += '<i class="bi bi-plug me-1"></i>max\u00a0' + effectiveMax;
@@ -1056,7 +1067,7 @@
       <!-- Session badge -->
       <div class="mb-3" id="help-session-badge-section">
         <div class="fw-semibold mb-1"><i class="bi bi-plug me-1 text-secondary"></i>Session badge</div>
-        <p class="text-muted mb-0">The <i class="bi bi-plug"></i> badge next to the <em>Traffic</em> button shows the number of active protocol sessions (HTTPS, S3, FTP, SFTP/SCP) for your account vs. the configured maximum. A session is counted from authentication and released when it ends; short-lived operations such as individual S3 API calls open and close quickly, so the counter may fluctuate. The value is always at least 1 while you are logged in. The badge turns yellow when capacity is nearly reached and red when the limit is hit &mdash; new connections will be refused until an existing one closes.</p>
+        <p class="text-muted mb-0">The <i class="bi bi-plug"></i> badge next to the <em>Traffic</em> button shows the number of active protocol sessions (HTTPS, S3, FTP/FTPS, SFTP/SCP) for your account vs. the configured maximum. A session is counted from authentication and released when it ends; short-lived operations such as individual S3 API calls open and close quickly, so the counter may fluctuate. The value is always at least 1 while you are logged in. The badge turns yellow when capacity is nearly reached and red when the limit is hit &mdash; new connections will be refused until an existing one closes.</p>
       </div>
 
       <!-- Traffic button -->
@@ -1069,20 +1080,27 @@
       <!-- Access Guide -->
       <div class="mb-3" id="help-access-guide-section">
         <div class="fw-semibold mb-1"><i class="bi bi-book me-1 text-primary"></i>Access Guide</div>
-        <p class="text-muted mb-1">Click the <strong>Access Guide</strong> button to open connection instructions for all available protocols (HTTPS, S3, FTP, SFTP/SCP). Each card provides ready-to-use commands with a <i class="bi bi-clipboard"></i> copy button.</p>
+        <p class="text-muted mb-1">Click the <strong>Access Guide</strong> button to open connection instructions for all available protocols (HTTPS, S3, FTP/FTPS, SFTP/SCP). Each card provides ready-to-use commands with a <i class="bi bi-clipboard"></i> copy button.</p>
         <div class="text-muted" style="font-size:0.78rem;">
           <div id="help-ep-https" class="mb-1"><i class="bi bi-globe me-1"></i><strong>HTTPS:</strong> <code>${httpsPublicBaseUrl}</code></div>
           <div id="help-ep-s3" class="mb-1"><i class="bi bi-bucket me-1"></i><strong>S3:</strong> <code>${s3PublicEndpointUrl}</code></div>
-          <div id="help-ep-ftp" class="mb-1"><i class="bi bi-hdd-network me-1"></i><strong>FTP:</strong> <code>${ftpPublicHost}:${ftpPublicPort}</code></div>
+          <div id="help-ep-ftp" class="mb-1"><i class="bi bi-hdd-network me-1"></i><strong>FTP:</strong> <code id="help-ep-ftp-addr">${ftpPublicHost}:${ftpPublicPort}</code></div>
+          <div id="help-ep-ftps" class="mb-1"><i class="bi bi-lock me-1"></i><strong>FTPS (explicit TLS):</strong> <code id="help-ep-ftps-addr">${ftpsPublicHost}:${ftpsPublicPort}</code></div>
           <div id="help-ep-sftp" class="mb-1"><i class="bi bi-lock me-1"></i><strong>SFTP:</strong> <code><span id="help-ep-sftp-addr">${sftpPublicHost}:${sftpPublicPort}</span></code></div>
         </div>
         <script>
           (function(){
             var hide = function(id){ var el=document.getElementById(id); if(el) el.style.display='none'; };
+            var host = window.location.hostname;
+            var cfg = document.getElementById('portalConfig').dataset;
+            var disabled = (cfg.disabledProtocols || '').split(',').map(function(p){ return p.trim().toLowerCase(); });
             if('${accessGuide}'==='false'){ hide('help-session-badge-section'); hide('help-access-guide-section'); return; }
             if('${httpsPublicBaseUrl}'==='') hide('help-ep-https');
             if('${s3Enabled}'==='false'||'${s3PublicEndpointUrl}'==='') hide('help-ep-s3');
-            if('${ftpEnabled}'==='false'||'${ftpPublicHost}'==='') hide('help-ep-ftp');
+            if(cfg.ftpEnabled==='false'||disabled.indexOf('ftp')>=0) hide('help-ep-ftp');
+            else document.getElementById('help-ep-ftp-addr').textContent=(cfg.ftpHost||host)+':'+(cfg.ftpPort||'${ftpPort}');
+            if(cfg.ftpsEnabled!=='true'||disabled.indexOf('ftp')>=0||disabled.indexOf('ftps')>=0) hide('help-ep-ftps');
+            else document.getElementById('help-ep-ftps-addr').textContent=(cfg.ftpsHost||cfg.ftpHost||host)+':'+(cfg.ftpsPort||cfg.ftpPort||'${ftpPort}');
             if('${sftpEnabled}'==='false'||('${sftpPublicHost}'===''&&'${sftpPort}'==='')) { hide('help-ep-sftp'); } else if('${sftpPublicHost}'==='') { var sa=document.getElementById('help-ep-sftp-addr'); if(sa) sa.textContent=host+':'+'${sftpPort}'; }
           })();
         </script>

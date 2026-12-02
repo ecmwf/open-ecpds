@@ -1050,7 +1050,8 @@ public final class MoverServer extends StarterServer implements MoverInterface {
      * {@inheritDoc}
      *
      * Deploys a new TLS certificate to this Data Mover. The PKCS#12 bytes are written to the keystore path that the
-     * running HttpPlugin already uses, then the SslContextFactory is hot-reloaded without dropping active connections.
+     * running HttpPlugin already uses, then the HTTP SSL context is hot-reloaded. The FTP/FTPS listeners restart,
+     * closing their active sessions. MQTT is also redeployed when present.
      */
     @Override
     public void deployHttpCertificate(final byte[] pkcs12Bytes, final String keystorePassword) throws RemoteException {
@@ -1065,6 +1066,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                 _log.warn("deployHttpCertificate: mqtt plugin deployment failed (non-fatal): {}", e.getMessage());
             }
         }
+        reloadFtpCertificate();
     }
 
     private static void deploy(final Object plugin, final String ref, final byte[] pkcs12Bytes,
@@ -1083,7 +1085,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
      * {@inheritDoc}
      *
      * Hot-reloads the TLS certificate from the keystore file currently on disk on this Data Mover. Also reloads the
-     * MQTT plugin if present.
+     * MQTT plugin if present. FTP/FTPS listeners restart and close their active sessions.
      */
     @Override
     public void reloadHttpCertificate() throws RemoteException {
@@ -1094,6 +1096,17 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                 reload(mqtt, "mqtt");
             } catch (final RemoteException e) {
                 _log.warn("reloadHttpCertificate: mqtt plugin reload failed (non-fatal): {}", e.getMessage());
+            }
+        }
+        reloadFtpCertificate();
+    }
+
+    private void reloadFtpCertificate() throws RemoteException {
+        if (getPluginContainer().getPlugin("ftp") instanceof final ecmwf.common.ftpd.FtpPlugin ftp) {
+            try {
+                ftp.reloadCertificate();
+            } catch (final Exception e) {
+                throw new RemoteException("FTP certificate reload failed", e);
             }
         }
     }

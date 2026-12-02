@@ -85,7 +85,11 @@ public final class OpsviewProvider implements MonitorInterface {
         try {
             OpsViewManager.addNotes(destination, type, metadata);
         } catch (final OpsViewManagerException | IOException e) {
-            throw new MonitorException(e.getMessage());
+            _log.warn("Cannot export Opsview notes (destination={},type={},failure={})", destination, type,
+                    e.getClass().getName(), e);
+            final var message = e.getMessage();
+            throw new MonitorException(message == null || message.isBlank()
+                    ? "Opsview notes export failed: " + e.getClass().getSimpleName() : message, e);
         }
     }
 }

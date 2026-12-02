@@ -16,6 +16,7 @@
 |---|---|---|---|
 | `portal.accessGuide` | Boolean | `true` | Show the Access Guide button (connection instructions) in the portal UI. Set to `false` to hide it |
 | `portal.loginButton` | Boolean | `true` | Show the Login button in the portal UI. Set to `false` to hide it |
+| `portal.disabledProtocols` | String | *none* | Disable comma-separated protocols: `https`, `s3`, `ftp` (FTP and FTPS), `ftps` (TLS FTP only), `sftp` (SFTP/SCP), or `dav`. Also hides their Access Guide instructions |
 | `portal.geoblocking` | String | *none* | Comma-separated list of continents, ISO country codes, and/or city names to restrict portal access by location (e.g. `Europe` or `FR,Paris`). If the source IP cannot be geolocated, access is denied |
 | `portal.maxConnections` | Integer | *none* | Maximum number of concurrent connections allowed for this user |
 | `portal.maxConnectionsSchedule` | String | *none* | Time-based connection limit, overriding `portal.maxConnections` for given UTC time windows. Comma-separated entries in the format `HH:MM-HH:MM=N`. Example: `00:00-08:00=200,08:00-20:00=50,20:00-24:00=100`. The `maxConnections` value is used as fallback when no range matches |
