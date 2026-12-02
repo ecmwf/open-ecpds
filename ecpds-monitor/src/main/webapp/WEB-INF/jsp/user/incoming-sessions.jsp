@@ -23,7 +23,7 @@
 			</c:if>
 			<c:if test="${canUpdateIncomingUser}">
 			<c:if test="${not empty incoming.incomingConnections}">
-			<form method="post" action="${base}/edit/update/${incomingId}/closeAllSessions/all">
+			<form method="post" action="${base}/edit/update/${incomingId}/closeAllSessions/all" style="display:contents">
 			  <input type="hidden" name="csrf" value="<c:out value="${incomingCsrf}"/>">
 			  <button type="submit" class="btn btn-sm btn-outline-warning" data-confirm="Close all sessions?"><i class="bi bi-plug-fill"></i> Close All</button>
 			</form>

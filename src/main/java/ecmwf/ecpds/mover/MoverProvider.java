@@ -1351,6 +1351,10 @@ public final class MoverProvider extends NativeAuthenticationProvider {
                 }
             }
             final var parentSlash = resolved.lastIndexOf('/');
+            if (parentSlash < 0 && resolved.endsWith(":") && element.isDirectory()) {
+                _profile.checkFileMetadataPermission(resolved, resolved);
+                return;
+            }
             if (parentSlash < 0) {
                 throw new EccmdException("Permission denied for file metadata");
             }
