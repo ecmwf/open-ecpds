@@ -2,6 +2,7 @@ FROM docker.io/openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7c
 FROM open-ecpds/java:graalvm
 
 ARG TAG
+ARG ASSISTANT=false
 ENV TAG=${TAG}
 
 LABEL maintainer="Laurent.Gougeon@ecmwf.int"
@@ -54,6 +55,9 @@ ENV DEFAULT_SOURCE_HOST_ID=""
 ENV MONITOR_NICKNAME="PDS"
 ENV MONITOR_TITLE="Personal Data Store"
 ENV MONITOR_COLOR="#0079d3"
+ENV MCP_ENABLED=false
+ENV MCP_CONFIG=/etc/ecpds/mcp.properties
+ENV ASSISTANT_ENABLED=false
 
 # ── Install MariaDB, tools, and supervisord ────────────────────────────────────
 COPY MariaDB.repo /etc/yum.repos.d/MariaDB.repo
@@ -181,10 +185,12 @@ RUN mkdir -p /etc/my.cnf.d && \
 RUN groupadd --system --gid 12001 ecpds-master && \
     groupadd --system --gid 12002 ecpds-mover && \
     groupadd --system --gid 12003 ecpds-monitor && \
+    groupadd --system --gid 12004 ecpds-assistant && \
     groupadd --system --gid 12005 ecpds-openbao && \
     useradd --system --uid 12001 --gid ecpds-master --no-create-home --shell /sbin/nologin ecpds-master && \
     useradd --system --uid 12002 --gid ecpds-mover --no-create-home --shell /sbin/nologin ecpds-mover && \
     useradd --system --uid 12003 --gid ecpds-monitor --no-create-home --shell /sbin/nologin ecpds-monitor && \
+    useradd --system --uid 12004 --gid ecpds-assistant --no-create-home --shell /sbin/nologin ecpds-assistant && \
     useradd --system --uid 12005 --gid ecpds-openbao --no-create-home --shell /sbin/nologin ecpds-openbao
 
 # Verify the optimized runtime as the same unprivileged identities used by the services.
@@ -225,6 +231,15 @@ COPY supervisord.conf /etc/supervisord.conf
 COPY entrypoint.sh check-data-version.sh data-lock.sh healthcheck.sh internal-rmi-tls.sh renew-internal-rmi-tls.sh start-master.sh start-mover.sh start-monitor.sh start-hawtio.sh start-openbao.sh openbao-operator.sh \
      /usr/local/ecpds/standalone/
 COPY openbao.hcl openbao-policy.hcl /etc/ecpds/
+COPY assistant/ /opt/ecpds-assistant/
+COPY prepare-assistant.sh start-assistant.sh /usr/local/ecpds/standalone/
+RUN if [ "$ASSISTANT" = true ]; then \
+        test -f /opt/ecpds-assistant/lib/ecpds-ai-assistant.jar && \
+        test -f /usr/local/ecpds/monitor/lib/mcp/ecpds-mcp.jar && \
+        chmod 0755 /opt/ecpds-assistant/bin/assistant; \
+    elif [ "$ASSISTANT" = false ]; then \
+        rm -rf /opt/ecpds-assistant; \
+    else echo "ASSISTANT must be true or false" >&2; exit 1; fi
 COPY Dockerfile /tmp/standalone-Dockerfile
 RUN chmod +x /usr/local/ecpds/standalone/*.sh && \
     mkdir -p /run/ecpds/openbao /etc/pki/ca-trust/source/anchors && \
@@ -250,7 +265,7 @@ VOLUME /data
 # Prometheus metrics: 9404 (Master) 9405 (Mover) 9406 (Monitor); bind to localhost when publishing
 EXPOSE 9062 9600 9640 \
        7062 7600 7443 7022 8883 7640 \
-       8062 8600 8443 \
+       8062 8600 8443 8444 \
        8080 9404 9405 9406
 
 ENTRYPOINT ["/usr/local/ecpds/standalone/entrypoint.sh"]

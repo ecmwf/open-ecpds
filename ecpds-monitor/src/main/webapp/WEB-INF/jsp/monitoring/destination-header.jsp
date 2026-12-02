@@ -7,6 +7,11 @@
     pageContext.setAttribute("destinationBase", messages.getMessage("destination.basepath", null, "", request.getLocale()));
     pageContext.setAttribute("timelineBase", messages.getMessage("monitoring.timeline.basepath", null, "", request.getLocale()));
     pageContext.setAttribute("historyBase", messages.getMessage("transferhistory.basepath", null, "", request.getLocale()));
+    var assistantDestination = request.getAttribute("destination");
+    pageContext.setAttribute("destinationAssistantAvailable",
+            assistantDestination instanceof ecmwf.ecpds.master.plugin.http.model.transfer.Destination
+            && ecmwf.ecpds.master.plugin.http.spring.AssistantEmbedController.canOfferDestination(request,
+                    messages, ((ecmwf.ecpds.master.plugin.http.model.transfer.Destination) assistantDestination).getId()));
 %>
 <c:set var="_ds" value="${destination.formattedStatus}"/>
 <c:set var="_dsb" value="${fn:contains(_ds, '-') ? fn:substringBefore(_ds, '-') : _ds}"/>
@@ -62,6 +67,7 @@
         <a id="_destMainPageBtn" href='<c:out value="${pageContext.request.contextPath}"/><c:out value="${destinationBase}"/>/<monitor:pathSegment value="${destination.id}"/>'
            class="btn btn-sm btn-outline-secondary" title="Destination Main Page"><i class="bi bi-house"></i></a>
         </c:if>
+        <c:if test="${destinationAssistantAvailable}"><a href='<c:out value="${pageContext.request.contextPath}"/>/do/assistant?destination=<monitor:queryValue value="${destination.id}"/>' class="btn btn-sm btn-outline-secondary" title="Ask assistant" aria-label="Ask assistant"><i class="bi bi-chat-dots"></i></a></c:if>
         </div>
         <div style="border-left:1px solid var(--bs-border-color);height:1.5rem;"></div>
 

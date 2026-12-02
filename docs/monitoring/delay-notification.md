@@ -76,7 +76,7 @@ Notification** disabled are never listed.
    as a fallback. If the BCC list is too long for an Outlook link, the product distribution lists are used and
    **Copy BCC emails** gives the explicit list.
 
-The product summary's **Legacy Email Actions** open Outlook only. Direct sending through the Master mail service
+The product summary's **Products Delay** and **Products Resumed** buttons open Outlook only. Direct sending through the Master mail service
 is available on the Delay Notification page.
 
 The selected timing categories, layout, **Uniform cells**, and **Compact empty lines** settings are remembered in the
@@ -110,7 +110,7 @@ product/cycle rows; message history and recipient addresses are optional, and ad
 ## From a monitoring page
 
 The **Email Notifications** card contains two inner cards: **Delay Notification** on the left and
-**Legacy Email Actions** on the right (stacked on narrower screens). The entire card appears only when explicit
+email actions on the right (stacked on narrower screens). The entire card appears only when explicit
 contact email addresses are available for the page's scope: one product/cycle, the deduplicated union across a
 product's cycles (`/do/monitoring/summary/GWAVE`), or across all products and cycles
 (`/do/monitoring/summary/`). All-cycles aggregation also works for products not configured to use grouped links.

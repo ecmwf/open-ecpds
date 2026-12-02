@@ -1,0 +1,316 @@
+/*
+ * Licensed under the Apache License, Version 2.0.
+ * ECMWF does not waive its privileges or immunities.
+ */
+package ecmwf.ecpds.master;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Properties;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import ecmwf.common.database.ECpdsBase;
+import ecmwf.common.database.ECpdsBase.PersonalTokenRow;
+import ecmwf.common.technical.Cnf;
+import ecmwf.ecpds.api.OperationalApi;
+import ecmwf.ecpds.api.PersonalTokens;
+
+/** Persistent personal credentials; only complete-token digests reach storage. */
+final class PersonalTokenService {
+    private static final org.apache.logging.log4j.Logger AUDIT = org.apache.logging.log4j.LogManager
+            .getLogger("ecmwf.ecpds.operations.audit");
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final Set<String> ALLOWED = Set.of(OperationalApi.DESTINATION_SCOPE, OperationalApi.FAILURE_SCOPE);
+    private static final Object[] LOCKS = new Object[64];
+    static {
+        Arrays.setAll(LOCKS, i -> new Object());
+    }
+
+    interface Store {
+        void checkSchema() throws Exception;
+
+        List<PersonalTokenRow> list(String owner) throws Exception;
+
+        PersonalTokenRow get(String id) throws Exception;
+
+        void insert(PersonalTokenRow row) throws Exception;
+
+        boolean revoke(String owner, String id) throws Exception;
+
+        void purge(String owner, long now) throws Exception;
+
+        void touch(String id, long now, long before) throws Exception;
+
+        boolean active(String owner) throws Exception;
+    }
+
+    private final Store store;
+    private final Clock clock;
+    private final java.util.function.Supplier<PersonalTokens.Policy> policySource;
+    private final java.util.concurrent.Callable<ClientPolicy> clientSource;
+    private final java.util.function.Supplier<String> issuerSource;
+    private volatile boolean schemaChecked;
+
+    PersonalTokenService(final ECpdsBase base, final Clock clock) {
+        this(new Store() {
+            public void checkSchema() throws Exception {
+                base.checkPersonalTokenStore();
+            }
+
+            public List<PersonalTokenRow> list(final String owner) throws Exception {
+                return base.listPersonalTokenRows(owner);
+            }
+
+            public PersonalTokenRow get(final String id) throws Exception {
+                return base.getPersonalTokenRow(id);
+            }
+
+            public void insert(final PersonalTokenRow row) throws Exception {
+                base.insertPersonalToken(row);
+            }
+
+            public boolean revoke(final String owner, final String id) throws Exception {
+                return base.revokePersonalToken(owner, id);
+            }
+
+            public void purge(final String owner, final long now) throws Exception {
+                base.purgePersonalTokens(owner, now);
+            }
+
+            public void touch(final String id, final long now, final long before) throws Exception {
+                base.touchPersonalToken(id, now, before);
+            }
+
+            public boolean active(final String owner) throws Exception {
+                return base.isOperationalSubjectActive(owner);
+            }
+        }, clock, PersonalTokenService::configuredPolicy, PersonalTokenService::configuredClientPolicy,
+                () -> Cnf.at("OperationalApi", "issuer", ""));
+    }
+
+    PersonalTokenService(final Store store, final Clock clock,
+            final java.util.function.Supplier<PersonalTokens.Policy> policySource,
+            final java.util.concurrent.Callable<ClientPolicy> clientSource,
+            final java.util.function.Supplier<String> issuerSource) {
+        this.store = store;
+        this.clock = clock;
+        this.policySource = policySource;
+        this.clientSource = clientSource;
+        this.issuerSource = issuerSource;
+    }
+
+    static boolean enabled() {
+        return Cnf.at("OperationalApi", "enabled", false)
+                && "builtin".equals(Cnf.at("OperationalApi", "issuerMode", "builtin"))
+                && Cnf.at("OperationalApi", "personalTokensEnabled", true);
+    }
+
+    PersonalTokens.Policy policy() {
+        var current = policySource.get();
+        while (current.enabled() && !schemaChecked) {
+            checkSchema();
+            current = policySource.get();
+        }
+        return current;
+    }
+
+    private void checkSchema() {
+        if (schemaChecked)
+            return;
+        synchronized (this) {
+            if (!schemaChecked && policySource.get().enabled()) {
+                try {
+                    store.checkSchema();
+                    schemaChecked = true;
+                } catch (final Exception e) {
+                    throw new OperationalApi.ApiException(OperationalApi.Error.UNAVAILABLE);
+                }
+            }
+        }
+    }
+
+    private static PersonalTokens.Policy configuredPolicy() {
+        return boundedPolicy(enabled(), Cnf.at("OperationalApi", "personalTokenDefaultDays", 7),
+                Cnf.at("OperationalApi", "personalTokenMaxDays", 30),
+                Cnf.at("OperationalApi", "personalTokenMaxActive", 10), Cnf.at("OperationalApi", "audience", ""));
+    }
+
+    static PersonalTokens.Policy boundedPolicy(final boolean enabled, final int configuredDefault,
+            final int configuredMax, final int configuredActive, final String resource) {
+        final var max = Math.clamp(configuredMax, 1, 365);
+        final var days = Math.clamp(configuredDefault, 1, max);
+        final var active = Math.clamp(configuredActive, 1, 100);
+        return new PersonalTokens.Policy(enabled, days, max, active, resource);
+    }
+
+    List<PersonalTokens.Token> list(final String owner) throws Exception {
+        requireEnabled();
+        return store.list(owner).stream().map(PersonalTokenService::metadata).toList();
+    }
+
+    PersonalTokens.Issued create(final String owner, final String label, final int days) throws Exception {
+        requireEnabled();
+        final var policy = policy();
+        final var name = label == null ? "" : label.strip();
+        if (name.isEmpty() || name.length() > 100 || name.codePoints().anyMatch(Character::isISOControl) || days < 1
+                || days > policy.maxDays())
+            throw new OperationalApi.ApiException(OperationalApi.Error.INVALID_ARGUMENT);
+        final var client = clientSource.call();
+        synchronized (LOCKS[(owner.hashCode() & Integer.MAX_VALUE) % LOCKS.length]) {
+            requireEnabled();
+            final var now = clock.instant();
+            store.purge(owner, now.toEpochMilli());
+            if (store.list(owner).size() >= policy.maxActive())
+                throw new OperationalApi.ApiException(OperationalApi.Error.INVALID_ARGUMENT);
+            final var id = random(16);
+            final var secret = PersonalTokens.PREFIX + id + "." + random(32);
+            final var row = new PersonalTokenRow(id, owner, name, digest(secret), client.id(),
+                    client.scopes().stream().sorted().collect(Collectors.joining(" ")),
+                    client.destinations().stream().sorted().collect(Collectors.joining(" ")), issuerSource.get(),
+                    policy.resource(), now.toEpochMilli(), now.plusSeconds(days * 86400L).toEpochMilli(), 0, false);
+            store.insert(row);
+            AUDIT.info("Personal token issued: subject={} tokenId={}", owner, id);
+            return new PersonalTokens.Issued(metadata(row), secret);
+        }
+    }
+
+    boolean revoke(final String owner, final String id) throws Exception {
+        requireEnabled();
+        if (id == null || !id.matches("[A-Za-z0-9_-]{22}"))
+            return false;
+        final var revoked = store.revoke(owner, id);
+        if (revoked)
+            AUDIT.info("Personal token revoked: subject={} tokenId={}", owner, id);
+        return revoked;
+    }
+
+    PersonalTokens.Identity authenticate(final String bearer) {
+        try {
+            return verify(bearer).identity();
+        } catch (final OperationalApi.ApiException e) {
+            throw e;
+        } catch (final Exception e) {
+            throw new OperationalApi.ApiException(OperationalApi.Error.UNAVAILABLE);
+        }
+    }
+
+    OperationalApi.Caller caller(final String bearer, final String correlation) {
+        try {
+            final var verified = verify(bearer);
+            final var identity = verified.identity();
+            return new OperationalApi.Caller(issuerSource.get(), identity.subject(), identity.clientId(),
+                    identity.scopes(), verified.destinations(), identity.expiresAt(),
+                    correlation != null && correlation.matches("[A-Za-z0-9._-]{1,64}") ? correlation
+                            : UUID.randomUUID().toString());
+        } catch (final OperationalApi.ApiException e) {
+            throw e;
+        } catch (final Exception e) {
+            throw new OperationalApi.ApiException(OperationalApi.Error.UNAVAILABLE);
+        }
+    }
+
+    private record Verified(PersonalTokens.Identity identity, Set<String> destinations) {
+    }
+
+    private Verified verify(final String bearer) throws Exception {
+        requireEnabled();
+        if (bearer == null || !bearer.matches("ecpds_pat_[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}"))
+            throw forbidden();
+        final var id = bearer.substring(PersonalTokens.PREFIX.length(), PersonalTokens.PREFIX.length() + 22);
+        final var row = store.get(id);
+        if (row == null || row.revoked() || row.expires() <= clock.millis() || !MessageDigest
+                .isEqual(HexFormat.of().parseHex(row.digest()), HexFormat.of().parseHex(digest(bearer))))
+            throw forbidden();
+        final var client = clientSource.call();
+        if (!client.id().equals(row.client()) || !row.issuer().equals(issuerSource.get())
+                || !row.resource().equals(policy().resource()) || !store.active(row.owner()))
+            throw forbidden();
+        final var scopes = values(row.scopes()).stream().filter(client.scopes()::contains).collect(Collectors.toSet());
+        if (scopes.isEmpty())
+            throw forbidden();
+        final var now = clock.millis();
+        if (row.lastUsed() < now - 60_000)
+            store.touch(id, now, now - 60_000);
+        final var original = values(row.destinations());
+        final var destinations = original.contains("*") ? client.destinations() : client.destinations().contains("*")
+                ? original : original.stream().filter(client.destinations()::contains).collect(Collectors.toSet());
+        if (destinations.isEmpty())
+            throw forbidden();
+        return new Verified(new PersonalTokens.Identity(row.owner(), row.client(), scopes,
+                Instant.ofEpochMilli(row.expires()), id, row.resource()), destinations);
+    }
+
+    record ClientPolicy(String id, Set<String> scopes, Set<String> destinations) {
+    }
+
+    private static ClientPolicy configuredClientPolicy() throws IOException {
+        final var client = Cnf.at("OperationalApi", "personalTokenClientId", "monitor-personal-tokens");
+        final var issuer = Cnf.at("OperationalApi", "issuer", "");
+        final var audience = Cnf.at("OperationalApi", "audience", "");
+        final var props = new Properties();
+        try (var input = Files.newInputStream(Path.of(Cnf.at("OperationalApi", "clientsFile", "")))) {
+            final var bytes = input.readNBytes(65537);
+            if (bytes.length > 65536)
+                throw new IOException("Client configuration too large");
+            props.load(new java.io.ByteArrayInputStream(bytes));
+        }
+        return validateClientPolicy(client, issuer, audience, props);
+    }
+
+    static ClientPolicy validateClientPolicy(final String client, final String issuer, final String audience,
+            final Properties props) {
+        if (!client.matches("[A-Za-z0-9_.@:-]{1,128}") || !issuer.startsWith("https://") || issuer.length() > 2048
+                || !audience.startsWith("https://") || audience.length() > 2048)
+            throw forbidden();
+        final var scopes = values(props.getProperty("client." + client + ".scopes"));
+        final var destinations = values(props.getProperty("client." + client + ".destinations"));
+        if (scopes.isEmpty() || !ALLOWED.containsAll(scopes) || destinations.isEmpty() || destinations.size() > 100
+                || destinations.stream()
+                        .anyMatch(d -> !d.equals("*") && !d.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")))
+            throw forbidden();
+        return new ClientPolicy(client, scopes, destinations);
+    }
+
+    private static Set<String> values(final String value) {
+        return value == null ? Set.of()
+                : Arrays.stream(value.trim().split("[,\\s]+")).filter(s -> !s.isEmpty()).collect(Collectors.toSet());
+    }
+
+    private static String random(final int bytes) {
+        final var value = new byte[bytes];
+        RANDOM.nextBytes(value);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(value);
+    }
+
+    private static String digest(final String value) throws Exception {
+        return HexFormat.of()
+                .formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.US_ASCII)));
+    }
+
+    private static PersonalTokens.Token metadata(final PersonalTokenRow row) {
+        return new PersonalTokens.Token(row.id(), row.name(), Instant.ofEpochMilli(row.created()),
+                Instant.ofEpochMilli(row.expires()), row.lastUsed() == 0 ? null : Instant.ofEpochMilli(row.lastUsed()),
+                row.revoked());
+    }
+
+    private void requireEnabled() {
+        if (!policy().enabled())
+            throw forbidden();
+    }
+
+    private static OperationalApi.ApiException forbidden() {
+        return new OperationalApi.ApiException(OperationalApi.Error.FORBIDDEN);
+    }
+}

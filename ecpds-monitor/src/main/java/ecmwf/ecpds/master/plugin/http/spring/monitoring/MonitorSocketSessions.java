@@ -44,6 +44,7 @@ public final class MonitorSocketSessions {
     public static void setUser(final HttpSession session, final User user) {
         synchronized (LOCK) {
             session.removeAttribute(ATTRIBUTE);
+            session.removeAttribute(ecmwf.ecpds.master.plugin.http.spring.MonitorMcpConfiguration.SESSION_BINDING);
             session.setAttribute(User.SESSION_KEY, user);
         }
     }

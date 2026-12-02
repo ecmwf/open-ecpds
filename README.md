@@ -61,7 +61,7 @@ docker run -d \
 
 Start with an **empty** `./ecpds-data` directory. The database and embedded vault
 initialize automatically. Preserve
-`./ecpds-data` and the matching image build: the volume is tied to that build. See
+`./ecpds-data` and back up the image used with it. See
 [backup and recovery](https://ecmwf.github.io/open-ecpds/getting-started/standalone/#backup-and-recovery).
 
 ### Check startup
@@ -82,8 +82,8 @@ docker logs --tail 100 standalone
 ```
 
 An unmarked or incompatible data directory is rejected without deleting its data.
-Keep that directory and either use its matching image build or start a new
-container with a different, empty directory. See
+Preserve that directory; for a fresh environment, start a new container with an
+empty directory. See
 [startup checks](https://ecmwf.github.io/open-ecpds/getting-started/standalone/#check-startup)
 for details.
 
@@ -209,6 +209,8 @@ the command line, see the [ECPDS CLI guide](https://ecmwf.github.io/open-ecpds/g
 ---
 
 ## 📖 Documentation
+
+The guides and references describe the current OpenECPDS release.
 
 Browse the [documentation guide](https://ecmwf.github.io/open-ecpds/documentation-guide/)
 or jump to a common task:

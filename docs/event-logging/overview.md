@@ -648,8 +648,8 @@ of at least two events; treat the estimate as an extrapolation, not a guarantee.
 Persistence failures highlight the Operations card and home-page menu entry,
 with a banner on the home and Operations pages. Red means persistence
 has failed without a successful admission confirming recovery, or the worker is
-stopped. After persistence recovers, a yellow warning retains the failure count
-for the rest of the Master process. Runtime counters reset on Master restart;
+stopped. After persistence recovers, a yellow warning remains until the historical
+failure is acknowledged by discarding pending events. Runtime counters reset on Master restart;
 persisted pending rows do not. Export failures also produce an attention indicator.
 Detailed exceptions remain in service logs; payloads and credentials are not shown.
 
@@ -662,8 +662,10 @@ Both collection and delivery must be paused, and any in-flight export must
 finish first. A confirmation shows the last observed database count and owner.
 The audited action permanently deletes only that owner's rows and memory-queued
 admissions; other owners, Splunk logs and transfer history are untouched.
-Success immediately resets queue statistics and active delivery-failure state,
-but does not erase historical persistence failures or drop counters. Both pauses
+Success immediately resets queue statistics and active delivery-failure state.
+It acknowledges previous drop and persistence-failure alerts, stopping their
+repeated warnings, but does not erase historical counters or resolve an active
+persistence failure. Subsequent drops and failures raise new alerts. Both pauses
 remain in effect. The action requires the `discardOperationalEvents.sql` query.
 
 The publisher exports the eight categories listed below. Operational events

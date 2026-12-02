@@ -4,6 +4,8 @@
 /docker/ecpds/standalone/rpms/
 /docker/ecpds/standalone/etc/
 /docker/ecpds/standalone/hawtio/
+/docker/ecpds/standalone/assistant/
+/assistant-runtime/
 /docker/ecpds/standalone/ecpds.sql
 /docker/ecpds/tools/
 /docker/ecpds/cli/rpms/

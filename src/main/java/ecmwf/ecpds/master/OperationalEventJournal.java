@@ -125,6 +125,7 @@ final class OperationalEventJournal implements LogRecordProcessor {
     private long retryAfter;
     private final Object healthLock = new Object();
     private long totalPersistenceFailures;
+    private long acknowledgedPersistenceFailures;
     private long lastPersistenceFailureAt;
     private long lastPersistedAt;
     private boolean persistenceDegraded;
@@ -146,6 +147,7 @@ final class OperationalEventJournal implements LogRecordProcessor {
     private long memoryBytes;
     private final AtomicLong droppedEvents = new AtomicLong();
     private final AtomicLong lastDropReport = new AtomicLong();
+    private long acknowledgedDroppedEvents;
     private volatile String lastDropReason = "";
     private final Object dropLock = new Object();
     private final Map<String, Long> droppedByReason = new java.util.LinkedHashMap<>();
@@ -169,11 +171,15 @@ final class OperationalEventJournal implements LogRecordProcessor {
             final long warningPendingCount, final long criticalPendingCount, final long warningOldestAgeMillis,
             final long criticalOldestAgeMillis) {
         final OperationalEventJournalStatus.AdmissionDiagnostics admission;
+        final long dropped;
+        final long acknowledgedDrops;
         synchronized (admissionLock) {
             synchronized (dropLock) {
                 admission = new OperationalEventJournalStatus.AdmissionDiagnostics(admissions.size(), memoryBytes,
                         maxMemoryEvents, maxMemoryBytes, maxEventBytes, lastRejectedBytes, lastRejectedAt,
                         Map.copyOf(droppedByReason));
+                dropped = droppedEvents.get();
+                acknowledgedDrops = acknowledgedDroppedEvents;
             }
         }
         synchronized (healthLock) {
@@ -183,8 +189,8 @@ final class OperationalEventJournal implements LogRecordProcessor {
                     deliveryFailureStage, lastDeliveryFailureAt, lastExportAt, inFlightCount, snapshot.count,
                     snapshot.oldest, snapshot.observed == 0 ? System.currentTimeMillis() : snapshot.observed,
                     snapshot.error, collectionPaused, deliveryPaused, warningPendingCount, criticalPendingCount,
-                    warningOldestAgeMillis, criticalOldestAgeMillis, droppedEvents.get(), lastDropReason, maxEvents,
-                    maxPayloadBytes, snapshot.bytes, admission);
+                    warningOldestAgeMillis, criticalOldestAgeMillis, dropped, lastDropReason, maxEvents,
+                    maxPayloadBytes, snapshot.bytes, admission, acknowledgedDrops, acknowledgedPersistenceFailures);
         }
     }
 
@@ -233,11 +239,16 @@ final class OperationalEventJournal implements LogRecordProcessor {
         capacityKnown = true;
         nextStatistics = 0;
         queue = new QueueSnapshot(0L, 0L, null, System.currentTimeMillis(), null);
+        synchronized (dropLock) {
+            acknowledgedDroppedEvents = droppedEvents.get();
+            lastDropReport.set(0);
+        }
         synchronized (healthLock) {
             inFlightCount = 0;
             deliveryDegraded = false;
             deliveryFailureStage = "";
             exportAcknowledged = false;
+            acknowledgedPersistenceFailures = totalPersistenceFailures;
         }
         return deleted + memoryCount;
     }
@@ -398,10 +409,18 @@ final class OperationalEventJournal implements LogRecordProcessor {
             }
         }
         deliver();
-        if (droppedEvents.get() > 0 && shouldReport(lastDropReport)) {
+        final long dropped;
+        final boolean unacknowledgedDrops;
+        final String dropReason;
+        synchronized (dropLock) {
+            dropped = droppedEvents.get();
+            unacknowledgedDrops = dropped > acknowledgedDroppedEvents;
+            dropReason = lastDropReason;
+        }
+        if (unacknowledgedDrops && shouldReport(lastDropReport)) {
             LOG.warn(
                     "TELEMETRY DROPPED: {} events since startup; last reason: {}. Transfers and Splunk output continue.",
-                    droppedEvents.get(), lastDropReason);
+                    dropped, dropReason);
         }
     }
 

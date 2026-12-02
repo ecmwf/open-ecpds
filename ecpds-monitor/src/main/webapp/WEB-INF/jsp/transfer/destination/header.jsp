@@ -8,6 +8,11 @@
     pageContext.setAttribute("destinationHistoryAvailable", navigationContext != null && navigationContext
             .getBeanNamesForType(ecmwf.ecpds.master.plugin.http.spring.TransferHistoryPageController.class).length > 0);
     var headerDestination = request.getAttribute("destination");
+    pageContext.setAttribute("destinationAssistantAvailable",
+            navigationContext != null
+            && headerDestination instanceof ecmwf.ecpds.master.plugin.http.model.transfer.Destination
+            && ecmwf.ecpds.master.plugin.http.spring.AssistantEmbedController.canOfferDestination(request,
+                    navigationContext, ((ecmwf.ecpds.master.plugin.http.model.transfer.Destination) headerDestination).getId()));
     pageContext.setAttribute("destinationPropertyErrors",
             headerDestination instanceof ecmwf.ecpds.master.plugin.http.model.transfer.Destination
             && ecmwf.ecpds.master.plugin.http.spring.DestinationListSupport.hasPropertyErrors(
@@ -42,6 +47,7 @@
       <div class="destination-nav-group d-flex gap-1 align-items-center">
       <a class="btn btn-sm btn-outline-secondary" title="All Destinations" aria-label="All Destinations" href="<c:out value="${pageContext.request.contextPath}"/>/do/transfer/destination"><i class="bi bi-arrow-left" aria-hidden="true"></i></a>
       <a class="btn btn-sm btn-outline-secondary" title="Destination Main Page" aria-label="Destination Main Page" href="${destinationUrl}"><i class="bi bi-house" aria-hidden="true"></i></a>
+      <c:if test="${destinationAssistantAvailable}"><a class="btn btn-sm btn-outline-secondary" title="Ask assistant" aria-label="Ask assistant" href="<c:out value="${pageContext.request.contextPath}"/>/do/assistant?destination=<monitor:queryValue value="${destination.id}"/>"><i class="bi bi-chat-dots" aria-hidden="true"></i></a></c:if>
       </div>
       <div class="destination-nav-group d-flex gap-1 align-items-center">
       <c:if test="${destinationEditorAvailable}"><monitor:authorized basePathKey="destination.basepath" paths="/edit/insert_form">

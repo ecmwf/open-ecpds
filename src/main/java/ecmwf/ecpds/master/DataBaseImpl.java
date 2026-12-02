@@ -248,6 +248,96 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
 
     /** The _master. */
     private final transient MasterServer master;
+    private transient volatile OperationalService operationalService;
+
+    private OperationalService operationalService() {
+        if (!Cnf.at("OperationalApi", "enabled", false))
+            throw new ecmwf.ecpds.api.OperationalApi.ApiException(ecmwf.ecpds.api.OperationalApi.Error.UNAVAILABLE);
+        var result = operationalService;
+        if (result == null) {
+            synchronized (this) {
+                if ((result = operationalService) == null) {
+                    try {
+                        final var mode = Cnf.at("OperationalApi", "issuerMode", "builtin");
+                        if (!java.util.Set.of("builtin", "external").contains(mode))
+                            throw new IllegalArgumentException("Invalid issuer mode");
+                        final var verifier = new ecmwf.ecpds.api.OperationalTokens(Cnf.at("OperationalApi", "issuer"),
+                                Cnf.at("OperationalApi", "audience"), "external".equals(mode),
+                                java.nio.file.Path.of(Cnf.at("OperationalApi", "jwkSetFile")),
+                                java.nio.file.Path.of(Cnf.at("OperationalApi", "clientsFile")),
+                                java.time.Clock.systemUTC());
+                        result = new OperationalService(new OperationalService.Backend() {
+                            public boolean active(final String subject) throws Exception {
+                                return ecpds.isOperationalSubjectActive(subject);
+                            }
+
+                            public boolean permitted(final String subject, final String path) throws Exception {
+                                return ecpds.hasOperationalAccess(subject, path);
+                            }
+
+                            public ecmwf.ecpds.api.OperationalApi.DestinationStatus status(final String destination,
+                                    final java.time.Instant observedAt) throws Exception {
+                                return ecpds.getOperationalDestination(destination, observedAt);
+                            }
+
+                            public java.util.List<ecmwf.ecpds.api.OperationalApi.TransferProblem> failures(
+                                    final String destination, final long from, final long until, final long beforeTime,
+                                    final long beforeId, final int limit) throws Exception {
+                                return ecpds.getOperationalFailures(destination, from, until, beforeTime, beforeId,
+                                        limit);
+                            }
+                        }, (bearer,
+                                correlation) -> bearer != null
+                                        && bearer.startsWith(ecmwf.ecpds.api.PersonalTokens.PREFIX)
+                                                ? master.personalTokens().caller(bearer, correlation)
+                                                : verifier.verify(bearer, correlation),
+                                java.time.Clock.systemUTC());
+                        operationalService = result;
+                    } catch (final Exception e) {
+                        throw new ecmwf.ecpds.api.OperationalApi.ApiException(
+                                ecmwf.ecpds.api.OperationalApi.Error.UNAVAILABLE);
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    @Override
+    public ecmwf.ecpds.api.OperationalApi.DestinationStatus getOperationalDestination(final String bearerToken,
+            final String destination, final String correlationId) {
+        rejectDisabledPersonalToken(bearerToken);
+        return operationalService().destinationStatus(bearerToken, destination, correlationId);
+    }
+
+    @Override
+    public ecmwf.ecpds.api.OperationalApi.FailurePage getOperationalFailures(final String bearerToken,
+            final String destination, final java.time.Instant from, final java.time.Instant until, final int limit,
+            final String cursor, final String correlationId) {
+        rejectDisabledPersonalToken(bearerToken);
+        return operationalService().recentFailures(bearerToken, destination, from, until, limit, cursor, correlationId);
+    }
+
+    private static void rejectDisabledPersonalToken(final String bearer) {
+        if (bearer != null && bearer.startsWith(ecmwf.ecpds.api.PersonalTokens.PREFIX)
+                && !PersonalTokenService.enabled())
+            throw new ecmwf.ecpds.api.OperationalApi.ApiException(ecmwf.ecpds.api.OperationalApi.Error.FORBIDDEN);
+    }
+
+    @Override
+    public ecmwf.ecpds.api.PersonalTokens.Identity authenticatePersonalToken(final String bearer) {
+        return master.personalTokens().authenticate(bearer);
+    }
+
+    @Override
+    public boolean isOperationalSubjectActive(final String subject) {
+        try {
+            return Cnf.at("OperationalApi", "enabled", false) && subject != null && subject.length() <= 128
+                    && ecpds.isOperationalSubjectActive(subject);
+        } catch (final Exception e) {
+            return false;
+        }
+    }
 
     /**
      * Instantiates a new data base impl.

@@ -1,0 +1,31 @@
+publicUrl=https://assistant.example:8444
+monitorUrl=https://monitor.example:8443
+clientId=operational-assistant
+jwkSetFile=/secure/mcp-signing-public.json
+bindAddress=127.0.0.1
+port=8444
+tls.keyStore=/secure/assistant.p12
+tls.passwordFile=/secure/assistant-storepass
+model.baseUrl=https://model.internal.example
+model.name=REPLACE_WITH_APPROVED_TOOL_CALLING_MODEL
+model.apiKeyFile=/secure/model-api-key
+model.dataPolicy=REQUIRES_OPERATOR_APPROVAL
+# Evaluation only: HTTP on loopback or the documented container-host aliases.
+# Does not relax HTTPS for Monitor, login, MCP or browser traffic.
+model.allowLocalHttp=false
+# Ollama requires max_tokens; the default is retained for other providers.
+model.tokenLimitParameter=max_completion_tokens
+# Optional Monitor embedding; use different HTTPS hostnames on the same browser site.
+# Both services must explicitly enable embedding; no cross-site cookie fallback is provided.
+embed.enabled=false
+# Dedicated documentation-only mode: no model or operational read scopes are used.
+# Requires the Monitor's separately attested knowledge index and client knowledge scope.
+knowledge.only=false
+maxConcurrent=4
+maxSessions=32
+maxRequestBytes=8192
+historyTurns=6
+timeoutSeconds=45
+requestsPerMinute=10
+maxToolCalls=4
+maxOutputTokens=1024

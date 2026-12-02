@@ -1,0 +1,11 @@
+#menu "ECpdsBase"
+#name "touchPersonalToken"
+#group "update"
+#timeout "5"
+#prompt "id;Token selector;;"
+#bind "id;STRING"
+#prompt "now;Current milliseconds;;"
+#bind "now;LONG"
+#prompt "before;Throttle threshold;;"
+#bind "before;LONG"
+UPDATE PERSONAL_TOKEN SET PAT_LAST_USED=:now WHERE PAT_ID=:id AND PAT_LAST_USED<:before AND PAT_REVOKED=0

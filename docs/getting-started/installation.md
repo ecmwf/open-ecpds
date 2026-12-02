@@ -222,12 +222,11 @@ Image builds reject RPMs containing SSH keys or private-key/keystore file paths.
 Mount deployment-specific key material at runtime, or let the configured services
 generate their own local keys.
 
-!!! warning "Previously published credentials"
-    Removing a default from an image does not revoke it. Rotate any credentials or
-    SSH host keys previously copied from public examples or repository history,
-    update their authorized clients, and rebuild and replace affected images.
-    Remove obsolete published image versions according to your registry policy.
-    These deployment and revocation actions are not performed by the source changes.
+!!! warning "Exposed credentials"
+    Use unique, privately generated credentials and SSH host keys. If any are
+    exposed, rotate them, update authorized clients and revoke the exposed
+    credentials. Remove exposed private material from images and registry storage
+    according to your security policy.
 
 Once the build process is complete, navigate to the directory where another `Makefile`
 is available:

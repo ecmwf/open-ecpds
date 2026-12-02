@@ -144,7 +144,7 @@
                         <button class="btn btn-link btn-sm text-muted p-0" type="button" data-bs-toggle="collapse" data-bs-target="#admissionRejectionsInfo" aria-controls="admissionRejectionsInfo" aria-expanded="false" title="About rejection counts"><i class="bi bi-info-circle"></i></button>
                     </div>
                     <div class="collapse" id="admissionRejectionsInfo"><div class="ecpds-help-panel">Cumulative dropped/unconfirmed admissions grouped by reason, not individual event records.
-                        Highest counts appear first. Historical counts remain after queue discard; events are not replayed.</div></div>
+                        Highest counts appear first. Discard acknowledges previous alerts but preserves historical counts; events are not replayed.</div></div>
                     <div id="admissionReasonsStatus" class="px-3 py-2 small text-body-secondary" role="status">Waiting for the Master...</div>
                     <ul id="admissionDropReasons" class="list-group list-group-flush"></ul>
                 </div>
@@ -357,13 +357,13 @@ $(function() {
         controls();
         trend(s);
         var messages = [];
-        if (s.droppedEvents > 0) messages.push('Telemetry dropped/unconfirmed since Master startup: '
+        if (s.droppedEvents > s.acknowledgedDroppedEvents) messages.push('Telemetry dropped/unconfirmed since Master startup: '
             + s.droppedEvents.toLocaleString() + '. Last reason: ' + s.lastDropReason
             + '. Dropped events are not replayed; Splunk/file output is unaffected.');
         var pendingAge = s.oldestAdmissionAt == null ? 0 : s.observedAt - s.oldestAdmissionAt;
         if (s.stopped) messages.push('The journal worker is stopped.');
         if (s.persistenceDegraded) messages.push('Persistence failed and has not yet been confirmed recovered by a successful event admission. Operational processing continues; affected new telemetry is dropped.');
-        else if (s.persistenceFailures > 0) messages.push('Persistence has recovered, but ' + s.persistenceFailures + ' event admission(s) failed or could not be confirmed since startup. These are not automatically backfilled.');
+        else if (s.persistenceFailures > s.acknowledgedPersistenceFailures) messages.push('Persistence has recovered, but ' + s.persistenceFailures + ' event admission(s) failed or could not be confirmed since startup. These are not automatically backfilled.');
         if (s.deliveryDegraded) messages.push('Delivery is retrying after a failure at: ' + s.deliveryFailureStage + '. Unacknowledged events remain in the database.');
         if (s.deliveryPaused && !s.collectionPaused) messages.push('Delivery is paused by an operator; collection and persistence continue.');
         if (s.pendingCount != null && (s.pendingCount >= s.criticalPendingCount || pendingAge >= s.criticalOldestAgeMillis))
@@ -453,7 +453,7 @@ $(function() {
                     if (discard) samples = [];
                     render(data);
                     if (discard) $('#journalSuccess').text(data.discarded.toLocaleString()
-                        + ' pending events permanently discarded. Collection and delivery remain paused.').removeClass('d-none');
+                        + ' pending events permanently discarded. Previous drop and persistence-failure alerts acknowledged; historical counts remain. Collection and delivery remain paused.').removeClass('d-none');
                 }
             })
             .fail(function(xhr) {

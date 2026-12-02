@@ -19,8 +19,10 @@
 package ecmwf.ecpds.master.transfer;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
+import ecmwf.common.database.DataTransfer;
 import ecmwf.common.database.Host;
 import ecmwf.common.ectrans.ECtransGroups.Module;
 import ecmwf.common.ectrans.ECtransOptions;
@@ -30,6 +32,52 @@ import ecmwf.common.ectrans.ECtransOptions;
  */
 public final class HostConnectionLimits {
     private final Map<String, Map<Lease, String>> reservations = new HashMap<>();
+    private final Map<Long, Lease> transferReservations = new HashMap<>();
+
+    private record Attempt(long id, String destination, String host, long retryTime, int startCount, int requeueCount) {
+        boolean matches(final DataTransfer transfer) {
+            return transfer.getId() == id && destination.equals(transfer.getDestinationName())
+                    && host.equals(transfer.getHostName()) && transfer.getRetryTime() != null
+                    && retryTime == transfer.getRetryTime().getTime() && startCount == transfer.getStartCount()
+                    && requeueCount == transfer.getRequeueCount();
+        }
+    }
+
+    public synchronized Lease acquireTransfer(final Host host, final DataTransfer transfer, final long retryTime,
+            final int startCount) {
+        if (transferReservations.containsKey(transfer.getId())) {
+            return null;
+        }
+        final var lease = acquire(host, transfer.getDestinationName());
+        if (lease != null) {
+            lease.attempt = new Attempt(transfer.getId(), transfer.getDestinationName(), host.getName(), retryTime,
+                    startCount, transfer.getRequeueCount());
+            transferReservations.put(transfer.getId(), lease);
+        }
+        return lease;
+    }
+
+    public synchronized boolean isCurrentTransferAttempt(final DataTransfer transfer) {
+        final var lease = transferReservations.get(transfer.getId());
+        return lease == null || lease.attempt.matches(transfer);
+    }
+
+    public synchronized boolean releaseTransfer(final DataTransfer transfer) {
+        final var lease = transferReservations.get(transfer.getId());
+        if (lease != null && lease.attempt.matches(transfer)) {
+            lease.close();
+            return true;
+        }
+        return false;
+    }
+
+    public synchronized void releaseDestinationTransfers(final String destination) {
+        for (final var lease : List.copyOf(transferReservations.values())) {
+            if (destination.equals(lease.attempt.destination())) {
+                lease.close();
+            }
+        }
+    }
 
     public synchronized Map<String, Object> status(final Host host, final String destination) {
         final var active = reservations.get(host.getName());
@@ -61,6 +109,7 @@ public final class HostConnectionLimits {
 
     public final class Lease implements AutoCloseable {
         private final String host;
+        private Attempt attempt;
 
         private Lease(final String host) {
             this.host = host;
@@ -69,6 +118,9 @@ public final class HostConnectionLimits {
         @Override
         public void close() {
             synchronized (HostConnectionLimits.this) {
+                if (attempt != null) {
+                    transferReservations.remove(attempt.id(), this);
+                }
                 final var active = reservations.get(host);
                 if (active != null) {
                     active.remove(this);

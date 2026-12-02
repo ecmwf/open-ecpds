@@ -6,6 +6,10 @@ title: REST API
 
 OpenECPDS exposes a versioned JSON REST API that allows external systems to manage incoming users, destinations, metadata, monitoring data, and data files programmatically.
 
+The optional [read-only MCP integration](mcp.md) uses a separate OAuth bearer
+boundary for its operational observations; it does not change this API's
+authentication or permissions.
+
 ## Base URL
 
 ```
@@ -138,7 +142,7 @@ Returns the current OpenECPDS version. No authentication required.
 
 **Response:**
 ```json
-{ "status": "ok", "version": "8.3.0-16112026" }
+{ "status": "ok", "version": "<version>-<build>" }
 ```
 
 **Service name:** *(none — open to all)*

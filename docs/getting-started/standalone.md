@@ -18,6 +18,14 @@ Monitor provides the UI and REST API. MariaDB stores the database; OpenBao is
 the credential vault and is enabled by default. The arrows show data flow,
 not which side initiates a network connection.
 
+An optional [read-only MCP runtime](../mcp.md) can be included at build time.
+Its integrated issuer uses the ordinary Monitor login, without an external
+identity or model provider; it remains disabled until explicitly configured.
+An optional [local-model assistant](../assistant.md#standalone-with-a-local-model)
+can connect the Monitor to an existing Ollama or other OpenAI-compatible server
+on the container host. It runs in a separate JVM and is disabled by default;
+no model is included or downloaded.
+
 The services run together in one container; `/data` is mounted from the host.
 Preserve and back up the host data directory to retain the environment across
 container recreation. Externally supplied keys and secrets need their own
@@ -53,11 +61,10 @@ docker run -d \
 ```
 
 Start with an empty `/data` volume to initialise the database. The embedded
-vault initializes and unseals automatically. A build-specific
-marker is recorded there; the same image build can reuse the volume across
-restarts or recreation. A different build, or a nonempty directory without a
-marker, is rejected without deleting anything. Restore the matching image or
-map a different empty directory. Keep the image as well as a backup of the data.
+vault initializes and unseals automatically. The volume records a build-specific
+marker and can be reused across restarts or recreation when it matches the image.
+An unmarked or incompatible directory is rejected without deleting anything.
+Keep the image as well as a backup of the data.
 
 Standalone holds an advisory lock on `/data/.standalone.lock` while it runs.
 A second standalone container using the same volume fails to start. Use storage
@@ -92,9 +99,8 @@ If the container exits or remains unhealthy, inspect its startup messages:
 docker logs --tail 100 standalone
 ```
 
-For example, an old unmarked data directory or one created by a different image
-build is rejected. Preserve the existing directory and restore its matching
-image build, or create a new container using a different, empty data directory.
+An unmarked or incompatible data directory is rejected. Preserve the existing
+directory, or create a fresh container using an empty data directory.
 Do not delete or edit the build marker to bypass the check. `docker ps -a`
 also shows stopped containers. If `docker run` itself reports an error, resolve
 that error first; for example, an existing container may already use the name
@@ -341,7 +347,7 @@ curl -k https://localhost:8443/ecpds/v1/version
 ```
 
 ```json
-{ "status": "ok", "version": "8.3.0-16112026" }
+{ "status": "ok", "version": "<version>-<build>" }
 ```
 
 ```bash
@@ -605,8 +611,8 @@ with `from_date` and use the UTC timestamp you noted before uploading, in
 and file permissions, not MQTT topic permissions.
 
 Replace `localhost` with the standalone host reachable from your terminal; from
-the development container this may be `ecpds-mover`. New database initializations
-include this demo; existing databases are not changed by rebuilding the image.
+the development container this may be `ecpds-mover`. The demo is included in
+the initial database configuration.
 
 ## Logs
 
@@ -744,8 +750,8 @@ the same external secrets, if used. Follow the relevant
 [vault recovery steps](../deployment/standalone-vault.md) and verify application
 access. Rehearse this procedure on an isolated host.
 
-The data marker rejects any different image build; do not remove or edit the
-marker to bypass this check.
+The data marker must match the image; do not remove or edit the marker to bypass
+this check.
 
 Use the [startup check](#check-startup) to inspect Docker health, including after
 a restore.

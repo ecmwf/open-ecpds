@@ -41,6 +41,10 @@ MONITOR_UI_PORT ?= 8443
 JAVADOC_SRC := ecpds-core/target/site/apidocs
 SITE_DIR    := site
 MONITOR_DOCS_DIR := etc/monitor/htdocs/docs
+# Include the optional MCP runtime in Monitor/standalone images.
+MCP ?= false
+ASSISTANT ?= false
+MCP_MAVEN_PROFILE = $(if $(filter true,$(MCP) $(ASSISTANT)),-Pmcp-build,) $(if $(filter true,$(ASSISTANT)),-Passistant-build,)
 
 # Extract the tag number from the Maven file
 VERSION=$(shell grep '<revision>' pom.xml | head -n 1 | sed 's/.*>\(.*\)<.*/\1/')
@@ -86,6 +90,10 @@ help: ## Show this help message
 	fi; \
 	printf "  \033[32m(~)\033[0m  requires Docker — runnable inside or outside\n"; \
 	printf "  (no marker) — no restrictions\n\n"
+
+.PHONY: assistant
+assistant: ## Build the optional separate model/chat assistant distribution
+	mvn -B -ntp -Passistant-build -pl ecpds-ai-assistant package
 
 # Check if inside or outside the development container
 is-dev-container = \
@@ -265,15 +273,15 @@ build: ## Compile java sources into JARs, create RPMs and Docker images (**)
 	@$(call is-dev-container,"",inside)
 	@echo -n "$(TAG)" > VERSION
 	@$(MAKE) docs-embed
-	@mvn package
+	@mvn package $(MCP_MAVEN_PROFILE)
 	@cd docker && $(MAKE) all
 
 build-sa: ## Build the standalone all-in-one Docker image (**)
 	@$(call is-dev-container,"",inside)
 	@echo -n "$(TAG)" > VERSION
 	@$(MAKE) docs-embed
-	@mvn package -Dcheckstyle.skip=true -Dspotbugs.skip=true
-	@cd docker && $(MAKE) get-rpms && $(MAKE) get-licenses && $(MAKE) build-java && $(MAKE) build-sa
+	@mvn package $(MCP_MAVEN_PROFILE) -Dcheckstyle.skip=true -Dspotbugs.skip=true
+	@cd docker && $(MAKE) get-rpms && $(MAKE) get-licenses && $(MAKE) build-java && $(MAKE) build-sa ASSISTANT=$(ASSISTANT)
 
 build-cli: ## Build the ecpds CLI Docker image (**)
 	@$(call is-dev-container,"",inside)
@@ -309,7 +317,7 @@ push-native: ## Build and push native arch image to CR with arch suffix — run 
 	@cd docker && $(MAKE) .check-native-release
 	@echo -n "$(TAG)" > VERSION
 	@$(MAKE) docs-embed
-	@mvn package -Dcheckstyle.skip=true -Dspotbugs.skip=true
+	@mvn package $(MCP_MAVEN_PROFILE) -Dcheckstyle.skip=true -Dspotbugs.skip=true
 	@cd docker && $(MAKE) get-rpms && $(MAKE) get-licenses && $(MAKE) build-java && $(MAKE) push-native
 
 push-sa-native: ## Build and push native arch standalone image with arch suffix — run on each machine (**)
@@ -317,7 +325,7 @@ push-sa-native: ## Build and push native arch standalone image with arch suffix 
 	@cd docker && $(MAKE) .check-native-release
 	@echo -n "$(TAG)" > VERSION
 	@$(MAKE) docs-embed
-	@mvn package -Dcheckstyle.skip=true -Dspotbugs.skip=true
+	@mvn package $(MCP_MAVEN_PROFILE) -Dcheckstyle.skip=true -Dspotbugs.skip=true
 	@cd docker && $(MAKE) get-rpms && $(MAKE) get-licenses && $(MAKE) build-java && $(MAKE) push-sa-native
 
 push-cli-native: ## Build and push native arch CLI image with arch suffix — run on each machine (**)

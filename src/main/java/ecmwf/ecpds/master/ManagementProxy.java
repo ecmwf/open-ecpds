@@ -68,6 +68,26 @@ import ecmwf.common.text.Format;
  * The Class ManagementProxy.
  */
 final class ManagementProxy implements ManagementInterface {
+    @Override
+    public ecmwf.ecpds.api.PersonalTokens.Policy getPersonalTokenPolicy(final ECpdsSession session) throws Exception {
+        return managementInterface.getPersonalTokenPolicy(session);
+    }
+
+    @Override
+    public List<ecmwf.ecpds.api.PersonalTokens.Token> listPersonalTokens(final ECpdsSession session) throws Exception {
+        return managementInterface.listPersonalTokens(session);
+    }
+
+    @Override
+    public ecmwf.ecpds.api.PersonalTokens.Issued createPersonalToken(final ECpdsSession session, final String name,
+            final int days) throws Exception {
+        return managementInterface.createPersonalToken(session, name, days);
+    }
+
+    @Override
+    public boolean revokePersonalToken(final ECpdsSession session, final String tokenId) throws Exception {
+        return managementInterface.revokePersonalToken(session, tokenId);
+    }
 
     /** The contacts ref. */
     private static final AtomicReference<Map<String, String>> contactsRef = new AtomicReference<>(

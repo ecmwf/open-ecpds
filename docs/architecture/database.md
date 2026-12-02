@@ -6,8 +6,7 @@ the base schema. It describes their purpose without listing columns or prescribi
 database maintenance procedures.
 
 The database image and the embedded standalone database use **MariaDB 11.4**.
-The standalone installs the signed upstream 11.4 packages rather than the
-distribution's older default packages. The standalone build verifies the server version.
+The standalone installs signed upstream 11.4 packages and verifies the server version.
 
 The catalog reflects the schema defined in
 [`docker/ecpds/database/ecpds.sql`](https://github.com/ecmwf/open-ecpds/blob/master/docker/ecpds/database/ecpds.sql).
@@ -99,6 +98,7 @@ and durable MQTT CloudEvents delivery.
 | Table | Purpose |
 |---|---|
 | `WEB_USER` | Accounts used to sign in to the Monitoring Interface. |
+| `PERSONAL_TOKEN` | One-way digests and owner-bound metadata for expiring, revocable MCP personal access tokens; full bearer values are not stored. |
 | `CATEGORY` | Access-control categories used to group permissions. |
 | `WEU_CAT` | Assignments of access-control categories to Monitoring Interface users. |
 | `URL` | Protected Monitoring Interface URL resources. |
@@ -177,9 +177,9 @@ resultCacheTimeout=30s
 ```
 
 Set this to `0` to disable these result caches. The database MBean's `clearCache`
-operation clears both snapshots as well as Hibernate's cache. Existing Ehcache
-region sizes and expiry policies are unchanged; Galera does not invalidate local
-Java caches.
+operation clears both snapshots as well as Hibernate's cache. Ehcache regions
+have independent size and expiry policies; Galera does not invalidate local Java
+caches.
 
 To collect Hibernate second-level cache hit/miss/put counters, enable:
 
@@ -204,7 +204,7 @@ whole seconds alongside their `#menu`, `#name` and `#group` directives:
 #timeout "10"
 ```
 
-Without this directive, the default statement timeout is unchanged.
+Without this directive, the configured default statement timeout applies.
 Use `#timeout "0"` to explicitly disable the statement timeout. Other database,
 driver and connection limits still apply.
 Use a single non-negative whole number of seconds. Invalid or duplicate directives
@@ -217,5 +217,6 @@ the database driver; it does not limit connection waiting time.
 
 After editing a loaded script, invoke `updateScriptContent(menu, group, name)` on
 the Master's database MBean to refresh that script, or `reloadRepository()` to
-reload the repository (including new scripts). The new SQL and timeout are used
-by subsequent requests without restarting; already running statements are unchanged.
+reload the repository (including new scripts). Subsequent requests use the loaded
+SQL and timeout without restarting; already running statements keep their original
+SQL and timeout.

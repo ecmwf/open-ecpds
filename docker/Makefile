@@ -17,6 +17,7 @@ VERSION=$(shell grep '<revision>' ../pom.xml | head -n 1 | sed 's/.*>\(.*\)<.*/\
 BUILD=$(shell grep '<build.number>' ../pom.xml | head -n 1 | sed 's/.*>\(.*\)<.*/\1/')
 TAG="$(VERSION)-$(BUILD)"
 OPENBAO_IMAGE ?= open-ecpds/openbao:2.7.2
+ASSISTANT ?= false
 
 # Use the same JDK as development builds, not the container's stale environment.
 include ../.devcontainer/java-version.env
@@ -100,6 +101,11 @@ get-licenses: ## Get the licenses for the java image
 		printf "$(RED)** Licenses not found — run 'mvn prepare-package -pl ecpds-core -Ddependency-check.skip=true' first **$(RESET)\n" && exit 1; \
 	fi
 	cp -fr $(LICENSES_DIR)/licenses* ecpds/java/.
+	@if [ -d $(LICENSES_DIR)/licenses-mcp ]; then \
+		mkdir -p ecpds/java/licenses/mcp; \
+		cp -fr $(LICENSES_DIR)/licenses-mcp/. ecpds/java/licenses/mcp/; \
+		cp -f $(LICENSES_DIR)/licenses-mcp.xml ecpds/java/licenses/mcp/licenses.xml; \
+	fi
 	cp -f ../AUTHORS  ../LICENSE.txt ../NOTICE ../VERSION ecpds/java/.
 
 build-db: .https-access ## Build database image for VS Code and Eclipse debugging/running
@@ -151,6 +157,13 @@ get-sa: ## Copy RPMs, SQL, Hawtio, and certs into standalone build context
 	cp -f ecpds/hawtio/lib/*.jar ecpds/hawtio/lib/*.war ecpds/standalone/hawtio/lib/
 	cp -f ecpds/hawtio/HawtioLauncher.java ecpds/standalone/hawtio/.
 	cp -f ecpds/hawtio/entrypoint.sh ecpds/standalone/hawtio/.
+	rm -rf ecpds/standalone/assistant
+	mkdir -p ecpds/standalone/assistant
+	@if [ "$(ASSISTANT)" = true ]; then \
+		test -x ../ecpds-ai-assistant/target/assistant/bin/assistant || \
+			{ echo "Build the assistant distribution first." >&2; exit 1; }; \
+		cp -a ../ecpds-ai-assistant/target/assistant/. ecpds/standalone/assistant/; \
+	fi
 
 get-cli: ## Copy ecpds-tools RPM into CLI image build context
 	@if ! ls ecpds/tools/rpms/ecpds-tools-*.rpm >/dev/null 2>&1; then \
@@ -171,6 +184,7 @@ build-cli: .https-access get-cli ## Build the ecpds CLI image
 		--platform linux/$(ARCH) \
 		--build-arg SDKMAN_JDK=$(SDKMAN_JDK) \
 		--build-arg TAG=$(tag) \
+		--build-arg ASSISTANT=$(ASSISTANT) \
 		--label "app=$(app)" \
 		--label "tag=$(tag)" \
 		-t open-ecpds/$(app):$(tag) ecpds/$(app)

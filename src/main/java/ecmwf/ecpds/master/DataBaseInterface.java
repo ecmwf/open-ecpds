@@ -1880,6 +1880,17 @@ public interface DataBaseInterface extends Remote {
      */
     IncomingUser[] getIncomingUserArray() throws DataBaseException, RemoteException;
 
+    ecmwf.ecpds.api.OperationalApi.DestinationStatus getOperationalDestination(String bearerToken, String destination,
+            String correlationId) throws RemoteException;
+
+    ecmwf.ecpds.api.OperationalApi.FailurePage getOperationalFailures(String bearerToken, String destination,
+            java.time.Instant from, java.time.Instant until, int limit, String cursor, String correlationId)
+            throws RemoteException;
+
+    ecmwf.ecpds.api.PersonalTokens.Identity authenticatePersonalToken(String bearer) throws RemoteException;
+
+    boolean isOperationalSubjectActive(String subject) throws RemoteException;
+
     ApiClient getApiClient(String id) throws DataBaseException, RemoteException;
 
     ApiClient[] getApiClientArray() throws DataBaseException, RemoteException;

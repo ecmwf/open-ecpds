@@ -58,6 +58,15 @@ import ecmwf.common.monitor.MonitorManager;
  * The Interface ManagementInterface.
  */
 public interface ManagementInterface extends Remote {
+    ecmwf.ecpds.api.PersonalTokens.Policy getPersonalTokenPolicy(ECpdsSession session) throws Exception;
+
+    List<ecmwf.ecpds.api.PersonalTokens.Token> listPersonalTokens(ECpdsSession session) throws Exception;
+
+    ecmwf.ecpds.api.PersonalTokens.Issued createPersonalToken(ECpdsSession session, String name, int days)
+            throws Exception;
+
+    boolean revokePersonalToken(ECpdsSession session, String tokenId) throws Exception;
+
     /**
      * Queue an email notification through the Master mail service.
      *

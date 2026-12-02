@@ -772,6 +772,8 @@ public final class RESTClient implements RESTInterface {
         t.setDataFileId(f.getId());
         t.setDataFile(f);
         t.setStartCount(transfer.getStartCount());
+        t.setRetryTime(transfer.getRetryTime());
+        t.setRequeueCount(transfer.getRequeueCount());
         t.setRequeueHistory(transfer.getRequeueHistory());
         MoverTracing.copy(transfer, t);
         t.setStatusCode(transfer.getStatusCode());

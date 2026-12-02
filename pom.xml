@@ -235,6 +235,18 @@
 	     This profile has NO effect on regular Maven command-line builds. -->
 	<profiles>
 		<profile>
+			<id>assistant-build</id>
+			<modules>
+				<module>ecpds-ai-assistant</module>
+			</modules>
+		</profile>
+		<profile>
+			<id>mcp-build</id>
+			<modules>
+				<module>ecpds-mcp</module>
+			</modules>
+		</profile>
+		<profile>
 			<id>ecaccess-extension</id>
 			<modules>
 				<module>ecpds-ecaccess</module>

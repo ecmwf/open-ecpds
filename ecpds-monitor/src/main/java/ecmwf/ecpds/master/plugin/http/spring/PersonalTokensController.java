@@ -1,0 +1,294 @@
+/*
+ * Licensed under the Apache License, Version 2.0.
+ * ECMWF does not waive its privileges or immunities.
+ */
+package ecmwf.ecpds.master.plugin.http.spring;
+
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Set;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.servlet.ModelAndView;
+
+import ecmwf.ecpds.api.PersonalTokens;
+import ecmwf.ecpds.extension.InteractiveLogins;
+import ecmwf.ecpds.master.MasterManager;
+import ecmwf.ecpds.master.plugin.http.dao.Util;
+import ecmwf.ecpds.master.plugin.http.model.ecuser.WebUser;
+import ecmwf.ecpds.master.plugin.http.model.users.User;
+import ecmwf.ecpds.master.plugin.http.services.users.MonitorAccess;
+
+@Controller
+public final class PersonalTokensController {
+    private static final String FEATURE = "ecpds.mcp.personalTokens";
+    private static final String CSRF = PersonalTokensController.class.getName() + ".csrf";
+    private static final String NONCE = PersonalTokensController.class.getName() + ".nonce";
+
+    interface Backend {
+        PersonalTokens.Policy policy(User actor) throws Exception;
+
+        List<PersonalTokens.Token> list(User actor) throws Exception;
+
+        PersonalTokens.Issued create(User actor, String name, int days) throws Exception;
+
+        boolean revoke(User actor, String id) throws Exception;
+    }
+
+    private final Backend backend;
+
+    @Autowired
+    public PersonalTokensController() {
+        this(new Backend() {
+            public PersonalTokens.Policy policy(final User actor) throws Exception {
+                return MasterManager.getMI().getPersonalTokenPolicy(Util.getECpdsSessionFromObject(actor));
+            }
+
+            public List<PersonalTokens.Token> list(final User actor) throws Exception {
+                return MasterManager.getMI().listPersonalTokens(Util.getECpdsSessionFromObject(actor));
+            }
+
+            public PersonalTokens.Issued create(final User actor, final String name, final int days) throws Exception {
+                return MasterManager.getMI().createPersonalToken(Util.getECpdsSessionFromObject(actor), name, days);
+            }
+
+            public boolean revoke(final User actor, final String id) throws Exception {
+                return MasterManager.getMI().revokePersonalToken(Util.getECpdsSessionFromObject(actor), id);
+            }
+        });
+    }
+
+    PersonalTokensController(final Backend backend) {
+        this.backend = backend;
+    }
+
+    @GetMapping("/mcptokens")
+    public ModelAndView page(final HttpServletRequest request, final HttpServletResponse response) {
+        return handle(request, response, false);
+    }
+
+    @PostMapping("/mcptokens")
+    public ModelAndView submit(final HttpServletRequest request, final HttpServletResponse response) {
+        return handle(request, response, true);
+    }
+
+    private ModelAndView handle(final HttpServletRequest request, final HttpServletResponse response,
+            final boolean post) {
+        response.setHeader("Cache-Control", "no-store, max-age=0");
+        response.setHeader("Pragma", "no-cache");
+        response.setHeader("Referrer-Policy", "no-referrer");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        if (!Boolean.TRUE.equals(request.getServletContext().getAttribute(FEATURE))) {
+            response.setStatus(404);
+            return null;
+        }
+        if (!request.isSecure() || request.getQueryString() != null) {
+            response.setStatus(403);
+            return null;
+        }
+        final var session = request.getSession(false);
+        final var candidate = session == null ? null : session.getAttribute(User.SESSION_KEY);
+        if (!(candidate instanceof WebUser user) || MonitorAccess.isAnonymous(user) || !user.getActive()) {
+            response.setStatus(401);
+            return null;
+        }
+        try {
+            if (MonitorAuthorization.check(request, response, "/mcptokens",
+                    (actor, path) -> actor == user) != MonitorAuthorization.Result.ALLOWED) {
+                response.setStatus(403);
+                return null;
+            }
+            final var policy = backend.policy(user);
+            if (!validPolicy(policy)) {
+                response.setStatus(404);
+                return null;
+            }
+            if (!sameOrigin(request, policy, post)) {
+                response.setStatus(403);
+                return null;
+            }
+            PersonalTokens.Issued issued = null;
+            String notice = null;
+            if (post) {
+                if (!validCsrf(request, session)) {
+                    response.setStatus(403);
+                    return null;
+                }
+                final var operation = single(request, "operation");
+                if ("create".equals(operation)) {
+                    if (!request.getParameterMap().keySet()
+                            .equals(Set.of("operation", "csrf", "nonce", "name", "days"))) {
+                        response.setStatus(400);
+                        return null;
+                    }
+                    final var name = single(request, "name");
+                    final var daysValue = single(request, "days");
+                    final var nonce = single(request, "nonce");
+                    int days;
+                    try {
+                        days = Integer.parseInt(daysValue);
+                    } catch (final RuntimeException e) {
+                        days = 0;
+                    }
+                    if (name == null || name.isBlank() || !name.equals(name.strip()) || name.length() > 100
+                            || name.codePoints().anyMatch(Character::isISOControl) || days < 1
+                            || days > policy.maxDays()) {
+                        response.setStatus(400);
+                        return render(request, user, policy, null, "Enter a valid name and expiry.");
+                    }
+                    synchronized (session) {
+                        if (!equal(nonce, session.getAttribute(NONCE))) {
+                            response.setStatus(409);
+                            return null;
+                        }
+                        session.removeAttribute(NONCE);
+                    }
+                    issued = backend.create(user, name, days);
+                    if (issued == null || issued.secret() == null || issued.secret().isBlank()) {
+                        response.setStatus(503);
+                        return null;
+                    }
+                } else if ("revoke".equals(operation)) {
+                    if (!request.getParameterMap().keySet().equals(Set.of("operation", "csrf", "id"))) {
+                        response.setStatus(400);
+                        return null;
+                    }
+                    final var id = single(request, "id");
+                    if (id == null || id.isBlank() || id.length() > 256) {
+                        response.setStatus(400);
+                        return null;
+                    }
+                    notice = backend.revoke(user, id) ? "Token revoked."
+                            : "Token was not found or was already revoked.";
+                } else {
+                    response.setStatus(400);
+                    return null;
+                }
+            }
+            return render(request, user, policy, issued, notice);
+        } catch (final Exception e) {
+            response.setStatus(503);
+            return null;
+        }
+    }
+
+    private ModelAndView render(final HttpServletRequest request, final User user, final PersonalTokens.Policy policy,
+            final PersonalTokens.Issued issued, final String notice) {
+        final var view = new ModelAndView("mcptokens/index");
+        view.addObject("title", "MCP access tokens");
+        view.addObject("tokenDefaultDays", policy.defaultDays());
+        view.addObject("tokenMaxDays", policy.maxDays());
+        view.addObject("tokenMaxActive", policy.maxActive());
+        view.addObject("tokenResource", policy.resource());
+        view.addObject("tokenIssued", issued);
+        view.addObject("tokenNotice", notice);
+        final var rows = new ArrayList<java.util.Map<String, String>>();
+        try {
+            for (final var token : backend.list(user)) {
+                final var row = new LinkedHashMap<String, String>();
+                row.put("id", token.id());
+                row.put("name", token.name());
+                row.put("created", text(token.createdAt()));
+                row.put("expires", text(token.expiresAt()));
+                row.put("lastUsed", text(token.lastUsedAt()));
+                row.put("status",
+                        token.revoked() ? "Revoked"
+                                : token.expiresAt() == null || !token.expiresAt().isAfter(Instant.now()) ? "Expired"
+                                        : "Active");
+                rows.add(row);
+            }
+        } catch (final Exception e) {
+            view.addObject("tokenListError", "Token list is temporarily unavailable.");
+        }
+        view.addObject("tokenRows", rows);
+        final var session = request.getSession(false);
+        synchronized (session) {
+            if (!(session.getAttribute(CSRF) instanceof String))
+                session.setAttribute(CSRF, InteractiveLogins.random());
+            final var nonce = InteractiveLogins.random();
+            session.setAttribute(NONCE, nonce);
+            view.addObject("tokenCsrf", session.getAttribute(CSRF));
+            view.addObject("tokenNonce", nonce);
+        }
+        return view;
+    }
+
+    private static String text(final Instant value) {
+        return value == null ? "—" : value.toString();
+    }
+
+    private static boolean validPolicy(final PersonalTokens.Policy policy) {
+        if (policy == null || !policy.enabled() || policy.defaultDays() < 1 || policy.maxDays() < policy.defaultDays()
+                || policy.maxActive() < 1)
+            return false;
+        try {
+            final var resource = URI.create(policy.resource());
+            return "https".equalsIgnoreCase(resource.getScheme()) && resource.getHost() != null
+                    && resource.getUserInfo() == null && resource.getFragment() == null && resource.getQuery() == null;
+        } catch (final RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static String single(final HttpServletRequest request, final String name) {
+        final var values = request.getParameterValues(name);
+        return values != null && values.length == 1 ? values[0] : null;
+    }
+
+    private static boolean equal(final String actual, final Object expected) {
+        return actual != null && expected instanceof String value && MessageDigest
+                .isEqual(actual.getBytes(StandardCharsets.UTF_8), value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static boolean validCsrf(final HttpServletRequest request, final HttpSession session) {
+        return equal(single(request, "csrf"), session.getAttribute(CSRF));
+    }
+
+    private static boolean sameOrigin(final HttpServletRequest request, final PersonalTokens.Policy policy,
+            final boolean post) {
+        final var headers = Collections.list(request.getHeaders("Origin"));
+        final var hosts = Collections.list(request.getHeaders("Host"));
+        if (headers.size() > 1 || post && headers.size() != 1 || hosts.size() > 1)
+            return false;
+        try {
+            final var resource = URI.create(policy.resource());
+            final var authority = resource.getRawAuthority();
+            if (!request.isSecure()
+                    || !unbracket(resource.getHost()).equalsIgnoreCase(unbracket(request.getServerName()))
+                    || request.getServerPort() != (resource.getPort() < 0 ? 443 : resource.getPort())
+                    || !hosts.isEmpty() && !authority.equalsIgnoreCase(hosts.getFirst()))
+                return false;
+            if (!headers.isEmpty()) {
+                final var origin = URI.create(headers.getFirst());
+                if (!"https".equalsIgnoreCase(origin.getScheme()) || origin.getRawAuthority() == null
+                        || !authority.equalsIgnoreCase(origin.getRawAuthority()) || origin.getUserInfo() != null
+                        || origin.getRawQuery() != null || origin.getRawFragment() != null
+                        || !origin.getRawPath().isEmpty())
+                    return false;
+            }
+            if (!"HTTP/2.0".equals(request.getProtocol()))
+                return hosts.size() == 1;
+            final var jetty = org.eclipse.jetty.ee11.servlet.ServletContextRequest.getServletContextRequest(request);
+            return authority.equalsIgnoreCase(jetty.getHttpURI().getAuthority());
+        } catch (final RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static String unbracket(final String host) {
+        return host != null && host.startsWith("[") && host.endsWith("]") ? host.substring(1, host.length() - 1) : host;
+    }
+}

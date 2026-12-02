@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenECPDS Operational Assistant</title>
+  <link rel="stylesheet" href="/chat.css">
+  <script src="/chat.js" defer></script>
+</head>
+<body>
+<main>
+  <header><h1>OpenECPDS Assistant</h1><p id="description">Read-only information through your delegated permissions.</p></header>
+  <aside id="notice">Sign in to see how this assistant handles questions and evidence.</aside>
+  <nav><a href="/login" id="login">Sign in through the Monitor</a>
+    <span id="identity" hidden></span><button type="button" id="logout" hidden>Sign out</button>
+    <button type="button" id="new" hidden>New conversation</button></nav>
+  <section id="messages" aria-label="Conversation" aria-live="polite"></section>
+  <form id="chat">
+    <label for="message">Question</label>
+    <textarea id="message" name="message" maxlength="4000" rows="3" required disabled
+      placeholder="What is the status of destination example-destination?"></textarea>
+    <div><button id="send" disabled>Send</button><button type="button" id="cancel" hidden>Cancel reply</button></div>
+  </form>
+  <p id="status" role="status">Sign in to ask an operational question.</p>
+</main>
+</body>
+</html>

@@ -162,8 +162,9 @@ IDs are strings except `size`; timestamps are UTC ISO-8601.
 The target filename is relative to the destination; the script adds the destination
 directory and URL-encodes each segment. This preserves spaces, Unicode and literal
 percent signs without treating quotes in filenames as JavaScript.
-`$`-placeholder scripts are also supported. Changes to bundled examples do not
-update existing destinations automatically; edit their settings in the Monitor UI.
+`$`-placeholder scripts are also supported. Configure each Destination's
+notification script in the Monitor UI; its settings are independent of the
+bundled examples.
 
 #### Inline content for small files
 

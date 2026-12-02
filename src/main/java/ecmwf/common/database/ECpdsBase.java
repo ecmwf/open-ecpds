@@ -62,6 +62,101 @@ public final class ECpdsBase extends DataBase {
 
     public static final int TRANSFER_DESTINATION_BATCH_SIZE = 256;
 
+    public record PersonalTokenRow(String id, String owner, String name, String digest, String client, String scopes,
+            String destinations, String issuer, String resource, long created, long expires, long lastUsed,
+            boolean revoked) {
+    }
+
+    public void checkPersonalTokenStore() throws SQLException, IOException {
+        try (var rows = executeSelect("ECpdsBase", "getPersonalTokenStoreCapability")) {
+            if (!rows.next() || rows.getLong("MATCH_COUNT") != 1)
+                throw new SQLException("Personal token account-deletion protection is unavailable");
+        }
+    }
+
+    static PersonalTokenRow personalTokenRow(final DBResultSet rows) throws SQLException {
+        return new PersonalTokenRow(rows.getString("PAT_ID"), rows.getString("PAT_OWNER"), rows.getString("PAT_NAME"),
+                rows.getString("PAT_DIGEST"), rows.getString("PAT_CLIENT"), rows.getString("PAT_SCOPES"),
+                rows.getString("PAT_DESTINATIONS"), rows.getString("PAT_ISSUER"), rows.getString("PAT_RESOURCE"),
+                rows.getLong("PAT_CREATED"), rows.getLong("PAT_EXPIRES"), rows.getLong("PAT_LAST_USED"),
+                rows.getBoolean("PAT_REVOKED"));
+    }
+
+    public List<PersonalTokenRow> listPersonalTokenRows(final String owner) throws SQLException, IOException {
+        final var result = new ArrayList<PersonalTokenRow>();
+        try (var rows = executeSelect("ECpdsBase", "listPersonalTokens", Map.of("owner", owner))) {
+            while (rows.next())
+                result.add(personalTokenRow(rows));
+        }
+        return result;
+    }
+
+    public PersonalTokenRow getPersonalTokenRow(final String id) throws SQLException, IOException {
+        return transaction(current -> {
+            final var token = current.get(new PersonalToken(id));
+            return token == null ? null : token.row();
+        });
+    }
+
+    public void insertPersonalToken(final PersonalTokenRow row) throws SQLException, IOException {
+        transaction(current -> {
+            current.persist(new PersonalToken(row));
+            return null;
+        });
+    }
+
+    public boolean revokePersonalToken(final String owner, final String id) throws SQLException, IOException {
+        return executeUpdate("ECpdsBase", "revokePersonalToken", Map.of("owner", owner, "id", id)) > 0;
+    }
+
+    public void purgePersonalTokens(final String owner, final long now) throws SQLException, IOException {
+        executeUpdate("ECpdsBase", "purgePersonalTokens", Map.of("owner", owner, "now", now));
+    }
+
+    public void touchPersonalToken(final String id, final long now, final long before)
+            throws SQLException, IOException {
+        executeUpdate("ECpdsBase", "touchPersonalToken", Map.of("id", id, "now", now, "before", before));
+    }
+
+    public boolean isOperationalSubjectActive(final String subject) throws SQLException, IOException {
+        try (var rows = executeSelect("ECpdsBase", "getOperationalSubject", Map.of("subject", subject))) {
+            return rows.next() && rows.getBoolean("WEU_ACTIVE");
+        }
+    }
+
+    public boolean hasOperationalAccess(final String subject, final String path) throws SQLException, IOException {
+        try (var rows = executeSelect("ECpdsBase", "getOperationalResource",
+                Map.of("subject", subject, "path", path))) {
+            return rows.next() && rows.getBoolean("PERMITTED");
+        }
+    }
+
+    public ecmwf.ecpds.api.OperationalApi.DestinationStatus getOperationalDestination(final String destination,
+            final java.time.Instant observedAt) throws SQLException, IOException {
+        try (var rows = executeSelect("ECpdsBase", "getOperationalDestination", Map.of("destination", destination))) {
+            return rows.next()
+                    ? new ecmwf.ecpds.api.OperationalApi.DestinationStatus(destination, rows.getBoolean("DES_ACTIVE"),
+                            rows.getString("STA_CODE"), observedAt, ecmwf.common.version.Version.getFullVersion())
+                    : null;
+        }
+    }
+
+    public List<ecmwf.ecpds.api.OperationalApi.TransferProblem> getOperationalFailures(final String destination,
+            final long from, final long until, final long beforeTime, final long beforeId, final int limit)
+            throws SQLException, IOException {
+        if (limit < 1 || limit > 101)
+            throw new IllegalArgumentException("Operational query limit");
+        final var result = new ArrayList<ecmwf.ecpds.api.OperationalApi.TransferProblem>();
+        try (var rows = executeSelect("ECpdsBase", "getOperationalFailures", Map.of("destination", destination, "from",
+                from, "until", until, "beforeTime", beforeTime, "beforeId", beforeId, "limit", limit))) {
+            while (rows.next()) {
+                result.add(new ecmwf.ecpds.api.OperationalApi.TransferProblem(rows.getLong("DAT_ID"),
+                        java.time.Instant.ofEpochMilli(rows.getLong("DAT_FAILED_TIME")), rows.getString("STA_CODE")));
+            }
+        }
+        return List.copyOf(result);
+    }
+
     public void migrateLocalPassword(final String user, final String legacy, final String hash, final boolean incoming)
             throws SQLException, IOException {
         executeUpdate("ECpdsBase", incoming ? "migrateIncomingUserPassword" : "migrateWebUserPassword",
