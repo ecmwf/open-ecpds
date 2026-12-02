@@ -3106,10 +3106,18 @@ public final class RESTServer {
         Format.replaceAll(builder, "${s3PublicEndpointUrl}", Cnf.at("DataPortal", "s3PublicEndpointUrl", ""));
         Format.replaceAll(builder, "${ftpPublicHost}", Cnf.at("DataPortal", "ftpPublicHost", ""));
         Format.replaceAll(builder, "${ftpPublicPort}", Cnf.at("DataPortal", "ftpPublicPort", ""));
+        Format.replaceAll(builder, "${ftpsPublicHost}", Cnf.at("DataPortal", "ftpsPublicHost", ""));
+        Format.replaceAll(builder, "${ftpsPublicPort}", Cnf.at("DataPortal", "ftpsPublicPort", ""));
         Format.replaceAll(builder, "${sftpPublicHost}", Cnf.at("DataPortal", "sftpPublicHost", ""));
         Format.replaceAll(builder, "${sftpPublicPort}", Cnf.at("DataPortal", "sftpPublicPort", ""));
         Format.replaceAll(builder, "${s3Enabled}", Cnf.at("DataPortal", "s3Enabled", true));
-        Format.replaceAll(builder, "${ftpEnabled}", Cnf.at("DataPortal", "ftpEnabled", true));
+        final var ftp = mover == null ? null : mover.getPluginContainer().getPlugin("ftp");
+        final var ftpRunning = ftp instanceof final ecmwf.common.ftpd.FtpPlugin plugin
+                && !plugin.getListeningPorts().isEmpty();
+        Format.replaceAll(builder, "${ftpEnabled}",
+                ftpRunning && Cnf.at("DataPortal", "ftpEnabled", true) && !Cnf.at("FtpPlugin", "requireTls", false));
+        Format.replaceAll(builder, "${ftpsEnabled}", ftpRunning && Cnf.at("DataPortal", "ftpsEnabled", true)
+                && ((ecmwf.common.ftpd.FtpPlugin) ftp).isTlsEnabled());
         Format.replaceAll(builder, "${sftpEnabled}", Cnf.at("DataPortal", "sftpEnabled", true));
         Format.replaceAll(builder, "${davEnabled}", Cnf.at("HttpPlugin", "webdavEnabled", true));
     }

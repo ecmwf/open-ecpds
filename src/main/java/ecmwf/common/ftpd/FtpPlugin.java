@@ -15,358 +15,712 @@
  * granted to it by virtue of its status as an inter-governmental organization
  * nor does it submit to any jurisdiction.
  */
-
 package ecmwf.common.ftpd;
 
-/**
- * ECMWF Product Data Store (OpenECPDS) Project
- *
- * @author Laurent Gougeon - syi@ecmwf.int, ECMWF.
- * @version 6.7.7
- * @since 2024-07-01
- */
-
-import java.io.BufferedReader;
+import java.io.Closeable;
+import java.io.File;
 import java.io.IOException;
-import java.io.InputStreamReader;
-import java.io.PrintWriter;
-import java.net.Socket;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
-import javax.management.AttributeNotFoundException;
-import javax.management.MBeanAttributeInfo;
-import javax.management.MBeanException;
-import javax.management.MBeanInfo;
-import javax.management.MBeanOperationInfo;
-
+import org.apache.ftpserver.ConnectionConfigFactory;
+import org.apache.ftpserver.DataConnectionConfigurationFactory;
+import org.apache.ftpserver.FtpServer;
+import org.apache.ftpserver.FtpServerFactory;
+import org.apache.ftpserver.command.Command;
+import org.apache.ftpserver.command.CommandFactoryFactory;
+import org.apache.ftpserver.ftplet.Authentication;
+import org.apache.ftpserver.ftplet.AuthenticationFailedException;
+import org.apache.ftpserver.ftplet.DefaultFtpReply;
+import org.apache.ftpserver.ftplet.DefaultFtplet;
+import org.apache.ftpserver.ftplet.FtpException;
+import org.apache.ftpserver.ftplet.FtpRequest;
+import org.apache.ftpserver.ftplet.FtpSession;
+import org.apache.ftpserver.ftplet.FtpletResult;
+import org.apache.ftpserver.ftplet.User;
+import org.apache.ftpserver.ftplet.UserManager;
+import org.apache.ftpserver.impl.DefaultFtpRequest;
+import org.apache.ftpserver.impl.FtpIoSession;
+import org.apache.ftpserver.impl.FtpServerContext;
+import org.apache.ftpserver.impl.ServerFtpStatistics;
+import org.apache.ftpserver.listener.ListenerFactory;
+import org.apache.ftpserver.ssl.SslConfiguration;
+import org.apache.ftpserver.ssl.SslConfigurationFactory;
+import org.apache.ftpserver.usermanager.impl.BaseUser;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import ecmwf.common.ecaccess.UserSession;
-
-import ecmwf.common.mbean.MBeanManager;
-import ecmwf.common.plugin.ServerPlugin;
+import ecmwf.common.ecaccess.NativeAuthenticationProvider;
+import ecmwf.common.ectrans.ECtransOptions;
+import ecmwf.common.plugin.PluginThread;
 import ecmwf.common.security.LoginManagement;
 import ecmwf.common.technical.Cnf;
-import ecmwf.common.technical.StreamPlugThread;
-import ecmwf.common.technical.ThreadService.ConfigurableRunnable;
-import ecmwf.common.text.Format;
 import ecmwf.common.version.Version;
 
-/**
- * The Class FtpPlugin.
- */
-public final class FtpPlugin extends ServerPlugin {
-    /** The Constant _log. */
-    private static final Logger _log = LogManager.getLogger(FtpPlugin.class);
+public final class FtpPlugin extends PluginThread {
+    private static final Logger LOG = LogManager.getLogger(FtpPlugin.class);
+    private static final String NAME = "FtpPlugin";
+    private static final Set<String> DATA_COMMANDS = Set.of("LIST", "NLST", "MLSD", "RETR", "STOR", "APPE", "STOU",
+            "STOE");
+    private final Set<UUID> connections = ConcurrentHashMap.newKeySet();
+    private final Set<NativeUser> users = ConcurrentHashMap.newKeySet();
+    private final java.util.concurrent.atomic.AtomicLong generation = new java.util.concurrent.atomic.AtomicLong();
+    private final NativeUsers userManager = new NativeUsers();
+    private volatile boolean nativeAvailable = true;
+    private volatile FtpServer server;
+    private FtpServerFactory factory;
 
-    /** The Constant _NAME. */
-    private static final String _NAME = "FtpPlugin";
-
-    /** The Constant _VERSION. */
-    private static final String _VERSION = Version.getFullVersion();
-
-    /** The _pass. */
-    private PASS _pass = null;
-
-    /**
-     * Instantiates a new ftp plugin.
-     *
-     * @param ref
-     *            the ref
-     * @param params
-     *            the params
-     * @param socket
-     *            the socket
-     *
-     * @throws java.io.IOException
-     *             Signals that an I/O exception has occurred.
-     */
-    public FtpPlugin(final String ref, final Map<String, String> params, final Socket socket) throws IOException {
-        super(ref, params, socket);
-    }
-
-    /**
-     * Instantiates a new ftp plugin.
-     *
-     * @param ref
-     *            the ref
-     * @param params
-     *            the params
-     */
     public FtpPlugin(final String ref, final Map<String, String> params) {
         super(ref, params);
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * Get instance of current class.
-     */
-    @Override
-    public ConfigurableRunnable newInstance(final String ref, final Map<String, String> params, final Socket socket)
-            throws IOException {
-        return new FtpPlugin(ref, params, socket);
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * Gets the plugin name.
-     */
     @Override
     public String getPluginName() {
-        return _NAME;
+        return NAME;
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * Gets the port.
-     */
-    @Override
-    public int getPort() {
-        return Integer.parseInt(Cnf.at("FtpPlugin", "port"));
-    }
-
-    /**
-     * {@inheritDoc}
-     *
-     * Gets the version.
-     */
     @Override
     public String getVersion() {
-        return _VERSION;
+        return Version.getFullVersion();
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * Gets the info.
-     */
+    public int getPort() {
+        return Cnf.at(NAME, "port", 21);
+    }
+
     @Override
-    public String getInfo() {
-        final UserSession session;
-        return _pass != null && _pass.isLogged() && (session = _pass.getUserSession()) != null ? session.getUser()
-                : super.getInfo();
+    public synchronized List<Integer> getListeningPorts() {
+        return server == null ? List.of()
+                : factory.getListeners().values().stream().map(listener -> listener.getPort()).toList();
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * Caller back.
-     */
+    public synchronized boolean isTlsEnabled() {
+        return server != null && factory.getListener("ftp").getSslConfiguration() != null;
+    }
+
+    @Override
+    public synchronized boolean start() {
+        if (server != null) {
+            return true;
+        }
+        FtpServer candidate = null;
+        try {
+            factory = configure();
+            candidate = factory.createServer();
+            candidate.start();
+            server = candidate;
+            LOG.info("FTP server listening on {}", getListeningPorts());
+            return true;
+        } catch (final Exception e) {
+            if (candidate != null) {
+                try {
+                    candidate.stop();
+                } catch (final Exception cleanup) {
+                    e.addSuppressed(cleanup);
+                }
+            }
+            closeUsers();
+            LOG.error("Starting FTP server", e);
+            return false;
+        }
+    }
+
+    @Override
+    public synchronized void stop() {
+        final var previous = server;
+        server = null;
+        try {
+            if (previous != null) {
+                previous.stop();
+            }
+        } finally {
+            closeUsers();
+            connections.clear();
+        }
+    }
+
+    private void closeUsers() {
+        final List<NativeUser> previous;
+        synchronized (users) {
+            generation.incrementAndGet();
+            previous = List.copyOf(users);
+            users.clear();
+        }
+        previous.forEach(user -> {
+            user.control.closeNow();
+            user.fileSystem.dispose();
+        });
+    }
+
+    @Override
+    public void callerGone() {
+        nativeAvailable = false;
+        closeUsers();
+    }
+
     @Override
     public void callerBack(final boolean reset) {
-        super.callerBack(reset);
         if (reset) {
-            PASS.clearCache();
+            closeUsers();
+        }
+        nativeAvailable = true;
+    }
+
+    public synchronized void reloadCertificate() throws Exception {
+        if (server != null && Cnf.at(NAME, "tlsEnabled", false)) {
+            // Validate the replacement before interrupting authenticated sessions.
+            sslConfiguration();
+            stop();
+            if (!start()) {
+                throw new IOException("FTP TLS listener could not restart");
+            }
         }
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * Refuse connection.
-     */
-    @Override
-    public void refuseConnection(final Socket socket, final int connectionsCount) throws IOException {
-        final var curCon = new CurrentContext(this);
-        // current connection information.
-        curCon.user = "";
-        curCon.clientSocket = socket;
-        curCon.remoteIP = getInetAddress();
-        curCon.dataIP = curCon.remoteIP;
-        curCon.localIP = socket.getLocalAddress();
-        curCon.dataPort = socket.getPort() - 1;
-        curCon.in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-        curCon.out = new PrintWriter(socket.getOutputStream(), true);
-        curCon.respond(530,
-                "The maximum number of " + getRef() + " connections have been reached (" + connectionsCount + ")");
+    private int maxConnections() {
+        return Integer.parseInt(_params.getOrDefault("maxConnections", "2000"));
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * Start connection.
-     */
-    @Override
-    public void startConnection(final Socket socket) throws IOException {
-        final var currentContext = new CurrentContext(this);
-        final var startTime = System.currentTimeMillis();
-        var loginRequest = 0;
-        // current connection information.
-        currentContext.user = "";
-        currentContext.clientSocket = socket;
-        currentContext.remoteIP = getInetAddress();
-        currentContext.dataIP = currentContext.remoteIP;
-        currentContext.localIP = socket.getLocalAddress();
-        currentContext.dataPort = socket.getPort() - 1;
-        currentContext.in = new BufferedReader(new InputStreamReader(socket.getInputStream()));
-        currentContext.out = new PrintWriter(socket.getOutputStream(), true);
-        // If the plugin is not available or if the address is banned then don't
-        // try the login process!
-        if (!isAvailable()) {
-            _log.debug("FTP service not available");
-            currentContext.respond(530, "Sorry. FTP service currently unavailable");
-            return;
+    private FtpServerFactory configure() throws Exception {
+        final var tls = Cnf.at(NAME, "tlsEnabled", false);
+        final var implicitPort = Cnf.at(NAME, "implicitTlsPort", 0);
+        if (!tls && (Cnf.at(NAME, "requireTls", false) || implicitPort != 0)) {
+            throw new IOException("FTP TLS policy requires tlsEnabled=yes");
         }
-        final var hostAddress = currentContext.remoteIP.getHostAddress();
-        if (!LoginManagement.check(hostAddress)) {
-            _log.debug("Access denied from " + hostAddress);
-            currentContext.respond(530, "Sorry. Access denied from " + hostAddress);
-            return;
+        final var result = new FtpServerFactory();
+        result.setListeners(new java.util.LinkedHashMap<>());
+        final var ssl = tls ? sslConfiguration() : null;
+        result.addListener("ftp", listener(getPort(), false, ssl));
+        if (implicitPort != 0) {
+            if (implicitPort == getPort()) {
+                throw new IOException("Explicit and implicit FTP TLS ports must differ");
+            }
+            result.addListener("ftps", listener(implicitPort, true, ssl));
         }
-        currentContext.respond(220, getHeader());
-        try {
-            while (true) // loop forever waiting for commands.
-            {
-                String str = null;
+        result.setUserManager(userManager);
+        result.setFileSystem(user -> ((NativeUser) user).fileSystem);
+        final var config = new ConnectionConfigFactory();
+        config.setMaxLogins(maxConnections());
+        config.setMaxThreads(Cnf.at(NAME, "maxThreads", 64));
+        config.setMaxLoginFailures(Cnf.at(NAME, "maxLoginFailures", 3));
+        result.setConnectionConfig(config.createConnectionConfig());
+        final var commands = new CommandFactoryFactory();
+        commands.addCommand("USER", this::user);
+        commands.addCommand("PASS", this::password);
+        commands.addCommand("STOR", (session, ctx, request) -> transfer(session, ctx, request, true, false));
+        commands.addCommand("APPE", (session, ctx, request) -> transfer(session, ctx, request, true, true));
+        commands.addCommand("RETR", (session, ctx, request) -> transfer(session, ctx, request, false, false));
+        commands.addCommand("SIZE", (session, ctx, request) -> metadata(session, request, false));
+        commands.addCommand("MDTM", (session, ctx, request) -> metadata(session, request, true));
+        commands.addCommand("DOMAIN", (session, ctx, request) -> custom(session, request));
+        commands.addCommand("UMASK", (session, ctx, request) -> custom(session, request));
+        commands.addCommand("SET", (session, ctx, request) -> custom(session, request));
+        commands.addCommand("ALIAS", (session, ctx, request) -> custom(session, request));
+        commands.addCommand("ACCT", (session, ctx, request) -> custom(session, request));
+        commands.addCommand("SITE", (session, ctx, request) -> {
+            if (request.getArgument() == null) {
+                reply(session, 501, "SITE requires a command");
+            } else {
+                custom(session, new DefaultFtpRequest(request.getArgument()));
+            }
+        });
+        commands.addCommand("CLNT", (session, ctx, request) -> {
+            if (session.getUser() instanceof final NativeUser user) {
+                user.fileSystem.context.session.setClientAgent(request.getArgument());
+                reply(session, 200, "Client agent recorded");
+            } else {
+                reply(session, 530, "Not logged in");
+            }
+        });
+        commands.addCommand("CCC", (session, ctx, request) -> reply(session, 502, "Clear control channel is disabled"));
+        final Command unsupported = (session, ctx, request) -> reply(session, 502,
+                "Operation is not supported by the data service");
+        commands.addCommand("STOE", unsupported);
+        commands.addCommand("STOU", unsupported);
+        commands.addCommand("MD5", unsupported);
+        final var delegate = commands.createCommandFactory();
+        result.setCommandFactory(name -> (session, ctx, request) -> {
+            var effective = name;
+            if (session.getUser() instanceof final NativeUser nativeUser) {
+                final var alias = nativeUser.fileSystem.context.getAlias(name);
+                if (alias != null) {
+                    effective = alias.toUpperCase(Locale.ROOT);
+                }
+            }
+            if (!allowed(session.getFtpletSession(), effective, request.getArgument())) {
+                return;
+            }
+            final var command = delegate.getCommand(effective);
+            if (command == null) {
+                reply(session, 502, "Command not implemented");
+            } else {
+                final var fs = session.getUser() instanceof final NativeUser user ? user.fileSystem : null;
+                if (fs != null) {
+                    if ("REIN".equals(effective)) {
+                        fs.dispose();
+                        users.remove(session.getUser());
+                    }
+                    fs.mutation = Set.of("STOR", "APPE", "MKD", "XMKD", "DELE", "RMD", "XRMD", "RNFR", "RNTO")
+                            .contains(effective) ? effective : null;
+                }
                 try {
-                    if ((str = currentContext.in.readLine()) == null) {
-                        // Break on null command.
-                        _log.debug("Breaking on null command");
-                        break;
-                    }
-                } catch (final IOException e) {
-                    _log.debug("waiting command", e);
-                    break;
-                }
-                // Make a copy of a normalised command in upper case.
-                final var ustr = str.trim().toUpperCase();
-                _log.debug("Command received: "
-                        + (ustr.startsWith("PASS ") ? "PASS " + Format.hide(str.substring(4).trim()) : str));
-                // Before we go to the general command set we force a login.
-                // Accept only USER, PASS, FEAT, TYPE, ALIAS and QUIT at this point.
-                if (ustr.startsWith("USER ")) {
-                    if (_pass != null && _pass.isLogged()) {
-                        currentContext.respond(530, "Already logged in");
-                    } else {
-                        new USER(currentContext, str.substring(4).trim());
-                    }
-                    continue;
-                }
-                if (ustr.startsWith("QUIT") || ustr.endsWith("ABOR")) {
-                    // Can always quit!
-                    currentContext.respond(221, "Goodbye");
-                    break;
-                } else if (ustr.startsWith("FEAT")) {
-                    new FEAT(currentContext, str.substring(4).trim());
-                    continue;
-                } else if (ustr.startsWith("PASS ")) {
-                    if (_pass != null && _pass.isLogged()) {
-                        currentContext.respond(530, "Already logged in");
-                    } else {
-                        _pass = new PASS(currentContext, str.substring(4).trim());
-                        if (loginRequest++ > 2 && !_pass.isLogged()) {
-                            currentContext.respond(221, "Goodbye");
-                            break;
-                        }
-                    }
-                    continue;
-                } else if (ustr.startsWith("SYST")) {
-                    new SYST(currentContext, str.substring(4).trim());
-                    continue;
-                } else if (ustr.startsWith("ALIAS")) {
-                    new ALIAS(currentContext, str.substring(5).trim());
-                    continue;
-                } else if (ustr.startsWith("TYPE")) {
-                    new TYPE(currentContext, str.substring(4).trim());
-                    continue;
-                }
-                // Always check to see if we're logged in before processing any
-                // commands.
-                if (!(_pass != null && _pass.isLogged())) {
-                    currentContext.respond(530, "Not logged in");
-                } else {
-                    // All commands except USER,PASS,SYST,QUIT,SITE and ALIAS.
-                    try {
-                        if (!Cnf.at("FtpPlugin", "extended", true)
-                                && (ustr.startsWith("EPSV") || ustr.startsWith("EPRT"))) {
-                            _log.debug("Command not found: " + str);
-                            currentContext.respond(500, "'" + str + "': command not understood");
-                        } else if (!Cnf.at("FtpPlugin", "rest", true) && ustr.startsWith("REST")) {
-                            _log.debug("Command not found: " + str);
-                            currentContext.respond(500, "'" + str + "': command not understood");
-                        } else {
-                            Util.exec(getClass(), currentContext,
-                                    ustr.startsWith("SITE") ? (str = str.substring(4).trim()) : str,
-                                    _pass.isFromCache());
-                        }
-                    } catch (final ClassNotFoundException e) {
-                        _log.debug("Command not found: " + str);
-                        currentContext.respond(500, "'" + str + "': command not understood");
-                    } catch (final Exception e) {
-                        _log.warn("Calling command " + str, e);
-                        break;
+                    command.execute(session, ctx, effective.equals(name) ? request : new DefaultFtpRequest(
+                            effective + (request.getArgument() == null ? "" : " " + request.getArgument())));
+                } finally {
+                    if (fs != null) {
+                        fs.mutation = null;
                     }
                 }
             }
-            _log.info("Closing control connection (" + Format.formatDuration(startTime, System.currentTimeMillis())
-                    + ")");
-            currentContext.respond(221, "Service closing control connection");
+        });
+        result.setFtplets(new java.util.LinkedHashMap<>(Map.of("portal", new DefaultFtplet() {
+            @Override
+            public FtpletResult onConnect(final FtpSession session) throws FtpException {
+                connections.add(session.getSessionId());
+                if ((maxConnections() > 0 && connections.size() > maxConnections())
+                        || !LoginManagement.check(session.getClientAddress().getAddress().getHostAddress())) {
+                    session.write(new DefaultFtpReply(421, "Connection unavailable"));
+                    return FtpletResult.DISCONNECT;
+                }
+                return FtpletResult.DEFAULT;
+            }
+
+            @Override
+            public FtpletResult onDisconnect(final FtpSession session) {
+                connections.remove(session.getSessionId());
+                if (session.getUser() instanceof final NativeUser nativeUser) {
+                    nativeUser.fileSystem.dispose();
+                    users.remove(nativeUser);
+                }
+                return FtpletResult.DEFAULT;
+            }
+        })));
+        return result;
+    }
+
+    private boolean allowed(final FtpSession session, final String command, final String argument) throws FtpException {
+        if (Cnf.at(NAME, "requireTls", false) && !session.isSecure()
+                && ("USER".equals(command) || "PASS".equals(command))) {
+            session.write(new DefaultFtpReply(534, "TLS is required before authentication"));
+            return false;
+        }
+        if (session.isSecure() && Cnf.at(NAME, "requirePrivateData", true)) {
+            if ("PROT".equals(command) && !"P".equalsIgnoreCase(argument)) {
+                session.write(new DefaultFtpReply(534, "Private data protection is required"));
+                return false;
+            }
+            if (DATA_COMMANDS.contains(command) && !session.getDataConnection().isSecure()) {
+                session.write(new DefaultFtpReply(534, "Use PBSZ 0 and PROT P before data transfers"));
+                return false;
+            }
+        }
+        final var passive = Cnf.at(NAME, "passive", true)
+                && (!(session.getUser() instanceof final NativeUser user) || user.fileSystem.context.passiveMode);
+        if (("PASV".equals(command) || "EPSV".equals(command)) && !passive
+                || ("EPSV".equals(command) || "EPRT".equals(command)) && !Cnf.at(NAME, "extended", true)
+                || "REST".equals(command) && !Cnf.at(NAME, "rest", true)) {
+            session.write(new DefaultFtpReply(502, "Command disabled by administrator"));
+            return false;
+        }
+        return true;
+    }
+
+    private org.apache.ftpserver.listener.Listener listener(final int port, final boolean implicit,
+            final SslConfiguration ssl) {
+        final var listener = new ListenerFactory();
+        listener.setServerAddress(Cnf.at(NAME, "listenAddress", "0.0.0.0"));
+        listener.setPort(port);
+        listener.setIdleTimeout(seconds(Cnf.at(NAME, "soTimeOut", 600000)));
+        listener.setSslConfiguration(ssl);
+        listener.setImplicitSsl(implicit);
+        final var data = new DataConnectionConfigurationFactory();
+        data.setIdleTime(seconds(Cnf.at(NAME, "dataTimeOut", 600000)));
+        data.setPassivePorts(Cnf.at(NAME, "passivePorts", "0"));
+        data.setPassiveAddress(Cnf.at(NAME, "passiveAddress", Cnf.at(NAME, "listenAddress", "0.0.0.0")));
+        data.setPassiveExternalAddress(
+                Cnf.at(NAME, "passiveExternalAddress", Cnf.at("FTPPassiveSocket", "boundAddress")));
+        data.setActiveEnabled(Cnf.at(NAME, "activeEnabled", true));
+        data.setActiveIpCheck(true);
+        data.setPassiveIpCheck(true);
+        data.setActiveLocalAddress(Cnf.at("FTPActiveSocket", "listenAddress", Cnf.at(NAME, "listenAddress")));
+        data.setActiveLocalPort(Cnf.at(NAME, "activeLocalPort", 0));
+        data.setSslConfiguration(ssl);
+        data.setImplicitSsl(implicit);
+        listener.setDataConnectionConfiguration(data.createDataConnectionConfiguration());
+        return listener.createListener();
+    }
+
+    private static int seconds(final int milliseconds) {
+        return milliseconds <= 0 ? 0 : (int) ((milliseconds + 999L) / 1000);
+    }
+
+    private SslConfiguration sslConfiguration() throws Exception {
+        final var path = Cnf.at(NAME, "keyStore", Cnf.at("HttpPluginSSL", "keyStorePath",
+                Cnf.at("HttpPlugin", "keyStore", Cnf.at("Security", "SSLKeyStore"))));
+        final var password = Cnf.at(NAME, "keyStorePassword", Cnf.at("HttpPluginSSL", "keyStorePassword",
+                Cnf.at("HttpPlugin", "keyStorePassword", Cnf.at("Security", "SSLKeyStorePassword"))));
+        if (path == null || password == null || !new File(path).isFile()) {
+            throw new IOException("FTP TLS requires an existing keystore and password");
+        }
+        final var type = Cnf.at(NAME, "keyStoreType",
+                Cnf.at("HttpPluginSSL", "keyStoreType", Cnf.at("HttpPlugin", "keyStoreType", "PKCS12")));
+        final var keyPassword = Cnf.at(NAME, "keyPassword", password);
+        final var ssl = new SslConfigurationFactory();
+        ssl.setKeystoreFile(new File(path));
+        ssl.setKeystorePassword(password);
+        ssl.setKeyPassword(keyPassword);
+        ssl.setKeystoreType(type);
+        final var keys = java.security.KeyStore.getInstance(type);
+        try (var input = java.nio.file.Files.newInputStream(java.nio.file.Path.of(path))) {
+            keys.load(input, password.toCharArray());
+        }
+        var privateKey = false;
+        final var aliases = keys.aliases();
+        while (aliases.hasMoreElements()) {
+            final var alias = aliases.nextElement();
+            final var chain = keys.getCertificateChain(alias);
+            if (keys.isKeyEntry(alias) && chain != null && chain.length > 0
+                    && keys.getKey(alias, keyPassword.toCharArray()) instanceof java.security.PrivateKey) {
+                privateKey = true;
+            }
+        }
+        if (!privateKey) {
+            throw new IOException("FTP TLS keystore requires a private key and certificate chain");
+        }
+        final var protocols = Cnf.stringListAt(NAME, "enabledProtocols", "TLSv1.3", "TLSv1.2");
+        if (protocols.length == 0
+                || Arrays.stream(protocols).anyMatch(value -> !Set.of("TLSv1.3", "TLSv1.2").contains(value))) {
+            throw new IOException("FTP accepts only TLSv1.2 and TLSv1.3");
+        }
+        ssl.setSslProtocol(protocols);
+        final var result = ssl.createSslConfiguration();
+        result.getSSLContext();
+        return result;
+    }
+
+    private static void reply(final FtpIoSession session, final int code, final String text) {
+        session.write(new DefaultFtpReply(code, text));
+    }
+
+    private void user(final FtpIoSession session, final FtpServerContext ctx, final FtpRequest request) {
+        if (session.isLoggedIn()) {
+            reply(session, 530, "Already authenticated");
+        } else if (request.getArgument() == null || request.getArgument().length() > 256) {
+            reply(session, 501, "A username is required");
+        } else {
+            session.setUserArgument(request.getArgument());
+            reply(session, 331, "Password required");
+        }
+    }
+
+    private void password(final FtpIoSession session, final FtpServerContext ctx, final FtpRequest request) {
+        if (session.isLoggedIn()) {
+            reply(session, 202, "Already authenticated");
+            return;
+        }
+        if (session.getUserArgument() == null) {
+            reply(session, 503, "Send USER first");
+            return;
+        }
+        NativeUser nativeUser = null;
+        try {
+            final var limit = ctx.getConnectionConfig().getMaxLogins();
+            if (limit > 0 && ctx.getFtpStatistics().getCurrentLoginNumber() >= limit) {
+                reply(session, 421, "Maximum number of connections exceeded");
+                return;
+            }
+            nativeUser = (NativeUser) userManager.authenticate(new Login(session, request.getArgument()));
+            session.setUser(nativeUser);
+            session.setUserArgument(null);
+            session.setMaxIdleTime(nativeUser.getMaxIdleTime());
+            session.setLogin(nativeUser.fileSystem);
+            ((ServerFtpStatistics) ctx.getFtpStatistics()).setLogin(session);
+            nativeUser.fileSystem.context.newEvent("login", null, false);
+            var welcome = nativeUser.fileSystem.context.session.getWelcome();
+            if (welcome == null || welcome.isBlank()) {
+                welcome = Cnf.fileContentAt(NAME, nativeUser.fileSystem.context.browser ? "browser" : "welcome", "");
+            }
+            reply(session, 230, welcome == null || welcome.isBlank() ? "User logged in" : welcome);
+        } catch (final Exception e) {
+            if (nativeUser != null) {
+                nativeUser.fileSystem.dispose();
+                users.remove(nativeUser);
+            }
+            session.reinitialize();
+            session.increaseFailedLogins();
+            ((ServerFtpStatistics) ctx.getFtpStatistics()).setLoginFail(session);
+            reply(session, 530, "Authentication failed");
+            if (session.getFailedLogins() >= ctx.getConnectionConfig().getMaxLoginFailures()
+                    && ctx.getConnectionConfig().getMaxLoginFailures() > 0) {
+                session.closeOnFlush();
+            }
+            LOG.debug("FTP authentication rejected");
+        }
+    }
+
+    private void custom(final FtpIoSession session, final FtpRequest request) {
+        if (!(session.getUser() instanceof final NativeUser nativeUser)) {
+            reply(session, 530, "Not logged in");
+            return;
+        }
+        final var parameter = request.getArgument() == null ? "" : request.getArgument();
+        if ("SET".equals(request.getCommand()) && parameter.toLowerCase(Locale.ROOT).startsWith("buffer=")) {
+            try {
+                final var size = Integer.parseInt(parameter.substring(7));
+                if (size < 1 || size > 1048576) {
+                    throw new NumberFormatException();
+                }
+            } catch (final NumberFormatException e) {
+                reply(session, 501, "Buffer must be between 1 and 1048576 bytes");
+                return;
+            }
+        }
+        final Consumer<CurrentContext> action = switch (request.getCommand().toUpperCase(Locale.ROOT)) {
+        case "DOMAIN" -> current -> new DOMAIN(current, parameter);
+        case "UMASK" -> current -> new UMASK(current, parameter);
+        case "ALIAS" -> current -> new ALIAS(current, parameter);
+        case "ACCT" -> current -> new ACCT(current, parameter);
+        case "SET" -> current -> new SET(current, parameter);
+        default -> null;
+        };
+        if (action == null) {
+            reply(session, 502, "SITE operation not supported");
+            return;
+        }
+        for (final var line : NativeFtpFileSystem.invoke(nativeUser.fileSystem.context, action).split("\\r?\\n")) {
+            if (line.matches("\\d{3}[ -].*")) {
+                reply(session, Integer.parseInt(line.substring(0, 3)), line.substring(4));
+            }
+        }
+    }
+
+    private void metadata(final FtpIoSession session, final FtpRequest request, final boolean modified) {
+        try {
+            if (request.getArgument() == null) {
+                reply(session, 501, "A path is required");
+                return;
+            }
+            final var file = (NativeFtpFileSystem.File) session.getFileSystemView().getFile(request.getArgument());
+            final var nativeSession = ((NativeUser) session.getUser()).fileSystem.context.session;
+            final var value = modified
+                    ? java.time.format.DateTimeFormatter.ofPattern("yyyyMMddHHmmss").withZone(java.time.ZoneOffset.UTC)
+                            .format(java.time.Instant.ofEpochMilli(nativeSession.getFileLastModified(file.backend)))
+                    : Long.toString(nativeSession.getFileSize(file.backend));
+            reply(session, 213, value);
+        } catch (final Exception e) {
+            reply(session, 550, "File metadata is unavailable");
+        }
+    }
+
+    private void transfer(final FtpIoSession session, final FtpServerContext ctx, final FtpRequest request,
+            final boolean upload, final boolean append) {
+        InputStream input = null;
+        OutputStream output = null;
+        try {
+            if (request.getArgument() == null) {
+                reply(session, 501, "A path is required");
+                return;
+            }
+            if (session.getDataConnection().getInetAddress() == null) {
+                reply(session, 503, "PORT, EPRT, PASV or EPSV must be issued first");
+                return;
+            }
+            final var fs = (NativeFtpFileSystem) session.getFileSystemView();
+            final var file = (NativeFtpFileSystem.File) fs.getFile(request.getArgument());
+            if (upload ? !file.isWritable() || !fs.context.session.hasPermission("put")
+                    : !file.isFile() || !file.isReadable()) {
+                reply(session, 550, "File operation is unavailable");
+                return;
+            }
+            var offset = session.getFileOffset();
+            if (append && file.doesExist()) {
+                offset = fs.context.session.getFileSize(file.backend);
+            }
+            final var expected = upload ? -1 : fs.context.session.getFileSize(file.backend) - offset;
+            if (offset < 0 || !upload && expected < 0) {
+                reply(session, 550, "Invalid restart offset");
+                return;
+            }
+            reply(session, 150, "Opening data connection");
+            final org.apache.ftpserver.ftplet.DataConnection data;
+            try {
+                data = session.getDataConnection().openConnection();
+            } catch (final Exception e) {
+                reply(session, 425, "Cannot open data connection");
+                return;
+            }
+            final long bytes;
+            if (upload) {
+                output = file.createOutputStream(offset);
+                bytes = data.transferFromClient(session.getFtpletSession(), output);
+            } else {
+                input = file.createInputStream(offset);
+                bytes = data.transferToClient(session.getFtpletSession(), input);
+                if (fs.transferredBytes() != expected) {
+                    throw new IOException("Incorrect backend file size");
+                }
+            }
+            fs.completeTransfers();
+            if (upload) {
+                output.close();
+                output = null;
+                ((ServerFtpStatistics) ctx.getFtpStatistics()).setUpload(session, file, bytes);
+            } else {
+                input.close();
+                input = null;
+                ((ServerFtpStatistics) ctx.getFtpStatistics()).setDownload(session, file, bytes);
+            }
+            reply(session, 226, "Transfer complete");
+        } catch (final Exception e) {
+            LOG.debug("FTP transfer did not complete", e);
+            reply(session, 426, "Transfer aborted or backend operation failed");
         } finally {
-            StreamPlugThread.closeQuietly(currentContext.dataSocket);
-            if (_pass != null && _pass.isLogged()) {
-                currentContext.newEvent("logout", null, false);
-                _pass.logout();
+            try {
+                if (input != null) {
+                    input.close();
+                }
+                if (output != null) {
+                    output.close();
+                }
+            } catch (final IOException e) {
+                LOG.debug("Closing failed FTP transfer", e);
             }
+            session.resetState();
+            session.getDataConnection().closeDataConnection();
         }
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * Gets the attribute.
-     */
-    @Override
-    public Object getAttribute(final String attributeName) throws AttributeNotFoundException, MBeanException {
-        try {
-            if ("CacheConnectionCount".equals(attributeName)) {
-                return PASS.getCacheConnectionCount();
-            }
-        } catch (final Exception e) {
-            _log.warn("Getting an MBean attribute", e);
-            throw new MBeanException(e);
+    private static final class Login implements Authentication {
+        final FtpIoSession session;
+        final String password;
+
+        Login(final FtpIoSession session, final String password) {
+            this.session = session;
+            this.password = password;
         }
-        return super.getAttribute(attributeName);
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * Invoke.
-     */
-    @Override
-    public Object invoke(final String operationName, final Object[] params, final String[] signature)
-            throws NoSuchMethodException, MBeanException {
-        try {
-            if ("clearCache".equals(operationName)) {
-                PASS.clearCache();
-                return Boolean.TRUE;
-            }
-        } catch (final Exception e) {
-            _log.warn("Invoking the {} MBean method", operationName, e);
-            throw new MBeanException(e);
+    private static final class NativeUser extends BaseUser {
+        final NativeFtpFileSystem fileSystem;
+        final FtpIoSession control;
+
+        NativeUser(final NativeFtpFileSystem fileSystem, final FtpIoSession control, final int idleTime) {
+            this.fileSystem = fileSystem;
+            this.control = control;
+            setName(fileSystem.context.user);
+            setEnabled(true);
+            setHomeDirectory("/");
+            setMaxIdleTime(idleTime);
         }
-        return super.invoke(operationName, params, signature);
     }
 
-    /**
-     * {@inheritDoc}
-     *
-     * Gets the MBean info.
-     */
-    @Override
-    public MBeanInfo getMBeanInfo() {
-        return MBeanManager.addMBeanInfo(super.getMBeanInfo(),
-                "The " + getRef() + " plugin allows Member State users to submit jobs and to transfer "
-                        + "files (between their own computer and ECMWF). This extended FTP "
-                        + "server can also be used for access to ECMWF computing and archiving "
-                        + "facilities from within shell scripts. " + super.getMBeanInfo().getDescription(),
-                new MBeanAttributeInfo[] { new MBeanAttributeInfo("CacheConnectionCount", "java.lang.Integer",
-                        "CacheConnectionCount: number of cached FTP login entries.", true, false, false) },
-                new MBeanOperationInfo[] { new MBeanOperationInfo("clearCache", "clearCache(): clear the login cache.",
-                        null, "void", MBeanOperationInfo.ACTION) });
+    private final class NativeUsers implements UserManager {
+        @Override
+        public User authenticate(final Authentication authentication) throws AuthenticationFailedException {
+            if (!(authentication instanceof final Login login)) {
+                throw new AuthenticationFailedException("Native connection authentication required");
+            }
+            final var io = login.session;
+            final var epoch = generation.get();
+            if (!nativeAvailable) {
+                throw new AuthenticationFailedException("Native authentication unavailable");
+            }
+            final var current = new CurrentContext(FtpPlugin.this);
+            current.authName = io.getUserArgument();
+            current.remoteIP = ((java.net.InetSocketAddress) io.getRemoteAddress()).getAddress();
+            current.remoteSite = current.remoteIP.getHostAddress();
+            var username = current.authName;
+            String domain = null;
+            var separator = username.indexOf('@');
+            if (separator < 1) {
+                separator = username.indexOf('-');
+            }
+            if (separator > 0) {
+                domain = username.substring(separator + 1);
+                username = username.substring(0, separator);
+            }
+            final var protocol = io.isSecure() ? "ftps" : "ftp";
+            try {
+                final var restrict = Cnf.at(NAME, "restrict." + username);
+                if (restrict != null && !current.remoteSite.startsWith(restrict)) {
+                    throw new IOException("Source address rejected");
+                }
+                final var provider = NativeAuthenticationProvider.getInstance();
+                final Closeable close = () -> io.closeNow();
+                current.session = provider.supportTickets() && !provider.isPassword(username, login.password)
+                        ? provider.getUserSession(current.remoteSite, login.password, protocol, close)
+                        : provider.getUserSession(current.remoteSite, username, login.password, protocol, close);
+                current.user = current.session.getUser();
+                final var setup = current.session.getECtransSetup();
+                if (setup != null) {
+                    final var disabled = setup.getString(ECtransOptions.USER_PORTAL_DISABLED_PROTOCOLS);
+                    if (disabled != null && Arrays.stream(disabled.split(",")).map(String::trim)
+                            .anyMatch(value -> value.equalsIgnoreCase("ftp") || value.equalsIgnoreCase(protocol))) {
+                        throw new IOException("Protocol disabled");
+                    }
+                }
+                if (!DOMAIN.setDomain(current, domain == null || domain.isEmpty() || ".".equals(domain)
+                        ? current.session.getDefaultDomain() : domain)) {
+                    throw new IOException("Invalid domain");
+                }
+                final var nativeUser = new NativeUser(new NativeFtpFileSystem(current, protocol), io,
+                        seconds(Cnf.at(NAME, "soTimeOut", 600000)));
+                synchronized (users) {
+                    if (!nativeAvailable || epoch != generation.get()) {
+                        throw new IOException("Native session was reset during authentication");
+                    }
+                    users.add(nativeUser);
+                }
+                return nativeUser;
+            } catch (final Exception e) {
+                if (current.session != null) {
+                    current.session.close(true);
+                }
+                throw new AuthenticationFailedException("Authentication failed");
+            }
+        }
+
+        @Override
+        public User getUserByName(final String username) {
+            return null;
+        }
+
+        @Override
+        public String[] getAllUserNames() {
+            return new String[0];
+        }
+
+        @Override
+        public boolean doesExist(final String username) {
+            return false;
+        }
+
+        @Override
+        public void delete(final String username) throws FtpException {
+            throw new FtpException("Manage accounts through the application");
+        }
+
+        @Override
+        public void save(final User user) throws FtpException {
+            throw new FtpException("Manage accounts through the application");
+        }
+
+        @Override
+        public String getAdminName() {
+            return null;
+        }
+
+        @Override
+        public boolean isAdmin(final String username) {
+            return false;
+        }
     }
 }

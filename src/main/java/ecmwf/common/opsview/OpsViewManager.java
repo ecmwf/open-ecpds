@@ -615,6 +615,7 @@ public final class OpsViewManager {
 
     private static CloseableClientResponse send(final String url, final String method,
             final Map<String, String> headers, final Map<String, String> query, final Object body) throws IOException {
+        final var started = System.nanoTime();
         try {
             final var builder = HttpRequest.newBuilder(buildUri(url, query)).timeout(REQUEST_TIMEOUT).header("Accept",
                     "application/json");
@@ -633,9 +634,27 @@ public final class OpsViewManager {
                         .build();
             }
             return new CloseableClientResponse(REST_CLIENT.send(request, HttpResponse.BodyHandlers.ofString()));
+        } catch (final IOException e) {
+            _log.warn("Opsview request failed (method={},endpoint={},timeoutMs={},elapsedMs={},failure={})", method,
+                    getDiagnosticEndpoint(url), REQUEST_TIMEOUT.toMillis(), (System.nanoTime() - started) / 1_000_000,
+                    e.getClass().getName());
+            throw e;
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IOException("OpsView request interrupted", e);
+        }
+    }
+
+    private static String getDiagnosticEndpoint(final String url) {
+        try {
+            final var uri = URI.create(url);
+            if (uri.getHost() == null) {
+                return "[invalid endpoint]";
+            }
+            return new URI(uri.getScheme(), null, uri.getHost(), uri.getPort(), uri.getPath(), null, null)
+                    .toASCIIString();
+        } catch (final IllegalArgumentException | java.net.URISyntaxException e) {
+            return "[invalid endpoint]";
         }
     }
 
