@@ -65,13 +65,15 @@ acquisition.deleteoriginal = "no"
 acquisition.target = "$target"
 ```
 
-For a test endpoint with an untrusted certificate, `http.sslValidation = "no"`
-disables certificate chain validation. This is insecure: an attacker can
-impersonate the source and intercept credentials or alter files. Prefer installing
-the source certificate in the receiver's trust store. `http.strict = "yes"`
-still verifies the hostname and remains required. In Aviso mode, certificate
-validation defaults to enabled when `http.sslValidation` is not configured;
-an explicit Host or global setting is honored.
+Certificate-chain validation (`http.sslValidation`) and hostname verification
+(`http.strict`) are independent. Both default to enabled in Aviso mode when
+unset; explicit Host or global settings are honored. `http.strict = "no"` accepts
+a certificate whose hostname does not match the source, without disabling
+certificate-chain validation. `http.sslValidation = "no"` accepts an untrusted
+certificate, without disabling hostname verification. Disabling either check is
+insecure: an attacker may impersonate the source and intercept credentials or
+alter files. Prefer a trusted certificate matching the source hostname.
+HTTPS remains required even when either check is disabled.
 
 Aviso selects the `Accept` header for each API request; a custom
 `http.headers` entry is not needed for it. HTTP content compression can remain
