@@ -6039,8 +6039,8 @@ public final class ECpdsBase extends DataBase {
                 }
                 final var ref = String.format("DLY-%d-%04d", year, next);
                 try {
-                    executeUpdate("ECpdsBase", "insertDelayNotice", new String[] { "ref=" + ref, "status=" + status,
-                            "createdBy=" + createdBy, "content=" + content });
+                    executeUpdate("ECpdsBase", "insertDelayNotice",
+                            Map.of("ref", ref, "status", status, "createdBy", createdBy, "content", content));
                     return ref;
                 } catch (final Exception e) {
                     // Most likely a duplicate reference: retry with a fresh number.
@@ -6073,7 +6073,7 @@ public final class ECpdsBase extends DataBase {
             throws DataBaseException {
         try {
             return executeUpdate("ECpdsBase", "updateDelayNotice",
-                    new String[] { "ref=" + ref, "version=" + version, "status=" + status, "content=" + content }) == 1;
+                    Map.of("ref", ref, "version", version, "status", status, "content", content)) == 1;
         } catch (final Exception e) {
             _log.warn("updateDelayNotice({})", ref, e);
             throw new DataBaseException("updateDelayNotice", e);
