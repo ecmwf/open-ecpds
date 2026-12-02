@@ -26,7 +26,8 @@ public record OperationalEventJournalStatus(boolean enabled, String owner, boole
         Long pendingCount, Long oldestAdmissionAt, long observedAt, String queueError, boolean collectionPaused,
         boolean deliveryPaused, long warningPendingCount, long criticalPendingCount, long warningOldestAgeMillis,
         long criticalOldestAgeMillis, long droppedEvents, String lastDropReason, long maxPendingEvents,
-        long maxPayloadBytes, Long pendingPayloadBytes, AdmissionDiagnostics admission) implements Serializable {
+        long maxPayloadBytes, Long pendingPayloadBytes, AdmissionDiagnostics admission, long acknowledgedDroppedEvents,
+        long acknowledgedPersistenceFailures) implements Serializable {
 
     public record AdmissionDiagnostics(long memoryEvents, long memoryBytes, long maxMemoryEvents, long maxMemoryBytes,
             long maxEventBytes, Long lastRejectedBytes, long lastRejectedAt,
@@ -39,7 +40,7 @@ public record OperationalEventJournalStatus(boolean enabled, String owner, boole
         return new OperationalEventJournalStatus(false, "", false, false, 0, 0, 0, false, "", 0, 0, 0, null, null,
                 System.currentTimeMillis(), null, false, false, 1000, 10000, 300000, 1800000, 0, "",
                 OperationalEventJournal.DEFAULT_MAX_PENDING_EVENTS, OperationalEventJournal.DEFAULT_MAX_PAYLOAD_BYTES,
-                null, null);
+                null, null, 0, 0);
     }
 
     public OperationalEventJournalStatus withQueue(final Long count, final Long oldest, final String error) {
@@ -48,7 +49,7 @@ public record OperationalEventJournalStatus(boolean enabled, String owner, boole
                 lastDeliveryFailureAt, lastExportAt, inFlightCount, count, oldest, System.currentTimeMillis(), error,
                 collectionPaused, deliveryPaused, warningPendingCount, criticalPendingCount, warningOldestAgeMillis,
                 criticalOldestAgeMillis, droppedEvents, lastDropReason, maxPendingEvents, maxPayloadBytes,
-                pendingPayloadBytes, admission);
+                pendingPayloadBytes, admission, acknowledgedDroppedEvents, acknowledgedPersistenceFailures);
     }
 
     public boolean danger() {
@@ -56,8 +57,17 @@ public record OperationalEventJournalStatus(boolean enabled, String owner, boole
     }
 
     public boolean attention() {
-        return enabled && (danger() || deliveryDegraded || collectionPaused || deliveryPaused || persistenceFailures > 0
-                || droppedEvents > 0 || queueError != null || warningBacklog());
+        return enabled && (danger() || deliveryDegraded || collectionPaused != deliveryPaused
+                || hasUnacknowledgedPersistenceFailures() || hasUnacknowledgedDrops() || queueError != null
+                || warningBacklog());
+    }
+
+    public boolean hasUnacknowledgedDrops() {
+        return droppedEvents > acknowledgedDroppedEvents;
+    }
+
+    public boolean hasUnacknowledgedPersistenceFailures() {
+        return persistenceFailures > acknowledgedPersistenceFailures;
     }
 
     public boolean criticalBacklog() {

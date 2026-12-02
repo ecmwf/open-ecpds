@@ -102,6 +102,28 @@ import ecmwf.ecpds.master.transfer.TransferServerProvider;
  * The Class ManagementImpl.
  */
 final class ManagementImpl extends CallBackObject implements ManagementInterface {
+    @Override
+    public ecmwf.ecpds.api.PersonalTokens.Policy getPersonalTokenPolicy(final ECpdsSession session) throws Exception {
+        master.personalTokenActor(session, interactiveOrigin());
+        return master.personalTokens().policy();
+    }
+
+    @Override
+    public List<ecmwf.ecpds.api.PersonalTokens.Token> listPersonalTokens(final ECpdsSession session) throws Exception {
+        return master.personalTokens().list(master.personalTokenActor(session, interactiveOrigin()));
+    }
+
+    @Override
+    public ecmwf.ecpds.api.PersonalTokens.Issued createPersonalToken(final ECpdsSession session, final String name,
+            final int days) throws Exception {
+        return master.personalTokens().create(master.personalTokenActor(session, interactiveOrigin()), name, days);
+    }
+
+    @Override
+    public boolean revokePersonalToken(final ECpdsSession session, final String tokenId) throws Exception {
+        return master.personalTokens().revoke(master.personalTokenActor(session, interactiveOrigin()), tokenId);
+    }
+
     /** The Constant serialVersionUID. */
     private static final long serialVersionUID = 580759094520010493L;
 

@@ -165,7 +165,7 @@ public class OperationalEventJournalController {
                 view.addObject("journalEnabled", status.enabled());
                 view.addObject("journalDanger", status.danger());
                 view.addObject("journalAttention", status.attention());
-                view.addObject("journalHadPersistenceFailures", status.persistenceFailures() > 0);
+                view.addObject("journalHadPersistenceFailures", status.hasUnacknowledgedPersistenceFailures());
             } catch (final Exception e) {
                 LOG.warn("Cannot retrieve operational event journal runtime status", e);
                 view.addObject("journalUnavailable", true);

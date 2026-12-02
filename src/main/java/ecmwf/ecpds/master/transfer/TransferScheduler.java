@@ -145,8 +145,6 @@ public final class TransferScheduler extends MBeanScheduler {
     /** The _threads. */
     private final Map<String, DestinationThread> _threads = new ConcurrentHashMap<>();
 
-    private final Map<Long, HostConnectionLimits.Lease> _hostReservations = new ConcurrentHashMap<>();
-
     /** The _pendings. */
     private final Map<String, Integer> _pendings = new ConcurrentHashMap<>();
 
@@ -190,8 +188,11 @@ public final class TransferScheduler extends MBeanScheduler {
     public void notifyCompletion(final DataTransfer transfer) {
         final var destination = transfer.getDestination();
         final var thread = _threads.get(destination.getName());
+        if (!MASTER.getHostConnectionLimits().releaseTransfer(transfer)) {
+            _log.debug("Ignoring completion without a matching Host reservation for DataTransfer {}", transfer.getId());
+            return;
+        }
         if (thread == null) {
-            releaseHostReservation(transfer);
             _log.warn("DestinationThread {} not found (completion notification ignored)", destination.getName());
         } else {
             thread.updateCount(transfer, false);
@@ -200,10 +201,7 @@ public final class TransferScheduler extends MBeanScheduler {
     }
 
     public void releaseHostReservation(final DataTransfer transfer) {
-        final var reservation = _hostReservations.remove(transfer.getId());
-        if (reservation != null) {
-            reservation.close();
-        }
+        MASTER.getHostConnectionLimits().releaseTransfer(transfer);
     }
 
     /**
@@ -3857,15 +3855,16 @@ public final class TransferScheduler extends MBeanScheduler {
                 var handedOff = false;
                 try {
                     final var host = _provider.getHost();
-                    reservation = MASTER.getHostConnectionLimits().acquire(host, _destination.getName());
+                    final var previousRetry = _currentTransfer.getRetryTime();
+                    // Distinguish attempts even within one millisecond or after a counter reset.
+                    final var current = new Timestamp(Math.max(System.currentTimeMillis(),
+                            previousRetry == null ? 0 : previousRetry.getTime() + 1));
+                    final var startCount = _currentTransfer.getStartCount() + 1;
+                    reservation = MASTER.getHostConnectionLimits().acquireTransfer(host, _currentTransfer,
+                            current.getTime(), startCount);
                     if (reservation == null) {
                         _log.debug("Delay dissemination {}: Host {} connection limit reached", _currentTransfer.getId(),
                                 host.getName());
-                        return NEXT_STEP_DELAY;
-                    }
-                    if (_hostReservations.putIfAbsent(_currentTransfer.getId(), reservation) != null) {
-                        _log.warn("DataTransfer {} already has a Host connection reservation",
-                                _currentTransfer.getId());
                         return NEXT_STEP_DELAY;
                     }
                     _log.info("Processing DataTransfer " + _currentTransfer.getId() + " (startCount="
@@ -3879,13 +3878,12 @@ public final class TransferScheduler extends MBeanScheduler {
                     _currentTransfer.setPutTime(null);
                     _currentTransfer.setHost(host);
                     _currentTransfer.setHostName(host.getName());
-                    _currentTransfer.setStartCount(_currentTransfer.getStartCount() + 1);
+                    _currentTransfer.setStartCount(startCount);
+                    _currentTransfer.setRetryTime(current);
                     _update(_currentTransfer, false);
                     if (_destination.getMailOnStart()) {
                         MASTER.sendECpdsMessage(_currentTransfer);
                     }
-                    final var current = new Timestamp(System.currentTimeMillis());
-                    _currentTransfer.setRetryTime(current);
                     if (_currentTransfer.getStartTime() == null) {
                         _currentTransfer.setStartTime(current);
                     }
@@ -3968,7 +3966,6 @@ public final class TransferScheduler extends MBeanScheduler {
                     _update(_currentTransfer, true);
                 } finally {
                     if (!handedOff && reservation != null) {
-                        _hostReservations.remove(_currentTransfer.getId(), reservation);
                         reservation.close();
                     }
                 }
@@ -4328,6 +4325,7 @@ public final class TransferScheduler extends MBeanScheduler {
                         _updateDataTransfer(transfer);
                     }
                 }
+                MASTER.getHostConnectionLimits().releaseDestinationTransfers(_destination.getName());
                 _threads.remove(_destination.getName());
                 _log.info("Destination shutdown completed");
                 TransferScheduler.this.wakeup();

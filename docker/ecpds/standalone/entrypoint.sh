@@ -5,6 +5,22 @@ set -e
 
 . /usr/local/ecpds/standalone/data-lock.sh
 
+case "${ASSISTANT_ENABLED:-false}" in
+    false) ;;
+    true)
+        if [ ! -x /opt/ecpds-assistant/bin/assistant ] ||
+            [ ! -f /usr/local/ecpds/monitor/lib/mcp/ecpds-mcp.jar ] ||
+            [ ! -r /etc/ecpds/assistant-runtime/assistant/assistant.properties ]; then
+            echo "[standalone] Assistant requires an ASSISTANT=true image and prepared runtime mount." >&2
+            exit 1
+        fi
+        export MCP_ENABLED=true
+        export MCP_CONFIG=/etc/ecpds/assistant-runtime/public/mcp.properties
+        echo "127.0.0.1 monitor.localhost assistant.localhost" >> /etc/hosts
+        ;;
+    *) echo "[standalone] ASSISTANT_ENABLED must be true or false." >&2; exit 1 ;;
+esac
+
 # ── Resolve internal hostnames ─────────────────────────────────────────────────
 echo "127.0.0.1 ecpds-mover" >> /etc/hosts
 
@@ -19,6 +35,9 @@ mkdir -p /data/db \
          /data/lib/mover/tls /data/lib/monitor/tls \
          /etc/ecpds/{master,mover,monitor} \
          /run/mysqld /run/hawtio /var/lib/nginx/tmp
+if [ "${ASSISTANT_ENABLED:-false}" = true ]; then
+    install -d -o ecpds-assistant -g ecpds-assistant -m 0700 /data/log/assistant
+fi
 chown mysql:mysql /data/db /run/mysqld
 chown ecpds-monitor:ecpds-monitor /run/hawtio /var/lib/nginx/tmp
 chmod 0755 /var/lib/nginx

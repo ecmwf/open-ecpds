@@ -15,3 +15,9 @@ for port in 9600 7600 7022 7443 8600 8443 8080; do
 done
 curl --fail --silent --show-error --max-time 5 --noproxy '*' \
     -o /dev/null http://127.0.0.1:8081/hawtio/
+if [ "${ASSISTANT_ENABLED:-false}" = true ]; then
+    supervisorctl status assistant | grep -Eq '^assistant[[:space:]]+RUNNING([[:space:]]|$)'
+    curl --fail --silent --show-error --max-time 5 --noproxy '*' \
+        --cacert /etc/ecpds/assistant-runtime/public/ca.crt \
+        --resolve assistant.localhost:8444:127.0.0.1 -o /dev/null https://assistant.localhost:8444/health
+fi

@@ -414,6 +414,23 @@ public final class MasterServer extends ECaccessProvider
     private transient HostPasswordStaging hostPasswordStaging;
     private final transient RotationMonitorSessions rotationMonitorSessions = new RotationMonitorSessions(
             java.time.Clock.systemUTC());
+
+    private transient volatile PersonalTokenService personalTokenService;
+
+    synchronized PersonalTokenService personalTokens() {
+        if (personalTokenService == null)
+            personalTokenService = new PersonalTokenService(getECpdsBase(), java.time.Clock.systemUTC());
+        return personalTokenService;
+    }
+
+    String personalTokenActor(final ECpdsSession session, final String origin) throws Exception {
+        final var user = rotationMonitorSessions.verify(session, origin);
+        if (!user.matches("[A-Za-z0-9_.@:-]{1,128}") || user.equals(Cnf.at("Server", "anonymousUser", "anonymous"))
+                || !getECpdsBase().isOperationalSubjectActive(user))
+            throw new ecmwf.ecpds.api.OperationalApi.ApiException(ecmwf.ecpds.api.OperationalApi.Error.FORBIDDEN);
+        return user;
+    }
+
     private transient MBeanScheduler physicalLocationScheduler;
 
     public Map<String, Object> getSystemPhysicalLocation(final String component) {
@@ -4317,9 +4334,11 @@ public final class MasterServer extends ECaccessProvider
         final List<String> affectedDestinations = new ArrayList<>();
         // Find all the affected DataTransfers, stop them and notify the
         // Transfer Scheduler!
-        for (final DataTransfer transfer : theTransferRepository.getList()) {
-            if ((root.equals(transfer.getMoverName()) || root.equals(transfer.getTransferServerName()))
-                    && !StatusFactory.INTR.equals(transfer.getStatusCode())) {
+        for (final DataTransfer cached : theTransferRepository.getList()) {
+            if ((root.equals(cached.getMoverName()) || root.equals(cached.getTransferServerName()))
+                    && !StatusFactory.INTR.equals(cached.getStatusCode())) {
+                // Do not expire the cached instance before completion accounting runs.
+                final var transfer = (DataTransfer) cached.clone();
                 final var destination = transfer.getDestinationName();
                 _log.debug("Reset DataTransfer {} for Destination {} ({})", transfer.getId(), destination, comment);
                 transfer.setStatusCode(StatusFactory.INTR);
@@ -4362,9 +4381,9 @@ public final class MasterServer extends ECaccessProvider
         final var name = destination.getName();
         for (final DataTransfer transfer : theTransferRepository.getList()) {
             if (name.equals(transfer.getDestinationName()) && StatusFactory.EXEC.equals(transfer.getStatusCode())) {
+                theTransferScheduler.releaseHostReservation(transfer);
                 theTransferRepository.removeValue(transfer);
                 _closeDataTransfer(transfer);
-                theTransferScheduler.releaseHostReservation(transfer);
                 transfer.setStatusCode(StatusFactory.INTR);
                 transfer.setFailedTime(new Timestamp(System.currentTimeMillis()));
                 transfer.setComment(comment);
@@ -5058,12 +5077,13 @@ public final class MasterServer extends ECaccessProvider
         try {
             for (DataTransfer transfer : transfers) {
                 final var id = transfer.getId();
-                HostPasswordDeliveryDispatch.recordSuccess(getDataBase(ECpdsBase.class), transfer);
-                if (TransferTracing.isStale(getDataTransferFromCache(id), transfer)) {
+                if (!getHostConnectionLimits().isCurrentTransferAttempt(transfer)
+                        || TransferTracing.isStale(getDataTransferFromCache(id), transfer)) {
                     _log.warn("Ignoring outdated transfer {} update from trace attempt {}", id,
                             transfer.getTraceAttemptId());
                     continue;
                 }
+                HostPasswordDeliveryDispatch.recordSuccess(getDataBase(ECpdsBase.class), transfer);
                 if (transfer.getDestination() == null && getDataTransferFromCache(id) != null) {
                     // This update comes from a ProxyHost and it is being processed
                     // on the Master, so we only take the relevant information (the
@@ -5313,7 +5333,16 @@ public final class MasterServer extends ECaccessProvider
 
     private void updateDataTransferState(final DataTransfer transfer) {
         final var id = transfer.getId();
+        if (!getHostConnectionLimits().isCurrentTransferAttempt(transfer)) {
+            _log.debug("DataTransfer-{} update from an outdated attempt (ignored)", id);
+            return;
+        }
         if (getDataTransferFromCache(id) == null) {
+            final var code = transfer.getStatusCode();
+            if (StatusFactory.DONE.equals(code) || StatusFactory.STOP.equals(code) || StatusFactory.FAIL.equals(code)
+                    || StatusFactory.RETR.equals(code) || StatusFactory.INTR.equals(code)) {
+                getHostConnectionLimits().releaseTransfer(transfer);
+            }
             _log.debug("DataTransfer-" + id + " not in cache (ignored): " + transfer);
             return;
         }
@@ -6418,8 +6447,7 @@ public final class MasterServer extends ECaccessProvider
         webUser.setLastLogin(new Timestamp(System.currentTimeMillis()));
         webUser.setLastLoginHost(host);
         base.update(webUser);
-        final var token = activity != null && rotationMonitorEnabled()
-                ? rotationMonitorSessions.issue(webUser.getId(), root) : null;
+        final var token = activity != null ? rotationMonitorSessions.issue(webUser.getId(), root) : null;
         return new ECpdsSession(webUser.withoutCredentials(), root, activity, token);
     }
 

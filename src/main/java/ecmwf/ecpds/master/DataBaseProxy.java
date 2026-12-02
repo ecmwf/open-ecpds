@@ -119,6 +119,31 @@ final class DataBaseProxy implements DataBaseInterface {
         this.dataBaseInterface = dataBaseInterface;
     }
 
+    @Override
+    public ecmwf.ecpds.api.OperationalApi.DestinationStatus getOperationalDestination(final String bearerToken,
+            final String destination, final String correlationId) throws RemoteException {
+        return dataBaseInterface.getOperationalDestination(bearerToken, destination, correlationId);
+    }
+
+    @Override
+    public ecmwf.ecpds.api.OperationalApi.FailurePage getOperationalFailures(final String bearerToken,
+            final String destination, final java.time.Instant from, final java.time.Instant until, final int limit,
+            final String cursor, final String correlationId) throws RemoteException {
+        return dataBaseInterface.getOperationalFailures(bearerToken, destination, from, until, limit, cursor,
+                correlationId);
+    }
+
+    @Override
+    public ecmwf.ecpds.api.PersonalTokens.Identity authenticatePersonalToken(final String bearer)
+            throws RemoteException {
+        return dataBaseInterface.authenticatePersonalToken(bearer);
+    }
+
+    @Override
+    public boolean isOperationalSubjectActive(final String subject) throws RemoteException {
+        return dataBaseInterface.isOperationalSubjectActive(subject);
+    }
+
     /**
      * {@inheritDoc}
      *

@@ -180,6 +180,10 @@ editorProperties.completers = [{
     callback(null, matches);
   }
 }];
+function validateIncomingProperties() { checkEachLine(editorProperties, 'incomingAccPropertiesBtn'); }
+editorProperties.getSession().on('change', validateIncomingProperties);
+editorProperties.addEventListener('changeSelection', validateIncomingProperties);
+validateIncomingProperties();
 $('#incomingForm').on('submit', function() {
   $('textarea[name="data"]').val(editorProperties.getSession().getValue());
   $('textarea[name="sshKeys"]').val(editorKeys.getSession().getValue());
@@ -193,11 +197,15 @@ $(function() {
 });
 function openIncomingHelp() { bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('incomingHelpOffcanvas')).show(); }
 function updateIncomingLogin() {
-  document.getElementById('standardLoginFields').style.display = document.getElementById('portalService').value === 'standard-login' ? '' : 'none';
-  document.getElementById('passwordRow').style.display = document.getElementById('incomingSynchronized').checked ? 'none' : '';
+  var fields = document.getElementById('standardLoginFields');
+  var password = document.getElementById('passwordRow');
+  var synchronized = document.getElementById('incomingSynchronized');
+  if (fields) fields.style.display = document.getElementById('portalService').value === 'standard-login' ? '' : 'none';
+  if (password && synchronized) password.style.display = synchronized.checked ? 'none' : '';
 }
 document.getElementById('portalService').addEventListener('change', updateIncomingLogin);
-document.getElementById('incomingSynchronized').addEventListener('change', updateIncomingLogin);
+var incomingSynchronized = document.getElementById('incomingSynchronized');
+if (incomingSynchronized) incomingSynchronized.addEventListener('change', updateIncomingLogin);
 updateIncomingLogin();
 var s3Action = document.getElementById('s3Action');
 if (s3Action) s3Action.addEventListener('change', function() {

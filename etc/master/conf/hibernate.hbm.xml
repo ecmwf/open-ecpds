@@ -1587,6 +1587,39 @@
 		</id>
 	</class>
 
+	<class name="PersonalToken" table="PERSONAL_TOKEN" mutable="false">
+		<id name="PAT_ID" type="java.lang.String">
+			<column name="PAT_ID" length="22" />
+			<generator class="assigned" />
+		</id>
+		<property name="PAT_OWNER" type="java.lang.String">
+			<column name="PAT_OWNER" length="32" />
+		</property>
+		<property name="PAT_NAME" type="java.lang.String">
+			<column name="PAT_NAME" length="100" />
+		</property>
+		<property name="PAT_DIGEST" type="java.lang.String">
+			<column name="PAT_DIGEST" length="64" />
+		</property>
+		<property name="PAT_CLIENT" type="java.lang.String">
+			<column name="PAT_CLIENT" length="128" />
+		</property>
+		<property name="PAT_SCOPES" type="java.lang.String">
+			<column name="PAT_SCOPES" length="128" />
+		</property>
+		<property name="PAT_DESTINATIONS" type="text" />
+		<property name="PAT_ISSUER" type="java.lang.String">
+			<column name="PAT_ISSUER" length="2048" />
+		</property>
+		<property name="PAT_RESOURCE" type="java.lang.String">
+			<column name="PAT_RESOURCE" length="2048" />
+		</property>
+		<property name="PAT_CREATED" type="long" />
+		<property name="PAT_EXPIRES" type="long" />
+		<property name="PAT_LAST_USED" type="long" />
+		<property name="PAT_REVOKED" type="boolean" />
+	</class>
+
 	<class name="WebUser" table="WEB_USER">
 		<id name="WEU_ID" type="java.lang.String">
 			<column name="WEU_ID" length="32" />

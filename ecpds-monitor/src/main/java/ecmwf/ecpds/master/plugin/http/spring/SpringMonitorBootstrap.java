@@ -38,8 +38,10 @@ public final class SpringMonitorBootstrap {
             final HttpPlugin plugin) throws Exception {
         final var application = new AnnotationConfigWebApplicationContext();
         application.register(MonitorWebConfiguration.class);
-        return MonitorWebAppConfiguration.createStandalone(webResources(), Path.of(home), "/", cookieName,
+        final var web = MonitorWebAppConfiguration.createStandalone(webResources(), Path.of(home), "/", cookieName,
                 maxFormContentSize, application, plugin);
+        MonitorMcpConfiguration.configure(web);
+        return web;
     }
 
     static URI webResources() throws URISyntaxException {

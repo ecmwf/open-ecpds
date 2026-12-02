@@ -115,6 +115,7 @@ nav:
       - Destination Options: concepts/destination-options.md
       - Host Options: concepts/host-options.md
       - Web User Options: concepts/web-user-options.md
+  - Model and Chat Assistant: assistant.md
   - Monitor UI:
       - Overview: monitor-ui/overview.md
       - Monitoring: monitor-ui/monitoring.md
@@ -199,6 +200,7 @@ nav:
       - Delay Notification: monitoring/delay-notification.md
   - API Reference (JavaDocs): api-reference.md
   - REST API: rest-api.md
+  - Read-only MCP: mcp.md
   - Support: support.md
   - Contributing: contributing.md
   - Changelog: changelog.md

@@ -169,6 +169,8 @@ services:
       KEYSTORE_PASSWORD: ${KEYSTORE_PASSWORD:-}
       # Shared authentication for Monitor-to-Mover downloads
       CLI_SHARED_SECRET: ${CLI_SHARED_SECRET:-}
+      MCP_ENABLED: ${MCP_ENABLED:-false}
+      MCP_CONFIG: ${MCP_CONFIG:-/etc/ecpds/mcp.properties}
       # Personalisation of monitoring web interface
       MONITOR_NICKNAME: "PDS"
       MONITOR_TITLE: "Personal Data Store"

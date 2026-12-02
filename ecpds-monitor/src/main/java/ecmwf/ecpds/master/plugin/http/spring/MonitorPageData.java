@@ -44,7 +44,7 @@ public final class MonitorPageData {
             model.addAttribute("journalEnabled", status.enabled());
             model.addAttribute("journalDanger", status.danger());
             model.addAttribute("journalAttention", status.attention());
-            model.addAttribute("journalHadPersistenceFailures", status.persistenceFailures() > 0);
+            model.addAttribute("journalHadPersistenceFailures", status.hasUnacknowledgedPersistenceFailures());
         } catch (final Exception e) {
             LOG.warn("Cannot retrieve operational event journal runtime status", e);
             model.addAttribute("journalUnavailable", true);

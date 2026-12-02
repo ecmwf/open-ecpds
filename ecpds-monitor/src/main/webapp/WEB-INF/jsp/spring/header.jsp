@@ -6,6 +6,11 @@
     if (_sessionUser instanceof ecmwf.ecpds.master.plugin.http.model.ecuser.WebUser) {
         _showFeedbackBtn = ((ecmwf.ecpds.master.plugin.http.model.ecuser.WebUser) _sessionUser).isShareFeedbackEnabled();
     }
+    boolean _showPersonalTokens = Boolean.TRUE.equals(application.getAttribute("ecpds.mcp.personalTokens"))
+        && _sessionUser instanceof ecmwf.ecpds.master.plugin.http.model.ecuser.WebUser
+        && ((ecmwf.ecpds.master.plugin.http.model.ecuser.WebUser) _sessionUser).getActive()
+        && !ecmwf.ecpds.master.plugin.http.services.users.MonitorAccess.isAnonymous(
+            (ecmwf.ecpds.master.plugin.http.model.users.User) _sessionUser);
     // Prefer the documentation embedded in this release (built from the exact same source tree, so it can
     // never drift from the running version) over the GitHub Pages copy, which always reflects the latest
     // master and could describe features not yet available in this OpenECPDS release. Fall back to GitHub
@@ -50,6 +55,11 @@
                         <i class="bi bi-person-circle me-1"></i><span id="navUserFull"><c:out value="${sessionScope.ecmwf_user.commonName}" /><span class="text-white-50"> (<c:out value="${sessionScope.ecmwf_user.uid}" />)</span></span><span id="navUserShort" style="display:none;"><c:out value="${sessionScope.ecmwf_user.uid}" /></span>
                     </a>
                     <ul class="dropdown-menu dropdown-menu-end shadow">
+                        <% if (_showPersonalTokens) { %>
+                        <li><a class="dropdown-item" href="<c:out value='${pageContext.request.contextPath}'/>/do/mcptokens">
+                            <i class="bi bi-key me-2"></i>MCP access tokens
+                        </a></li>
+                        <% } %>
                         <li><a class="dropdown-item" href="<c:out value='${pageContext.request.contextPath}'/>/do/logout">
                             <i class="bi bi-box-arrow-right me-2"></i>Sign Out
                         </a></li>

@@ -1,5 +1,8 @@
 # Documentation guide
 
+The guides and references describe the current OpenECPDS release, with all
+components running that release.
+
 Use this guide to find the right part of the OpenECPDS documentation. Start with
 a common task below, or browse the section summaries to see what each area covers.
 

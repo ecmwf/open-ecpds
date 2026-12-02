@@ -52,7 +52,20 @@ not distributed in this repository. Component and integration checks do not
 replace deployment acceptance with the actual Monitor, Master and Movers.
 Keep application validation separate from changes to shared running services.
 
+## Database schema ownership
+
+Administrators keep the database schema aligned with the application.
+Application runtime code and named SQL must not create, alter or repair schema.
+Keep schema definitions in installation/database initialization artifacts;
+read-only capability checks may reject missing or incompatible schema.
+
 ## Documentation conventions
+
+Document the current OpenECPDS release, assuming all components run that release.
+This applies to guides, references and README files. Keep release history and
+cross-release instructions exclusively in the [changelog](changelog.md).
+Elsewhere, describe supported behavior and configuration directly, without
+before/after release comparisons or plans for future functionality.
 
 Describe configuration and operations through the Monitor UI, command-line tools
 and supported APIs. Do not instruct users, including administrators, to edit

@@ -11,7 +11,7 @@ are generated automatically and written here:
 |---|---|---|
 | `id_ecdsa` / `id_ecdsa.pub` | ECDSA P-521 | 256-bit security |
 | `id_ed25519` / `id_ed25519.pub` | Ed25519 | Preferred modern algorithm |
-| `id_rsa` / `id_rsa.pub` | RSA 4096-bit | Legacy client fallback |
+| `id_rsa` / `id_rsa.pub` | RSA 4096-bit | For clients requiring RSA |
 
 Private key files are written in **OpenSSH format** with `600` permissions (owner read/write only).
 

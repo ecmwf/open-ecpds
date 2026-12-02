@@ -1,0 +1,32 @@
+services:
+  standalone:
+    image: ${ASSISTANT_IMAGE:?Set ASSISTANT_IMAGE to an image built with ASSISTANT=true}
+    stop_grace_period: 180s
+    environment:
+      ASSISTANT_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:8444:8444"
+    volumes:
+      - assistant-data:/data
+      - type: bind
+        source: ${ASSISTANT_RUNTIME:?Set ASSISTANT_RUNTIME to the absolute prepared directory}
+        target: /etc/ecpds/assistant-runtime
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ASSISTANT_RUNTIME}/public/master.properties
+        target: /etc/ecpds/master/ecmwf.properties
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${ASSISTANT_RUNTIME}/monitor/monitor.properties
+        target: /etc/ecpds/monitor/ecmwf.properties
+        read_only: true
+        bind:
+          create_host_path: false
+
+volumes:
+  assistant-data:

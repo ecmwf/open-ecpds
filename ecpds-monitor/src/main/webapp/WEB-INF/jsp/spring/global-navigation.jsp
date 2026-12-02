@@ -32,6 +32,9 @@ if (request.getAttribute("_globalNavRendered") == null) {
             && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(navUser, navHost, navMonitoring + "/")
             && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(navUser, navHost, navHistory + "/")) { %>
     <tr><td><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath())%>/do/operations"><i class="bi bi-eye"></i> Operations</a></td></tr>
+    <% if (ecmwf.ecpds.master.plugin.http.spring.AssistantEmbedController.enabled()) { %>
+    <tr><td><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath())%>/do/assistant"><i class="bi bi-chat-dots"></i> Assistant</a></td></tr>
+    <% } %>
     <% } %>
 </table>
 <% } %>

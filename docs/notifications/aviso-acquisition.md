@@ -121,7 +121,7 @@ Downloads carry `?etag=<version>` and check the actual opened DataFile generatio
 before committing HTTP headers. `If-Match` is also supported. Version-pinned
 downloads never refill missing bytes from an unversioned upstream original.
 A superseded or unavailable version fails instead of substituting newer bytes.
-An already opened old-version stream may finish normally.
+A file stream that is already open may finish normally even if the source file is replaced.
 
 The Master acknowledges a complete discovery only after all selected entries
 have been durably queued or recognized as duplicates, or deliberately excluded

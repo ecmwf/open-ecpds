@@ -4,11 +4,12 @@ The Monitoring section provides a real-time overview of the OpenECPDS system.
 It is the first page shown after login and the primary operational dashboard.
 
 Product summary pages provide an **Email Notifications** card containing two inner
-cards: **Delay Notification** on the left and **Legacy Email Actions** on the right
+cards: **Delay Notification** on the left and email actions on the right
 (stacked below it on narrower screens).
 **Products Delay** and **Products Resumed** open Outlook;
-the corresponding **Send** buttons use the Master mail service without registering a
-notice. **Copy BCC Emails** copies the explicit contacts, combined across cycles on
+direct sending through the Master mail service is available on the
+[Delay Notification page](../monitoring/delay-notification.md).
+**Copy BCC Emails** copies the explicit contacts, combined across cycles on
 all-cycles pages (and across products on the all-products summary). The entire
 **Email Notifications** card, including both sets of buttons, is shown only when
 explicit contact email addresses are available for the current product/cycle scope.

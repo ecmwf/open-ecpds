@@ -63,7 +63,8 @@ import ecmwf.ecpds.master.plugin.http.spring.monitoring.WeatherController;
 @EnableWebMvc
 @Import({ MonitoringColorsController.class, GlobeKeepAliveController.class, InteractiveLoginController.class,
         LoginController.class, MonitorErrorController.class, StartController.class, OperationsController.class,
-        AdminController.class, NavigationController.class, WeatherController.class, MqttActivityController.class,
+        AssistantEmbedController.class, PersonalTokensController.class, AdminController.class,
+        NavigationController.class, WeatherController.class, MqttActivityController.class,
         LoginPageContentController.class, SystemTopologyController.class, SchedulerTrafficController.class,
         GlobeController.class, OriginLocationController.class, PortalTrafficController.class, DataRatesController.class,
         MoverDownloadsController.class, RetrievalRatesController.class, FeedbackController.class,
