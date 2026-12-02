@@ -21,10 +21,15 @@ Used by the **Data Acquisition** and **Data Dissemination** services:
 Used by the **Data Portal**:
 
 - FTP
+- FTPS (explicit TLS on the FTP port; optional separate implicit-TLS listener)
 - SFTP
 - SCP
 - HTTPS
 - S3
+
+See [incoming FTP/FTPS configuration](../use-cases/data-portal.md#ftp-and-ftps).
+The [standalone container](../getting-started/standalone.md#ftps) requires
+explicit FTPS and encrypted passive data connections.
 
 ## Authentication & connection methods
 

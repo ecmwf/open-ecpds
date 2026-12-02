@@ -15,8 +15,11 @@ The **Master Server** is the central coordinator of OpenECPDS. It:
   Retrieval Scheduler**, and the **Acquisition Scheduler**.
 - Records the requests and tracks their [lifecycle](data-transfer-lifecycle.md).
 
-Communication with the Master Server occurs via secure HTTPS requests using a REST/JSON
-interface, ensuring robust and scalable data handling.
+The Monitor and regular Movers communicate with the Master through internal RMI
+interfaces. The Monitor exposes the authenticated HTTPS REST API for external
+clients, while HTTP-tunneled Movers use the configured REST control channel.
+The `ecpds` command-line client uses its separate socket protocol; see the
+[CLI connection guidance](../getting-started/ecpds-cli.md).
 
 ## Mover Server (Data Mover)
 
@@ -30,7 +33,7 @@ The **Mover Server**, or **Data Mover**, is responsible for moving bytes. It:
 
 In the Data Portal workflows, two roles are distinguished:
 
-- The **User Data Mover** is the server where the customer connects (FTP, SFTP, SCP,
+- The **User Data Mover** is the server where the customer connects (FTP/FTPS, SFTP, SCP,
   HTTPS, WebDAV or S3) to upload or download a file. In a multi-mover setup it is selected by a
   Load Balancer.
 - The **Target Data Mover** is the server where the file is stored. It is allocated by
@@ -58,7 +61,7 @@ The **Monitor Server** provides the web-based monitoring and management interfac
 The **Data Portal** is a passive service that provides interactive, incoming access to
 the Dissemination and Acquisition services. Remote sites connect to it using `ftp`,
 `sftp`, `scp`, `s3`, `webdav`, and `wget`/`curl` to push or pull data. Incoming connections
-support FTP, SFTP, SCP, HTTPS, WebDAV, and S3. See the
+support FTP/FTPS, SFTP, SCP, HTTPS, WebDAV, and S3. See the
 [Data Portal use case](../use-cases/data-portal.md).
 
 ## Database

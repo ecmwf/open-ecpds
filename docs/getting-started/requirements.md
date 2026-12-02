@@ -25,14 +25,14 @@ the WSL 2 backend and the host networking option enabled.
 The Kubernetes manifests are maintained directly and rendered with Kustomize
 through `kubectl`. The deployment Makefile also needs Python 3 and PyYAML.
 
-To test the deployment of OpenECPDS containers to a Kubernetes cluster, Kubernetes must
-be enabled in Docker:
+Use a reachable Kubernetes cluster selected by your kubeconfig context.
+For a local Docker Desktop cluster, enable Kubernetes in Docker Desktop:
 
 > Settings → Kubernetes → **"Enable Kubernetes"**
 
-!!! warning
-    If Kubernetes is properly installed, your `$HOME/.kube/config` file should point to
-    `https://kubernetes.docker.internal:6443`. If not, you can manually update the file.
+Check the selected context with `kubectl config current-context` and connectivity
+with `kubectl cluster-info`. Use the cluster provider's configuration; a Docker
+Desktop endpoint is not required for other Kubernetes deployments.
 
 See [Deploying on Kubernetes](../deployment/kubernetes.md) for the full deployment
 workflow.
@@ -68,8 +68,10 @@ It bundles three JVM services, MariaDB and OpenBao in a single container:
 | Disk (data volume) | 1 GB | 10 GB+ (grows with transfer data and logs) |
 | Docker | 20.10+ | latest |
 
-At idle the JVMs stay well below their maximum heap — 2 GB is sufficient for evaluation,
-while 4 GB gives comfortable headroom under load.
+Actual memory use depends on transfer volume, metadata and enabled optional services.
+Use the recommended allocation for evaluation and measure the intended workload;
+these values are not production capacity guarantees. A model hosted alongside the
+optional assistant requires additional resources.
 
 ## GitHub Copilot CLI (development container)
 

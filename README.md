@@ -15,7 +15,7 @@ partners, and offer self-service access across on-premises and cloud environment
 | **Data Portal** | Provides client-initiated upload and download access |
 
 OpenECPDS scales from a laptop to large deployments and supports protocols including
-FTP, SFTP, HTTPS, WebDAV, S3, cloud object storage and MQTT.
+FTP/FTPS, SFTP, HTTPS, WebDAV, S3, cloud object storage and MQTT.
 
 [Watch the introduction](https://www.youtube.com/watch?v=GQj0Q0Nd9to) ·
 [Why OpenECPDS?](https://ecmwf.github.io/open-ecpds/why-openecpds/) ·
@@ -48,6 +48,8 @@ docker run -d \
   -v "$(pwd)/ecpds-data:/data" \
   -p 7443:7443 \
   -p 7022:7022 \
+  -p 127.0.0.1:7021:7021 \
+  -p 127.0.0.1:50000-50049:50000-50049 \
   -p 8443:8443 \
   -p 8883:8883 \
   -p 127.0.0.1:9640:9640 \
@@ -113,7 +115,8 @@ sample data. This requires outbound Internet access.
 > and [SFTP host-key verification](https://ecmwf.github.io/open-ecpds/getting-started/sftp-host-keys/).
 
 The command publishes the portal, SFTP, Monitor and MQTT ports on all host
-interfaces. Restrict their exposure as appropriate. CLI, Hawtio and unauthenticated
+interfaces. Restrict their exposure as appropriate. FTPS control/passive data,
+CLI, Hawtio and unauthenticated
 metrics ports are bound to localhost; keep them off untrusted networks. CLI
 connections are unencrypted: use an encrypted tunnel for remote access. See the
 [CLI guide](https://ecmwf.github.io/open-ecpds/getting-started/ecpds-cli/#using-the-cli-against-the-standalone-container).
@@ -143,6 +146,20 @@ sftp -P 7022 test@localhost
 
 At the SFTP prompt, enter `ls /hourly_aq` and `bye`. Files appear after the
 destination has acquired data.
+
+**FTPS** — list destinations and files using explicit TLS and passive mode:
+
+```bash
+curl --ssl-reqd -k -u test ftp://localhost:7021/DATA/
+curl --ssl-reqd -k -u test ftp://localhost:7021/hourly_aq/
+```
+
+The server rejects plaintext login and requires encrypted data connections.
+`ftp://` with `--ssl-reqd` selects explicit FTPS; `ftps://` selects implicit
+FTPS, which is not enabled here. The localhost passive range is published by
+the start command. For verified TLS, replace `-k` with `--cacert mover.crt`;
+see [FTPS networking](https://ecmwf.github.io/open-ecpds/getting-started/standalone/#ftpftps-with-container-port-mapping)
+for certificate and remote/PASV configuration.
 
 **S3** — with the [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html),
 configure a separate profile with access key `test` and the generated `test_s3`

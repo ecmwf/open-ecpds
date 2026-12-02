@@ -100,7 +100,7 @@ The scrollable details pane sits beside the globe on desktop, leaving the countr
 table and KPIs in the globe area. On narrow screens it becomes a bottom sheet,
 with the globe above it. Close the pane to restore the full globe area.
 
-Hovering over a Proxy Host's Continental Mover marker shows `HOS_NICKNAME (ID)`,
+Hovering over a Proxy Host's Continental Mover marker shows its configured nickname and ID,
 falling back to the ID when no nickname is configured, with its existing connection
 or transfer-status suffix.
 

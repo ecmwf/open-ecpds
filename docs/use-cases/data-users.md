@@ -193,7 +193,7 @@ active sessions, associated Destinations and Policies, and recent connection his
 
 When Portal Service is **Standard Login** and external authentication is disabled
 for the user, the username and local password authenticate supported password-based
-protocols such as FTP, SFTP, WebDAV and HTTPS. Signed S3 uses a separate secret.
+protocols such as FTP/FTPS, SFTP, WebDAV and HTTPS. Signed S3 uses a separate secret.
 
 ### TOTP (Two-Factor Authentication)
 

@@ -4,6 +4,7 @@ set -e
 /usr/local/ecpds/standalone/check-data-version.sh /data /etc/ecpds/standalone-build-id /etc/ecpds/standalone-release
 
 . /usr/local/ecpds/standalone/data-lock.sh
+/usr/local/ecpds/standalone/configure-ftps.sh
 
 case "${ASSISTANT_ENABLED:-false}" in
     false) ;;

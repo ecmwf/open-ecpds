@@ -17,12 +17,17 @@ Private key files are written in **OpenSSH format** with `600` permissions (owne
 
 ## Manual key placement
 
-You can place your own keys here before starting the service. Any file whose name starts with
-`id_` (and does not end with `.pub`) is treated as a private key and loaded automatically.
-The auto-generation step is skipped as long as at least one such file is present.
+You can place your own keys here before starting the service. Use the standard SSHD
+identity filenames, such as `id_rsa`, `id_ecdsa` and `id_ed25519`; arbitrary
+`id_*` filenames are not automatically discovered by the identity loader.
+The auto-generation check skips generation when any `id_*` entry exists, excluding
+`.pub` and `.tmp` entries. Ensure that a supported, readable private identity is
+present rather than relying on this filename check to validate it.
 
 ## Notes
 
 - Key files are excluded from version control via `.gitignore`; they must be provisioned on
   each host independently.
-- To force regeneration of all keys, remove the existing `id_*` files and restart the service.
+- Regeneration changes the server's public identity and requires clients to verify
+  the replacement fingerprints. Preserve a protected backup of existing identities
+  and perform replacement only as an explicitly approved maintenance operation.

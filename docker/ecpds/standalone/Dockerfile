@@ -47,6 +47,7 @@ ENV OPSVIEW_HOST=""
 ENV MOVER_TITLE="Personal Data Store (PDS)"
 ENV MOVER_COLOR="#0079d3"
 ENV OPERATION=yes
+ENV FTP_PASSIVE_EXTERNAL_ADDRESS=""
 
 # ── Monitor settings ───────────────────────────────────────────────────────────
 ENV USE_CACHE=no
@@ -144,10 +145,9 @@ RUN sed -i 's/^\(\[Server\]\)$/\1\nallowPasswordOn=.*/' \
 # Older staged RPMs may still contain the former shared standalone API client.
 RUN sed -i '/^api=api2021:\.\*$/d' /usr/local/ecpds/master/conf/ecmwf.properties
 
-# ── Disable FTP plugin (not needed in standalone) ─────────────────────────────
+# ── Only the Mover serves FTP/FTPS ────────────────────────────────────────────
 RUN sed -i 's/^ftp=ecmwf\.common\.ftpd\.FtpPlugin/#ftp=ecmwf.common.ftpd.FtpPlugin/' \
-        /usr/local/ecpds/master/conf/ecmwf.properties \
-        /usr/local/ecpds/mover/conf/ecmwf.properties
+        /usr/local/ecpds/master/conf/ecmwf.properties
 
 # Keep the vault client disabled by default even if the packaged Master
 # configuration predates the OpenBao section.
@@ -228,7 +228,7 @@ RUN mkdir -p /opt/hawtio/classes && \
         -e 's#chmod 0755 /run/hawtio$#chmod 0700 /run/hawtio#' /entrypoint.sh && \
     chmod 0755 /entrypoint.sh
 COPY supervisord.conf /etc/supervisord.conf
-COPY entrypoint.sh check-data-version.sh data-lock.sh healthcheck.sh internal-rmi-tls.sh renew-internal-rmi-tls.sh start-master.sh start-mover.sh start-monitor.sh start-hawtio.sh start-openbao.sh openbao-operator.sh \
+COPY entrypoint.sh check-data-version.sh data-lock.sh configure-ftps.sh healthcheck.sh internal-rmi-tls.sh renew-internal-rmi-tls.sh start-master.sh start-mover.sh start-monitor.sh start-hawtio.sh start-openbao.sh openbao-operator.sh \
      /usr/local/ecpds/standalone/
 COPY openbao.hcl openbao-policy.hcl /etc/ecpds/
 COPY assistant/ /opt/ecpds-assistant/
@@ -242,6 +242,7 @@ RUN if [ "$ASSISTANT" = true ]; then \
     else echo "ASSISTANT must be true or false" >&2; exit 1; fi
 COPY Dockerfile /tmp/standalone-Dockerfile
 RUN chmod +x /usr/local/ecpds/standalone/*.sh && \
+    /usr/local/ecpds/standalone/configure-ftps.sh && \
     mkdir -p /run/ecpds/openbao /etc/pki/ca-trust/source/anchors && \
     chown ecpds-master:ecpds-master /run/ecpds/openbao && \
     chmod 0700 /run/ecpds/openbao && \
@@ -257,14 +258,15 @@ HEALTHCHECK --interval=30s --timeout=15s --start-period=120s --retries=3 \
 VOLUME /data
 
 # ── Exposed ports ──────────────────────────────────────────────────────────────
-# Master:   9600 (callback)  9640 (ECpds CLI)  [FTP disabled - see note]
+# Master:   9600 (callback)  9640 (ECpds CLI); no FTP listener
 # Mover:    7600 (callback)  7443 (HTTPS portal)
-#           7022 (SFTP) 8883 (MQTTS)  7640 (ECproxy)  [FTP disabled - see note]
+#           7021 (explicit FTPS) 50000-50049 (passive data)
+#           7022 (SFTP) 8883 (MQTTS)  7640 (ECproxy)
 # Monitor:  8600 (callback)  8443 (HTTPS)
 # Hawtio:   8080 (authenticated HTTPS gateway, Monitor certificate)
 # Prometheus metrics: 9404 (Master) 9405 (Mover) 9406 (Monitor); bind to localhost when publishing
 EXPOSE 9062 9600 9640 \
-       7062 7600 7443 7022 8883 7640 \
+       7062 7600 7443 7021 50000-50049 7022 8883 7640 \
        8062 8600 8443 8444 \
        8080 9404 9405 9406
 

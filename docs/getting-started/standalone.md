@@ -49,6 +49,8 @@ docker run -d \
   -v "$(pwd)/ecpds-data:/data" \
   -p 7443:7443 \
   -p 7022:7022 \
+  -p 127.0.0.1:7021:7021 \
+  -p 127.0.0.1:50000-50049:50000-50049 \
   -p 8443:8443 \
   -p 8883:8883 \
   -p 127.0.0.1:9640:9640 \
@@ -127,6 +129,7 @@ healthy until the vault is unsealed and the Master token is ready; see
 | Data Portal (S3) | `https://localhost:7443/s3` | `test` / separate generated S3 secret |
 | Data Portal (WebDAV) | `https://localhost:7443/webdav` | `test` / generated password |
 | Data Portal (SFTP) | `sftp://localhost:7022` | `test` / generated password |
+| Data Portal (explicit FTPS) | `ftp://localhost:7021` with TLS required | `test` / generated password |
 | MQTTS broker | `mqtts://localhost:8883` | `test` / generated password |
 | Hawtio | `https://localhost:8080` | `hawtio` / generated password |
 
@@ -156,6 +159,8 @@ ports on localhost. To use the CLI from another machine, see
 |---|---|
 | `7443` | Data Mover — HTTPS Data Portal |
 | `7022` | Data Mover — SFTP |
+| `7021` | Data Mover — explicit FTPS control (TLS required) |
+| `50000–50049` | Data Mover — passive FTP/FTPS data connections |
 | `8883` | Data Mover — MQTTS (MQTT over TLS) |
 | `8443` | Monitor — HTTPS UI |
 | `9640` | Master — ECpds CLI |
@@ -165,11 +170,45 @@ ports on localhost. To use the CLI from another machine, see
 | `9405` | Prometheus JMX exporter — Mover |
 | `9406` | Prometheus JMX exporter — Monitor |
 
-!!! note "FTP not available in standalone"
-    OpenECPDS fully supports FTP in production deployments. FTP passive mode (PASV) is
-    not compatible with Docker port mapping — the server advertises its internal address
-    for data connections, which external clients cannot reach. Use SFTP (port 7022) as a
-    drop-in alternative.
+### FTP/FTPS with container port mapping
+
+The standalone Mover enables explicit FTPS on port `7021`, requires TLS before
+login and encrypted data connections, and disables active mode. The Master's
+FTP listener remains disabled. Implicit FTPS (TLS immediately on connection)
+is not enabled. SFTP on port `7022` remains available.
+
+The start command publishes FTPS on localhost, with passive data ports
+`50000–50049`. Keep the passive port numbers identical inside and outside the
+container. For example, list accessible destinations using a trusted copy of
+the Mover's certificate:
+
+```sh
+curl --ssl-reqd --cacert mover.crt --user test ftp://localhost:7021/DATA/
+```
+
+Prefer EPSV (curl's default): it uses the control connection's address rather
+than an advertised container address. For PASV clients, set the container
+environment variable `FTP_PASSIVE_EXTERNAL_ADDRESS` to the host IPv4 address
+reachable by the client, for example `-e FTP_PASSIVE_EXTERNAL_ADDRESS=127.0.0.1`
+for clients on that host, or the host's reachable IPv4 address for remote clients.
+Only IPv4 literals are accepted; leaving it unset relies on EPSV or clients
+that reuse the control connection's address.
+
+For remote clients, publish the control port and the same passive range on
+the appropriate host interface and allow these TCP ports through the firewall.
+Do not rely on FTP-aware NAT rewriting with encrypted
+control connections. The port range bounds concurrent data connections; directory
+listings also consume a data connection.
+
+Passive mode avoids the server connecting back through the client's firewall.
+Active mode requires client-side reachability and can fail the server's
+client-address checks through NAT, so it is not recommended for this setup.
+FTPS uses the existing HTTPS/MQTTS keystore; clients must trust its certificate
+and verify the hostname. See the
+[standalone TLS guide](standalone-security.md) for certificate handling.
+Standalone startup enforces TLS-required, passive-only access; the ordinary
+Mover configuration outside standalone still permits both plain FTP and FTPS.
+See [FTP/FTPS configuration](../use-cases/data-portal.md#ftp-and-ftps).
 
 !!! warning "Evaluation credentials and management ports"
     The standalone image exposes unauthenticated Prometheus exporter endpoints.
@@ -252,6 +291,30 @@ First, [verify and trust the server's SSH host key](sftp-host-keys.md).
 sftp -P 7022 test@localhost
 # Enter the generated test password when prompted.
 ```
+
+### FTPS
+
+Use explicit FTPS with curl. The server requires TLS before login and
+encrypted passive data connections; plaintext FTP and active mode are disabled:
+
+```bash
+# List accessible destinations
+curl --ssl-reqd -k -u test ftp://localhost:7021/DATA/
+
+# List files in the sample destination after it has acquired data
+curl --ssl-reqd -k -u test ftp://localhost:7021/hourly_aq/
+
+# Download an existing file; replace FILE with a name from the listing
+curl --ssl-reqd -k -u test ftp://localhost:7021/hourly_aq/FILE --output FILE
+```
+
+Curl prompts for the generated `test` password and uses EPSV by default.
+`ftp://` with `--ssl-reqd` requests explicit TLS on the FTP control port.
+Do not use `ftps://`, which selects implicit FTPS and a different listener.
+`-k` is only for trusted local evaluation of the self-signed certificate;
+replace it with `--cacert mover.crt` for verified TLS.
+See [FTPS networking](#ftpftps-with-container-port-mapping) for port publishing,
+PASV and remote-client configuration.
 
 ### S3
 
