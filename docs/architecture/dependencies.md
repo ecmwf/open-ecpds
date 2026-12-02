@@ -93,6 +93,9 @@ are separate from the JDK distribution license.
 
 | Library | Version | License | Purpose |
 |---|---|---|---|
+| [Apache FTPServer](https://mina.apache.org/ftpserver-project/) | 1.2.1 | Apache 2.0 | Embedded FTP/FTPS server for the Data Portal |
+| [Apache FTPServer Ftplet API](https://mina.apache.org/ftpserver-project/) | 1.2.1 | Apache 2.0 | FTP server extension and session interfaces |
+| [Apache MINA Core](https://mina.apache.org/) | 2.2.10 | Apache 2.0 | Network transport for the embedded FTP/FTPS server |
 | [Apache Commons Net](https://commons.apache.org/proper/commons-net/) | 3.11.x | Apache 2.0 | FTP/FTPS client for outbound FTP transfers |
 | [Jackrabbit WebDAV](https://jackrabbit.apache.org/jcr/components/jackrabbit-webdav-library.html) | 2.22.x | Apache 2.0 | WebDAV server (Data Portal) and client support |
 | [LZ4 Java](https://github.com/lz4/lz4-java) | 1.8.1+ | Apache 2.0 | LZ4 fast compression for data transfer optimisation |

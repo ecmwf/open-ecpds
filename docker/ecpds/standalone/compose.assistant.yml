@@ -4,9 +4,12 @@ services:
     stop_grace_period: 180s
     environment:
       ASSISTANT_ENABLED: "true"
+      FTP_PASSIVE_EXTERNAL_ADDRESS: "${FTP_PASSIVE_EXTERNAL_ADDRESS:-}"
     ports:
       - "127.0.0.1:8443:8443"
       - "127.0.0.1:8444:8444"
+      - "127.0.0.1:7021:7021"
+      - "127.0.0.1:50000-50049:50000-50049"
     volumes:
       - assistant-data:/data
       - type: bind

@@ -122,13 +122,16 @@ External helper commands. `ecauth` overrides the token-generation executable; `s
 
 ### [DataPortal]
 
-Public endpoint hints and protocol visibility in portal pages. Empty public URLs/hosts let the portal derive values from the request/listener. These switches do not enable or disable the actual FTP, SFTP or S3 listeners. Per-user portal settings can override global hints.
+Public endpoint hints and protocol visibility in portal pages. Empty public URLs/hosts let the portal derive values from the request/listener. These switches do not enable or disable the actual FTP/FTPS, SFTP or S3 listeners. Per-user portal settings can override global hints. FTP hints require a running listener that permits plaintext login; FTPS hints require a running TLS-enabled listener.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `ftpEnabled` | `true` | - | [RESTServer:2678](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2678) |
-| `ftpPublicHost` | Empty string | - | [RESTServer:2673](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2673) |
-| `ftpPublicPort` | Empty string | - | [RESTServer:2674](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2674) |
+| `ftpEnabled` | `true`, gated by running listener permitting plaintext login | - | [RESTServer:3117](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3117) |
+| `ftpPublicHost` | Empty string | - | [RESTServer:3107](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3107) |
+| `ftpPublicPort` | Empty string | - | [RESTServer:3108](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3108) |
+| `ftpsEnabled` | `true`, gated by running TLS listener | - | [RESTServer:3119](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3119) |
+| `ftpsPublicHost` | Empty string | - | [RESTServer:3109](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3109) |
+| `ftpsPublicPort` | Empty string | - | [RESTServer:3110](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3110) |
 | `httpsPublicBaseUrl` | Empty string | - | [RESTServer:2671](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2671) |
 | `registrationAdminEmail` | Empty string | - | [RESTServer:1986](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L1986); [RESTServer:2181](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2181) |
 | `s3Enabled` | `true` | - | [RESTServer:2677](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2677) |
@@ -223,22 +226,23 @@ Opt-in virtual-thread execution for the shared executor. This is not a general s
 
 ### [FTPActiveSocket]
 
-FTP server active-data sockets. Accepts every named socket option below, in addition to these direct readers.
+The native FTP/FTPS listener reads `listenAddress` here for its outgoing active
+data connections. Configure their timeout and port in `[FtpPlugin]`, not through
+the named-socket port-range settings.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `reuseAddress` | `true` | `yes` | [DataSocket:165](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DataSocket.java#L165) |
-| `soTimeOut` | Inherits `[SocketConfig] soTimeOut` | `300000` | [Template:244](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L244) |
+| `listenAddress` | `[FtpPlugin] listenAddress` | - | [FtpPlugin:353](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L353) |
 
 ### [FTPPassiveSocket]
 
-FTP server passive-data sockets. `boundAddress` controls the address used for passive binding. Also accepts named socket settings, including local-port ranges.
+`boundAddress` supplies a fallback PASV advertised address when
+`[FtpPlugin] passiveExternalAddress` is absent. Passive binding and port allocation
+are controlled by `[FtpPlugin] passiveAddress` and `passivePorts`.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `backLog` | `1` | - | [DataSocket:80](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DataSocket.java#L80) |
-| `boundAddress` | `boundAddress` | - | [DataSocket:99](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DataSocket.java#L99) |
-| `soTimeOut` | Inherits `[SocketConfig] soTimeOut` | `300000` | [Template:240](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L240) |
+| `boundAddress` | No configured advertised address | - | [FtpPlugin:349](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L349) |
 
 ### [Filter]
 
@@ -273,27 +277,46 @@ FTP extension-module lists. Keys select extensions; `*` supplies the default lis
 
 ### [FtpPlugin]
 
-FTP control listener and behaviour. `welcome`, `browser` and `help` are file paths; `tail` is response text. `passive`, `rest` and `extended` affect FTP features. `hidden` is a list of hidden virtual domains. `alwaysCheckOnRETR` requests retrieval-time checks. The section also accepts named socket options.
+Native Apache FTPServer control listener and FTP/FTPS policy. `welcome` and
+`browser` name banner files; `tail` is custom-command response text. TLS requires
+an existing private-key/certificate keystore. Named-socket timeouts and privileged
+port ranges do not configure this listener. See
+[FTP/FTPS configuration](../use-cases/data-portal.md#ftp-and-ftps).
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `alwaysCheckOnRETR` | `false` | `yes` | [RETR:165](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/RETR.java#L165) |
-| `browser` | `browser.ftp` | `${mover.conf}/ftp/browser.txt` | [PASS:165](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/PASS.java#L165) |
-| `dataTimeOut` | No direct literal reader; template entry | `600000` | [Template:221](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L221) |
-| `ext` | Empty list | Empty string | [Util:317](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/Util.java#L317) |
-| `extended` | `false` | `yes` | [FEAT:49](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FEAT.java#L49) |
-| `extended` | `true` | `yes` | [FtpPlugin:284](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L284) |
-| `help` | `help.ftp` | `${mover.conf}/ftp/help.txt` | [HELP:57](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/HELP.java#L57) |
+| `activeEnabled` | `true` | `yes` | [FtpPlugin:350](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L350) |
+| `activeLocalPort` | `0` (automatic) | `0` | [FtpPlugin:354](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L354) |
+| `browser` | Empty content | `${mover.conf}/ftp/browser.txt` | [FtpPlugin:449](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L449) |
+| `dataTimeOut` | `600000` ms | `600000` | [FtpPlugin:345](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L345) |
+| `enabledProtocols` | `TLSv1.3,TLSv1.2` | `TLSv1.3,TLSv1.2` | [FtpPlugin:398](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L398) |
+| `extended` | `true` | `yes` | [FtpPlugin:328](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L328) |
 | `hidden` | Empty list | Empty string | [DOMAIN:53](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DOMAIN.java#L53) |
-| `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[externalAddress]}` | [Template:218](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L218) |
-| `passive` | `true` | `yes` | [CurrentContext:150](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/CurrentContext.java#L150) |
-| `port` | `21` | `${Ports[ftp]}` | [DataSocket:129](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DataSocket.java#L129) |
-| `port` | `null` (no reader fallback) | `${Ports[ftp]}` | [FtpPlugin:129](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L129) |
-| `port` | Empty string | `${Ports[ftp]}` | [RESTServer:2667](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2667) |
-| `rest` | `true` | - | [FEAT:50](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FEAT.java#L50); [FtpPlugin:288](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L288) |
-| `soTimeOut` | Inherits `[SocketConfig] soTimeOut` | `600000` | [Template:220](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L220) |
+| `implicitTlsPort` | `0` (disabled) | `0` | [FtpPlugin:194](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L194) |
+| `keyStore` | `[HttpPluginSSL] keyStorePath`, then `[HttpPlugin] keyStore`, then `[Security] SSLKeyStore` | - | [FtpPlugin:366](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L366) |
+| `keyStorePassword` | Matching HTTPS/Security password setting | - | [FtpPlugin:368](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L368) |
+| `keyPassword` | Effective keystore password | - | [FtpPlugin:375](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L375) |
+| `keyStoreType` | HTTPS type, then `PKCS12` | - | [FtpPlugin:373](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L373) |
+| `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [FtpPlugin:339](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L339) |
+| `maxLoginFailures` | `3` | - | [FtpPlugin:213](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L213) |
+| `maxThreads` | `64` | - | [FtpPlugin:212](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L212) |
+| `passive` | `true` | `yes` | [FtpPlugin:325](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L325) |
+| `passiveAddress` | Effective listener address | - | [FtpPlugin:347](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L347) |
+| `passiveExternalAddress` | `[FTPPassiveSocket] boundAddress`, otherwise listener-selected address | - | [FtpPlugin:349](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L349) |
+| `passivePorts` | `0` (automatic) | `0` | [FtpPlugin:346](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L346) |
+| `port` | `21` | `${Ports[ftp]}` | [FtpPlugin:96](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L96) |
+| `requirePrivateData` | `true` | `yes` | [FtpPlugin:315](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L315) |
+| `requireTls` | `false` | `no` | [FtpPlugin:310](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L310) |
+| `rest` | `true` | - | [FtpPlugin:329](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L329) |
+| `soTimeOut` | `600000` ms | `600000` | [FtpPlugin:341](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L341) |
+| `tlsEnabled` | `false` | `yes` | [FtpPlugin:193](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L193) |
 | `tail` | `Direct comments to ecaccess@ecmwf.int` | `${mover.title}` | [ALIAS:86](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/ALIAS.java#L86); [CHMOD:90](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/CHMOD.java#L90); [DOMAIN:89](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DOMAIN.java#L89); [UMASK:69](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/UMASK.java#L69) |
-| `welcome` | `welcome.ftp` | `${mover.conf}/ftp/welcome.txt` | [PASS:166](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/PASS.java#L166) |
+| `welcome` | Empty content | `${mover.conf}/ftp/welcome.txt` | [FtpPlugin:449](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L449) |
+
+The template's `help`, `ext` and `alwaysCheckOnRETR` entries do not control
+the native listener's built-in HELP, extension dispatch or retrieval checks.
+Standalone applies its own TLS-required, passive-only configuration; see
+[standalone FTPS](../getting-started/standalone.md#ftps).
 
 ### [HttpPlugin]
 

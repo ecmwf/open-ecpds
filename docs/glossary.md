@@ -12,7 +12,7 @@ For help finding a guide rather than a definition, see the [Documentation Guide]
 | **Data Dissemination** | The service that automatically delivers data products to remote sites. See [Dissemination](use-cases/dissemination.md). |
 | **Data File** | The record of a product, including its size and provider metadata. Several Data Transfers can reference the same Data File. See [Entities](concepts/entities.md#data-files-and-data-transfers). |
 | **Data File ID** | The unique identifier assigned by the Master to a registered file. See [ECPDS command-line tool](use-cases/ecpds-cli.md). |
-| **Data Portal** | The service through which remote users initiate uploads or downloads, using protocols such as SFTP, HTTPS, WebDAV, or S3. See [Data Portal](use-cases/data-portal.md). |
+| **Data Portal** | The service through which remote users initiate uploads or downloads, using protocols such as FTP/FTPS, SFTP, HTTPS, WebDAV, or S3. See [Data Portal](use-cases/data-portal.md). |
 | **Data Store** | The OpenECPDS repository. It manages file metadata and can store file contents itself or retrieve them from a source when needed. See [Architecture Overview](architecture/overview.md). |
 | **Data Transfer** | A transfer request linked to a unique data file, with schedule, priority, status, rate, errors, and history. See [Entities](concepts/entities.md#data-files-and-data-transfers). |
 | **Data User (Incoming User)** | An account used to upload or download files through the Data Portal. See [Data Users](use-cases/data-users.md). |

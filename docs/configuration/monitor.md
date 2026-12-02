@@ -128,20 +128,19 @@ Initial values for new/editable Destination forms, not retroactive changes to ex
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `dateFormat` | `yyyyMMdd` | - | [DestinationActionForm:193](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L193) |
-| `hostForSourceName` | Empty string | `${defaultSourceHostId}` | [DestinationActionForm:208](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L208) |
-| `masterURLs` | Empty list | `${master.urlList}` | [DestinationActionForm:1006](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L1006) |
-| `maxConnections` | `1` | - | [DestinationActionForm:130](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L130) |
-| `maxFileSize` | `-1` | - | [DestinationActionForm:142](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L142) |
-| `maxInactivity` | `0` | - | [DestinationActionForm:145](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L145) |
-| `maxPending` | `8000` | - | [DestinationActionForm:160](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L160) |
-| `maxRequeue` | `-1` | - | [DestinationActionForm:157](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L157) |
-| `maxStart` | `2` | - | [DestinationActionForm:154](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L154) |
-| `resetFrequency` | `1200000` | - | [DestinationActionForm:139](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L139) |
-| `retryCount` | `-1` | - | [DestinationActionForm:133](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L133) |
-| `retryFrequency` | `30000` | - | [DestinationActionForm:136](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L136) |
-| `startCount` | `0` | - | [DestinationActionForm:148](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L148) |
-| `startFrequency` | `600000` | - | [DestinationActionForm:151](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/DestinationActionForm.java#L151) |
+| `dateFormat` | `yyyyMMdd` | - | [DestinationEditorValues](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditorValues.java) |
+| `hostForSourceName` | Empty string | `${defaultSourceHostId}` | [DestinationEditorValues](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditorValues.java) |
+| `masterURLs` | Empty list | `${master.urlList}` | [DestinationEditController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditController.java) |
+| `maxConnections` | `1` | - | [DestinationEditorValues](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditorValues.java) |
+| `maxFileSize` | `-1` | - | [DestinationEditorValues](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditorValues.java) |
+| `maxInactivity` | `0` | - | [DestinationEditorValues](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditorValues.java) |
+| `maxPending` | `8000` | - | [DestinationEditorValues](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditorValues.java) |
+| `maxRequeue` | `-1` | - | [DestinationEditorValues](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditorValues.java) |
+| `maxStart` | `2` | - | [DestinationEditorValues](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditorValues.java) |
+| `resetFrequency` | `1200000` | - | [DestinationEditorValues](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditorValues.java) |
+| `retryCount` | `-1` | - | [DestinationEditorValues](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditorValues.java) |
+| `retryFrequency` | `30000` | - | [DestinationEditorValues](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditorValues.java) |
+| `startFrequency` | `600000` | - | [DestinationEditorValues](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/DestinationEditorValues.java) |
 
 ### [ECauthModule]
 
@@ -191,18 +190,17 @@ Initial form values for Host creation/editing. Boolean form values use `on`/`off
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `acquisitionFrequency` | `600000` | - | [HostActionForm:190](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L190) |
-| `active` | `on` | - | [HostActionForm:189](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L189) |
-| `automaticLocation` | `on` | - | [HostActionForm:183](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L183) |
-| `check` | `off` | - | [HostActionForm:192](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L192) |
-| `checkFrequency` | `600000` | - | [HostActionForm:191](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L191) |
-| `connections` | `0` | - | [HostActionForm:120](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L120); [HostActionForm:185](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L185) |
-| `mailOnError` | `off` | - | [HostActionForm:194](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L194) |
-| `mailOnSuccess` | `off` | - | [HostActionForm:193](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L193) |
-| `maxConnections` | `1` | - | [HostActionForm:117](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L117); [HostActionForm:184](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L184) |
-| `notifyOnce` | `on` | - | [HostActionForm:195](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L195) |
-| `retryCount` | `15` | - | [HostActionForm:123](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L123); [HostActionForm:186](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L186) |
-| `retryFrequency` | `15000` | - | [HostActionForm:126](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L126); [HostActionForm:187](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/host/HostActionForm.java#L187) |
+| `acquisitionFrequency` | `600000` | - | [HostEditController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/HostEditController.java) |
+| `active` | `on` | - | [HostEditController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/HostEditController.java) |
+| `automaticLocation` | `on` | - | [HostEditController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/HostEditController.java) |
+| `check` | `off` | - | [HostEditController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/HostEditController.java) |
+| `checkFrequency` | `600000` | - | [HostEditController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/HostEditController.java) |
+| `mailOnError` | `off` | - | [HostEditController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/HostEditController.java) |
+| `mailOnSuccess` | `off` | - | [HostEditController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/HostEditController.java) |
+| `maxConnections` | `1` | - | [HostEditController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/HostEditController.java) |
+| `notifyOnce` | `on` | - | [HostEditController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/HostEditController.java) |
+| `retryCount` | `15` | - | [HostEditController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/HostEditController.java) |
+| `retryFrequency` | `15000` | - | [HostEditController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/HostEditController.java) |
 
 ### [HostBean]
 
@@ -264,7 +262,7 @@ Component identity, registration credential and addresses. `root` defaults to th
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `externalAddress` | No direct literal reader; template entry | `${Login[hostName]}` | [Template:28](https://github.com/ecmwf/open-ecpds/blob/master/etc/monitor/conf/ecmwf.properties#L28) |
-| `hostName` | `InetAddress.getLocalHost().getHostName()` | `${ecmwf.common.ecaccess.ECaccessInit.getHostName()}` | [PluginContainer:149](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/plugin/PluginContainer.java#L149); [GetSystemTopologyJsonAction:132](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/monitoring/GetSystemTopologyJsonAction.java#L132) |
+| `hostName` | `InetAddress.getLocalHost().getHostName()` | `${ecmwf.common.ecaccess.ECaccessInit.getHostName()}` | [PluginContainer:149](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/plugin/PluginContainer.java#L149); [SystemTopologyService](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/services/monitoring/SystemTopologyService.java) |
 | `hostName` | `localhost` | `${ecmwf.common.ecaccess.ECaccessInit.getHostName()}` | [ECpdsClient:83](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L83) |
 | `hostName` | `null` (no reader fallback) | `${ecmwf.common.ecaccess.ECaccessInit.getHostName()}` | [DestinationBean:1636](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/dao/transfer/DestinationBean.java#L1636); [MonitorServer:119](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/monitor/MonitorServer.java#L119) |
 | `internalAddress` | No direct literal reader; template entry | `${monitor.internalAddress}` | [Template:31](https://github.com/ecmwf/open-ecpds/blob/master/etc/monitor/conf/ecmwf.properties#L31) |
@@ -299,13 +297,12 @@ Monitor HTTPS, status calculation, display and directory-integration options. Wa
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `authMode` | `password,otp` | `password` | [LoginAction:111](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/login/LoginAction.java#L111) |
+| `authMode` | `password,otp` | `password` | [LoginController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/login/LoginController.java) |
 | `checkIsSecure` | No direct literal reader; template entry | `yes` | [Template:122](https://github.com/ecmwf/open-ecpds/blob/master/etc/monitor/conf/ecmwf.properties#L122) |
 | `compression` | `true` | - | [HttpPlugin:412](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/HttpPlugin.java#L412) |
 | `contactsFileName` | `null` (no reader fallback) | - | [MonitoringRequest:110](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/monitoring/MonitoringRequest.java#L110) |
 | `cookie` | `"ecpds" + httpsPort` | `ecpdsv2` | [HttpPlugin:271](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/HttpPlugin.java#L271) |
-| `destinationProductStatusResetterTimeout` | `15` | `20` | [PDSContextListener:101](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/PDSContextListener.java#L101) |
-| `destinationsPerColumn` | `25` | `25` | [GetDestinationAction:82](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/transfer/destination/GetDestinationAction.java#L82) |
+| `destinationProductStatusResetterTimeout` | `15` | `20` | [MonitorContextLifecycle](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/MonitorContextLifecycle.java) |
 | `destinationsPerPageOrColumn` | `46` | `46` | [MonitoringRequest:93](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/monitoring/MonitoringRequest.java#L93) |
 | `enabledProtocols` | `TLSv1.3,TLSv1.2` | `TLSv1.3,TLSv1.2` | [HttpPlugin:361](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/HttpPlugin.java#L361) |
 | `excludeCipherSuites` | `"SSL_RSA_WITH_DES_CBC_SHA", "SSL_DHE_RSA_WITH_DES_CBC_SHA", "SSL_DHE_DSS_WITH_DES_CBC_SHA", "SSL_RSA_EXPORT_WITH_RC4_40_MD5", "SSL_RSA_EXPORT_WITH_DES40_CBC_SHA", "SSL_DHE_RSA_EXPORT_WITH_DES40_CBC_SHA", "SSL_DHE_DSS_EXPORT_WITH_DES40_CBC_SHA"` | - | [HttpPlugin:380](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/HttpPlugin.java#L380) |
@@ -320,7 +317,7 @@ Monitor HTTPS, status calculation, display and directory-integration options. Wa
 | `ldapPort` | `389` | - | [ActiveDirectory:80](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/monitoring/ActiveDirectory.java#L80) |
 | `ldapUser` | Empty string | - | [ActiveDirectory:71](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/monitoring/ActiveDirectory.java#L71) |
 | `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[externalAddress]}` | [Template:110](https://github.com/ecmwf/open-ecpds/blob/master/etc/monitor/conf/ecmwf.properties#L110) |
-| `loginAnimatedBackground` | `true` | `true` | [LoginAction:69](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/login/LoginAction.java#L69); [LogoutAction:60](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/login/LogoutAction.java#L60) |
+| `loginAnimatedBackground` | `true` | `true` | [LoginController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/login/LoginController.java) |
 | `maxFormContentSize` | `200000` | - | [HttpPlugin:233](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/HttpPlugin.java#L233) |
 | `productStatusEventMaxAge` | `7` | `7` | [MonitoringEventHandler:69](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/dao/monitoring/MonitoringEventHandler.java#L69) |
 | `production` | No direct literal reader; template entry | `false` | [Template:126](https://github.com/ecmwf/open-ecpds/blob/master/etc/monitor/conf/ecmwf.properties#L126) |
@@ -329,8 +326,8 @@ Monitor HTTPS, status calculation, display and directory-integration options. Wa
 | `productsToShowMonitoredOnly` | `false` | `no` | [MonitoringRequest:106](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/monitoring/MonitoringRequest.java#L106) |
 | `productsToShowPeriod` | `168` | `168` | [MonitoringRequest:103](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/monitoring/MonitoringRequest.java#L103) |
 | `refreshDelay` | `20000` | `20000` | [DestinationProductStatusResetterTask:77](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/dao/monitoring/DestinationProductStatusResetterTask.java#L77) |
-| `statusCalculator` | `false` | `true` | [PDSContextListener:93](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/PDSContextListener.java#L93); [GetTopLevelDisplayAction:55](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/monitoring/GetTopLevelDisplayAction.java#L55) |
-| `statusCalculatorTimeout` | `15` | `15` | [PDSContextListener:97](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/PDSContextListener.java#L97) |
+| `statusCalculator` | `false` | `true` | [MonitorContextLifecycle](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/MonitorContextLifecycle.java); [MonitoringOverviewController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/monitoring/MonitoringOverviewController.java) |
+| `statusCalculatorTimeout` | `15` | `15` | [MonitorContextLifecycle](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/MonitorContextLifecycle.java) |
 | `wantClientAuth` | `false` | `no` | [HttpPlugin:359](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/HttpPlugin.java#L359) |
 
 ### [Other]
@@ -439,7 +436,7 @@ Per-process service switches and local paths. Master readers enable schedulers/r
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `anonymousPass` | `anonymous` | - | [MonitoringParametersBaseBean:149](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/dao/transfer/MonitoringParametersBaseBean.java#L149); [MonitoringParametersBaseBean:158](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/dao/transfer/MonitoringParametersBaseBean.java#L158) |
-| `anonymousUser` | `anonymous` | - | [ManagementProxy:426](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/ManagementProxy.java#L426); [PDSAction:91](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/controller/PDSAction.java#L91); [MonitoringParametersBaseBean:148](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/dao/transfer/MonitoringParametersBaseBean.java#L148); [MonitoringParametersBaseBean:157](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/dao/transfer/MonitoringParametersBaseBean.java#L157) |
+| `anonymousUser` | `anonymous` | - | [ManagementProxy:426](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/ManagementProxy.java#L426); [MonitoringParametersBaseBean:148](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/dao/transfer/MonitoringParametersBaseBean.java#L148); [MonitoringParametersBaseBean:157](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/dao/transfer/MonitoringParametersBaseBean.java#L157) |
 | `anonymousUser` | `"anonymous".equals(id)` | - | [UserDAOHandler:169](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/dao/users/UserDAOHandler.java#L169); [UserDAOHandler:205](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/dao/users/UserDAOHandler.java#L205); [UserDAOHandler:226](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/dao/users/UserDAOHandler.java#L226) |
 | `eventRepository` | No direct literal reader; template entry | `no` | [Template:159](https://github.com/ecmwf/open-ecpds/blob/master/etc/monitor/conf/ecmwf.properties#L159) |
 | `globeImageryCacheDir` | `System.getProperty("java.io.tmpdir") + File.separator + "ecpds-globe-imagery"` | - | [GlobeImageryProvisioner:133](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/GlobeImageryProvisioner.java#L133) |

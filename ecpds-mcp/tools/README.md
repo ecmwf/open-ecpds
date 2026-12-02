@@ -1,7 +1,8 @@
-# Offline knowledge-index prototype
+# Offline knowledge index
 
-`build_knowledge_index.py` is an offline **build-time** prototype, not a
-release asset or proof of the deployed Monitor or Master's identity.
+`build_knowledge_index.py` is an offline **build-time** generator for the optional
+MCP knowledge lookup. Its output is not a bundled release asset or proof of the
+deployed Monitor or Master's identity.
 It reads only the explicitly selected paths in its hard-coded allowlist from
 Git blobs at the requested commit. The current allowlist contains the three
 configuration references, `Version.java`, and the transfer `DestinationOption`,
@@ -114,17 +115,16 @@ proof that a runtime event followed that code.
 
 ## Deployment acceptance
 
-* Establish trusted CI provenance tying the complete source tree, including
-  build inputs and any patches, to each actual Master/Monitor binary and its
-  release. Version/build identifiers do not uniquely identify a source commit,
+* Enable lookup only with trusted provenance tying the complete source tree,
+  including build inputs and any patches, to the deployed application binaries.
+  Version/build identifiers do not uniquely identify a source commit,
   especially for custom builds. Reject rather than guess when
   identity is missing or mismatched.
-* Decide which public inputs may be published, how they are reviewed and
-  versioned, and how an artifact is signed, distributed, installed and
-  authenticated. A digest or an operator-supplied commit alone is not trust.
-* Decide whether the explicit separate scope and operator attestation are
-  sufficient for a deployment, including external-issuer policy and review
-  of indexed untrusted text.
-* Evaluate representative incidents, prompt-injection cases and safe
-  abstention, and add contract and authorization tests before publishing a
-  tool. Preserve per-resource checks for all operational evidence.
+* Publish only approved public inputs using the deployment's reviewed artifact
+  provisioning process. A digest or an operator-supplied commit alone is not trust;
+  the runtime does not verify a CI signature or deployed binary.
+* Require the explicit separate scope and operator attestation, including
+  external-issuer policy and review of indexed untrusted text.
+* Validate representative incidents, prompt-injection cases, safe abstention
+  and authorization before enabling lookup for users. Preserve per-resource
+  checks for all operational evidence.

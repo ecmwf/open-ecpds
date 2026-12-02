@@ -28,6 +28,7 @@ services:
     restart: unless-stopped
     environment:
       ECPDS_OPENBAO_ENABLED: "true"
+      FTP_PASSIVE_EXTERNAL_ADDRESS: "${FTP_PASSIVE_EXTERNAL_ADDRESS:-}"
     volumes:
       - standalone-data:/data
       - type: bind
@@ -45,6 +46,8 @@ services:
     ports:
       - "7443:7443"
       - "7022:7022"
+      - "127.0.0.1:7021:7021"
+      - "127.0.0.1:50000-50049:50000-50049"
       - "8443:8443"
       - "8883:8883"
       - "127.0.0.1:8080:8080"

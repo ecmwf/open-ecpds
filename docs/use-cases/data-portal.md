@@ -89,9 +89,12 @@ then `PBSZ 0` and `PROT P`. With `requireTls=yes`, credentials cannot be sent on
 a clear control connection. With `requirePrivateData=yes` (default), TLS sessions
 cannot use clear data connections, including directory listings.
 
-`tlsEnabled` and `requireTls` default to `no`, permitting plain FTP.
-Set both to `yes` for secure-only access. TLS configuration errors prevent
-listener startup; there is no automatic plaintext fallback.
+The shipped Mover configuration sets `tlsEnabled=yes` and `requireTls=no`,
+allowing plain FTP and explicit FTPS on the same port. Set `requireTls=yes`
+for secure-only access. Set `tlsEnabled=no` to disable FTPS explicitly.
+Without a configured `tlsEnabled` value, the plugin leaves TLS disabled.
+TLS configuration errors prevent listener startup; there is no automatic
+plaintext fallback.
 
 The TLS keystore must already exist. `keyStore`, `keyStorePassword` and
 `keyStoreType` can be set in `[FtpPlugin]`; otherwise the Mover HTTPS/Security
