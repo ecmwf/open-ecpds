@@ -172,6 +172,7 @@ import org.apache.hc.client5.http.impl.auth.BasicAuthCache;
 import org.apache.hc.client5.http.impl.auth.BasicCredentialsProvider;
 import org.apache.hc.client5.http.impl.auth.BasicScheme;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
 import org.apache.hc.client5.http.impl.classic.HttpClients;
 import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
 import org.apache.hc.client5.http.protocol.HttpClientContext;
@@ -194,6 +195,7 @@ import org.apache.hc.core5.http.io.entity.InputStreamEntity;
 import org.apache.hc.core5.http.message.BasicHeader;
 import org.apache.hc.core5.http.message.BasicHeaderElementIterator;
 import org.apache.hc.core5.http.protocol.HttpContext;
+import org.apache.hc.core5.io.CloseMode;
 import org.apache.hc.core5.util.TimeValue;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -533,23 +535,19 @@ public final class HttpModule extends TransferModule {
             _log.debug("Setting Pool Manager");
             socketFactory = new ClientSocketFactory(socketConfig);
             var validateCertificate = getSetup().getBoolean(HOST_HTTP_SSL_VALIDATION);
+            var verifyHostname = getSetup().getBoolean(HOST_HTTP_STRICT);
             if (getSetup().getBoolean(ECtransOptions.HOST_HTTP_AVISO_MODE)) {
-                final var value = getSetup().get(HOST_HTTP_SSL_VALIDATION, (String) null);
-                if (value == null || value.isBlank() || "yes".equalsIgnoreCase(value)
-                        || "true".equalsIgnoreCase(value)) {
-                    validateCertificate = true;
-                } else if ("no".equalsIgnoreCase(value) || "false".equalsIgnoreCase(value)) {
-                    validateCertificate = false;
-                } else {
-                    throw new IOException("Invalid http.sslValidation value for Aviso acquisition");
-                }
+                validateCertificate = getAvisoTlsOption(HOST_HTTP_SSL_VALIDATION);
+                verifyHostname = getAvisoTlsOption(HOST_HTTP_STRICT);
+                if (!verifyHostname)
+                    _log.warn("TLS hostname verification is disabled for Aviso acquisition (http.strict=no)");
             }
             sslSocketFactory = socketConfig.getSSLSocketFactory(getSetup().getString(HOST_HTTP_PROTOCOL),
                     validateCertificate);
             httpConnectionSocketFactory = new ConfigConnectionSocketFactory(socketFactory);
             trackingSslConnectionSocketFactory = new TrackingSslConnectionSocketFactory(sslSocketFactory,
                     getSetup().getStringList(HOST_HTTP_SUPPORTED_PROTOCOLS).toArray(new String[0]), null,
-                    !getSetup().getBoolean(HOST_HTTP_STRICT) ? new NoopHostnameVerifier() : null);
+                    !verifyHostname ? new NoopHostnameVerifier() : null);
             poolManager = new PoolingHttpClientConnectionManager(
                     RegistryBuilder.<ConnectionSocketFactory> create().register("http", httpConnectionSocketFactory)
                             .register("https", trackingSslConnectionSocketFactory).build());
@@ -604,6 +602,15 @@ public final class HttpModule extends TransferModule {
                 }
             }
         }
+    }
+
+    private boolean getAvisoTlsOption(final ECtransOptions option) throws IOException {
+        final var value = getSetup().get(option, (String) null);
+        if (value == null || value.isBlank() || "yes".equalsIgnoreCase(value) || "true".equalsIgnoreCase(value))
+            return true;
+        if ("no".equalsIgnoreCase(value) || "false".equalsIgnoreCase(value))
+            return false;
+        throw new IOException("Invalid http." + option.getName() + " value for Aviso acquisition");
     }
 
     /**
@@ -2580,8 +2587,8 @@ public final class HttpModule extends TransferModule {
             throw new IOException("Aviso acquisition requires http.ftpLike=yes and http.mqttMode=no");
         try {
             final var base = URI.create(setup.getString(ECtransOptions.HOST_HTTP_AVISO_URL));
-            if (!"https".equals(base.getScheme()) || !setup.getBoolean(HOST_HTTP_STRICT))
-                throw new IOException("Aviso acquisition requires HTTPS and http.strict=yes");
+            if (!"https".equals(base.getScheme()))
+                throw new IOException("Aviso acquisition requires HTTPS");
             final var after = setup.getString(ECtransOptions.HOST_HTTP_AVISO_CURSOR);
             final var config = new AvisoDiscovery.Config(base,
                     setup.getString(ECtransOptions.HOST_HTTP_AVISO_DESTINATION),
@@ -2605,11 +2612,10 @@ public final class HttpModule extends TransferModule {
                     request.setHeader("Accept", "text/event-stream");
                 }
                 final var response = execute(prepared.getHttpHost(), request, 200, 410);
+                // Bounded replay can finish before the HTTP stream; discard without draining it.
                 return new AvisoDiscovery.Response(response.getCode(),
-                        response.getEntity() == null ? null : response.getEntity().getContent(), () -> {
-                            request.cancel();
-                            response.close();
-                        });
+                        response.getEntity() == null ? null : response.getEntity().getContent(),
+                        () -> CloseableHttpResponse.adapt(response).close(CloseMode.IMMEDIATE));
             }, output::add).discover();
         } catch (final IllegalArgumentException e) {
             throw new IOException("Invalid Aviso acquisition settings", e);
