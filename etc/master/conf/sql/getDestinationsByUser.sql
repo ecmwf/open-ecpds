@@ -26,7 +26,7 @@
 #bind "backup;FRAGMENT"
 #prompt "forceProxy;Force Proxy;%"
 #bind "forceProxy;FRAGMENT"
-#prompt "fromToAliases;From To Aliases;%;%|to|from"
+#prompt "fromToAliases;From To Aliases;%;%|all|All|to|from"
 #prompt "orderColumn;Order column index;1;1|0|2|3|4|5|6|7|8|9"
 #prompt "ascending;Sort direction ascending;true;true|false"
 #prompt "start;Start offset;0"

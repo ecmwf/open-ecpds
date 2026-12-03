@@ -18,8 +18,8 @@
 #bind "target;STRING"
 #prompt "currentTimeMillis;Current Time in Milliseconds;;long"
 #bind "currentTimeMillis;LONG"
-#prompt "sort; Column (1=DAT_SIZE,2=DAT_TARGET,3=DAT_SCHEDULED_TIME);%;%|1|2|3"
-#prompt "order; Ordering (Descending=2,Ascending=1);%;%|1|2"
+#prompt "sort; Column (1=DAT_SIZE,2=DAT_TARGET,3=DAT_SCHEDULED_TIME);%;%|-1|1|2|3"
+#prompt "order; Ordering (Descending=2,Ascending=1);%;%|-1|1|2"
 
 ##
 ## Request(s)
