@@ -9,7 +9,9 @@
 ## Variable(s)
 ##
 #prompt "currentTimeMillis;Current Time in Milliseconds;;long"
+#bind "currentTimeMillis;LONG"
 #prompt "limit;Limit;%;int"
+#bind "limit;INTEGER"
 
 ##
 ## Request(s)
@@ -27,9 +29,9 @@ WHERE
   PUB_DONE = 0
   AND (
     PUB_PROCESSED_TIME IS NULL
-    OR $currentTimeMillis - PUB_PROCESSED_TIME > 180000
+    OR :currentTimeMillis - PUB_PROCESSED_TIME > 180000
   )
 ORDER BY
   PUB_SCHEDULED_TIME ASC,
   DAT_ID ASC
-LIMIT $limit;
+LIMIT :limit;

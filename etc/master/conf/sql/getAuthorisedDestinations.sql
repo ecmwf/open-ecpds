@@ -9,6 +9,7 @@
 ## Variable(s)
 ##
 #prompt "user;Which user;%"
+#bind "user;STRING"
 
 ##
 ## Request(s)
@@ -24,4 +25,4 @@ WHERE
 	CAT_URL.CAT_ID = CATEGORY.CAT_ID
 	AND WEU_CAT.CAT_ID = CATEGORY.CAT_ID
 	AND URL_NAME like  concat('/do/transfer/destination/operations/',DES_NAME,'/')
-	AND WEU_ID = '$user'
+	AND WEU_ID = :user

@@ -9,8 +9,11 @@
 ## Variable(s)
 ##
 #prompt "host;Host;%"
+#bind "host;LONG"
 #prompt "from; From which date;%;java.sql.Timestamp"
+#bind "from;LONG"
 #prompt "to; To what date;%;java.sql.Timestamp"
+#bind "to;LONG"
 
 ##
 ## Request(s)
@@ -20,6 +23,6 @@ SELECT DAF_ID, DAT_SIZE, DAT_TIME_STEP, DAT_ID, DES_NAME, HOS_NAME, TRS_NAME, DA
 FROM
   DATA_TRANSFER
 WHERE
-  HOS_NAME= '$host' AND
-  DAT_TIME_BASE >= '$from' AND
-  DAT_TIME_BASE < '$to'
+  HOS_NAME= :host AND
+  DAT_TIME_BASE >= :from AND
+  DAT_TIME_BASE < :to

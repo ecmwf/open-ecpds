@@ -9,11 +9,15 @@
 ## Variable(s)
 ##
 #prompt "destination;Destination name;%"
-#prompt "sort;Column;%"
-#prompt "order;Ordering (Descending=2,Ascending=1);%"
+#bind "destination;STRING"
+#prompt "sort;Column;%;%|0|1|2|3|4"
+#prompt "order;Ordering (Descending=2,Ascending=1);%;%|1|2"
 #prompt "start;Start column;%"
+#bind "start;INTEGER"
 #prompt "length;Column length;%"
+#bind "length;INTEGER"
 #prompt "search;Search term;%"
+#bind "search;STRING"
 
 ##
 ## Request(s)
@@ -24,7 +28,7 @@ FROM
   DATA_TRANSFER
 WHERE
   (NOT (DAT_DELETED<>0)) AND
-  DES_NAME='$destination' AND (
+  DES_NAME=:destination AND (
     (STA_CODE = 'WAIT' AND DAT_START_COUNT > 0)
     OR (STA_CODE = 'RETR' AND DAT_USER_STATUS IS NULL AND
       (DAT_COMMENT LIKE 'Requeued by scheduler%' OR
@@ -34,7 +38,7 @@ WHERE
     OR STA_CODE = 'FAIL'
   )
 #if ('$search' != '')
-  AND (HOS_NAME LIKE '%$search%' OR DAT_TARGET LIKE '%$search%' OR STA_CODE LIKE '%$search%' OR DAT_COMMENT LIKE '%$search%')
+  AND (HOS_NAME LIKE CONCAT('%', :search, '%') OR DAT_TARGET LIKE CONCAT('%', :search, '%') OR STA_CODE LIKE CONCAT('%', :search, '%') OR DAT_COMMENT LIKE CONCAT('%', :search, '%'))
 #fi
 #if ('$sort' == '0')
 ORDER BY (HOS_NAME IS NULL), HOS_NAME
@@ -58,5 +62,5 @@ ASC
 DESC
 #fi
 #if ('$start' != '-1')
-LIMIT $start,$length
+LIMIT :start,:length
 #fi

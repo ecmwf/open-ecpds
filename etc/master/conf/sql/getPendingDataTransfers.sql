@@ -9,9 +9,13 @@
 ## Variable(s)
 ##
 #prompt "currentTimeMillis;Current Time in Milliseconds;;long"
+#bind "currentTimeMillis;LONG"
 #prompt "destination;Destination name;%"
+#bind "destination;STRING"
 #prompt "before;Before date;%;java.sql.Timestamp"
+#bind "before;LONG"
 #prompt "limit;Limit;%;int"
+#bind "limit;INTEGER"
 
 ##
 ## Request(s)
@@ -27,9 +31,9 @@ JOIN DESTINATION AS des
     ON dat.DES_NAME = des.DES_NAME
 WHERE 
     dat.STA_CODE IN ('WAIT', 'RETR', 'INTR')
-    AND dat.DES_NAME = '$destination'
-    AND dat.DAT_QUEUE_TIME <= '$before'
-    AND dat.DAT_EXPIRY_TIME >= $currentTimeMillis
+    AND dat.DES_NAME = :destination
+    AND dat.DAT_QUEUE_TIME <= :before
+    AND dat.DAT_EXPIRY_TIME >= :currentTimeMillis
     AND dat.DAT_DELETED = 0
     AND (
         des.DES_FORCE_PROXY = 0
@@ -49,4 +53,4 @@ ORDER BY
     dat.DAT_PRIORITY ASC,
     dat.DAT_QUEUE_TIME ASC,
     dat.DAT_ID ASC
-LIMIT $limit;
+LIMIT :limit;

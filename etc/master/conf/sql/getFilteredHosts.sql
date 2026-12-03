@@ -9,24 +9,41 @@
 ## Variable(s)
 ##
 #prompt "label;Label;%"
+#bind "label;STRING"
 #prompt "filter;Filter;%"
+#bind "filter;STRING"
 #prompt "network;Network Code;%"
+#bind "network;STRING"
 #prompt "type;Type;%"
+#bind "type;STRING"
 #prompt "id;Id;%"
+#bind "id;FRAGMENT"
 #prompt "login;Login;%"
+#bind "login;FRAGMENT"
 #prompt "nickname;Nickname;%"
+#bind "nickname;FRAGMENT"
 #prompt "comment;Comment;%"
+#bind "comment;FRAGMENT"
 #prompt "options;Options;%"
+#bind "options;FRAGMENT"
 #prompt "dir;Dir;%"
+#bind "dir;FRAGMENT"
 #prompt "hostname;Hostname;%"
+#bind "hostname;FRAGMENT"
 #prompt "enabled;Enabled;%"
+#bind "enabled;FRAGMENT"
 #prompt "method;TransferMethod;%"
+#bind "method;FRAGMENT"
 #prompt "email;UserEmail;%"
+#bind "email;FRAGMENT"
 #prompt "password;Password;%"
-#prompt "sort;Column;%"
-#prompt "order;Ordering (Descending=2,Ascending=1);%"
+#bind "password;FRAGMENT"
+#prompt "sort;Column;%;%|0|1|3|4|5|6|7"
+#prompt "order;Ordering (Descending=2,Ascending=1);%;%|1|2"
 #prompt "start;Start column;%"
+#bind "start;INTEGER"
 #prompt "length;Column length;%"
+#bind "length;INTEGER"
 
 ##
 ## Request(s)
@@ -38,28 +55,28 @@ FROM
 WHERE
 	1 = 1
 #if ('$label' != 'All')
-	AND HOS_NETWORK_CODE = '$label'
+	AND HOS_NETWORK_CODE = :label
 #fi
 #if ('$filter' != 'All')
-	AND HOS_FILTER_NAME = '$filter'
+	AND HOS_FILTER_NAME = :filter
 #fi
 #if ('$network' != 'All')
-	AND TRG_NAME = '$network'
+	AND TRG_NAME = :network
 #fi
 #if ('$type' != 'All')
-	AND HOS_TYPE = '$type'
+	AND HOS_TYPE = :type
 #fi
-	$id
-	$login
-	$nickname
-	$comment
-	$options
-	$dir
-	$hostname
-	$enabled
-	$method
-	$email
-	$password
+	:id
+	:login
+	:nickname
+	:comment
+	:options
+	:dir
+	:hostname
+	:enabled
+	:method
+	:email
+	:password
 #if ('$sort' == '0')
 ORDER BY (HOS_NICKNAME IS NULL), HOS_NICKNAME
 #fi
@@ -88,5 +105,5 @@ ASC
 DESC
 #fi
 #if ('$start' != '-1')
-LIMIT $start,$length
+LIMIT :start,:length
 #fi

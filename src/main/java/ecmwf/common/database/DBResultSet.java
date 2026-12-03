@@ -77,6 +77,7 @@ final class DBResultSet implements AutoCloseable {
     private final boolean hasCalcFoundRows;
 
     private final int timeout;
+    private final SQLCountQuery countQuery;
 
     /**
      * Instantiates a new DB result set.
@@ -103,11 +104,8 @@ final class DBResultSet implements AutoCloseable {
             throws BrokerException, SQLException {
         this.timeout = timeout;
         hasCalcFoundRows = Pattern.compile("(?i)^\\s*SELECT\\s+SQL_CALC_FOUND_ROWS\\s+").matcher(sql).find();
-        if (hasCalcFoundRows && EMULATE_CALC_FOUND_ROWS && parameters.length != 0) {
-            throw new java.sql.SQLFeatureNotSupportedException(
-                    "Bound paginated queries require an explicit count request when found-row emulation is enabled");
-        }
         sqlQuery = hasCalcFoundRows && EMULATE_CALC_FOUND_ROWS ? getInitialSQL(sql) : sql;
+        countQuery = hasCalcFoundRows && EMULATE_CALC_FOUND_ROWS ? SQLCountQuery.create(sqlQuery, parameters) : null;
         wrapper = parameters.length == 0 ? broker.executeQuery(true, sqlQuery, timeout)
                 : broker.executeQuery(true, sqlQuery, timeout, parameters);
         resultSet = wrapper.getResultSet();
@@ -126,22 +124,6 @@ final class DBResultSet implements AutoCloseable {
      */
     private static String getInitialSQL(final String sql) {
         return sql.replaceFirst("(?i)^\\s*SELECT\\s+SQL_CALC_FOUND_ROWS\\s+", "SELECT ");
-    }
-
-    /**
-     * Gets the found rows SQL. Replace "SELECT ... FROM" by "SELECT COUNT(*) FROM", remove the "ORDER BY [ASC|DESC]"
-     * statements and remove the "LIMIT a[,b]" at the end!
-     *
-     * @param sql
-     *            the sql
-     *
-     * @return the found rows SQL
-     */
-    private static String getFoundRowsSQL(final String sql) {
-        return sql.replaceAll("[\\s|\\t|\\r\\n]+", " ").trim().concat(" ")
-                .replaceAll("(?i)\\s+ORDER\\s+BY\\s+(.*)\\s+[ASC|DESC]?", " ")
-                .replaceFirst("(?i)^\\s*SELECT\\s+(.*)\\s+FROM\\s+", "SELECT COUNT(*) FROM ")
-                .replaceFirst("(?i)\\s+LIMIT\\s+\\d+[,]?\\d+\\s*[;]?\\s*$", "");
     }
 
     /**
@@ -192,14 +174,20 @@ final class DBResultSet implements AutoCloseable {
         if (!result && hasCalcFoundRows) {
             // Either We are required to process the second SQL query to find the total
             // number of entries without limits or we rely on the special MySQL feature!
-            try (var setWrapper = broker.executeQuery(true,
-                    EMULATE_CALC_FOUND_ROWS ? getFoundRowsSQL(sqlQuery) : "SELECT FOUND_ROWS()", timeout)) {
+            final var parameters = countQuery == null ? new Object[0] : countQuery.parameters();
+            final var countSql = countQuery == null ? "SELECT FOUND_ROWS()" : countQuery.sql();
+            try (var setWrapper = parameters.length == 0 ? broker.executeQuery(true, countSql, timeout)
+                    : broker.executeQuery(true, countSql, timeout, parameters)) {
                 final var set = setWrapper.getResultSet();
                 if (set.next()) {
                     foundRows = set.getInt(1);
                 }
             } catch (final Throwable t) {
-                _log.warn("close", t);
+                if (parameters.length == 0) {
+                    _log.warn("close", t);
+                } else {
+                    _log.warn("Bound found-row count failed");
+                }
             }
         }
         return result;

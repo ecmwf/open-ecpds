@@ -9,6 +9,7 @@
 ## Variable(s)
 ##
 #prompt "name;Get Destinations from a given Country;%"
+#bind "name;STRING"
 
 ##
 ## Request(s)
@@ -17,4 +18,4 @@ SELECT DESTINATION.*
 FROM 
   DESTINATION
 WHERE 
-  DESTINATION.COU_ISO = '$name'
+  DESTINATION.COU_ISO = :name

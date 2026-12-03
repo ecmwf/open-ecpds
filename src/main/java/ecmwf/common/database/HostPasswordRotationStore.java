@@ -34,7 +34,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.stream.Collectors;
 
 /** Persistent, secret-free state for Host password rotation. */
 public final class HostPasswordRotationStore {
@@ -465,13 +464,19 @@ public final class HostPasswordRotationStore {
         if (hosts.isEmpty()) {
             return Set.of();
         }
-        final var value = hosts.stream().map(Object::toString).collect(Collectors.joining(",", "[", "]"));
+        hosts.forEach(Objects::requireNonNull);
         return work(transaction -> {
             final Set<Long> blocked = new HashSet<>();
-            try (final var query = transaction.prepare("getHostPasswordLegacyDispatchBlocks", Map.of("hosts", value));
-                    final var rows = query.executeQuery()) {
-                while (rows.next()) {
-                    blocked.add(rows.getLong(1));
+            try {
+                for (int offset = 0; offset < hosts.size();) {
+                    final int end = offset + Math.min(1000, hosts.size() - offset);
+                    try (final var query = transaction.prepare("getHostPasswordLegacyDispatchBlocks",
+                            Map.of("hosts", hosts.subList(offset, end))); final var rows = query.executeQuery()) {
+                        while (rows.next()) {
+                            blocked.add(rows.getLong(1));
+                        }
+                    }
+                    offset = end;
                 }
                 return blocked;
             } catch (final SQLException e) {

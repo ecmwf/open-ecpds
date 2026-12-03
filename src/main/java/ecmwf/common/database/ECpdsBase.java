@@ -37,7 +37,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -62,6 +61,21 @@ public final class ECpdsBase extends DataBase {
 
     public static final int TRANSFER_DESTINATION_BATCH_SIZE = 256;
 
+    static Map<String, Object> parameters(final Object... pairs) {
+        if (pairs.length % 2 != 0) {
+            throw new IllegalArgumentException("Expected parameter name/value pairs");
+        }
+        final Map<String, Object> values = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            final var name = (String) pairs[i];
+            if (values.containsKey(name)) {
+                throw new IllegalArgumentException("Duplicate parameter: " + name);
+            }
+            values.put(name, pairs[i + 1]);
+        }
+        return values;
+    }
+
     public record PersonalTokenRow(String id, String owner, String name, String digest, String client, String scopes,
             String destinations, String issuer, String resource, long created, long expires, long lastUsed,
             boolean revoked) {
@@ -84,7 +98,7 @@ public final class ECpdsBase extends DataBase {
 
     public List<PersonalTokenRow> listPersonalTokenRows(final String owner) throws SQLException, IOException {
         final var result = new ArrayList<PersonalTokenRow>();
-        try (var rows = executeSelect("ECpdsBase", "listPersonalTokens", Map.of("owner", owner))) {
+        try (var rows = executeSelect("ECpdsBase", "listPersonalTokens", parameters("owner", owner))) {
             while (rows.next())
                 result.add(personalTokenRow(rows));
         }
@@ -106,34 +120,35 @@ public final class ECpdsBase extends DataBase {
     }
 
     public boolean revokePersonalToken(final String owner, final String id) throws SQLException, IOException {
-        return executeUpdate("ECpdsBase", "revokePersonalToken", Map.of("owner", owner, "id", id)) > 0;
+        return executeUpdate("ECpdsBase", "revokePersonalToken", parameters("owner", owner, "id", id)) > 0;
     }
 
     public void purgePersonalTokens(final String owner, final long now) throws SQLException, IOException {
-        executeUpdate("ECpdsBase", "purgePersonalTokens", Map.of("owner", owner, "now", now));
+        executeUpdate("ECpdsBase", "purgePersonalTokens", parameters("owner", owner, "now", now));
     }
 
     public void touchPersonalToken(final String id, final long now, final long before)
             throws SQLException, IOException {
-        executeUpdate("ECpdsBase", "touchPersonalToken", Map.of("id", id, "now", now, "before", before));
+        executeUpdate("ECpdsBase", "touchPersonalToken", parameters("id", id, "now", now, "before", before));
     }
 
     public boolean isOperationalSubjectActive(final String subject) throws SQLException, IOException {
-        try (var rows = executeSelect("ECpdsBase", "getOperationalSubject", Map.of("subject", subject))) {
+        try (var rows = executeSelect("ECpdsBase", "getOperationalSubject", parameters("subject", subject))) {
             return rows.next() && rows.getBoolean("WEU_ACTIVE");
         }
     }
 
     public boolean hasOperationalAccess(final String subject, final String path) throws SQLException, IOException {
         try (var rows = executeSelect("ECpdsBase", "getOperationalResource",
-                Map.of("subject", subject, "path", path))) {
+                parameters("subject", subject, "path", path))) {
             return rows.next() && rows.getBoolean("PERMITTED");
         }
     }
 
     public ecmwf.ecpds.api.OperationalApi.DestinationStatus getOperationalDestination(final String destination,
             final java.time.Instant observedAt) throws SQLException, IOException {
-        try (var rows = executeSelect("ECpdsBase", "getOperationalDestination", Map.of("destination", destination))) {
+        try (var rows = executeSelect("ECpdsBase", "getOperationalDestination",
+                parameters("destination", destination))) {
             return rows.next()
                     ? new ecmwf.ecpds.api.OperationalApi.DestinationStatus(destination, rows.getBoolean("DES_ACTIVE"),
                             rows.getString("STA_CODE"), observedAt, ecmwf.common.version.Version.getFullVersion())
@@ -147,8 +162,8 @@ public final class ECpdsBase extends DataBase {
         if (limit < 1 || limit > 101)
             throw new IllegalArgumentException("Operational query limit");
         final var result = new ArrayList<ecmwf.ecpds.api.OperationalApi.TransferProblem>();
-        try (var rows = executeSelect("ECpdsBase", "getOperationalFailures", Map.of("destination", destination, "from",
-                from, "until", until, "beforeTime", beforeTime, "beforeId", beforeId, "limit", limit))) {
+        try (var rows = executeSelect("ECpdsBase", "getOperationalFailures", parameters("destination", destination,
+                "from", from, "until", until, "beforeTime", beforeTime, "beforeId", beforeId, "limit", limit))) {
             while (rows.next()) {
                 result.add(new ecmwf.ecpds.api.OperationalApi.TransferProblem(rows.getLong("DAT_ID"),
                         java.time.Instant.ofEpochMilli(rows.getLong("DAT_FAILED_TIME")), rows.getString("STA_CODE")));
@@ -160,7 +175,7 @@ public final class ECpdsBase extends DataBase {
     public void migrateLocalPassword(final String user, final String legacy, final String hash, final boolean incoming)
             throws SQLException, IOException {
         executeUpdate("ECpdsBase", incoming ? "migrateIncomingUserPassword" : "migrateWebUserPassword",
-                Map.of("id", user, "legacy", legacy, "hash", hash));
+                parameters("id", user, "legacy", legacy, "hash", hash));
     }
 
     /** Serializes the allocation of the delay notice references. */
@@ -227,7 +242,7 @@ public final class ECpdsBase extends DataBase {
         final var entries = new ArrayList<String>();
         long bytes = 0;
         try (var rs = executeSelect("ECpdsBase", "getMQTTActivity",
-                new String[] { "owner=" + operationalEventHex(owner), "limit=" + Math.max(1, limit) })) {
+                parameters("owner", owner, "limit", Math.max(1, limit)))) {
             while (rs.next()) {
                 final var payload = rs.getString("MQA_PAYLOAD");
                 bytes += payload.getBytes(StandardCharsets.UTF_8).length;
@@ -242,24 +257,35 @@ public final class ECpdsBase extends DataBase {
 
     public void saveMQTTActivity(final String owner, final long id, final long updatedAt, final long expiresAt,
             final String payload) throws SQLException, IOException {
-        executeUpdate("ECpdsBase", "saveMQTTActivity", new String[] { "owner=" + operationalEventHex(owner), "id=" + id,
-                "updatedAt=" + updatedAt, "expiresAt=" + expiresAt, "payload=" + operationalEventHex(payload) });
+        executeUpdate("ECpdsBase", "saveMQTTActivity", parameters("owner", owner, "id", id, "updatedAt", updatedAt,
+                "expiresAt", expiresAt, "payload", payload));
     }
 
     /** One active Master per owner; retain only its bounded dashboard snapshot. */
     public void retainMQTTActivity(final String owner, final Set<Long> ids, final long cutoff)
             throws SQLException, IOException {
-        final var retained = ids.isEmpty() ? "NULL"
-                : ids.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(","));
-        executeUpdate("ECpdsBase", "retainMQTTActivity", new String[] { "owner=" + operationalEventHex(owner),
-                "cutoff=" + cutoff, "ids=" + retained, "empty=" + (ids.isEmpty() ? 1 : 0) });
+        final var retained = new ArrayList<>(ids);
+        final var sql = new StringBuilder();
+        final Map<String, SQLBindings.Type> types = new LinkedHashMap<>();
+        final Map<String, Object> values = new LinkedHashMap<>();
+        for (int offset = 0; offset < retained.size(); offset += 1000) {
+            if (!sql.isEmpty()) {
+                sql.append(" AND ");
+            }
+            final var name = "batch" + types.size();
+            sql.append("MQA_ID NOT IN (:").append(name).append(')');
+            types.put(name, SQLBindings.Type.LONG_LIST);
+            values.put(name, retained.subList(offset, Math.min(offset + 1000, retained.size())));
+        }
+        final var exclusions = SQLBindings.fragment(sql.isEmpty() ? "1=1" : sql.toString(), types, values);
+        executeUpdate("ECpdsBase", "retainMQTTActivity",
+                parameters("owner", owner, "cutoff", cutoff, "ids", exclusions, "empty", (ids.isEmpty() ? 1 : 0)));
     }
 
     /** Persist an operational event independently of the business operation. */
     public void insertOperationalEvent(final String owner, final String id, final String payload)
             throws SQLException, IOException {
-        executeUpdate("ECpdsBase", "insertOperationalEvent", new String[] { "owner=" + operationalEventHex(owner),
-                "id=" + operationalEventHex(id), "payload=" + operationalEventHex(payload) });
+        executeUpdate("ECpdsBase", "insertOperationalEvent", parameters("owner", owner, "id", id, "payload", payload));
     }
 
     /** Read the oldest unacknowledged events belonging to one Master. */
@@ -267,7 +293,7 @@ public final class ECpdsBase extends DataBase {
             throws SQLException, IOException {
         final Map<String, String> events = new LinkedHashMap<>();
         try (var rs = executeSelect("ECpdsBase", "getOperationalEvents",
-                new String[] { "owner=" + operationalEventHex(owner), "limit=" + Math.max(1, limit) })) {
+                parameters("owner", owner, "limit", Math.max(1, limit)))) {
             while (rs.next()) {
                 events.put(rs.getString("OEV_ID"), rs.getString("OEV_PAYLOAD"));
             }
@@ -277,14 +303,12 @@ public final class ECpdsBase extends DataBase {
 
     /** Delete only records acknowledged by the configured OTLP endpoint. */
     public void deleteOperationalEvent(final String owner, final String id) throws SQLException, IOException {
-        executeUpdate("ECpdsBase", "deleteOperationalEvent",
-                new String[] { "owner=" + operationalEventHex(owner), "id=" + operationalEventHex(id) });
+        executeUpdate("ECpdsBase", "deleteOperationalEvent", parameters("owner", owner, "id", id));
     }
 
     /** Explicit operator discard, scoped to one Master journal owner. */
     public long discardOperationalEvents(final String owner) throws SQLException, IOException {
-        return executeUpdate("ECpdsBase", "discardOperationalEvents",
-                new String[] { "owner=" + operationalEventHex(owner) });
+        return executeUpdate("ECpdsBase", "discardOperationalEvents", parameters("owner", owner));
     }
 
     public record OperationalEventAdmissionStatistics(long pendingCount, long payloadBytes, Long oldestAdmissionAt) {
@@ -293,7 +317,7 @@ public final class ECpdsBase extends DataBase {
     public OperationalEventAdmissionStatistics getOperationalEventAdmissionStatistics(final String owner,
             final int limit) throws SQLException, IOException {
         try (var rs = executeSelect("ECpdsBase", "getOperationalEventAdmissionStatistics",
-                new String[] { "owner=" + operationalEventHex(owner), "limit=" + Math.max(1, limit) })) {
+                parameters("owner", owner, "limit", Math.max(1, limit)))) {
             if (!rs.next()) {
                 throw new SQLException("Operational event admission statistics query returned no result");
             }
@@ -301,11 +325,6 @@ public final class ECpdsBase extends DataBase {
             return new OperationalEventAdmissionStatistics(rs.getLong("PENDING_COUNT"), rs.getLong("PAYLOAD_BYTES"),
                     oldest == null ? null : oldest.getTime());
         }
-    }
-
-    private static String operationalEventHex(final String value) {
-        // Named update scripts split on semicolons, including those inside quoted strings.
-        return HexFormat.of().formatHex(value.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -1846,19 +1865,15 @@ public final class ECpdsBase extends DataBase {
             final DataBaseCursor cursor) throws DataBaseException {
         try {
             final var options = parseDataTransferSearch(fileName);
-            // Extract the 'method' filter value early (index 15) so that
-            // indexed get() calls below remain stable. The value is already wildcard-converted
-            // (* → %, ? → _) by the parser; we SQL-escape it and pass it as a plain template
-            // variable — the subquery structure lives in the SQL file.
+            // Extract the method filter early so indexed get() calls remain stable.
             final var methodOps = options.has(15) ? options.remove(15) : null;
-            final var methodValue = methodOps != null && !methodOps.isEmpty() ? escapeSql(methodOps.get(0).getValue())
-                    : "";
+            final var methodValue = methodOps != null && !methodOps.isEmpty() ? methodOps.get(0).getValue() : "";
             final List<DataTransfer> array = new ArrayList<>();
             DataTransfer initialTransfer = null; // The first DataTransfer will contain the collection size (total)!
             try (var rs = ecpds.getSortedDataTransfersByStatusOnDate(status, new Timestamp(from.getTime()),
                     new Timestamp(to.getTime()),
-                    options.get(0, "DAT_TARGET") + options.get("delivered",
-                            "CASE WHEN STA_CODE = 'DONE' THEN COALESCE(DAT_DELIVERED_NAME, DAT_TARGET) ELSE NULL END"),
+                    options.getCombined(new String[] { "target", "delivered" }, new String[][] { { "DAT_TARGET" }, {
+                            "CASE WHEN STA_CODE = 'DONE' THEN COALESCE(DAT_DELIVERED_NAME, DAT_TARGET) ELSE NULL END" } }),
                     options.get(1, "DAF_ORIGINAL"), options.get(2, "DAT_TIME_STEP"), options.get(3, "DAT_PRIORITY"),
                     options.get(4, "DAF_CHECKSUM"), options.get(5, "DAF_GROUP_BY"), options.get(6, "DAT_IDENTITY"),
                     options.get(7, "DAT_SIZE"), options.get(8, "DAT_REPLICATED"), options.get(9, "DAT_ASAP"),
@@ -3109,8 +3124,8 @@ public final class ECpdsBase extends DataBase {
             final List<List<String>> results = new ArrayList<>();
             try (var rs = ecpds.getDataTransferCountAndMetaDataByFilter(destination, countBy, target, stream, time,
                     status,
-                    options.get(0, "DAT_TARGET") + options.get("delivered",
-                            "CASE WHEN STA_CODE = 'DONE' THEN COALESCE(DAT_DELIVERED_NAME, DAT_TARGET) ELSE NULL END"),
+                    options.getCombined(new String[] { "target", "delivered" }, new String[][] { { "DAT_TARGET" }, {
+                            "CASE WHEN STA_CODE = 'DONE' THEN COALESCE(DAT_DELIVERED_NAME, DAT_TARGET) ELSE NULL END" } }),
                     options.get(1, "DAF_ORIGINAL"), options.get(2, "DAT_TIME_STEP"), options.get(3, "DAT_PRIORITY"),
                     options.get(4, "DAF_CHECKSUM"), options.get(5, "DAF_GROUP_BY"), options.get(6, "DAT_IDENTITY"),
                     options.get(7, "DAT_SIZE"), options.get(8, "DAT_REPLICATED"), options.get(9, "DAT_ASAP"),
@@ -3195,8 +3210,8 @@ public final class ECpdsBase extends DataBase {
                     "proxy=?", "mover", "delivered");
             try (var rs = ecpds.getSortedDataTransfersByFilter(destination, target, stream, time, status,
                     privilegedUser, new Timestamp(scheduledBefore.getTime()),
-                    options.get(0, "DAT_TARGET") + options.get("delivered",
-                            "CASE WHEN STA_CODE = 'DONE' THEN COALESCE(DAT_DELIVERED_NAME, DAT_TARGET) ELSE NULL END"),
+                    options.getCombined(new String[] { "target", "delivered" }, new String[][] { { "DAT_TARGET" }, {
+                            "CASE WHEN STA_CODE = 'DONE' THEN COALESCE(DAT_DELIVERED_NAME, DAT_TARGET) ELSE NULL END" } }),
                     options.get(1, "DAF_ORIGINAL"), options.get(2, "DAT_TIME_STEP"), options.get(3, "DAT_PRIORITY"),
                     options.get(4, "DAF_CHECKSUM"), options.get(5, "DAF_GROUP_BY"), options.get(6, "DAT_IDENTITY"),
                     options.get(7, "DAT_SIZE"), options.get(8, "DAT_REPLICATED"), options.get(9, "DAT_ASAP"),
@@ -3303,8 +3318,8 @@ public final class ECpdsBase extends DataBase {
                     "proxy=?", "mover", "delivered");
             try (var rs = ecpds.getDataTransfersByFilter(destination, target, stream, time, status, privilegedUser,
                     new Timestamp(scheduledBefore.getTime()),
-                    options.get(0, "DAT_TARGET") + options.get("delivered",
-                            "CASE WHEN STA_CODE = 'DONE' THEN COALESCE(DAT_DELIVERED_NAME, DAT_TARGET) ELSE NULL END"),
+                    options.getCombined(new String[] { "target", "delivered" }, new String[][] { { "DAT_TARGET" }, {
+                            "CASE WHEN STA_CODE = 'DONE' THEN COALESCE(DAT_DELIVERED_NAME, DAT_TARGET) ELSE NULL END" } }),
                     options.get(1, "DAF_ORIGINAL"), options.get(2, "DAT_TIME_STEP"), options.get(3, "DAT_PRIORITY"),
                     options.get(4, "DAF_CHECKSUM"), options.get(5, "DAF_GROUP_BY"), options.get(6, "DAT_IDENTITY"),
                     options.get(7, "DAT_SIZE"), options.get(8, "DAT_REPLICATED"), options.get(9, "DAT_ASAP"),
@@ -3735,11 +3750,11 @@ public final class ECpdsBase extends DataBase {
     public void setDestinationMetaFieldTypes(final int fieldId, final java.util.Collection<Integer> types)
             throws DataBaseException {
         try {
-            executeUpdate("ECpdsBase", "deleteDestinationMetaFieldTypes", new String[] { "fieldId=" + fieldId });
+            executeUpdate("ECpdsBase", "deleteDestinationMetaFieldTypes", parameters("fieldId", fieldId));
             if (types != null) {
                 for (final int desType : types) {
                     executeUpdate("ECpdsBase", "insertDestinationMetaFieldType",
-                            new String[] { "fieldId=" + fieldId, "desType=" + desType });
+                            parameters("fieldId", fieldId, "desType", desType));
                 }
             }
         } catch (final Exception e) {
@@ -3850,14 +3865,14 @@ public final class ECpdsBase extends DataBase {
     static String replaceDestinationMetaValues(final ScriptTransaction transaction, final String destinationName,
             final Collection<DestinationMetaValue> values, final Set<Integer> fields, final String revision,
             final String key) throws SQLException {
-        try (var query = transaction.prepare("lockDestinationMetadata", Map.of("destination", destinationName));
+        try (var query = transaction.prepare("lockDestinationMetadata", parameters("destination", destinationName));
                 var rows = query.executeQuery()) {
             if (!rows.next())
                 throw new SQLException("Destination not found");
         }
         final var ids = new ArrayList<Long>();
-        try (var query = transaction.prepare("getDestinationMetadataValueIds", Map.of("destination", destinationName));
-                var rows = query.executeQuery()) {
+        try (var query = transaction.prepare("getDestinationMetadataValueIds",
+                parameters("destination", destinationName)); var rows = query.executeQuery()) {
             while (rows.next())
                 ids.add(rows.getLong(1));
         }
@@ -5616,7 +5631,7 @@ public final class ECpdsBase extends DataBase {
      */
     public void removeAllReviewedFeedback() throws DataBaseException {
         try {
-            executeUpdate("ECpdsBase", "removeAllReviewedFeedback", new String[0]);
+            executeUpdate("ECpdsBase", "removeAllReviewedFeedback", Map.of());
         } catch (final Exception e) {
             _log.warn("removeAllReviewedFeedback", e);
             throw new DataBaseException("removeAllReviewedFeedback", e);
@@ -5631,7 +5646,7 @@ public final class ECpdsBase extends DataBase {
      */
     public void removeAllFeedback() throws DataBaseException {
         try {
-            executeUpdate("ECpdsBase", "removeAllFeedback", new String[0]);
+            executeUpdate("ECpdsBase", "removeAllFeedback", Map.of());
         } catch (final Exception e) {
             _log.warn("removeAllFeedback", e);
             throw new DataBaseException("removeAllFeedback", e);
@@ -5803,7 +5818,7 @@ public final class ECpdsBase extends DataBase {
      *             if the database query fails
      */
     public String getDataTransferDestinationById(final long id) throws DataBaseException {
-        try (var rs = executeSelect("ECpdsBase", "getDataTransferDestinationById", Map.of("id", id))) {
+        try (var rs = executeSelect("ECpdsBase", "getDataTransferDestinationById", parameters("id", id))) {
             return rs.next() ? rs.getString("DES_NAME") : null;
         } catch (final Exception e) {
             throw new DataBaseException("getDataTransferDestinationById", e);
@@ -5829,8 +5844,7 @@ public final class ECpdsBase extends DataBase {
         if (ids.length == 0) {
             return destinations;
         }
-        try (var rs = executeSelect("ECpdsBase", "getDataTransferDestinationsByIds",
-                Map.of("ids", Arrays.toString(ids)))) {
+        try (var rs = executeSelect("ECpdsBase", "getDataTransferDestinationsByIds", parameters("ids", ids))) {
             while (rs.next()) {
                 destinations.put(rs.getLong("DAT_ID"), rs.getString("DES_NAME"));
             }
@@ -5855,8 +5869,7 @@ public final class ECpdsBase extends DataBase {
      *             the data base exception
      */
     public String getSysConfigValue(final String group, final String name) throws DataBaseException {
-        try (var rs = executeSelect("ECpdsBase", "getSysConfigValue",
-                new String[] { "group=" + group, "name=" + name })) {
+        try (var rs = executeSelect("ECpdsBase", "getSysConfigValue", parameters("group", group, "name", name))) {
             return rs.next() ? rs.getString("SCF_PARAM_VALUE") : null;
         } catch (final Exception e) {
             _log.warn("getSysConfigValue({},{})", group, name, e);
@@ -5877,7 +5890,7 @@ public final class ECpdsBase extends DataBase {
      */
     public Map<String, String> getSysConfigValuesByGroup(final String group) throws DataBaseException {
         final Map<String, String> result = new LinkedHashMap<>();
-        try (var rs = executeSelect("ECpdsBase", "getSysConfigValuesByGroup", new String[] { "group=" + group })) {
+        try (var rs = executeSelect("ECpdsBase", "getSysConfigValuesByGroup", parameters("group", group))) {
             while (rs.next()) {
                 result.put(rs.getString("SCF_PARAM_NAME"), rs.getString("SCF_PARAM_VALUE"));
             }
@@ -5904,8 +5917,7 @@ public final class ECpdsBase extends DataBase {
      */
     public void setSysConfigValue(final String group, final String name, final String value) throws DataBaseException {
         try {
-            executeUpdate("ECpdsBase", "setSysConfigValue",
-                    new String[] { "group=" + group, "name=" + name, "value=" + value });
+            executeUpdate("ECpdsBase", "setSysConfigValue", parameters("group", group, "name", name, "value", value));
         } catch (final Exception e) {
             _log.warn("setSysConfigValue({},{})", group, name, e);
             throw new DataBaseException("setSysConfigValue", e);
@@ -5925,7 +5937,7 @@ public final class ECpdsBase extends DataBase {
      */
     public void deleteSysConfigValue(final String group, final String name) throws DataBaseException {
         try {
-            executeUpdate("ECpdsBase", "deleteSysConfigValue", new String[] { "group=" + group, "name=" + name });
+            executeUpdate("ECpdsBase", "deleteSysConfigValue", parameters("group", group, "name", name));
         } catch (final Exception e) {
             _log.warn("deleteSysConfigValue({},{})", group, name, e);
             throw new DataBaseException("deleteSysConfigValue", e);
@@ -5949,7 +5961,7 @@ public final class ECpdsBase extends DataBase {
             throws DataBaseException {
         final List<Map<String, String>> result = new ArrayList<>();
         try (var rs = executeSelect("ECpdsBase", "getDelayNotices",
-                new String[] { "ref=" + refPattern, "limit=" + Math.max(1, limit) })) {
+                parameters("ref", refPattern, "limit", Math.max(1, limit)))) {
             while (rs.next()) {
                 final Map<String, String> row = new LinkedHashMap<>();
                 row.put("ref", rs.getString("DLN_REF"));
@@ -5985,7 +5997,7 @@ public final class ECpdsBase extends DataBase {
             throws DataBaseException {
         final List<Map<String, String>> result = new ArrayList<>();
         try (var rs = executeSelect("ECpdsBase", "getDelayNoticesInPeriod",
-                new String[] { "fromDate=" + fromDate, "toDate=" + toDate })) {
+                parameters("fromDate", fromDate, "toDate", toDate))) {
             while (rs.next()) {
                 final Map<String, String> row = new LinkedHashMap<>();
                 row.put("ref", rs.getString("DLN_REF"));
@@ -6029,7 +6041,7 @@ public final class ECpdsBase extends DataBase {
             DataBaseException last = null;
             for (var attempt = 0; attempt < 5; attempt++) {
                 var next = 1;
-                try (var rs = executeSelect("ECpdsBase", "getNextDelayNoticeNumber", new String[] { "year=" + year })) {
+                try (var rs = executeSelect("ECpdsBase", "getNextDelayNoticeNumber", parameters("year", year))) {
                     if (rs.next()) {
                         next = rs.getInt("NEXT_NUMBER");
                     }
@@ -6040,7 +6052,7 @@ public final class ECpdsBase extends DataBase {
                 final var ref = String.format("DLY-%d-%04d", year, next);
                 try {
                     executeUpdate("ECpdsBase", "insertDelayNotice",
-                            Map.of("ref", ref, "status", status, "createdBy", createdBy, "content", content));
+                            parameters("ref", ref, "status", status, "createdBy", createdBy, "content", content));
                     return ref;
                 } catch (final Exception e) {
                     // Most likely a duplicate reference: retry with a fresh number.
@@ -6073,7 +6085,7 @@ public final class ECpdsBase extends DataBase {
             throws DataBaseException {
         try {
             return executeUpdate("ECpdsBase", "updateDelayNotice",
-                    Map.of("ref", ref, "version", version, "status", status, "content", content)) == 1;
+                    parameters("ref", ref, "version", version, "status", status, "content", content)) == 1;
         } catch (final Exception e) {
             _log.warn("updateDelayNotice({})", ref, e);
             throw new DataBaseException("updateDelayNotice", e);
@@ -6091,7 +6103,7 @@ public final class ECpdsBase extends DataBase {
      */
     public void deleteDelayNotice(final String ref) throws DataBaseException {
         try {
-            executeUpdate("ECpdsBase", "deleteDelayNotice", new String[] { "ref=" + ref });
+            executeUpdate("ECpdsBase", "deleteDelayNotice", parameters("ref", ref));
         } catch (final Exception e) {
             _log.warn("deleteDelayNotice({})", ref, e);
             throw new DataBaseException("deleteDelayNotice", e);
@@ -6109,7 +6121,7 @@ public final class ECpdsBase extends DataBase {
      */
     public List<Map<String, String>> getStoragePolicies() throws DataBaseException {
         final List<Map<String, String>> result = new ArrayList<>();
-        try (var rs = executeSelect("ECpdsBase", "getStoragePolicies", new String[0])) {
+        try (var rs = executeSelect("ECpdsBase", "getStoragePolicies", Map.of())) {
             while (rs.next()) {
                 final Map<String, String> row = new LinkedHashMap<>();
                 row.put("name", rs.getString("SPO_NAME"));
@@ -6151,19 +6163,18 @@ public final class ECpdsBase extends DataBase {
      *
      * @return the parameters
      */
-    private static String[] storagePolicyParameters(final Map<String, String> policy, final String user) {
-        return new String[] { "name=" + policy.get("name"), "comment=" + nullToEmpty(policy.get("comment")),
-                "active=" + Long.parseLong(policy.get("active")), "mode=" + policy.get("mode"),
-                "destinations=" + nullToEmpty(policy.get("destinations")), "types=" + nullToEmpty(policy.get("types")),
-                "groups=" + nullToEmpty(policy.get("groups")), "pattern=" + nullToEmpty(policy.get("pattern")),
-                "window=" + Long.parseLong(policy.get("window")), "restart=" + Long.parseLong(policy.get("restart")),
-                "dropReplicas=" + Long.parseLong(policy.get("drop")),
-                "dropDelay=" + Long.parseLong(policy.get("dropAfter")),
-                "minimumRetention=" + Long.parseLong(policy.getOrDefault("minRetention", "0")),
-                "extraGrace=" + Long.parseLong(policy.getOrDefault("grace", "0")),
-                "lazyDelay=" + Long.parseLong(policy.getOrDefault("lazy", "0")),
-                "highWatermark=" + Long.parseLong(policy.getOrDefault("high", "0")),
-                "lowWatermark=" + Long.parseLong(policy.getOrDefault("low", "0")), "user=" + user };
+    private static Map<String, Object> storagePolicyParameters(final Map<String, String> policy, final String user) {
+        return parameters("name", policy.get("name"), "comment", nullToEmpty(policy.get("comment")), "active",
+                Long.parseLong(policy.get("active")), "mode", policy.get("mode"), "destinations",
+                nullToEmpty(policy.get("destinations")), "types", nullToEmpty(policy.get("types")), "groups",
+                nullToEmpty(policy.get("groups")), "pattern", nullToEmpty(policy.get("pattern")), "window",
+                Long.parseLong(policy.get("window")), "restart", Long.parseLong(policy.get("restart")), "dropReplicas",
+                Long.parseLong(policy.get("drop")), "dropDelay", Long.parseLong(policy.get("dropAfter")),
+                "minimumRetention", Long.parseLong(policy.getOrDefault("minRetention", "0")), "extraGrace",
+                Long.parseLong(policy.getOrDefault("grace", "0")), "lazyDelay",
+                Long.parseLong(policy.getOrDefault("lazy", "0")), "highWatermark",
+                Long.parseLong(policy.getOrDefault("high", "0")), "lowWatermark",
+                Long.parseLong(policy.getOrDefault("low", "0")), "user", user);
     }
 
     private static String nullToEmpty(final String value) {
@@ -6231,7 +6242,7 @@ public final class ECpdsBase extends DataBase {
                     throw new DataBaseException("Policy is referenced by destination " + destination.getName());
                 }
             }
-            executeUpdate("ECpdsBase", "deleteStoragePolicy", new String[] { "name=" + name });
+            executeUpdate("ECpdsBase", "deleteStoragePolicy", parameters("name", name));
         } catch (final Exception e) {
             _log.warn("deleteStoragePolicy({})", name, e);
             throw new DataBaseException("deleteStoragePolicy", e);
@@ -6251,7 +6262,7 @@ public final class ECpdsBase extends DataBase {
         try {
             var order = 10;
             for (final var name : names) {
-                executeUpdate("ECpdsBase", "setStoragePolicyOrder", new String[] { "name=" + name, "order=" + order });
+                executeUpdate("ECpdsBase", "setStoragePolicyOrder", parameters("name", name, "order", order));
                 order += 10;
             }
         } catch (final Exception e) {
@@ -6297,8 +6308,7 @@ public final class ECpdsBase extends DataBase {
      */
     public List<ProductMetadata> getProductMetadataByProduct(final String product) throws DataBaseException {
         final List<ProductMetadata> result = new ArrayList<>();
-        try (var rs = executeSelect("ECpdsBase", "getProductMetadataByProduct",
-                new String[] { "product=" + product })) {
+        try (var rs = executeSelect("ECpdsBase", "getProductMetadataByProduct", parameters("product", product))) {
             while (rs.next()) {
                 result.add(new ProductMetadata(rs.getString("PRM_PRODUCT"), rs.getString("PRM_TYPE"),
                         rs.getString("PRM_DESCRIPTION"), rs.getString("PRM_TIPS"), rs.getBoolean("PRM_GROUP_TIMES"),
@@ -6337,9 +6347,8 @@ public final class ECpdsBase extends DataBase {
             final boolean groupTimes, final boolean delayNotification) throws DataBaseException {
         try {
             executeUpdate("ECpdsBase", "setProductMetadata",
-                    new String[] { "product=" + product, "type=" + type, "description=" + description, "tips=" + tips,
-                            "groupTimes=" + (groupTimes ? "1" : "0"),
-                            "delayNotification=" + (delayNotification ? "1" : "0") });
+                    parameters("product", product, "type", type, "description", description, "tips", tips, "groupTimes",
+                            (groupTimes ? "1" : "0"), "delayNotification", (delayNotification ? "1" : "0")));
         } catch (final Exception e) {
             _log.warn("setProductMetadata({},{})", product, type, e);
             throw new DataBaseException("setProductMetadata", e);
@@ -6359,7 +6368,7 @@ public final class ECpdsBase extends DataBase {
      */
     public void deleteProductMetadata(final String product, final String type) throws DataBaseException {
         try {
-            executeUpdate("ECpdsBase", "deleteProductMetadata", new String[] { "product=" + product, "type=" + type });
+            executeUpdate("ECpdsBase", "deleteProductMetadata", parameters("product", product, "type", type));
         } catch (final Exception e) {
             _log.warn("deleteProductMetadata({},{})", product, type, e);
             throw new DataBaseException("deleteProductMetadata", e);
@@ -6411,20 +6420,27 @@ public final class ECpdsBase extends DataBase {
     List<WeatherHost> getWeatherSuccessfulHosts(final String protocol, final long since, final long until,
             final long limit) throws DataBaseException {
         return getWeatherHosts("getWeatherSuccessfulHosts",
-                new String[] { "protocol=" + protocol, "since=" + since, "until=" + until, "limit=" + limit });
+                parameters("protocol", protocol, "since", since, "until", until, "limit", limit));
     }
 
     List<WeatherHost> getWeatherApprovedHosts(final List<String> hosts) throws DataBaseException {
         if (hosts.isEmpty())
             return List.of();
-        return getWeatherHosts("getWeatherApprovedHosts", new String[] { "hosts-=" + weatherHostList(hosts) });
+        final var unique = new ArrayList<>(new LinkedHashSet<>(hosts));
+        final List<WeatherHost> result = new ArrayList<>();
+        for (int offset = 0; offset < unique.size(); offset += 1000) {
+            result.addAll(getWeatherHosts("getWeatherApprovedHosts",
+                    parameters("hosts", unique.subList(offset, Math.min(offset + 1000, unique.size())))));
+        }
+        return List.copyOf(result);
     }
 
     List<WeatherHost> getWeatherGroupHosts(final String group, final long limit) throws DataBaseException {
-        return getWeatherHosts("getWeatherGroupHosts", new String[] { "group=" + group, "limit=" + limit });
+        return getWeatherHosts("getWeatherGroupHosts", parameters("group", group, "limit", limit));
     }
 
-    private List<WeatherHost> getWeatherHosts(final String name, final String[] parameters) throws DataBaseException {
+    private List<WeatherHost> getWeatherHosts(final String name, final Map<String, Object> parameters)
+            throws DataBaseException {
         final var hosts = new ArrayList<WeatherHost>();
         try (final var rows = executeSelect("ECpdsBase", name, parameters)) {
             while (rows.next()) {
@@ -6440,16 +6456,11 @@ public final class ECpdsBase extends DataBase {
         }
     }
 
-    private static String weatherHostList(final List<String> hosts) {
-        return hosts.stream().map(host -> "'" + escapeSql(host) + "'")
-                .collect(java.util.stream.Collectors.joining(","));
-    }
-
     List<WeatherUpload> getWeatherRetrievalHistory(final String host, final long since, final long until,
             final int limit) throws DataBaseException {
         final var retrievals = new ArrayList<WeatherUpload>();
         try (final var rows = executeSelect("ECpdsBase", "getWeatherRetrievalHistory",
-                new String[] { "host=" + host, "since=" + since, "until=" + until, "limit=" + limit })) {
+                parameters("host", host, "since", since, "until", until, "limit", limit))) {
             while (rows.next())
                 retrievals.add(new WeatherUpload(rows.getLong("DAF_GET_TIME"), rows.getLong("DAF_ID"), host,
                         rows.getLong("DAF_SIZE")));
@@ -6464,8 +6475,8 @@ public final class ECpdsBase extends DataBase {
     List<WeatherUpload> getWeatherUploadHistory(final long since, final long until, final long cursorTime,
             final long cursorId) throws DataBaseException {
         final var uploads = new ArrayList<WeatherUpload>();
-        try (final var rows = executeSelect("ECpdsBase", "getWeatherUploadHistory", new String[] { "since=" + since,
-                "until=" + until, "cursorTime=" + cursorTime, "cursorId=" + cursorId })) {
+        try (final var rows = executeSelect("ECpdsBase", "getWeatherUploadHistory",
+                parameters("since", since, "until", until, "cursorTime", cursorTime, "cursorId", cursorId))) {
             while (rows.next()) {
                 uploads.add(new WeatherUpload(rows.getLong("UPH_QUEUE_TIME"), rows.getLong("UPH_ID"),
                         rows.getString("UPH_HOST_ADDRESS"), rows.getLong("UPH_FILE_SIZE")));
@@ -6481,14 +6492,19 @@ public final class ECpdsBase extends DataBase {
     List<String> getWeatherDestinations(final List<String> hosts, final String cursor) throws DataBaseException {
         if (hosts.isEmpty())
             return List.of();
-        final var destinations = new ArrayList<String>();
-        try (final var rows = executeSelect("ECpdsBase", "getWeatherDestinations",
-                new String[] { "hosts-=" + weatherHostList(hosts), "cursor=" + cursor })) {
-            while (rows.next()) {
-                destinations.add(rows.getString("DES_NAME"));
+        final var unique = new ArrayList<>(new LinkedHashSet<>(hosts));
+        final var destinations = new java.util.TreeSet<String>();
+        try {
+            for (int offset = 0; offset < unique.size(); offset += 1000) {
+                try (final var rows = executeSelect("ECpdsBase", "getWeatherDestinations", parameters("hosts",
+                        unique.subList(offset, Math.min(offset + 1000, unique.size())), "cursor", cursor))) {
+                    while (rows.next()) {
+                        destinations.add(rows.getString("DES_NAME"));
+                    }
+                }
             }
             logSqlRequest("getWeatherDestinations", destinations.size());
-            return List.copyOf(destinations);
+            return destinations.stream().limit(101).toList();
         } catch (SQLException | IOException e) {
             _log.warn("getWeatherDestinations", e);
             throw new DataBaseException("getWeatherDestinations", e);
@@ -6499,7 +6515,7 @@ public final class ECpdsBase extends DataBase {
             final int limit) throws DataBaseException {
         final var transfers = new ArrayList<WeatherTransfer>();
         try (final var rows = executeSelect("ECpdsBase", "getWeatherTransferHistory",
-                new String[] { "destination=" + destination, "since=" + since, "until=" + until, "limit=" + limit })) {
+                parameters("destination", destination, "since", since, "until", until, "limit", limit))) {
             while (rows.next()) {
                 transfers.add(new WeatherTransfer(rows.getString("HOS_NAME"), rows.getLong("TRH_TIME"),
                         rows.getBoolean("TRH_ERROR")));

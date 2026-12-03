@@ -9,30 +9,52 @@
 ## Variable(s)
 ##
 #prompt "destination;Destination Name;%"
-#prompt "countBy;The attribute of which to show the count;%"
+#bind "destination;STRING"
+#prompt "countBy;The attribute of which to show the count;%;%|status|status2|target|target2|stream|stream2"
 #prompt "target;Diss Stream;%"
+#bind "target;STRING"
 #prompt "stream;Data Stream;%"
+#bind "stream;STRING"
 #prompt "time;Time;%"
+#bind "time;STRING"
 #prompt "status; Status;%"
-#prompt "datafile;Datafile;no"
+#bind "status;STRING"
+#prompt "datafile;Datafile;no;no|yes"
 #prompt "fileName;File Name;%"
+#bind "fileName;FRAGMENT"
 #prompt "source;Source;%"
+#bind "source;FRAGMENT"
 #prompt "ts;Time Step;%"
+#bind "ts;FRAGMENT"
 #prompt "priority;Priority;%"
+#bind "priority;FRAGMENT"
 #prompt "checksum;Checksum;%"
+#bind "checksum;FRAGMENT"
 #prompt "groupby;Group By;%"
+#bind "groupby;FRAGMENT"
 #prompt "identity;Identity;%"
+#bind "identity;FRAGMENT"
 #prompt "size;Size;%"
+#bind "size;FRAGMENT"
 #prompt "replicated;Replicated;%"
+#bind "replicated;FRAGMENT"
 #prompt "asap;Asap;%"
+#bind "asap;FRAGMENT"
 #prompt "event;Event;%"
+#bind "event;FRAGMENT"
 #prompt "deleted;Deleted;%"
+#bind "deleted;FRAGMENT"
 #prompt "expired;Expired;%"
+#bind "expired;FRAGMENT"
 #prompt "proxy;Proxy;%"
+#bind "proxy;FRAGMENT"
 #prompt "mover;Mover;%"
+#bind "mover;FRAGMENT"
 #prompt "from;From which date;%;java.sql.Timestamp"
+#bind "from;LONG"
 #prompt "to;To what date;%;java.sql.Timestamp"
-#prompt "privilegedUser;Can see everything?;%;java.lang.String"
+#bind "to;LONG"
+#prompt "privilegedUser;Can see everything?;%;%|true|false"
 #prompt "scheduledBefore;Count files scheduled before this date;%;java.sql.Timestamp"
 
 ##
@@ -62,43 +84,42 @@ FROM
 	, DATA_FILE DF
 #fi
 WHERE
-	DES_NAME ='$destination'
+	DES_NAME =:destination
 #if ('$from' != '0')
-	AND DAT_TIME_BASE >= '$from'
+	AND DAT_TIME_BASE >= :from
 #fi
 #if ('$to' != '9223372036854775807')
-	AND DAT_TIME_BASE < '$to'
+	AND DAT_TIME_BASE < :to
 #fi
 #if ('$status' != 'All')
-	AND STA_CODE = '$status'
+	AND STA_CODE = :status
 #fi
 #if $("$countBy".startsWith("target") || "$countBy".startsWith("stream") || "$target" != "All" || "$stream" != "All" || "$time" != "All" || "$datafile" == "yes")
 	AND DT.DAF_ID = DF.DAF_ID
 #fi
-	$fileName
-	$source
-	$ts
-	$priority
-	$checksum
-	$groupby
-	$identity
-	$size
-	$replicated
-	$asap
-	$event
-	$deleted
-	$expired
-	$proxy
-	$mover
-#fi
+	:fileName
+	:source
+	:ts
+	:priority
+	:checksum
+	:groupby
+	:identity
+	:size
+	:replicated
+	:asap
+	:event
+	:deleted
+	:expired
+	:proxy
+	:mover
 #if ('$target' != 'All')
-	AND DAF_META_TARGET = '$target'
+	AND DAF_META_TARGET = :target
 #fi
 #if ('$stream' != 'All')
-	AND concat(DAF_META_TIME,'-',DAF_META_STREAM) = '$stream'
+	AND concat(DAF_META_TIME,'-',DAF_META_STREAM) = :stream
 #fi
 #if ('$time' != 'All')
-	AND DAF_META_TIME = '$time'
+	AND DAF_META_TIME = :time
 #fi
 #if ('$countBy' == 'status')
 GROUP BY

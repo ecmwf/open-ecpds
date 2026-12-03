@@ -9,6 +9,7 @@
 ## Variable(s)
 ##
 #prompt "destination;Destination name;%"
+#bind "destination;STRING"
 
 ##
 ## Request(s)
@@ -21,6 +22,6 @@ SELECT
 from
   BANDWIDTH
 where
-  DES_NAME = '$destination'
+  DES_NAME = :destination
 group by DATE
 order by DATE desc

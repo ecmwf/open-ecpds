@@ -27,12 +27,14 @@ package ecmwf.common.database;
  */
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -77,6 +79,16 @@ public class SQLParameterParser {
 
     /** The Constant CASE_INSENSITIVE. */
     protected static final String CASE_INSENSITIVE = "i";
+
+    private static final Set<String> SEARCH_FIELDS = Set.of("field", "DAT_TARGET", "DAF_ORIGINAL", "DAT_TIME_STEP",
+            "DAT_PRIORITY", "DAF_CHECKSUM", "DAF_GROUP_BY", "DAT_IDENTITY", "DAT_SIZE", "DAT_REPLICATED", "DAT_ASAP",
+            "DAT_EVENT", "DAT_DELETED", "TRS_NAME", "DES_NAME", "DES_COMMENT", "COUNTRY.COU_ISO", "COUNTRY.COU_NAME",
+            "DES_DATA", "DES_ACTIVE", "DES_MONITOR", "DES_BACKUP", "DES_FORCE_PROXY", "HOS_NAME", "HOS_LOGIN",
+            "HOS_NICKNAME", "HOS_COMMENT", "HOS_DATA", "HOS_DIR", "HOS_HOST", "HOS_ACTIVE", "TME_NAME", "HOS_USER_MAIL",
+            "HOS_PASSWD", "DAT_TEST_STEP", "HOS_TOTO", "HOS_EMAIL", "COUNTRY_NAME", "COUNTRY_ISO", "FILE_SIZE",
+            "DAT_EXPIRY_TIME < UNIX_TIMESTAMP() * 1000", "HOS_NAME_PROXY is not null", "HOS_ACTIVE is NULL",
+            "DAT_EXPIRY_TIME > UNIX_TIMESTAMP() * 1000",
+            "CASE WHEN STA_CODE = 'DONE' THEN COALESCE(DAT_DELIVERED_NAME, DAT_TARGET) ELSE NULL END");
 
     /** The params. */
     private final Map<String, List<Map.Entry<String, String>>> params = new LinkedHashMap<>();
@@ -210,6 +222,9 @@ public class SQLParameterParser {
         var escaped = false;
         for (final char c : input.toCharArray()) {
             if (escaped) {
+                if (c != '"' && c != '\\' && c != ' ') {
+                    token.append('\\');
+                }
                 token.append(c);
                 escaped = false;
             } else if (c == '\\') {
@@ -222,6 +237,9 @@ public class SQLParameterParser {
             } else {
                 token.append(c);
             }
+        }
+        if (escaped) {
+            token.append('\\');
         }
         if (token.length() > 0) {
             tokens.add(token.toString());
@@ -393,13 +411,28 @@ public class SQLParameterParser {
      * @throws IOException
      *             Signals that an I/O exception has occurred.
      */
-    private String getSQLStatement(final String keyName, final String operator, final String value) throws IOException {
+    private String getSQLStatement(final String keyName, final String operator, final String value,
+            final String parameter, final Map<String, SQLBindings.Type> types, final Map<String, Object> values)
+            throws IOException {
         final var isNumber = value.matches(REGEX_NUMBER);
         if ((operator.startsWith("<") || operator.startsWith(">")) && !isNumber) {
             throw new IOException("Only '=' and '!=' allowed for the rule '" + keyName + "'");
         }
-        return " " + getOperator(operator, value.matches(REGEX_BOOLEAN) || isNumber) + " '" + DataBase.escapeSql(value)
-                + "'";
+        final var optionType = getType(keyName);
+        if (isNumber && TYPE_BOOLEAN.equals(optionType)) {
+            types.put(parameter, SQLBindings.Type.BOOLEAN);
+            values.put(parameter, "1".equals(value));
+        } else if (isNumber && TYPE_BYTES.equals(optionType)) {
+            types.put(parameter, SQLBindings.Type.LONG);
+            values.put(parameter, Long.valueOf(value));
+        } else if (isNumber && TYPE_DIGITS.equals(optionType)) {
+            types.put(parameter, SQLBindings.Type.DECIMAL);
+            values.put(parameter, new BigDecimal(value));
+        } else {
+            types.put(parameter, SQLBindings.Type.STRING);
+            values.put(parameter, value);
+        }
+        return " " + getOperator(operator, value.matches(REGEX_BOOLEAN) || isNumber) + " :" + parameter;
     }
 
     /**
@@ -484,7 +517,7 @@ public class SQLParameterParser {
      * @throws java.io.IOException
      *             Signals that an I/O exception has occurred.
      */
-    public String get(final int keyPosition, final String... dataBaseFieldNames) throws IOException {
+    public SQLBindings.Fragment get(final int keyPosition, final String... dataBaseFieldNames) throws IOException {
         return get(allowedOptions.get(keyPosition), dataBaseFieldNames);
     }
 
@@ -497,6 +530,9 @@ public class SQLParameterParser {
      * @return the string
      */
     private static String processFieldEntry(final String field) {
+        if (!SEARCH_FIELDS.contains(field)) {
+            throw new IllegalArgumentException("Invalid search field");
+        }
         return field.contains(" ") ? "(" + field + ")" : field;
     }
 
@@ -513,32 +549,51 @@ public class SQLParameterParser {
      * @throws java.io.IOException
      *             Signals that an I/O exception has occurred.
      */
-    public String get(final String keyName, final String... dataBaseFieldNames) throws IOException {
+    public SQLBindings.Fragment get(final String keyName, final String... dataBaseFieldNames) throws IOException {
+        return getCombined(new String[] { keyName }, new String[][] { dataBaseFieldNames });
+    }
+
+    public SQLBindings.Fragment getCombined(final String[] keyNames, final String[][] fields) throws IOException {
+        if (keyNames.length != fields.length) {
+            throw new IllegalArgumentException("Search keys and fields must correspond");
+        }
+        final var result = new StringBuilder();
+        final Map<String, SQLBindings.Type> types = new LinkedHashMap<>();
+        final Map<String, Object> values = new LinkedHashMap<>();
+        for (int i = 0; i < keyNames.length; i++) {
+            appendClause(result, keyNames[i], fields[i], types, values);
+        }
+        return SQLBindings.fragment(result.toString(), types, values);
+    }
+
+    private void appendClause(final StringBuilder result, final String keyName, final String[] dataBaseFieldNames,
+            final Map<String, SQLBindings.Type> types, final Map<String, Object> values) throws IOException {
         final var lowerCaseKeyName = keyName.toLowerCase();
         final var operations = params.get(lowerCaseKeyName);
         if ((operations == null) || operations.isEmpty()) {
-            return "";
+            return;
         }
-        final var result = new StringBuilder();
+        final var clause = new StringBuilder();
         for (final String field : dataBaseFieldNames) {
             final var sb = new StringBuilder("(");
             for (final Map.Entry<String, String> pair : operations) {
                 if (sb.length() > 1) {
                     sb.append(" AND ");
                 }
-                sb.append(processFieldEntry(field))
-                        .append(getSQLStatement(lowerCaseKeyName, pair.getKey(), pair.getValue()));
+                sb.append(processFieldEntry(field)).append(getSQLStatement(lowerCaseKeyName, pair.getKey(),
+                        pair.getValue(), "filter" + types.size(), types, values));
             }
             sb.append(")");
-            if (result.length() > 0) {
-                result.append(" OR ");
+            if (clause.length() > 0) {
+                clause.append(" OR ");
             }
-            result.append(sb);
+            clause.append(sb);
         }
         if (dataBaseFieldNames.length > 1) {
-            result.insert(0, "(").append(")");
+            clause.insert(0, "(").append(")");
         }
-        return result.insert(0, "AND ").toString();
+        result.append("AND ").append(clause);
+        result.append(' ');
     }
 
     /**

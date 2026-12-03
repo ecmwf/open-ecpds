@@ -8,11 +8,14 @@
 ##
 ## Variable(s)
 ##
-#prompt "sort;Column;%"
-#prompt "order;Ordering (Descending=2,Ascending=1);%"
+#prompt "sort;Column;%;%|0|1|2|3|4|5"
+#prompt "order;Ordering (Descending=2,Ascending=1);%;%|1|2"
 #prompt "start;Start column;%"
+#bind "start;INTEGER"
 #prompt "length;Column length;%"
+#bind "length;INTEGER"
 #prompt "search;Search term;%"
+#bind "search;STRING"
 
 ##
 ## Request(s)
@@ -32,7 +35,7 @@ WHERE
     OR STA_CODE = 'FAIL'
   )
 #if ('$search' != '')
-  AND (DES_NAME LIKE '%$search%' OR HOS_NAME LIKE '%$search%' OR DAT_TARGET LIKE '%$search%' OR STA_CODE LIKE '%$search%' OR DAT_COMMENT LIKE '%$search%')
+  AND (DES_NAME LIKE CONCAT('%', :search, '%') OR HOS_NAME LIKE CONCAT('%', :search, '%') OR DAT_TARGET LIKE CONCAT('%', :search, '%') OR STA_CODE LIKE CONCAT('%', :search, '%') OR DAT_COMMENT LIKE CONCAT('%', :search, '%'))
 #fi
 #if ('$sort' == '0')
 ORDER BY (DES_NAME IS NULL), DES_NAME
@@ -59,5 +62,5 @@ ASC
 DESC
 #fi
 #if ('$start' != '-1')
-LIMIT $start,$length
+LIMIT :start,:length
 #fi

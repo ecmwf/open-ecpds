@@ -403,7 +403,7 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
     public ApiPermission[] getApiPermissionsForClient(final String clientId) {
         final List<ApiPermission> list = new ArrayList<>();
         try (var iterator = executeQuery("ECpdsBase", "getApiPermissionsForClient", ApiPermission.class,
-                new String[] { "clientId=" + clientId })) {
+                java.util.Collections.singletonMap("clientId", clientId))) {
             iterator.forEachRemaining(permission -> {
                 // SQL collations may ignore trailing spaces; retain the exact Java identity check.
                 if (clientId.equals(permission.getClientId())) {
@@ -455,12 +455,30 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
 
     private Map<String, ?> scriptValues(final String menu, final String group, final String name,
             final Map<String, ?> values) throws IOException {
+        if (values == null) {
+            return null;
+        }
         if (!dataFile.bindingNames(menu, group, name).isEmpty()) {
             return values;
         }
+
         final Map<String, Object> escaped = new HashMap<>();
         values.forEach((key, value) -> escaped.put(key, value == null ? null : escapeSql(value.toString())));
         return escaped;
+    }
+
+    protected int executePreparedUpdate(final String template, final int timeout,
+            final Map<String, SQLBindings.Type> declarations, final Map<String, ?> values)
+            throws SQLException, IOException {
+        final List<SQLBindings.Prepared> statements = new ArrayList<>();
+        for (final var source : SQLBindings.splitStatements(template)) {
+            statements.add(SQLBindings.prepare(source, declarations, values));
+        }
+        int changed = 0;
+        for (final var prepared : statements) {
+            changed += executePreparedUpdate(prepared.sql(), timeout, prepared.parameters());
+        }
+        return changed;
     }
 
     /**
@@ -795,6 +813,7 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
                 } while (currentNumberOfRows >= limit);
                 return totalNumberOfRows;
             }
+
             throw new SQLException("Malformed SQL LOOP request: {}", sql);
         }
         // Check if this is not a chunk request to execute?
@@ -852,6 +871,112 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
             error("executeUpdate", sql, e);
             throw new SQLException("Database not available");
         }
+    }
+
+    private int executePreparedUpdate(final String sql, final int timeout, final List<Object> parameters)
+            throws SQLException {
+        final var command = java.util.regex.Pattern.compile("(?is)^\\s*(LOOP|CHUNK)\\s+(\\d+)\\s+(.+)$").matcher(sql);
+        if (command.matches()) {
+            final int limit;
+            try {
+                limit = Integer.parseInt(command.group(2));
+            } catch (final NumberFormatException failure) {
+                throw new SQLException("Invalid maintenance batch size", failure);
+            }
+            if (limit <= 0)
+                throw new SQLException("Invalid maintenance batch size");
+            final var request = command.group(3).trim();
+            if ("LOOP".equalsIgnoreCase(command.group(1))) {
+                int changed;
+                int total = 0;
+                do {
+                    changed = executePreparedUpdate(request, timeout, parameters);
+                    total += changed;
+                } while (changed >= limit);
+                return total;
+            }
+            final int[] delimiter;
+            try {
+                delimiter = SQLBindings.chunkSelect(request);
+            } catch (final IOException failure) {
+                throw new SQLException("Malformed SQL CHUNK request", failure);
+            }
+            final var action = request.substring(0, delimiter[0]);
+            final var selection = request.substring(delimiter[1]).trim();
+            final int actionCount;
+            try {
+                actionCount = SQLBindings
+                        .compile(action.replace("?", ":__position"), Map.of("__position", SQLBindings.Type.STRING))
+                        .names().size();
+            } catch (final IOException failure) {
+                throw new SQLException("Malformed SQL CHUNK request", failure);
+            }
+            if (actionCount > parameters.size())
+                throw new SQLException("Invalid SQL CHUNK parameters");
+            final var actionParameters = parameters.subList(0, actionCount);
+            final var selectParameters = parameters.subList(actionCount, parameters.size());
+            final List<Object> ids = new ArrayList<>();
+            int total = 0;
+            String column = null;
+            try (var broker = brokerFactory.getBroker();
+                    var rs = new DBResultSet(broker, selection, timeout, selectParameters.toArray())) {
+                while (rs.next()) {
+                    if (column == null)
+                        column = rs.getColumnName(1);
+                    ids.add(rs.getObject(1));
+                    total++;
+                    if (ids.size() > limit) {
+                        processPreparedAction(column, action, ids, timeout, actionParameters);
+                    }
+                }
+                if (column != null)
+                    processPreparedAction(column, action, ids, timeout, actionParameters);
+            } catch (final BrokerException failure) {
+                throw new SQLException("Database not available", failure);
+            }
+            return total;
+        }
+        try (var broker = brokerFactory.getBroker()) {
+            final var start = System.currentTimeMillis();
+            final int changed;
+            if (sql.trim().toUpperCase(java.util.Locale.ROOT).startsWith("ANALYZE ")) {
+                broker.executeQuery(false, sql, timeout, parameters.toArray()).close();
+                changed = 0;
+            } else {
+                changed = broker.executeUpdate(sql, timeout, parameters.toArray());
+            }
+            logSqlRequest(sql, start, System.currentTimeMillis(), changed);
+            return changed;
+        } catch (final SQLException failure) {
+            _log.error("Bound executeUpdate failed");
+            throw failure;
+        } catch (final Exception failure) {
+            _log.error("Bound executeUpdate failed");
+            throw new SQLException("Database not available");
+        }
+    }
+
+    private void processPreparedAction(final String column, final String action, final List<Object> ids,
+            final int timeout, final List<Object> actionParameters) throws SQLException {
+        if (ids.isEmpty())
+            return;
+        final var tokens = new StringTokenizer(action, " ");
+        if (tokens.countTokens() > 2) {
+            final var operation = tokens.nextToken();
+            if ("UPDATE".equalsIgnoreCase(operation)) {
+                clearCache(Format.cleanTextContent(tokens.nextToken()), column, ids);
+            } else if ("DELETE".equalsIgnoreCase(operation)) {
+                tokens.nextToken();
+                clearCache(Format.cleanTextContent(tokens.nextToken()), column, ids);
+            } else {
+                throw new SQLException("Malformed SQL CHUNK action");
+            }
+        }
+        final var arguments = new ArrayList<Object>(actionParameters);
+        arguments.addAll(ids);
+        final var markers = String.join(",", java.util.Collections.nCopies(ids.size(), "?"));
+        executePreparedUpdate(action + " (" + markers + ")", timeout, arguments);
+        ids.clear();
     }
 
     /**
@@ -1002,6 +1127,13 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
         }
     }
 
+    protected int executeCountAsInt(final String menu, final String name, final Map<String, ?> values)
+            throws SQLException, IOException {
+        try (var rs = dataFile.executeQuery(menu, "count", name, scriptValues(menu, "count", name, values))) {
+            return rs.next() ? rs.getInt(1) : -1;
+        }
+    }
+
     /**
      * Execute count as long.
      *
@@ -1041,6 +1173,13 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
      *             Signals that an I/O exception has occurred.
      */
     protected long executeCountAsLong(final String menu, final String name, final String[] values)
+            throws SQLException, IOException {
+        try (var rs = dataFile.executeQuery(menu, "count", name, scriptValues(menu, "count", name, values))) {
+            return rs.next() ? rs.getLong(1) : -1;
+        }
+    }
+
+    protected long executeCountAsLong(final String menu, final String name, final Map<String, ?> values)
             throws SQLException, IOException {
         try (var rs = dataFile.executeQuery(menu, "count", name, scriptValues(menu, "count", name, values))) {
             return rs.next() ? rs.getLong(1) : -1;
@@ -1736,10 +1875,10 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
                 logSqlRequest(sql, start, System.currentTimeMillis(), result.getFoundRows());
                 return result;
             } catch (final SQLException failure) {
-                error("executeQuery", sql, failure);
+                _log.error("Bound executeQuery failed");
                 throw failure;
             } catch (final Exception failure) {
-                error("executeQuery", sql, failure);
+                _log.error("Bound executeQuery failed");
                 throw new SQLException("Database not available");
             }
         }
@@ -1785,7 +1924,7 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
                 logSqlRequest(sql, start, System.currentTimeMillis(), -1);
                 return result;
             } catch (final Exception failure) {
-                error("executeQuery", sql, failure);
+                _log.error("Bound entity query failed");
                 throw new SQLException("Database not available");
             }
         }
@@ -1793,18 +1932,7 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
         @Override
         protected int executeUpdate(final String sql, final int timeout, final List<Object> parameters)
                 throws SQLException {
-            try (var broker = brokerFactory.getBroker()) {
-                final var start = System.currentTimeMillis();
-                final var changed = broker.executeUpdate(sql, timeout, parameters.toArray());
-                logSqlRequest(sql, start, System.currentTimeMillis(), changed);
-                return changed;
-            } catch (final SQLException failure) {
-                error("executeUpdate", sql, failure);
-                throw failure;
-            } catch (final Exception failure) {
-                error("executeUpdate", sql, failure);
-                throw new SQLException("Database not available");
-            }
+            return executePreparedUpdate(sql, timeout, parameters);
         }
 
         /**

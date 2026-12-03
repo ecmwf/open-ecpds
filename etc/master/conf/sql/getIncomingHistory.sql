@@ -9,13 +9,19 @@
 ## Variable(s)
 ##
 #prompt "user;Which data user to monitor;%"
+#bind "user;STRING"
 #prompt "fromDate;From date;%;java.sql.Timestamp"
+#bind "fromDate;LONG"
 #prompt "toDate;To date;%;java.sql.Timestamp"
+#bind "toDate;LONG"
 #prompt "search;Search string;%"
-#prompt "sort; Column;%"
-#prompt "order; Ordering (Descending=2,Ascending=1);%"
+#bind "search;STRING"
+#prompt "sort; Column;%;%|0|1|2|3|4|5|8"
+#prompt "order; Ordering (Descending=2,Ascending=1);%;%|1|2"
 #prompt "start; Start column;%"
+#bind "start;INTEGER"
 #prompt "length; Column length;%"
+#bind "length;INTEGER"
 
 ##
 ## Request(s)
@@ -27,12 +33,12 @@ FROM
 	INCOMING_HISTORY
 WHERE
 #if ('$user' != '%')
-	INH_USER_NAME LIKE '$user' AND
+	INH_USER_NAME LIKE :user AND
 #fi
-	INH_START_TIME >= $fromDate AND
-	INH_START_TIME <= $toDate
+	INH_START_TIME >= :fromDate AND
+	INH_START_TIME <= :toDate
 #if ('$search' != '%')
-  AND INH_FILE_NAME like '%$search%'
+  AND INH_FILE_NAME like CONCAT('%', :search, '%')
 #fi
 #if ('$sort' == '0')
 	ORDER BY (INH_USER_NAME IS NULL), INH_USER_NAME
@@ -61,4 +67,4 @@ WHERE
 #if ('$order' == '2')
 	DESC
 #fi
-LIMIT $start,$length
+LIMIT :start,:length

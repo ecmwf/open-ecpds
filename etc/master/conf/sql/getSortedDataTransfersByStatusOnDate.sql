@@ -9,30 +9,53 @@
 ## Variable(s)
 ##
 #prompt "status;Which status;%"
-#prompt "datafile;Datafile;no"
+#bind "status;STRING"
+#prompt "datafile;Datafile;no;no|yes"
 #prompt "fileName;File Name;%"
+#bind "fileName;FRAGMENT"
 #prompt "source;Source;%"
+#bind "source;FRAGMENT"
 #prompt "ts;Time Step;%"
+#bind "ts;FRAGMENT"
 #prompt "priority;Priority;%"
+#bind "priority;FRAGMENT"
 #prompt "checksum;Checksum;%"
+#bind "checksum;FRAGMENT"
 #prompt "groupby;Group By;%"
+#bind "groupby;FRAGMENT"
 #prompt "identity;Identity;%"
+#bind "identity;FRAGMENT"
 #prompt "size;Size;%"
+#bind "size;FRAGMENT"
 #prompt "replicated;Replicated;%"
+#bind "replicated;FRAGMENT"
 #prompt "asap;Asap;%"
+#bind "asap;FRAGMENT"
 #prompt "event;Event;%"
+#bind "event;FRAGMENT"
 #prompt "deleted;Deleted;%"
+#bind "deleted;FRAGMENT"
 #prompt "expired;Expired;%"
+#bind "expired;FRAGMENT"
 #prompt "proxy;Proxy;%"
+#bind "proxy;FRAGMENT"
 #prompt "mover;Mover;%"
+#bind "mover;FRAGMENT"
 #prompt "method;Method;%"
+#bind "method;STRING"
 #prompt "fromDate;From date;%;java.sql.Timestamp"
+#bind "fromDate;LONG"
 #prompt "toDate;To date;%;java.sql.Timestamp"
-#prompt "sort;Column;%"
-#prompt "order;Ordering (Descending=2,Ascending=1);%"
+#bind "toDate;LONG"
+#prompt "sort;Column;%;%|0|1|2|3|4|5|6|7"
+#prompt "order;Ordering (Descending=2,Ascending=1);%;%|1|2"
 #prompt "start;Start column;%"
+#bind "start;INTEGER"
 #prompt "length;Column length;%"
-#prompt "type;Type;%"
+#bind "length;INTEGER"
+#prompt "type;Destination type list fragment;;"
+#bind "type;FRAGMENT"
+#prompt "typeFilter;Select by type filter;;java.lang.String"
 
 ##
 ## Request(s)
@@ -46,34 +69,34 @@ FROM
 	, DATA_FILE DF
 #fi
 WHERE
-  DAT_TIME_BASE >= '$fromDate'
-  AND DAT_TIME_BASE < '$toDate'
+  DAT_TIME_BASE >= :fromDate
+  AND DAT_TIME_BASE < :toDate
 #if $("$datafile" == "yes")
 	AND DT.DAF_ID = DF.DAF_ID
 #fi
-	$fileName
-	$source
-	$ts
-	$priority
-	$checksum
-	$groupby
-	$identity
-	$size
-	$replicated
-	$asap
-	$event
-	$deleted
-	$expired
-	$proxy
-	$mover
+	:fileName
+	:source
+	:ts
+	:priority
+	:checksum
+	:groupby
+	:identity
+	:size
+	:replicated
+	:asap
+	:event
+	:deleted
+	:expired
+	:proxy
+	:mover
 #if ('$method' != '')
-	AND HOS_NAME IN (SELECT HOS_NAME FROM HOST WHERE TME_NAME LIKE '$method')
+	AND HOS_NAME IN (SELECT HOS_NAME FROM HOST WHERE TME_NAME LIKE :method)
 #fi
 #if ('$status' != 'All')
-  AND STA_CODE = '$status'
+  AND STA_CODE = :status
 #fi
-#if ('$type' != '')
-  AND DES_NAME IN (SELECT DES_NAME FROM DESTINATION WHERE DES_TYPE in ($type))
+#if ('$typeFilter' != '')
+  AND DES_NAME IN (SELECT DES_NAME FROM DESTINATION WHERE DES_TYPE in (:type))
 #fi
 #if ('$sort' == '0')
 	ORDER BY DES_NAME
@@ -105,4 +128,4 @@ WHERE
 #if ('$order' == '2')
 	DESC
 #fi
-LIMIT $start,$length
+LIMIT :start,:length

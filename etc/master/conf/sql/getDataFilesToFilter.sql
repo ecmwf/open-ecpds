@@ -9,7 +9,9 @@
 ## Variable(s)
 ##
 #prompt "currentTimeMillis;Current Time in Milliseconds;;long"
+#bind "currentTimeMillis;LONG"
 #prompt "limit;Limit;%;int"
+#bind "limit;INTEGER"
 
 ##
 ## Request(s)
@@ -49,7 +51,7 @@ WHERE
             df.DAF_FILTER_NAME IS NULL
             AND (
                 df.DAF_FILTER_TIME IS NULL
-                OR ($currentTimeMillis - df.DAF_FILTER_TIME) > 1800000
+                OR (:currentTimeMillis - df.DAF_FILTER_TIME) > 1800000
             )
         )
         OR df.DAF_FILTER_NAME <> d.DES_FILTER_NAME
@@ -59,4 +61,4 @@ ORDER BY
     dt.DAT_PRIORITY ASC,
     dt.DAT_QUEUE_TIME ASC,
     dt.DAT_ID ASC
-LIMIT $limit;
+LIMIT :limit;

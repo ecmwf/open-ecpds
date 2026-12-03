@@ -121,7 +121,54 @@ public abstract class ScriptFile {
         return result.toString();
     }
 
-    private record Request(String sql, int timeout, List<Object> parameters, boolean bound) {
+    private static String evaluateBoundConditions(final String source, final Map<String, ?> values) throws IOException {
+        final var result = new StringBuilder();
+        final var comparison = Pattern
+                .compile("^\\s*(['\"]?)\\$([A-Za-z][A-Za-z0-9_]*)\\1\\s*(==|!=)\\s*(?:(['\"])(.*?)\\4|([^\\s]+))\\s*$");
+        final var startsWith = Pattern
+                .compile("^\\s*(['\"])\\$([A-Za-z][A-Za-z0-9_]*)\\1\\.startsWith\\((['\"])(.*?)\\3\\)\\s*$");
+        for (final var line : source.split("\n", -1)) {
+            if (!line.startsWith("#if")) {
+                result.append(line).append('\n');
+                continue;
+            }
+            final int open = line.indexOf('(');
+            final int close = line.lastIndexOf(')');
+            if (open < 0 || close <= open)
+                throw new IOException("Malformed SQL condition");
+            final var expression = line.substring(open + 1, close);
+            boolean matched = false;
+            for (final var clause : expression.split("\\|\\|", -1)) {
+                var match = comparison.matcher(clause);
+                final String name;
+                final boolean condition;
+                if (match.matches()) {
+                    name = match.group(2);
+                    if (!values.containsKey(name))
+                        throw new IOException("Missing SQL condition parameter: " + name);
+                    final var value = values.get(name);
+                    final var expected = match.group(4) == null ? match.group(6) : match.group(5);
+                    final boolean equal = java.util.Objects.equals(value == null ? null : value.toString(), expected);
+                    condition = "==".equals(match.group(3)) ? equal : !equal;
+                } else {
+                    match = startsWith.matcher(clause);
+                    if (!match.matches())
+                        throw new IOException("Unsupported bound SQL condition");
+                    name = match.group(2);
+                    if (!values.containsKey(name))
+                        throw new IOException("Missing SQL condition parameter: " + name);
+                    final var value = values.get(name);
+                    condition = value != null && value.toString().startsWith(match.group(4));
+                }
+                matched |= condition;
+            }
+            result.append(matched ? "#if (true == true)\n" : "#if (true == false)\n");
+        }
+        return result.toString();
+    }
+
+    private record Request(String sql, int timeout, List<Object> parameters, boolean bound,
+            List<SQLBindings.Prepared> statements) {
     }
 
     final Set<String> bindingNames(final String menu, final String group, final String name) throws IOException {
@@ -150,7 +197,7 @@ public abstract class ScriptFile {
 
     final Broker.PreparedQuery prepare(final Broker.Transaction transaction, final String menu, final String name,
             final Map<String, ?> values) throws SQLException, IOException {
-        final var request = executeRequest(values, transactionScript(menu, name));
+        final var request = executeRequest(values, transactionScript(menu, name), false);
         if (request == null) {
             throw new SQLException("Database script was not approved: " + name);
         }
@@ -166,7 +213,7 @@ public abstract class ScriptFile {
         final var parameters = new ArrayList<Object[]>(rows.size());
         Request first = null;
         for (final var values : rows) {
-            final var request = executeRequest(values, script);
+            final var request = executeRequest(values, script, false);
             if (request == null || first != null && !first.sql().equals(request.sql())) {
                 throw new IOException("Batch SQL requests must have the same approved statement");
             }
@@ -392,7 +439,8 @@ public abstract class ScriptFile {
      * @throws IOException
      *             Signals that an I/O exception has occurred.
      */
-    private final Request executeRequest(final Map<String, ?> supplied, final String request) throws IOException {
+    private final Request executeRequest(final Map<String, ?> supplied, final String request, final boolean multi)
+            throws IOException {
         final var declarations = SQLBindings.declarations(request);
         final Map<String, Object> values = new HashMap<>();
         if (supplied != null) {
@@ -413,7 +461,7 @@ public abstract class ScriptFile {
         // Introduce default parameters
         final var now = System.currentTimeMillis();
         final var currentTimeMillis = values.get("currentTimeMillis");
-        if (currentTimeMillis == null) {
+        if (!values.containsKey("currentTimeMillis")) {
             values.put("currentTimeMillis", String.valueOf(now));
         }
         final var dis = new BufferedReader(new StringReader(request));
@@ -477,6 +525,12 @@ public abstract class ScriptFile {
                                         }
                                         contents.put(parameter, value);
                                     }
+                                    if (token.hasMoreTokens()) {
+                                        final var choices = token.nextToken();
+                                        if (choices.indexOf('|') >= 0) {
+                                            options.put(parameter, choices.split("\\|", -1));
+                                        }
+                                    }
                                 }
                             }
                             continue;
@@ -499,8 +553,11 @@ public abstract class ScriptFile {
             if (Collections.frequency(keys, binding) != 1) {
                 throw new IOException("A bound parameter needs exactly one #prompt: " + binding);
             }
-            if (Pattern.compile("\\$" + Pattern.quote(binding) + "\\b").matcher(sql).find()) {
-                throw new IOException("Use :" + binding + " for a bound value, not template substitution");
+            for (final var sourceLine : sql.toString().split("\n")) {
+                if (!sourceLine.startsWith("#if") && !sourceLine.startsWith("#else")
+                        && Pattern.compile("\\$" + Pattern.quote(binding) + "\\b").matcher(sourceLine).find()) {
+                    throw new IOException("Use :" + binding + " for a bound value, not template substitution");
+                }
             }
         }
         if (sql.length() > 0) {
@@ -519,11 +576,15 @@ public abstract class ScriptFile {
                         question = evalString(question, "$" + key, value);
                     }
                 }
-                if (!declarations.isEmpty() && !options.containsKey(parameter)) {
+                final boolean inSql = java.util.Arrays.stream(sql.toString().split("\n"))
+                        .anyMatch(item -> !item.startsWith("#")
+                                && Pattern.compile("\\$" + Pattern.quote(parameter) + "\\b").matcher(item).find());
+                if (!declarations.isEmpty() && inSql && !options.containsKey(parameter)) {
                     throw new IOException("SQL structure parameters require explicit choices: " + parameter);
                 }
                 final Object value = !declarations.isEmpty() && supplied != null
-                        ? values.getOrDefault(parameter, options.get(parameter)[0])
+                        ? values.getOrDefault(parameter,
+                                options.containsKey(parameter) ? options.get(parameter)[0] : null)
                         : options.containsKey(parameter)
                                 ? getValue(values, parameter, question, options.get(parameter),
                                         options.get(parameter)[0])
@@ -532,13 +593,34 @@ public abstract class ScriptFile {
                     return null;
                 }
                 resolved.put(parameter, value.toString());
-                if (!declarations.isEmpty()
+                if (options.containsKey(parameter)
                         && !java.util.Arrays.asList(options.get(parameter)).contains(value.toString())) {
                     throw new IOException("Invalid SQL structure choice: " + parameter);
                 }
             }
             // process sql - #if - #else - #fi
-            final var eval = evalQuery(substituteParameters(sql.toString(), resolved));
+            final String eval;
+            if (declarations.isEmpty()) {
+                eval = evalQuery(substituteParameters(sql.toString(), resolved));
+            } else {
+                final Map<String, Object> conditions = new HashMap<>(resolved);
+                for (final var binding : declarations.keySet()) {
+                    if (values.containsKey(binding)) {
+                        conditions.put(binding, values.get(binding));
+                    } else if (supplied == null
+                            && Pattern.compile("\\$" + Pattern.quote(binding) + "\\b").matcher(sql).find()) {
+                        final var choices = options.get(binding);
+                        final var fallback = choices == null ? contents.get(binding) : choices[0];
+                        final var value = getValue(binding, params.get(binding), choices, fallback);
+                        if (value == null)
+                            return null;
+                        final var converted = SQLBindings.promptedValue(declarations.get(binding), binding, value);
+                        values.put(binding, converted);
+                        conditions.put(binding, converted);
+                    }
+                }
+                eval = evalQuery(substituteParameters(evaluateBoundConditions(sql.toString(), conditions), resolved));
+            }
             sql.setLength(0);
             sql.append(eval);
             showHelp(sql.toString(), help.toString());
@@ -548,32 +630,46 @@ public abstract class ScriptFile {
                 return null;
             }
             if (declarations.isEmpty()) {
-                return new Request(sql.toString(), timeout, List.of(), false);
+                return new Request(sql.toString(), timeout, List.of(), false, List.of());
             }
-            final var query = SQLBindings.compile(sql.toString(), declarations);
+            final var sources = SQLBindings.splitStatements(sql.toString());
+            if (!multi && sources.size() != 1) {
+                throw new IOException("Bound SQL requests must contain one statement");
+            }
             final Map<String, Object> bound = new HashMap<>();
-            for (final var parameter : query.names()) {
-                if (bound.containsKey(parameter)) {
-                    continue;
-                }
-                if (values.containsKey(parameter)) {
-                    bound.put(parameter, values.get(parameter));
-                    continue;
-                }
-                final var choices = options.get(parameter);
-                final var fallback = choices == null ? contents.get(parameter) : choices[0];
-                final var value = getValue(parameter, params.get(parameter), choices, fallback);
-                if (value == null) {
-                    if (supplied == null) {
-                        return null;
+            for (final var source : sources)
+                for (final var parameter : SQLBindings.compile(source, declarations).names()) {
+                    if (bound.containsKey(parameter)) {
+                        continue;
                     }
-                    if (fallback == null) {
+                    if (values.containsKey(parameter)) {
+                        bound.put(parameter, values.get(parameter));
+                        continue;
+                    }
+                    if (supplied != null) {
                         throw new IOException("Missing bound SQL parameter: " + parameter);
                     }
+                    final var choices = options.get(parameter);
+                    final var fallback = choices == null ? contents.get(parameter) : choices[0];
+                    final var value = getValue(parameter, params.get(parameter), choices, fallback);
+                    if (value == null) {
+                        if (supplied == null) {
+                            return null;
+                        }
+                        if (fallback == null) {
+                            throw new IOException("Missing bound SQL parameter: " + parameter);
+                        }
+                    }
+                    bound.put(parameter, SQLBindings.promptedValue(declarations.get(parameter), parameter,
+                            value == null ? fallback : value));
                 }
-                bound.put(parameter, value == null ? fallback : value);
-            }
-            return new Request(query.sql(), timeout, query.arguments(declarations, bound), true);
+            final List<SQLBindings.Prepared> statements = new ArrayList<>();
+            for (final var source : sources)
+                statements.add(SQLBindings.prepare(source, declarations, bound));
+            if (statements.isEmpty())
+                return null;
+            final var first = statements.get(0);
+            return new Request(first.sql(), timeout, first.parameters(), true, List.copyOf(statements));
         }
         return null;
     }
@@ -599,7 +695,7 @@ public abstract class ScriptFile {
      */
     public DBResultSet executeQuery(final String menu, final String group, final String name,
             final Map<String, ?> values) throws SQLException, IOException {
-        final var request = executeRequest(values, getScriptContent(menu, group, name));
+        final var request = executeRequest(values, getScriptContent(menu, group, name), false);
         return request == null ? null
                 : request.bound() ? executeQuery(request.sql(), request.timeout(), request.parameters())
                         : executeQuery(request.sql(), request.timeout());
@@ -631,7 +727,7 @@ public abstract class ScriptFile {
     public <T extends DataBaseObject> DBIterator<T> executeQuery(final String menu, final String group,
             final String name, final Class<T> resultClass, final Map<String, ?> values)
             throws SQLException, IOException {
-        final var request = executeRequest(values, getScriptContent(menu, group, name));
+        final var request = executeRequest(values, getScriptContent(menu, group, name), false);
         return request == null ? null
                 : request.bound() ? executeQuery(resultClass, request.sql(), request.timeout(), request.parameters())
                         : executeQuery(resultClass, request.sql(), request.timeout());
@@ -755,10 +851,16 @@ public abstract class ScriptFile {
      */
     public int executeUpdate(final String menu, final String group, final String name, final Map<String, ?> values)
             throws SQLException, IOException {
-        final var request = executeRequest(values, getScriptContent(menu, group, name));
-        return request == null ? 0
-                : request.bound() ? executeUpdate(request.sql(), request.timeout(), request.parameters())
-                        : executeUpdate(request.sql(), request.timeout());
+        final var request = executeRequest(values, getScriptContent(menu, group, name), true);
+        if (request == null)
+            return 0;
+        if (!request.bound())
+            return executeUpdate(request.sql(), request.timeout());
+        int changed = 0;
+        for (final var statement : request.statements()) {
+            changed += executeUpdate(statement.sql(), request.timeout(), statement.parameters());
+        }
+        return changed;
     }
 
     /**

@@ -9,6 +9,7 @@
 ## Variable(s)
 ##
 #prompt "retentionHours;Number of hours to look back;168"
+#bind "retentionHours;STRING"
 
 ##
 ## Request(s)
@@ -19,5 +20,5 @@ SELECT
   PBS_UPLOAD_BYTES   AS PBS_UPLOAD_BYTES,
   PBS_DOWNLOAD_BYTES AS PBS_DOWNLOAD_BYTES
 FROM PORTAL_BYTES_SNAPSHOT
-WHERE PBS_MINUTE >= DATE_SUB(NOW(), INTERVAL '$retentionHours' HOUR)
+WHERE PBS_MINUTE >= DATE_SUB(NOW(), INTERVAL :retentionHours HOUR)
 ORDER BY PBS_USER ASC, PBS_MINUTE ASC

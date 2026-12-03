@@ -9,7 +9,9 @@
 ## Variable(s)
 ##
 #prompt "currentTimeMillis;Current Time in Milliseconds;;long"
+#bind "currentTimeMillis;LONG"
 #prompt "limit;Limit;%;int"
+#bind "limit;INTEGER"
 
 ##
 ## Request(s)
@@ -32,12 +34,12 @@ WHERE
       AND TS.TRS_ACTIVE = 1
   )
   AND DT.DAT_REPLICATED = 1
-  AND DT.DAT_EXPIRY_TIME > $currentTimeMillis
+  AND DT.DAT_EXPIRY_TIME > :currentTimeMillis
   AND DT.HOS_NAME_BACKUP IS NULL
   AND DT.STA_CODE IN ('WAIT','RETR','HOLD','DONE')
   AND (
         DT.DAT_BACKUP_TIME IS NULL
-        OR DT.DAT_BACKUP_TIME < ($currentTimeMillis - 1800000)
+        OR DT.DAT_BACKUP_TIME < (:currentTimeMillis - 1800000)
       )
   AND DF.DAF_FILE_SYSTEM IS NOT NULL
   AND DF.DAF_DELETED = 0
@@ -46,4 +48,4 @@ ORDER BY
   DT.DAT_GROUP_BY ASC,
   DT.DAT_QUEUE_TIME ASC,
   DT.DAT_ID ASC
-LIMIT $limit;
+LIMIT :limit;

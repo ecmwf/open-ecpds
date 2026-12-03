@@ -27,6 +27,8 @@
 		<maven.compiler.source>25</maven.compiler.source>
 		<java.home>${env.JAVA_HOME}</java.home>
 		<graalvm.version>25.0.5.1</graalvm.version>
+		<hibernate.version>7.4.17.Final</hibernate.version>
+		<hikaricp.version>7.0.2</hikaricp.version>
 		<packager.id>syi</packager.id>
 		<packager.name>Laurent Gougeon</packager.name>
 		<packager.email>laurent.gougeon@ecmwf.int</packager.email>
@@ -75,6 +77,16 @@
 	     Actual dependencies are declared in ecpds-core. -->
 	<dependencyManagement>
 		<dependencies>
+			<dependency>
+				<groupId>javax.cache</groupId>
+				<artifactId>cache-api</artifactId>
+				<version>1.1.1</version>
+			</dependency>
+			<dependency>
+				<groupId>jakarta.xml.bind</groupId>
+				<artifactId>jakarta.xml.bind-api</artifactId>
+				<version>4.0.4</version>
+			</dependency>
 			<dependency>
 				<groupId>io.opentelemetry</groupId>
 				<artifactId>opentelemetry-bom</artifactId>
@@ -648,22 +660,22 @@
 				<dependency>
 					<groupId>org.hibernate.orm</groupId>
 					<artifactId>hibernate-core</artifactId>
-					<version>7.0.4.Final</version>
+					<version>${hibernate.version}</version>
 				</dependency>
 				<dependency>
 					<groupId>org.hibernate.orm</groupId>
 					<artifactId>hibernate-jcache</artifactId>
-					<version>7.0.4.Final</version>
+					<version>${hibernate.version}</version>
 				</dependency>
 				<dependency>
 					<groupId>org.hibernate.orm</groupId>
 					<artifactId>hibernate-hikaricp</artifactId>
-					<version>7.0.4.Final</version>
+					<version>${hibernate.version}</version>
 				</dependency>
 				<dependency>
 					<groupId>com.zaxxer</groupId>
 					<artifactId>HikariCP</artifactId>
-					<version>6.3.0</version>
+					<version>${hikaricp.version}</version>
 				</dependency>
 				<dependency>
 					<groupId>org.mariadb.jdbc</groupId>
