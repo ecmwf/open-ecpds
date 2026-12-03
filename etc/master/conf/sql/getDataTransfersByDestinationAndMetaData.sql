@@ -9,10 +9,15 @@
 ## Variable(s)
 ##
 #prompt "from;From which date;%;java.sql.Timestamp"
+#bind "from;LONG"
 #prompt "to;To which date;%;java.sql.Timestamp"
+#bind "to;LONG"
 #prompt "destination;Destination;%"
+#bind "destination;STRING"
 #prompt "metaStream;MetaStream;%"
+#bind "metaStream;STRING"
 #prompt "metaTime;metaTime;%"
+#bind "metaTime;STRING"
 
 ##
 ## Request(s)
@@ -26,10 +31,10 @@ WHERE
   DAT.DAF_ID = DAF.DAF_ID
   AND (NOT (DAT_DELETED<>0))
   AND NOT (STA_CODE = 'DONE' OR STA_CODE = 'HOLD')
-  AND DAT.DES_NAME = '$destination'
-  AND DAF_TIME_BASE >= '$from'
-  AND DAF_TIME_BASE < '$to'
-  AND DAF_META_TIME = '$metaTime'
-  AND DAF_META_STREAM = '$metaStream'
+  AND DAT.DES_NAME = :destination
+  AND DAF_TIME_BASE >= :from
+  AND DAF_TIME_BASE < :to
+  AND DAF_META_TIME = :metaTime
+  AND DAF_META_STREAM = :metaStream
   AND NOT DAF.MOV_ID is NULL
   AND NOT DAT.MOV_ID is NULL

@@ -9,7 +9,9 @@
 ## Variable(s)
 ##
 #prompt "fromDate;From date;%;java.sql.Timestamp"
+#bind "fromDate;LONG"
 #prompt "toDate;To date;%;java.sql.Timestamp"
+#bind "toDate;LONG"
 
 ##
 ## Request(s)
@@ -22,8 +24,8 @@ FROM
 WHERE
   DAT.STA_CODE != 'HOLD'
   AND DAT_TIME_BASE != '-1'
-  AND DAT_TIME_BASE >= '$fromDate'
-  AND DAT_TIME_BASE < '$toDate'
+  AND DAT_TIME_BASE >= :fromDate
+  AND DAT_TIME_BASE < :toDate
   AND NOT DAT_DELETED<>0
   AND DAT.DES_NAME = DES.DES_NAME
   AND DES_MONITOR<>0

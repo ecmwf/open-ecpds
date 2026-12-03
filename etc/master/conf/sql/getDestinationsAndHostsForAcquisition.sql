@@ -9,8 +9,11 @@
 ## Variable(s)
 ##
 #prompt "currentTimeMillis;Current Time in Milliseconds;;long"
+#bind "currentTimeMillis;LONG"
 #prompt "type;Host type;%"
+#bind "type;STRING"
 #prompt "limit;Limit;%;int"
+#bind "limit;INTEGER"
 
 ##
 ## Request(s)
@@ -29,7 +32,7 @@ WHERE
   AND NOT (D.STA_CODE = 'STOP')
   AND NOT (D.STA_CODE = 'INIT')
   AND NOT (D.STA_CODE = 'FAIL')
-  AND HOS_TYPE = '$type'
-  AND (HOU_ACQUISITION_TIME IS NULL OR ($currentTimeMillis - HOU_ACQUISITION_TIME) > HOS_ACQUISITION_FREQUENCY)
+  AND HOS_TYPE = :type
+  AND (HOU_ACQUISITION_TIME IS NULL OR (:currentTimeMillis - HOU_ACQUISITION_TIME) > HOS_ACQUISITION_FREQUENCY)
 ORDER BY A.DES_NAME, A.ASO_PRIORITY ASC
-LIMIT $limit
+LIMIT :limit

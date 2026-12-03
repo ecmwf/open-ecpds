@@ -129,10 +129,10 @@ capture tool itself does not insert statistics, upload files or modify accounts.
 ## Database requests
 
 Keep application SQL in `etc/master/conf/sql` and execute it through
-`ECpdsBase`/`DataBase` and Broker. Both typed bindings and `$parameter`
-templates are supported.
+`ECpdsBase`/`DataBase` and Broker. Bind application values; reserve templates
+for fixed conditional clauses and explicitly allowed structural choices.
 
-For new value parameters, keep the normal prompt declaration, add its binding
+For value parameters, keep the normal prompt declaration, add its binding
 type, and use an **unquoted** `:name` placeholder:
 
 ```sql
@@ -150,7 +150,7 @@ SELECT :host
 are matched by name, not Java argument order. Placeholders inside SQL quoted
 strings, identifiers and ordinary comments are left alone.
 
-Supported binding types are `STRING`, `LONG`, `INTEGER`, `BOOLEAN`, `DECIMAL`,
+Scalar binding types are `STRING`, `LONG`, `INTEGER`, `BOOLEAN`, `DECIMAL`,
 `TIMESTAMP`, `DATE` and `TIME`. Types are checked before execution; boolean text
 accepts `true`, `false`, `1` and `0`. Typed-map callers can supply Java `null` for
 SQL `NULL`; the string `"null"` is not a null marker.
@@ -159,23 +159,43 @@ Database-layer methods can use the normal `executeSelect`, `executeQuery` and
 `executeUpdate` APIs with a map of raw values, for example
 `Map.of("host", hostId)`. Existing `String[]` arguments such as
 `new String[] { "host=" + hostId }` also work. Do not SQL-escape bound values.
-Requests using `$parameter` retain their escaping and substitution behavior.
+Pass collections through `STRING_LIST` or `LONG_LIST` bindings for `IN` predicates;
+elements become individual placeholders, not a comma-joined SQL expression.
+Each list accepts 1-1,000 elements. Larger inputs need bounded read batches or
+composed bound-list fragments; do not truncate them or independently batch
+`NOT IN` deletions, which would change exclusion semantics.
+Handle empty-list inclusion and exclusion deliberately in the query or caller.
+Interactive list prompts accept JSON arrays, such as `[1,2]` or `["a,b","c"]`;
+numeric lists also accept comma-separated integers. Programmatic callers supply
+collections or arrays.
+Valid punctuation, newlines and Unicode remain data. Binding does not replace
+domain validation, length limits, authorization or database constraints.
+Bound `LIKE` patterns retain their `%` and `_` wildcard meaning.
 
 For dependent operations, use `DataBase.scriptTransaction` and its named-map
 `prepare`/`executeBatch` operations so all statements share one Broker
 transaction. A standalone `FOR UPDATE` request does **not** make a later,
 separate request atomic with it.
 
-SQL identifiers, sort directions and fragments cannot be bound as values.
+SQL identifiers and sort directions cannot be bound as scalar values.
 If a bound request also needs `$parameter` structural substitution, declare
 explicit `#prompt` choices and keep those choices in the SQL file; other values
-are rejected. Existing conditional directives still work, and bindings in an
-inactive branch do not require values.
+are rejected. Conditional directives can inspect bound values without inserting
+them into SQL. Bindings in an inactive branch do not require values.
 
-Bound requests contain one SQL statement; they do not use the
-semicolon-splitting, `LOOP`, `CHUNK`, or executable-comment mechanisms. Use an
-explicit count request for bound pagination when found-row emulation is enabled.
-Native MariaDB `SQL_CALC_FOUND_ROWS` and pagination without bindings are supported.
+Database-generated `FRAGMENT` bindings carry fixed, validated clauses and their
+own bound arguments. They are for the database layer's search grammar, not
+arbitrary caller-supplied SQL strings. They are programmatic-only: raw console
+text is rejected. Use the application's search/filter interfaces for these
+requests rather than supplying SQL clauses.
+
+Bound reads and transaction-prepared requests contain one SQL statement.
+Standalone maintenance updates can compose separately prepared statements and
+use `LOOP`/`CHUNK` while preserving their per-operation transaction boundaries.
+Semicolons inside bound data never split statements. Executable SQL comments
+are not accepted by the binding compiler.
+Native and emulated found-row counting support bound pagination, preserving
+the query arguments separately from its limit and offset.
 
 ## Suggested contribution workflow
 

@@ -9,7 +9,8 @@
 ## Variable(s)
 ##
 #prompt "datafile; DataFile%"
-#prompt "includeDeleted;Include the deleted DataTransfers?;%;java.lang.String"
+#bind "datafile;LONG"
+#prompt "includeDeleted;Include the deleted DataTransfers?;%;%|false|true"
 
 ##
 ## Request(s)
@@ -18,7 +19,7 @@ SELECT DATA_TRANSFER.*
 FROM 
   DATA_TRANSFER
 WHERE
-  DATA_TRANSFER.DAF_ID= '$datafile'
+  DATA_TRANSFER.DAF_ID= :datafile
 #if ('$includeDeleted' == 'false')
   AND DAT_DELETED = 0
 #fi

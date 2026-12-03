@@ -9,6 +9,7 @@
 ## Variable(s)
 ##
 #prompt "destination;Destination name;%"
+#bind "destination;STRING"
 
 ##
 ## Request(s)
@@ -18,7 +19,7 @@ FROM
   DATA_TRANSFER DAT
 WHERE
   (NOT (DAT_DELETED<>0)) AND
-  DAT.DES_NAME='$destination' AND (
+  DAT.DES_NAME=:destination AND (
     (DAT.STA_CODE = 'WAIT' AND DAT.DAT_START_COUNT > 0)
     OR (DAT.STA_CODE = 'RETR' AND DAT.DAT_USER_STATUS IS NULL AND
       (DAT.DAT_COMMENT LIKE 'Requeued by scheduler%' OR

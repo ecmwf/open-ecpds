@@ -9,6 +9,7 @@
 ## Variable(s)
 ##
 #prompt "dataFileId;Which DataFile;%"
+#bind "dataFileId;LONG"
 
 ##
 ## Request(s)
@@ -24,7 +25,7 @@ WHERE
     WHERE
       TRANSFER_SERVER.TRS_NAME = DATA_TRANSFER.TRS_NAME_ORIGINAL
       AND DATA_TRANSFER.DAF_ID = DATA_FILE.DAF_ID
-      AND DATA_FILE.DAF_ID ='$dataFileId'
+      AND DATA_FILE.DAF_ID =:dataFileId
 )
 ORDER BY
   TRS_NAME

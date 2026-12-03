@@ -8,7 +8,7 @@
 ##
 ## Variable(s)
 ##
-#prompt "monitored;Select monitored Destinations;%"
+#prompt "monitored;Select monitored Destinations;%;%|true|false"
 
 ##
 ## Request(s)

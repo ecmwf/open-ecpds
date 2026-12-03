@@ -9,6 +9,7 @@
 ## Variable(s)
 ##
 #prompt "name; Metadata name;%"
+#bind "name;STRING"
 
 ##
 ## Request(s)
@@ -19,5 +20,5 @@ FROM
 WHERE 
   DAT.DAF_ID=DAF.DAF_ID AND
   VAL.DAF_ID=DAT.DAF_ID AND
-  VAL.MEA_NAME='$name'
+  VAL.MEA_NAME=:name
 GROUP BY VAL.MEV_VALUE, DAT.DES_NAME

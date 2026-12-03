@@ -127,6 +127,21 @@
 							<goal>run</goal>
 						</goals>
 					</execution>
+					<execution>
+						<id>clear-obsolete-orm-dependencies</id>
+						<phase>prepare-package</phase>
+						<configuration>
+							<target>
+								<delete>
+									<fileset dir="${project.basedir}/../lib" erroronmissingdir="false"
+										includes="hibernate-core-*.jar,hibernate-jcache-*.jar,hibernate-hikaricp-*.jar,hibernate-models-*.jar,HikariCP-*.jar,byte-buddy-*.jar,jakarta.xml.bind-api-*.jar,jaxb-runtime-*.jar,jaxb-core-*.jar,txw2-*.jar,cache-api-*.jar" />
+								</delete>
+							</target>
+						</configuration>
+						<goals>
+							<goal>run</goal>
+						</goals>
+					</execution>
 				</executions>
 			</plugin>
 			<!-- Generate ECtrans options documentation. -->
@@ -719,22 +734,22 @@
 		<dependency>
 			<groupId>org.hibernate.orm</groupId>
 			<artifactId>hibernate-core</artifactId>
-			<version>7.0.4.Final</version>
+			<version>${hibernate.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.hibernate.orm</groupId>
 			<artifactId>hibernate-jcache</artifactId>
-			<version>7.0.4.Final</version>
+			<version>${hibernate.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.hibernate.orm</groupId>
 			<artifactId>hibernate-hikaricp</artifactId>
-			<version>7.0.4.Final</version>
+			<version>${hibernate.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>com.zaxxer</groupId>
 			<artifactId>HikariCP</artifactId>
-			<version>6.3.0</version>
+			<version>${hikaricp.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>org.mariadb.jdbc</groupId>

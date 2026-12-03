@@ -231,7 +231,7 @@ final class BrokerHibernate implements Broker {
                     for (final var row : parameters) {
                         statement.clearParameters();
                         for (var i = 0; i < row.length; i++) {
-                            statement.setObject(i + 1, row[i]);
+                            bindJdbc(statement, i + 1, row[i]);
                         }
                         statement.addBatch();
                     }
@@ -312,12 +312,22 @@ final class BrokerHibernate implements Broker {
         try {
             statement.setQueryTimeout(timeout < 0 ? 5 : timeout);
             for (var i = 0; i < parameters.length; i++) {
-                statement.setObject(i + 1, parameters[i]);
+                bindJdbc(statement, i + 1, parameters[i]);
             }
+
             return statement;
         } catch (final SQLException failure) {
             statement.close();
             throw failure;
+        }
+    }
+
+    private static void bindJdbc(final PreparedStatement statement, final int position, final Object value)
+            throws SQLException {
+        if (value instanceof SQLBindings.TypedNull typed) {
+            statement.setNull(position, typed.jdbcType());
+        } else {
+            statement.setObject(position, value);
         }
     }
 
@@ -582,7 +592,11 @@ final class BrokerHibernate implements Broker {
                 }
             });
         } catch (final Exception e) {
-            _log.error("executeQuery: {}", sql, e);
+            if (parameters.length == 0) {
+                _log.error("executeQuery: {}", sql, e);
+            } else {
+                _log.error("Bound executeQuery failed");
+            }
             throw new BrokerException(e);
         }
     }
@@ -613,7 +627,7 @@ final class BrokerHibernate implements Broker {
                 if (timeout >= 0)
                     ps.setQueryTimeout(timeout);
                 for (var i = 0; i < parameters.length; i++) {
-                    ps.setObject(i + 1, parameters[i]);
+                    bindJdbc(ps, i + 1, parameters[i]);
                 }
                 return new CloseableResultSetWrapper(ps, ps.executeQuery());
             } catch (final Exception ex) {
@@ -696,7 +710,11 @@ final class BrokerHibernate implements Broker {
             if (startTransaction && tx.isActive()) {
                 tx.rollback();
             }
-            _log.error("executeUpdate: {}", sql, e);
+            if (parameters.length == 0) {
+                _log.error("executeUpdate: {}", sql, e);
+            } else {
+                _log.error("Bound executeUpdate failed");
+            }
             if (e instanceof final SQLException se) {
                 throw se;
             }
@@ -832,7 +850,11 @@ final class BrokerHibernate implements Broker {
         try {
             final NativeQuery<T> query = session.createNativeQuery(sql, target);
             for (var i = 0; i < parameters.length; i++) {
-                query.setParameter(i + 1, parameters[i]);
+                if (parameters[i] instanceof SQLBindings.TypedNull typed) {
+                    query.setParameter(i + 1, null, typed.javaType());
+                } else {
+                    query.setParameter(i + 1, parameters[i]);
+                }
             }
             if (timeout >= 0)
                 query.setTimeout(timeout);
@@ -878,7 +900,11 @@ final class BrokerHibernate implements Broker {
                 }
             }
 
-            _log.error("getIterator: {} -> {}", target.getName(), sql, e);
+            if (parameters.length == 0) {
+                _log.error("getIterator: {} -> {}", target.getName(), sql, e);
+            } else {
+                _log.error("Bound getIterator failed: {}", target.getName());
+            }
             throw new BrokerException("Unable to retrieve data");
         }
     }
@@ -1192,7 +1218,7 @@ final class BrokerHibernate implements Broker {
         final var updateable = mapping.getPropertyUpdateability();
         final var types = mapping.getPropertyTypes();
         for (var i = 0; i < updateable.length; i++) {
-            if (!updateable[i] || mapping.isVersioned() && i == mapping.getVersionProperty()) {
+            if (!updateable[i] || mapping.isVersioned() && i == mapping.getVersionPropertyIndex()) {
                 continue;
             }
             final var localChanged = !types[i].isEqual(local[i], base[i], factory);
@@ -1216,7 +1242,7 @@ final class BrokerHibernate implements Broker {
         final var updateable = mapping.getPropertyUpdateability();
         final var types = mapping.getPropertyTypes();
         for (var i = 0; i < updateable.length; i++) {
-            if (updateable[i] && (!mapping.isVersioned() || i != mapping.getVersionProperty())
+            if (updateable[i] && (!mapping.isVersioned() || i != mapping.getVersionPropertyIndex())
                     && !types[i].isEqual(before[i], snapshot[i], factory)) {
                 return false;
             }

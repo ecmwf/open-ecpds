@@ -9,6 +9,7 @@
 ## Variable(s)
 ##
 #prompt "currentTimeMillis;Current Time in Milliseconds;;long"
+#bind "currentTimeMillis;LONG"
 #prompt "limit;Limit;%;int"
 
 ##
@@ -35,12 +36,12 @@ FROM (
   WHERE
     DT.STA_CODE = 'SCHE'
     AND DT.DAT_DELETED = 0
-    AND DT.DAT_EXPIRY_TIME > $currentTimeMillis
+    AND DT.DAT_EXPIRY_TIME > :currentTimeMillis
     AND DT.DAT_GROUP_BY IS NOT NULL
     AND (
           DT.DAT_REPLICATE_TIME IS NULL
           OR DT.DAT_REPLICATE_COUNT < 3
-          OR DT.DAT_REPLICATE_TIME < ($currentTimeMillis - 180000)
+          OR DT.DAT_REPLICATE_TIME < (:currentTimeMillis - 180000)
         )
     AND DF.HOS_NAME_FOR_ACQUISITION IS NOT NULL
     AND DF.DAF_DOWNLOADED = 0

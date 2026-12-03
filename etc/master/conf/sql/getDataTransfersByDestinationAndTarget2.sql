@@ -9,11 +9,14 @@
 ## Variable(s)
 ##
 #prompt "destination;Destination name;%"
+#bind "destination;STRING"
 #prompt "target;Target name;%"
+#bind "target;STRING"
 #prompt "currentTimeMillis;Current Time in Milliseconds;;long"
-#prompt "runnable;Can this transfer be queued?;%;java.lang.String"
-#prompt "sort; Column (1=DAT_SIZE,2=DAT_TARGET,3=DAT_SCHEDULED_TIME);%"
-#prompt "order; Ordering (Descending=2,Ascending=1);%"
+#bind "currentTimeMillis;LONG"
+#prompt "runnable;Can this transfer be queued?;%;%|true|false"
+#prompt "sort; Column (1=DAT_SIZE,2=DAT_TARGET,3=DAT_SCHEDULED_TIME);%;%|1|2|3"
+#prompt "order; Ordering (Descending=2,Ascending=1);%;%|1|2"
 
 ##
 ## Request(s)
@@ -24,13 +27,13 @@ FROM
   DATA_TRANSFER DAT USE INDEX(listIndex)
   LEFT JOIN DATA_FILE DAF ON DAF.DAF_ID = DAT.DAF_ID
 WHERE
-  DAT.DES_NAME = '$destination'
+  DAT.DES_NAME = :destination
 #if ('$target' != '')
-  AND (DAT.DAT_TARGET LIKE '$target' OR DAT.DAT_TARGET LIKE '/$target')
+  AND (DAT.DAT_TARGET LIKE :target OR DAT.DAT_TARGET LIKE CONCAT('/', :target))
 #fi
 #if ('$runnable' == 'true')
   AND DAT.STA_CODE NOT IN ('INIT', 'SCHE', 'FETC')
-  AND DAT.DAT_QUEUE_TIME < $currentTimeMillis
+  AND DAT.DAT_QUEUE_TIME < :currentTimeMillis
   AND DAT.DAT_DELETED = 0
 #fi
 ORDER BY

@@ -9,11 +9,14 @@
 ## Variable(s)
 ##
 #prompt "id;What Data Transfer?;%"
-#prompt "afterScheduleTime; Privileged user?;%"
-#prompt "sort; Column;%"
-#prompt "order; Ordering (Descending=2,Ascending=1);%"
+#bind "id;LONG"
+#prompt "afterScheduleTime; Privileged user?;%;%|true|false"
+#prompt "sort; Column;%;%|0|1|2|3"
+#prompt "order; Ordering (Descending=2,Ascending=1);%;%|1|2"
 #prompt "start; Start column;%"
+#bind "start;INTEGER"
 #prompt "length; Column length;%"
+#bind "length;INTEGER"
 
 ##
 ## Request(s)
@@ -25,7 +28,7 @@ FROM
   ,DATA_TRANSFER DAT
 #fi
 WHERE
-  TRH.DAT_ID = '$id'
+  TRH.DAT_ID = :id
 #if ('$afterScheduleTime' == 'true')
   AND TRH.DAT_ID = DAT.DAT_ID
   AND TRH_TIME > DAT_SCHEDULED_TIME
@@ -48,4 +51,4 @@ WHERE
 #if ('$order' == '2')
 	DESC, TRH_ID DESC
 #fi
-LIMIT $start,$length
+LIMIT :start,:length

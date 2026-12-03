@@ -51,10 +51,10 @@ are separate from the JDK distribution license.
 
 | Library | Version | License | Purpose |
 |---|---|---|---|
-| [Hibernate ORM](https://hibernate.org/orm/) | 7.0.x | LGPL 2.1 | JPA/ORM layer for all master server database access |
-| [Hibernate JCache](https://hibernate.org/orm/) | 7.0.x | LGPL 2.1 | Second-level cache integration between Hibernate and EhCache |
-| [Hibernate HikariCP](https://hibernate.org/orm/) | 7.0.x | LGPL 2.1 | HikariCP connection pool integration for Hibernate |
-| [HikariCP](https://github.com/brettwooldridge/HikariCP) | 6.3.x | Apache 2.0 | High-performance JDBC connection pool |
+| [Hibernate ORM](https://hibernate.org/orm/) | 7.4.17.Final | Apache 2.0 | JPA/ORM layer for all master server database access |
+| [Hibernate JCache](https://hibernate.org/orm/) | 7.4.17.Final | Apache 2.0 | Second-level cache integration between Hibernate and EhCache |
+| [Hibernate HikariCP](https://hibernate.org/orm/) | 7.4.17.Final | Apache 2.0 | HikariCP connection pool integration for Hibernate |
+| [HikariCP](https://github.com/brettwooldridge/HikariCP) | 7.0.2 | Apache 2.0 | High-performance JDBC connection pool |
 | [MariaDB JDBC Client](https://mariadb.com/kb/en/mariadb-connector-j/) | 3.5.x | LGPL 2.1 | Primary JDBC driver for MariaDB databases |
 | [MySQL Connector/J](https://dev.mysql.com/downloads/connector/j/) | 9.3.x | GPL 2.0 | JDBC driver for MySQL databases |
 

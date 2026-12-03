@@ -2,6 +2,7 @@
 #name "discardOperationalEvents"
 #group "update"
 #timeout "5"
-#prompt "owner;Hex-encoded UTF-8 Master journal owner;;"
+#prompt "owner;Raw UTF-8 Master journal owner;;"
+#bind "owner;STRING"
 DELETE FROM OPERATIONAL_EVENT
- WHERE OEV_OWNER=CONVERT(UNHEX('$owner') USING utf8mb4)
+ WHERE OEV_OWNER=:owner

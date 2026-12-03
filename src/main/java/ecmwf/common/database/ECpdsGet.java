@@ -36,6 +36,91 @@ final class ECpdsGet {
     /** The _database. */
     private final DataBase _database;
 
+    private static Object validOption(final String script, final String option, final Object value) throws IOException {
+        final var allowed = switch (script + ":" + option) {
+        case "getDataFilesByMetaData:order" -> java.util.Set.of("1", "2");
+        case "getDataFilesByMetaData:sort" -> java.util.Set.of("0", "1", "2", "3");
+        case "getDataTransferCountAndMetaDataByFilter:countBy" -> java.util.Set.of("status", "status2", "stream",
+                "stream2", "target", "target2");
+        case "getDataTransfersByDestinationAndTarget2:order" -> java.util.Set.of("1", "2");
+        case "getDataTransfersByDestinationAndTarget2:sort" -> java.util.Set.of("1", "2", "3");
+        case "getDataTransfersByDestinationAndTargetOnDate2:order" -> java.util.Set.of("1", "2");
+        case "getDataTransfersByDestinationAndTargetOnDate2:sort" -> java.util.Set.of("1", "2", "3");
+        case "getDatesByDestinationAndTargetOnDate:order" -> java.util.Set.of("1", "2");
+        case "getDestinationsByUser:orderColumn" -> java.util.Set.of("0", "1", "2", "3", "4", "5", "6", "7", "8", "9");
+        case "getECUserEvents:order" -> java.util.Set.of("1", "2");
+        case "getECUserEvents:sort" -> java.util.Set.of("0", "1", "2", "3");
+        case "getFilteredHosts:order" -> java.util.Set.of("1", "2");
+        case "getFilteredHosts:sort" -> java.util.Set.of("0", "1", "3", "4", "5", "6", "7");
+        case "getIncomingHistory:order" -> java.util.Set.of("1", "2");
+        case "getIncomingHistory:sort" -> java.util.Set.of("0", "1", "2", "3", "4", "5", "8");
+        case "getSortedBadDataTransfers:order" -> java.util.Set.of("1", "2");
+        case "getSortedBadDataTransfers:sort" -> java.util.Set.of("0", "1", "2", "3", "4", "5");
+        case "getSortedBadDataTransfersByDestination:order" -> java.util.Set.of("1", "2");
+        case "getSortedBadDataTransfersByDestination:sort" -> java.util.Set.of("0", "1", "2", "3", "4");
+        case "getSortedDataTransfersByFilter:order" -> java.util.Set.of("1", "2");
+        case "getSortedDataTransfersByFilter:sort" -> java.util.Set.of("0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+                "10", "11", "12", "13");
+        case "getSortedDataTransfersByStatusOnDate:order" -> java.util.Set.of("1", "2");
+        case "getSortedDataTransfersByStatusOnDate:sort" -> java.util.Set.of("0", "1", "2", "3", "4", "5", "6", "7");
+        case "getSortedTransferHistoryPerDataTransfer:order" -> java.util.Set.of("1", "2");
+        case "getSortedTransferHistoryPerDataTransfer:sort" -> java.util.Set.of("0", "1", "2", "3");
+        case "getSortedTransferHistoryPerDestinationOnHistoryDate:order" -> java.util.Set.of("1", "2");
+        case "getSortedTransferHistoryPerDestinationOnHistoryDate:sort" -> java.util.Set.of("0", "1", "2", "3");
+        case "getSortedTransferHistoryPerDestinationOnProductDate:order" -> java.util.Set.of("1", "2");
+        case "getSortedTransferHistoryPerDestinationOnProductDate:sort" -> java.util.Set.of("0", "1", "2", "3");
+        default -> throw new IOException("Unknown SQL structural option");
+        };
+        if (value == null || !allowed.contains(value.toString())) {
+            throw new IOException("Invalid SQL structural option: " + option);
+        }
+        return value;
+    }
+
+    private static SQLBindings.Fragment destinationTypes(final String value) throws IOException {
+        final java.util.List<Long> result;
+        if (value == null) {
+            result = java.util.Collections.singletonList(null);
+        } else {
+            result = new java.util.ArrayList<>();
+            if (!value.isEmpty()) {
+                try {
+                    for (final var part : value.split(",", -1)) {
+                        result.add(Long.valueOf(part.trim()));
+                    }
+                } catch (NumberFormatException failure) {
+                    throw new IOException("Invalid destination type list", failure);
+                }
+            }
+        }
+        final var sql = new StringBuilder();
+        final java.util.Map<String, SQLBindings.Type> types = new java.util.LinkedHashMap<>();
+        final java.util.Map<String, Object> values = new java.util.LinkedHashMap<>();
+        for (int offset = 0; offset < result.size();) {
+            final int end = offset + Math.min(1000, result.size() - offset);
+            if (!sql.isEmpty()) {
+                sql.append(',');
+            }
+            final var name = "types" + types.size();
+            sql.append(':').append(name);
+            types.put(name, SQLBindings.Type.LONG_LIST);
+            values.put(name, result.subList(offset, end));
+            offset = end;
+        }
+        return SQLBindings.fragment(sql.toString(), types, values);
+    }
+
+    private static String privilegedUser(final String value) throws IOException {
+        if (!"true".equals(value) && !"false".equals(value)) {
+            throw new IOException("Invalid privileged user control");
+        }
+        return value;
+    }
+
+    private static String optionalChoice(final String value) {
+        return value == null || value.isEmpty() ? "%" : value;
+    }
+
     /**
      * Instantiates a new ecpds get.
      *
@@ -66,7 +151,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getAllowedEcUsersByHostName(final String paramHost,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getAllowedEcUsersByHostName", resultClass,
-                new String[] { "host=" + paramHost });
+                ECpdsBase.parameters("host", paramHost));
     }
 
     /**
@@ -89,21 +174,25 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getBadDataTransfersByDestination(final String paramDestination,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getBadDataTransfersByDestination", resultClass,
-                new String[] { "destination=" + paramDestination });
+                ECpdsBase.parameters("destination", paramDestination));
     }
 
     DBResultSet getSortedBadDataTransfersByDestination(final String paramDestination, final String paramSort,
             final String paramOrder, final int paramStart, final int paramLength, final String paramSearch)
             throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getSortedBadDataTransfersByDestination",
-                new String[] { "destination=" + paramDestination, "sort=" + paramSort, "order=" + paramOrder,
-                        "start=" + paramStart, "length=" + paramLength, "search=" + paramSearch });
+                ECpdsBase.parameters("destination", paramDestination, "sort",
+                        validOption("getSortedBadDataTransfersByDestination", "sort", paramSort), "order",
+                        validOption("getSortedBadDataTransfersByDestination", "order", paramOrder), "start", paramStart,
+                        "length", paramLength, "search", paramSearch));
     }
 
     DBResultSet getSortedBadDataTransfers(final String paramSort, final String paramOrder, final int paramStart,
             final int paramLength, final String paramSearch) throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getSortedBadDataTransfers", new String[] { "sort=" + paramSort,
-                "order=" + paramOrder, "start=" + paramStart, "length=" + paramLength, "search=" + paramSearch });
+        return _database.executeSelect("ECpdsBase", "getSortedBadDataTransfers",
+                ECpdsBase.parameters("sort", validOption("getSortedBadDataTransfers", "sort", paramSort), "order",
+                        validOption("getSortedBadDataTransfers", "order", paramOrder), "start", paramStart, "length",
+                        paramLength, "search", paramSearch));
     }
 
     /**
@@ -121,7 +210,7 @@ final class ECpdsGet {
      */
     int getDataFilesByGroupByCount(final String paramGroupBy) throws SQLException, IOException {
         return _database.executeCountAsInt("ECpdsBase", "getDataFilesByGroupByCount",
-                new String[] { "groupBy=" + paramGroupBy });
+                ECpdsBase.parameters("groupBy", paramGroupBy));
     }
 
     /**
@@ -139,7 +228,7 @@ final class ECpdsGet {
      */
     int getBadDataTransfersByDestinationCount(final String paramDestination) throws SQLException, IOException {
         return _database.executeCountAsInt("ECpdsBase", "getBadDataTransfersByDestinationCount",
-                new String[] { "destination=" + paramDestination });
+                ECpdsBase.parameters("destination", paramDestination));
     }
 
     /**
@@ -160,7 +249,7 @@ final class ECpdsGet {
     int getValidDataTransfersCount(final boolean paramIsProxy, final long paramDatafile)
             throws SQLException, IOException {
         return _database.executeCountAsInt("ECpdsBase", "getValidDataTransfersCount",
-                new String[] { "isproxy=" + paramIsProxy, "datafile=" + paramDatafile });
+                ECpdsBase.parameters("isproxy", paramIsProxy, "datafile", paramDatafile));
     }
 
     /**
@@ -174,7 +263,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getExistingStorageDirectories() throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getExistingStorageDirectories", new String[0]);
+        return _database.executeSelect("ECpdsBase", "getExistingStorageDirectories", java.util.Map.of());
     }
 
     /**
@@ -188,7 +277,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getExistingStorageDirectoriesPerProxyHost() throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getExistingStorageDirectoriesPerProxyHost", new String[0]);
+        return _database.executeSelect("ECpdsBase", "getExistingStorageDirectoriesPerProxyHost", java.util.Map.of());
     }
 
     /**
@@ -206,7 +295,7 @@ final class ECpdsGet {
      */
     DBResultSet getTrafficByDestinationName(final String paramDestination) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getTrafficByDestinationName",
-                new String[] { "destination=" + paramDestination });
+                ECpdsBase.parameters("destination", paramDestination));
     }
 
     /**
@@ -220,20 +309,20 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getAllTraffic() throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getAllTraffic", new String[0]);
+        return _database.executeSelect("ECpdsBase", "getAllTraffic", java.util.Map.of());
     }
 
     DBResultSet getAllPortalTraffic() throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getAllPortalTraffic", new String[0]);
+        return _database.executeSelect("ECpdsBase", "getAllPortalTraffic", java.util.Map.of());
     }
 
     DBResultSet getRecentPortalTrafficByUser(final String userId, final int hours) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getRecentPortalTrafficByUser",
-                new String[] { "userId=" + userId, "hours=" + hours });
+                ECpdsBase.parameters("userId", userId, "hours", hours));
     }
 
     DBResultSet getPortalTrafficByUser(final String userId) throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getPortalTrafficByUser", new String[] { "userId=" + userId });
+        return _database.executeSelect("ECpdsBase", "getPortalTrafficByUser", ECpdsBase.parameters("userId", userId));
     }
 
     void upsertPortalTraffic(final java.sql.Timestamp time, final String user, final int connections,
@@ -253,52 +342,51 @@ final class ECpdsGet {
 
     void upsertPortalBytesSnapshot(final java.sql.Timestamp minute, final String user, final long uploadBytes,
             final long downloadBytes) throws SQLException, IOException {
-        _database.executeUpdate("ECpdsBase", "upsertPortalBytesSnapshot", new String[] { "user=" + user,
-                "minute=" + minute, "uploadBytes=" + uploadBytes, "downloadBytes=" + downloadBytes });
+        _database.executeUpdate("ECpdsBase", "upsertPortalBytesSnapshot", ECpdsBase.parameters("user", user, "minute",
+                minute, "uploadBytes", uploadBytes, "downloadBytes", downloadBytes));
     }
 
     DBResultSet getRecentPortalBytesSnapshots(final int retentionHours) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getRecentPortalBytesSnapshots",
-                new String[] { "retentionHours=" + retentionHours });
+                ECpdsBase.parameters("retentionHours", retentionHours));
     }
 
     void deleteOldPortalBytesSnapshots(final int retentionHours) throws SQLException, IOException {
         _database.executeUpdate("ECpdsBase", "deleteOldPortalBytesSnapshots",
-                new String[] { "retentionHours=" + retentionHours });
+                ECpdsBase.parameters("retentionHours", retentionHours));
     }
 
     void upsertDestinationBytesSnapshot(final java.sql.Timestamp minute, final String destination,
             final long uploadBytes, final long downloadBytes) throws SQLException, IOException {
-        _database.executeUpdate("ECpdsBase", "upsertDestinationBytesSnapshot",
-                new String[] { "destination=" + destination, "minute=" + minute, "uploadBytes=" + uploadBytes,
-                        "downloadBytes=" + downloadBytes });
+        _database.executeUpdate("ECpdsBase", "upsertDestinationBytesSnapshot", ECpdsBase.parameters("destination",
+                destination, "minute", minute, "uploadBytes", uploadBytes, "downloadBytes", downloadBytes));
     }
 
     DBResultSet getRecentDestinationBytesSnapshots(final int retentionHours) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getRecentDestinationBytesSnapshots",
-                new String[] { "retentionHours=" + retentionHours });
+                ECpdsBase.parameters("retentionHours", retentionHours));
     }
 
     void deleteOldDestinationBytesSnapshots(final int retentionHours) throws SQLException, IOException {
         _database.executeUpdate("ECpdsBase", "deleteOldDestinationBytesSnapshots",
-                new String[] { "retentionHours=" + retentionHours });
+                ECpdsBase.parameters("retentionHours", retentionHours));
     }
 
     void upsertMoverAvailabilitySnapshot(final java.sql.Timestamp minute, final String mover, final boolean available)
             throws SQLException, IOException {
         _database.executeUpdate("ECpdsBase", "upsertMoverAvailabilitySnapshot",
-                new String[] { "mover=" + mover, "minute=" + minute, "available=" + (available ? 1 : 0) });
+                ECpdsBase.parameters("mover", mover, "minute", minute, "available", (available ? 1 : 0)));
     }
 
     DBResultSet getMoverAvailabilitySnapshots(final String mover, final int retentionHours)
             throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getMoverAvailabilitySnapshots",
-                new String[] { "mover=" + mover, "retentionHours=" + retentionHours });
+                ECpdsBase.parameters("mover", mover, "retentionHours", retentionHours));
     }
 
     void deleteOldMoverAvailabilitySnapshots(final int retentionHours) throws SQLException, IOException {
         _database.executeUpdate("ECpdsBase", "deleteOldMoverAvailabilitySnapshots",
-                new String[] { "retentionHours=" + retentionHours });
+                ECpdsBase.parameters("retentionHours", retentionHours));
     }
 
     /**
@@ -312,7 +400,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getDestinationCountsByHost() throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getDestinationCountsByHost", new String[0]);
+        return _database.executeSelect("ECpdsBase", "getDestinationCountsByHost", java.util.Map.of());
     }
 
     /**
@@ -326,7 +414,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getDestinationNamesByHost() throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getDestinationNamesByHost", new String[0]);
+        return _database.executeSelect("ECpdsBase", "getDestinationNamesByHost", java.util.Map.of());
     }
 
     /**
@@ -351,7 +439,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getChangeLogByKey(final String paramKeyName, final String paramKeyValue,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getChangeLogByKey", resultClass,
-                new String[] { "keyname=" + paramKeyName, "keyvalue=" + paramKeyValue });
+                ECpdsBase.parameters("keyname", paramKeyName, "keyvalue", paramKeyValue));
     }
 
     /**
@@ -374,7 +462,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getCategoriesPerUrl(final String paramId, final Class<T> resultClass)
             throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getCategoriesPerUrl", resultClass,
-                new String[] { "id=" + paramId });
+                ECpdsBase.parameters("id", paramId));
     }
 
     /**
@@ -397,7 +485,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getCategoriesPerUser(final String paramId, final Class<T> resultClass)
             throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getCategoriesPerUser", resultClass,
-                new String[] { "id=" + paramId });
+                ECpdsBase.parameters("id", paramId));
     }
 
     /**
@@ -431,9 +519,11 @@ final class ECpdsGet {
             final java.sql.Timestamp paramFromDate, final java.sql.Timestamp paramToDate, final String paramSort,
             final String paramOrder, final int paramStart, final int paramLength) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDataFilesByMetaData",
-                new String[] { "name=" + paramName, "value=" + paramValue, "search=" + paramSearch,
-                        "fromDate=" + paramFromDate.getTime(), "toDate=" + paramToDate.getTime(), "sort=" + paramSort,
-                        "order=" + paramOrder, "start=" + paramStart, "length=" + paramLength });
+                ECpdsBase.parameters("name", paramName, "value", paramValue, "search", paramSearch, "fromDate",
+                        paramFromDate.getTime(), "toDate", paramToDate.getTime(), "sort",
+                        validOption("getDataFilesByMetaData", "sort", paramSort), "order",
+                        validOption("getDataFilesByMetaData", "order", paramOrder), "start", paramStart, "length",
+                        paramLength));
     }
 
     /**
@@ -501,22 +591,27 @@ final class ECpdsGet {
      */
     DBResultSet getDataTransferCountAndMetaDataByFilter(final String paramDestination, final String paramCountBy,
             final String paramTarget, final String paramStream, final String paramTime, final String paramStatus,
-            final String paramFileName, final String paramSource, final String paramTs, final String paramPriority,
-            final String paramChecksum, final String paramGroupBy, final String paramIdentity, final String paramSize,
-            final String paramReplicated, final String paramAsap, final String paramEvent, final String paramDeleted,
-            final String paramExpired, final String paramProxy, final String paramMover,
-            final java.sql.Timestamp paramFrom, final java.sql.Timestamp paramTo,
+            final SQLBindings.Fragment paramFileName, final SQLBindings.Fragment paramSource,
+            final SQLBindings.Fragment paramTs, final SQLBindings.Fragment paramPriority,
+            final SQLBindings.Fragment paramChecksum, final SQLBindings.Fragment paramGroupBy,
+            final SQLBindings.Fragment paramIdentity, final SQLBindings.Fragment paramSize,
+            final SQLBindings.Fragment paramReplicated, final SQLBindings.Fragment paramAsap,
+            final SQLBindings.Fragment paramEvent, final SQLBindings.Fragment paramDeleted,
+            final SQLBindings.Fragment paramExpired, final SQLBindings.Fragment paramProxy,
+            final SQLBindings.Fragment paramMover, final java.sql.Timestamp paramFrom, final java.sql.Timestamp paramTo,
             final java.lang.String paramPrivilegedUser, final java.sql.Timestamp paramScheduledBefore,
             final boolean requiresDataFile) throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getDataTransferCountAndMetaDataByFilter", new String[] {
-                "destination=" + paramDestination, "countBy=" + paramCountBy, "target=" + paramTarget,
-                "stream=" + paramStream, "time=" + paramTime, "status=" + paramStatus, "fileName-=" + paramFileName,
-                "source-=" + paramSource, "ts-=" + paramTs, "priority-=" + paramPriority, "checksum-=" + paramChecksum,
-                "groupby-=" + paramGroupBy, "identity-=" + paramIdentity, "size-=" + paramSize,
-                "replicated-=" + paramReplicated, "asap-=" + paramAsap, "event-=" + paramEvent,
-                "deleted-=" + paramDeleted, "expired-=" + paramExpired, "proxy-=" + paramProxy, "mover-=" + paramMover,
-                "from=" + paramFrom.getTime(), "to=" + paramTo.getTime(), "privilegedUser=" + paramPrivilegedUser,
-                "scheduledBefore=" + paramScheduledBefore.getTime(), "datafile=" + (requiresDataFile ? "yes" : "no") });
+        return _database.executeSelect("ECpdsBase", "getDataTransferCountAndMetaDataByFilter",
+                ECpdsBase.parameters("destination", paramDestination, "countBy",
+                        validOption("getDataTransferCountAndMetaDataByFilter", "countBy", paramCountBy), "target",
+                        paramTarget, "stream", paramStream, "time", paramTime, "status", paramStatus, "fileName",
+                        paramFileName, "source", paramSource, "ts", paramTs, "priority", paramPriority, "checksum",
+                        paramChecksum, "groupby", paramGroupBy, "identity", paramIdentity, "size", paramSize,
+                        "replicated", paramReplicated, "asap", paramAsap, "event", paramEvent, "deleted", paramDeleted,
+                        "expired", paramExpired, "proxy", paramProxy, "mover", paramMover, "from", paramFrom.getTime(),
+                        "to", paramTo.getTime(), "privilegedUser", privilegedUser(paramPrivilegedUser),
+                        "scheduledBefore", paramScheduledBefore.getTime(), "datafile",
+                        (requiresDataFile ? "yes" : "no")));
     }
 
     /**
@@ -535,7 +630,7 @@ final class ECpdsGet {
     DBResultSet getDataTransferCountDestinationAndMetadataValueByMetadataName(final String paramName)
             throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDataTransferCountDestinationAndMetadataValueByMetadataName",
-                new String[] { "name=" + paramName });
+                ECpdsBase.parameters("name", paramName));
     }
 
     /**
@@ -566,9 +661,9 @@ final class ECpdsGet {
             final java.sql.Timestamp paramFromDate, final java.sql.Timestamp paramToDate)
             throws SQLException, IOException {
         return _database.executeCountAsInt("ECpdsBase", "getDataTransferCountNotDoneByDestinationProductAndTimeOnDate",
-                new String[] { "destination=" + paramDestination, "product=" + paramProduct, "time=" + paramTime,
-                        "lastPredicted=" + paramLastPredicted.getTime(), "fromDate=" + paramFromDate.getTime(),
-                        "toDate=" + paramToDate.getTime() });
+                ECpdsBase.parameters("destination", paramDestination, "product", paramProduct, "time", paramTime,
+                        "lastPredicted", paramLastPredicted.getTime(), "fromDate", paramFromDate.getTime(), "toDate",
+                        paramToDate.getTime()));
     }
 
     /**
@@ -587,7 +682,7 @@ final class ECpdsGet {
     DBResultSet getDataTransferNotDoneOnDate(final java.sql.Timestamp paramCurrentDate)
             throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDataTransferNotDoneOnDate",
-                new String[] { "currentDate=" + paramCurrentDate.getTime() });
+                ECpdsBase.parameters("currentDate", paramCurrentDate.getTime()));
     }
 
     /**
@@ -611,8 +706,8 @@ final class ECpdsGet {
      */
     <T extends DataBaseObject> DBIterator<T> getDataTransfersByDataFile(final long paramDatafile,
             final boolean paramIncludeDeleted, final Class<T> resultClass) throws SQLException, IOException {
-        return _database.executeQuery("ECpdsBase", "getDataTransfersByDataFile", resultClass, new String[] {
-                "datafile=" + paramDatafile, "includeDeleted=" + (paramIncludeDeleted ? "true" : "false") });
+        return _database.executeQuery("ECpdsBase", "getDataTransfersByDataFile", resultClass, ECpdsBase
+                .parameters("datafile", paramDatafile, "includeDeleted", (paramIncludeDeleted ? "true" : "false")));
     }
 
     /**
@@ -635,7 +730,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDataTransfersByDestination(final String paramDestination,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDataTransfersByDestination", resultClass,
-                new String[] { "destination=" + paramDestination });
+                ECpdsBase.parameters("destination", paramDestination));
     }
 
     /**
@@ -660,7 +755,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDataTransfersByDestinationAndIdentity(final String paramDestination,
             final String paramIdentity, final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDataTransfersByDestinationAndIdentity", resultClass,
-                new String[] { "destination=" + paramDestination, "identity=" + paramIdentity });
+                ECpdsBase.parameters("destination", paramDestination, "identity", paramIdentity));
     }
 
     /**
@@ -681,7 +776,8 @@ final class ECpdsGet {
     DBResultSet getDatesByDestinationAndTargetOnDate(final String paramDestination, final int order)
             throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDatesByDestinationAndTargetOnDate",
-                new String[] { "destination=" + paramDestination, "order=" + order });
+                ECpdsBase.parameters("destination", paramDestination, "order",
+                        validOption("getDatesByDestinationAndTargetOnDate", "order", order)));
     }
 
     /**
@@ -711,9 +807,10 @@ final class ECpdsGet {
             final java.sql.Timestamp paramFromDate, final java.sql.Timestamp paramToDate, final int sort,
             final int order) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDataTransfersByDestinationAndTargetOnDate2",
-                new String[] { "destination=" + paramDestination, "target=" + (target != null ? target : ""),
-                        "fromDate=" + paramFromDate.getTime(), "toDate=" + paramToDate.getTime(), "sort=" + sort,
-                        "order=" + order });
+                ECpdsBase.parameters("destination", paramDestination, "target", (target != null ? target : ""),
+                        "fromDate", paramFromDate.getTime(), "toDate", paramToDate.getTime(), "sort",
+                        validOption("getDataTransfersByDestinationAndTargetOnDate2", "sort", sort), "order",
+                        validOption("getDataTransfersByDestinationAndTargetOnDate2", "order", order)));
     }
 
     /**
@@ -743,8 +840,8 @@ final class ECpdsGet {
             final String target, final java.sql.Timestamp paramFromDate, final java.sql.Timestamp paramToDate,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDataTransfersByDestinationAndTargetOnDate", resultClass,
-                new String[] { "destination=" + paramDestination, "target=" + (target != null ? target : ""),
-                        "fromDate=" + paramFromDate.getTime(), "toDate=" + paramToDate.getTime() });
+                ECpdsBase.parameters("destination", paramDestination, "target", (target != null ? target : ""),
+                        "fromDate", paramFromDate.getTime(), "toDate", paramToDate.getTime()));
     }
 
     /**
@@ -771,8 +868,8 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDataTransfersByDestinationAndTarget(final String paramDestination,
             final String target, final boolean runnable, final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDataTransfersByDestinationAndTarget", resultClass,
-                new String[] { "destination=" + paramDestination, "target=" + (target != null ? target : ""),
-                        "runnable=" + (runnable ? "true" : "false") });
+                ECpdsBase.parameters("destination", paramDestination, "target", (target != null ? target : ""),
+                        "runnable", (runnable ? "true" : "false")));
     }
 
     /**
@@ -799,8 +896,10 @@ final class ECpdsGet {
     DBResultSet getDataTransfersByDestinationAndTarget2(final String paramDestination, final String target,
             final boolean runnable, final int sort, final int order) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDataTransfersByDestinationAndTarget2",
-                new String[] { "destination=" + paramDestination, "target=" + (target != null ? target : ""),
-                        "runnable=" + (runnable ? "true" : "false"), "sort=" + sort, "order=" + order });
+                ECpdsBase.parameters("destination", paramDestination, "target", (target != null ? target : ""),
+                        "runnable", (runnable ? "true" : "false"), "sort",
+                        validOption("getDataTransfersByDestinationAndTarget2", "sort", sort), "order",
+                        validOption("getDataTransfersByDestinationAndTarget2", "order", order)));
     }
 
     /**
@@ -831,8 +930,8 @@ final class ECpdsGet {
             final java.sql.Timestamp paramToDate, final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDataTransfersByDestinationAndTargetOnTransmissionDate",
                 resultClass,
-                new String[] { "destination=" + paramDestination, "target=" + (target != null ? target : ""),
-                        "fromDate=" + paramFromDate.getTime(), "toDate=" + paramToDate.getTime() });
+                ECpdsBase.parameters("destination", paramDestination, "target", (target != null ? target : ""),
+                        "fromDate", paramFromDate.getTime(), "toDate", paramToDate.getTime()));
     }
 
     /**
@@ -865,8 +964,8 @@ final class ECpdsGet {
             final java.sql.Timestamp paramFromDate, final java.sql.Timestamp paramToDate, final Class<T> resultClass)
             throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDataTransfersByDestinationProductAndTimeOnDate", resultClass,
-                new String[] { "destination=" + paramDestination, "stream=" + paramStream, "time=" + paramTime,
-                        "fromDate=" + paramFromDate.getTime(), "toDate=" + paramToDate.getTime() });
+                ECpdsBase.parameters("destination", paramDestination, "stream", paramStream, "time", paramTime,
+                        "fromDate", paramFromDate.getTime(), "toDate", paramToDate.getTime()));
     }
 
     /**
@@ -919,29 +1018,31 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getFilteredHosts(final String paramLabel, final String paramFilter, final String paramNetwork,
-            final String paramType, final String paramId, final String paramLogin, final String paramNickname,
-            final String paramComment, final String paramOptions, final String paramDir, final String paramHostname,
-            final String paramEnabled, final String paramMethod, final String paramEmail, final String paramPassword,
-            final String paramSort, final String paramOrder, final int paramStart, final int paramLength)
-            throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getFilteredHosts",
-                new String[] { "label=" + paramLabel, "filter=" + paramFilter, "network=" + paramNetwork,
-                        "type=" + paramType, "id-=" + paramId, "login-=" + paramLogin, "nickname-=" + paramNickname,
-                        "comment-=" + paramComment, "options-=" + paramOptions, "dir-=" + paramDir,
-                        "hostname-=" + paramHostname, "enabled-=" + paramEnabled, "method-=" + paramMethod,
-                        "email-=" + paramEmail, "password-=" + paramPassword, "sort=" + paramSort,
-                        "order=" + paramOrder, "start=" + paramStart, "length=" + paramLength });
+            final String paramType, final SQLBindings.Fragment paramId, final SQLBindings.Fragment paramLogin,
+            final SQLBindings.Fragment paramNickname, final SQLBindings.Fragment paramComment,
+            final SQLBindings.Fragment paramOptions, final SQLBindings.Fragment paramDir,
+            final SQLBindings.Fragment paramHostname, final SQLBindings.Fragment paramEnabled,
+            final SQLBindings.Fragment paramMethod, final SQLBindings.Fragment paramEmail,
+            final SQLBindings.Fragment paramPassword, final String paramSort, final String paramOrder,
+            final int paramStart, final int paramLength) throws SQLException, IOException {
+        return _database.executeSelect("ECpdsBase", "getFilteredHosts", ECpdsBase.parameters("label", paramLabel,
+                "filter", paramFilter, "network", paramNetwork, "type", paramType, "id", paramId, "login", paramLogin,
+                "nickname", paramNickname, "comment", paramComment, "options", paramOptions, "dir", paramDir,
+                "hostname", paramHostname, "enabled", paramEnabled, "method", paramMethod, "email", paramEmail,
+                "password", paramPassword, "sort", validOption("getFilteredHosts", "sort", paramSort), "order",
+                validOption("getFilteredHosts", "order", paramOrder), "start", paramStart, "length", paramLength));
     }
 
     DBResultSet getHostsForMap(final String label, final String filter, final String network, final String type,
-            final String id, final String login, final String nickname, final String comment, final String options,
-            final String dir, final String hostname, final String enabled, final String method, final String email,
-            final String password) throws SQLException, IOException {
+            final SQLBindings.Fragment id, final SQLBindings.Fragment login, final SQLBindings.Fragment nickname,
+            final SQLBindings.Fragment comment, final SQLBindings.Fragment options, final SQLBindings.Fragment dir,
+            final SQLBindings.Fragment hostname, final SQLBindings.Fragment enabled, final SQLBindings.Fragment method,
+            final SQLBindings.Fragment email, final SQLBindings.Fragment password) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getHostsForMap",
-                new String[] { "label=" + label, "filter=" + filter, "network=" + network, "type=" + type, "id-=" + id,
-                        "login-=" + login, "nickname-=" + nickname, "comment-=" + comment, "options-=" + options,
-                        "dir-=" + dir, "hostname-=" + hostname, "enabled-=" + enabled, "method-=" + method,
-                        "email-=" + email, "password-=" + password });
+                ECpdsBase.parameters("label", label, "filter", filter, "network", network, "type", type, "id", id,
+                        "login", login, "nickname", nickname, "comment", comment, "options", options, "dir", dir,
+                        "hostname", hostname, "enabled", enabled, "method", method, "email", email, "password",
+                        password));
     }
 
     /**
@@ -1003,22 +1104,25 @@ final class ECpdsGet {
      */
     DBResultSet getDataTransfersByFilter(final String paramDestination, final String paramTarget,
             final String paramStream, final String paramTime, final String paramStatus,
-            final String paramPrivilegedUser, final java.sql.Timestamp paramScheduledBefore, final String paramFileName,
-            final String paramSource, final String paramTs, final String paramPriority, final String paramChecksum,
-            final String paramGroupBy, final String paramIdentity, final String paramSize, final String paramReplicated,
-            final String paramAsap, final String paramEvent, final String paramDeleted, final String paramExpired,
-            final String paramProxy, final String paramMover, final java.sql.Timestamp paramFrom,
-            final java.sql.Timestamp paramTo) throws SQLException, IOException {
+            final String paramPrivilegedUser, final java.sql.Timestamp paramScheduledBefore,
+            final SQLBindings.Fragment paramFileName, final SQLBindings.Fragment paramSource,
+            final SQLBindings.Fragment paramTs, final SQLBindings.Fragment paramPriority,
+            final SQLBindings.Fragment paramChecksum, final SQLBindings.Fragment paramGroupBy,
+            final SQLBindings.Fragment paramIdentity, final SQLBindings.Fragment paramSize,
+            final SQLBindings.Fragment paramReplicated, final SQLBindings.Fragment paramAsap,
+            final SQLBindings.Fragment paramEvent, final SQLBindings.Fragment paramDeleted,
+            final SQLBindings.Fragment paramExpired, final SQLBindings.Fragment paramProxy,
+            final SQLBindings.Fragment paramMover, final java.sql.Timestamp paramFrom, final java.sql.Timestamp paramTo)
+            throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDataTransfersByFilter",
-                new String[] { "destination=" + paramDestination, "target=" + paramTarget, "stream=" + paramStream,
-                        "time=" + paramTime, "status=" + paramStatus, "privilegedUser=" + paramPrivilegedUser,
-                        "scheduledBefore=" + paramScheduledBefore.getTime(), "fileName-=" + paramFileName,
-                        "source-=" + paramSource, "ts-=" + paramTs, "priority-=" + paramPriority,
-                        "checksum-=" + paramChecksum, "groupby-=" + paramGroupBy, "identity-=" + paramIdentity,
-                        "size-=" + paramSize, "replicated-=" + paramReplicated, "asap-=" + paramAsap,
-                        "event-=" + paramEvent, "deleted-=" + paramDeleted, "expired-=" + paramExpired,
-                        "proxy-=" + paramProxy, "mover-=" + paramMover, "from=" + paramFrom.getTime(),
-                        "to=" + paramTo.getTime() });
+                ECpdsBase.parameters("destination", paramDestination, "target", paramTarget, "stream", paramStream,
+                        "time", paramTime, "status", paramStatus, "privilegedUser", privilegedUser(paramPrivilegedUser),
+                        "scheduledBefore", paramScheduledBefore.getTime(), "fileName", paramFileName, "source",
+                        paramSource, "ts", paramTs, "priority", paramPriority, "checksum", paramChecksum, "groupby",
+                        paramGroupBy, "identity", paramIdentity, "size", paramSize, "replicated", paramReplicated,
+                        "asap", paramAsap, "event", paramEvent, "deleted", paramDeleted, "expired", paramExpired,
+                        "proxy", paramProxy, "mover", paramMover, "from", paramFrom.getTime(), "to",
+                        paramTo.getTime()));
     }
 
     /**
@@ -1090,24 +1194,28 @@ final class ECpdsGet {
      */
     DBResultSet getSortedDataTransfersByFilter(final String paramDestination, final String paramTarget,
             final String paramStream, final String paramTime, final String paramStatus,
-            final String paramPrivilegedUser, final java.sql.Timestamp paramScheduledBefore, final String paramFileName,
-            final String paramSource, final String paramTs, final String paramPriority, final String paramChecksum,
-            final String paramGroupBy, final String paramIdentity, final String paramSize, final String paramReplicated,
-            final String paramAsap, final String paramEvent, final String paramDeleted, final String paramExpired,
-            final String paramProxy, final String paramMover, final java.sql.Timestamp paramFrom,
-            final java.sql.Timestamp paramTo, final String paramSort, final String paramOrder, final int paramStart,
-            final int paramLength) throws SQLException, IOException {
+            final String paramPrivilegedUser, final java.sql.Timestamp paramScheduledBefore,
+            final SQLBindings.Fragment paramFileName, final SQLBindings.Fragment paramSource,
+            final SQLBindings.Fragment paramTs, final SQLBindings.Fragment paramPriority,
+            final SQLBindings.Fragment paramChecksum, final SQLBindings.Fragment paramGroupBy,
+            final SQLBindings.Fragment paramIdentity, final SQLBindings.Fragment paramSize,
+            final SQLBindings.Fragment paramReplicated, final SQLBindings.Fragment paramAsap,
+            final SQLBindings.Fragment paramEvent, final SQLBindings.Fragment paramDeleted,
+            final SQLBindings.Fragment paramExpired, final SQLBindings.Fragment paramProxy,
+            final SQLBindings.Fragment paramMover, final java.sql.Timestamp paramFrom, final java.sql.Timestamp paramTo,
+            final String paramSort, final String paramOrder, final int paramStart, final int paramLength)
+            throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getSortedDataTransfersByFilter",
-                new String[] { "destination=" + paramDestination, "target=" + paramTarget, "stream=" + paramStream,
-                        "time=" + paramTime, "status=" + paramStatus, "privilegedUser=" + paramPrivilegedUser,
-                        "scheduledBefore=" + paramScheduledBefore.getTime(), "fileName-=" + paramFileName,
-                        "source-=" + paramSource, "ts-=" + paramTs, "priority-=" + paramPriority,
-                        "checksum-=" + paramChecksum, "groupby-=" + paramGroupBy, "identity-=" + paramIdentity,
-                        "size-=" + paramSize, "replicated-=" + paramReplicated, "asap-=" + paramAsap,
-                        "event-=" + paramEvent, "deleted-=" + paramDeleted, "expired-=" + paramExpired,
-                        "proxy-=" + paramProxy, "mover-=" + paramMover, "from=" + paramFrom.getTime(),
-                        "to=" + paramTo.getTime(), "sort=" + paramSort, "order=" + paramOrder, "start=" + paramStart,
-                        "length=" + paramLength });
+                ECpdsBase.parameters("destination", paramDestination, "target", paramTarget, "stream", paramStream,
+                        "time", paramTime, "status", paramStatus, "privilegedUser", privilegedUser(paramPrivilegedUser),
+                        "scheduledBefore", paramScheduledBefore.getTime(), "fileName", paramFileName, "source",
+                        paramSource, "ts", paramTs, "priority", paramPriority, "checksum", paramChecksum, "groupby",
+                        paramGroupBy, "identity", paramIdentity, "size", paramSize, "replicated", paramReplicated,
+                        "asap", paramAsap, "event", paramEvent, "deleted", paramDeleted, "expired", paramExpired,
+                        "proxy", paramProxy, "mover", paramMover, "from", paramFrom.getTime(), "to", paramTo.getTime(),
+                        "sort", validOption("getSortedDataTransfersByFilter", "sort", paramSort), "order",
+                        validOption("getSortedDataTransfersByFilter", "order", paramOrder), "start", paramStart,
+                        "length", paramLength));
     }
 
     /**
@@ -1130,7 +1238,7 @@ final class ECpdsGet {
     DBResultSet getDataTransfersByHostName(final String paramHost, final java.sql.Timestamp paramFrom,
             final java.sql.Timestamp paramTo) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDataTransfersByHostName",
-                new String[] { "host=" + paramHost, "from=" + paramFrom.getTime(), "to=" + paramTo.getTime() });
+                ECpdsBase.parameters("host", paramHost, "from", paramFrom.getTime(), "to", paramTo.getTime()));
     }
 
     /**
@@ -1151,7 +1259,7 @@ final class ECpdsGet {
     DBResultSet getLastDataTransfersByHostName(final String paramHost, final int paramLimit)
             throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getLastDataTransfersByHostName",
-                new String[] { "host=" + paramHost, "limit=" + paramLimit });
+                ECpdsBase.parameters("host", paramHost, "limit", paramLimit));
     }
 
     /**
@@ -1172,7 +1280,7 @@ final class ECpdsGet {
     DBResultSet getDestinationsAndHostsForType(final String type, final int paramLimit)
             throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDestinationsAndHostsForAcquisition",
-                new String[] { "type=" + type, "limit=" + paramLimit });
+                ECpdsBase.parameters("type", type, "limit", paramLimit));
     }
 
     /**
@@ -1235,21 +1343,27 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getSortedDataTransfersByStatusOnDate(final String paramStatus, final java.sql.Timestamp paramFromDate,
-            final java.sql.Timestamp paramToDate, final String paramFileName, final String paramSource,
-            final String paramTs, final String paramPriority, final String paramChecksum, final String paramGroupBy,
-            final String paramIdentity, final String paramSize, final String paramReplicated, final String paramAsap,
-            final String paramEvent, final String paramDeleted, final String paramExpired, final String paramProxy,
-            final String paramMover, final String paramMethod, final String paramType, final String paramSort,
-            final String paramOrder, final int paramStart, final int paramLength, final boolean requiresDataFile)
-            throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getSortedDataTransfersByStatusOnDate", new String[] {
-                "status=" + paramStatus, "fromDate=" + paramFromDate.getTime(), "toDate=" + paramToDate.getTime(),
-                "fileName-=" + paramFileName, "source-=" + paramSource, "ts-=" + paramTs, "priority-=" + paramPriority,
-                "checksum-=" + paramChecksum, "groupby-=" + paramGroupBy, "identity-=" + paramIdentity,
-                "size-=" + paramSize, "replicated-=" + paramReplicated, "asap-=" + paramAsap, "event-=" + paramEvent,
-                "deleted-=" + paramDeleted, "expired-=" + paramExpired, "proxy-=" + paramProxy, "mover-=" + paramMover,
-                "method=" + paramMethod, "sort=" + paramSort, "order=" + paramOrder, "start=" + paramStart,
-                "length=" + paramLength, "type=" + paramType, "datafile=" + (requiresDataFile ? "yes" : "no") });
+            final java.sql.Timestamp paramToDate, final SQLBindings.Fragment paramFileName,
+            final SQLBindings.Fragment paramSource, final SQLBindings.Fragment paramTs,
+            final SQLBindings.Fragment paramPriority, final SQLBindings.Fragment paramChecksum,
+            final SQLBindings.Fragment paramGroupBy, final SQLBindings.Fragment paramIdentity,
+            final SQLBindings.Fragment paramSize, final SQLBindings.Fragment paramReplicated,
+            final SQLBindings.Fragment paramAsap, final SQLBindings.Fragment paramEvent,
+            final SQLBindings.Fragment paramDeleted, final SQLBindings.Fragment paramExpired,
+            final SQLBindings.Fragment paramProxy, final SQLBindings.Fragment paramMover, final String paramMethod,
+            final String paramType, final String paramSort, final String paramOrder, final int paramStart,
+            final int paramLength, final boolean requiresDataFile) throws SQLException, IOException {
+        return _database.executeSelect("ECpdsBase", "getSortedDataTransfersByStatusOnDate",
+                ECpdsBase.parameters("status", paramStatus, "fromDate", paramFromDate.getTime(), "toDate",
+                        paramToDate.getTime(), "fileName", paramFileName, "source", paramSource, "ts", paramTs,
+                        "priority", paramPriority, "checksum", paramChecksum, "groupby", paramGroupBy, "identity",
+                        paramIdentity, "size", paramSize, "replicated", paramReplicated, "asap", paramAsap, "event",
+                        paramEvent, "deleted", paramDeleted, "expired", paramExpired, "proxy", paramProxy, "mover",
+                        paramMover, "method", paramMethod, "sort",
+                        validOption("getSortedDataTransfersByStatusOnDate", "sort", paramSort), "order",
+                        validOption("getSortedDataTransfersByStatusOnDate", "order", paramOrder), "start", paramStart,
+                        "length", paramLength, "type", destinationTypes(paramType), "typeFilter",
+                        String.valueOf(paramType), "datafile", (requiresDataFile ? "yes" : "no")));
     }
 
     /**
@@ -1272,7 +1386,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDataTransfersByTransferServer(final String paramTransferServer,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDataTransfersByTransferServer", resultClass,
-                new String[] { "transferServer=" + paramTransferServer });
+                ECpdsBase.parameters("transferServer", paramTransferServer));
     }
 
     /**
@@ -1293,7 +1407,7 @@ final class ECpdsGet {
     DBResultSet getInitialDataTransferEvents(final java.sql.Timestamp paramFromDate,
             final java.sql.Timestamp paramToDate) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDataTransfersOnDate",
-                new String[] { "fromDate=" + paramFromDate.getTime(), "toDate=" + paramToDate.getTime() });
+                ECpdsBase.parameters("fromDate", paramFromDate.getTime(), "toDate", paramToDate.getTime()));
     }
 
     /**
@@ -1336,7 +1450,7 @@ final class ECpdsGet {
     DBResultSet getDataTransfersPerTransferServer(final String paramServer, final java.sql.Timestamp paramFrom,
             final java.sql.Timestamp paramTo) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDataTransfersPerTransferServer",
-                new String[] { "server=" + paramServer, "from=" + paramFrom.getTime(), "to=" + paramTo.getTime() });
+                ECpdsBase.parameters("server", paramServer, "from", paramFrom.getTime(), "to", paramTo.getTime()));
     }
 
     /**
@@ -1360,8 +1474,9 @@ final class ECpdsGet {
      */
     <T extends DataBaseObject> DBIterator<T> getDestinationAliases(final String paramDestination,
             final String paramMode, final Class<T> resultClass) throws SQLException, IOException {
-        return _database.executeQuery("ECpdsBase", "getDestinationAliases", resultClass, new String[] {
-                "destination=" + paramDestination, "mode=" + paramMode, "expected=" + resultClass.getSimpleName() });
+        return _database.executeQuery("ECpdsBase", "getDestinationAliases", resultClass,
+                ECpdsBase.parameters("destination", paramDestination, "mode", optionalChoice(paramMode), "expected",
+                        resultClass.getSimpleName()));
     }
 
     /**
@@ -1384,7 +1499,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDestinationsForIncomingUser(final String paramId,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDestinationsForIncomingUser", resultClass,
-                new String[] { "id=" + paramId, });
+                ECpdsBase.parameters("id", paramId));
     }
 
     /**
@@ -1407,7 +1522,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDestinationsForIncomingPolicy(final String paramId,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDestinationsForIncomingPolicy", resultClass,
-                new String[] { "id=" + paramId, });
+                ECpdsBase.parameters("id", paramId));
     }
 
     /**
@@ -1430,7 +1545,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDestinationsByUserPolicies(final String paramId,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDestinationsByUserPolicies", resultClass,
-                new String[] { "id=" + paramId, });
+                ECpdsBase.parameters("id", paramId));
     }
 
     /**
@@ -1453,7 +1568,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getIncomingPermissionsForIncomingUser(final String paramId,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getIncomingPermissionsForIncomingUser", resultClass,
-                new String[] { "id=" + paramId });
+                ECpdsBase.parameters("id", paramId));
     }
 
     /**
@@ -1476,7 +1591,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDestinationEcuser(final String paramName, final Class<T> resultClass)
             throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDestinationEcuser", resultClass,
-                new String[] { "name=" + paramName });
+                ECpdsBase.parameters("name", paramName));
     }
 
     /**
@@ -1499,7 +1614,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDestinationIncomingPolicy(final String paramName,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDestinationIncomingPolicy", resultClass,
-                new String[] { "name=" + paramName });
+                ECpdsBase.parameters("name", paramName));
     }
 
     /**
@@ -1522,7 +1637,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getIncomingUsersForIncomingPolicy(final String paramName,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getIncomingUsersForIncomingPolicy", resultClass,
-                new String[] { "name=" + paramName });
+                ECpdsBase.parameters("name", paramName));
     }
 
     /**
@@ -1545,25 +1660,25 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getIncomingUsersForDestination(final String paramName,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getIncomingUsersForDestination", resultClass,
-                new String[] { "name=" + paramName });
+                ECpdsBase.parameters("name", paramName));
     }
 
     <T extends DataBaseObject> DBIterator<T> getPortalSubscriberByToken(final Class<T> resultClass, final String token)
             throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getPortalSubscriberByToken", resultClass,
-                new String[] { "token=" + token });
+                ECpdsBase.parameters("token", token));
     }
 
     <T extends DataBaseObject> DBIterator<T> getPortalSubscribersByIncomingUser(final Class<T> resultClass,
             final String inuId) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getPortalSubscribersByIncomingUser", resultClass,
-                new String[] { "inuId=" + inuId });
+                ECpdsBase.parameters("inuId", inuId));
     }
 
     <T extends DataBaseObject> DBIterator<T> getPortalSubscriberByEmailAndUser(final Class<T> resultClass,
             final String email, final String inuId) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getPortalSubscriberByEmailAndUser", resultClass,
-                new String[] { "email=" + email, "inuId=" + inuId });
+                ECpdsBase.parameters("email", email, "inuId", inuId));
     }
 
     /**
@@ -1586,7 +1701,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getIncomingPoliciesForIncomingUser(final String paramName,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getIncomingPoliciesForIncomingUser", resultClass,
-                new String[] { "name=" + paramName });
+                ECpdsBase.parameters("name", paramName));
     }
 
     /**
@@ -1651,7 +1766,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDestinationHost(final String paramDestination,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDestinationHost", resultClass,
-                new String[] { "destination=" + paramDestination });
+                ECpdsBase.parameters("destination", paramDestination));
     }
 
     /**
@@ -1674,7 +1789,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDestinations(final String paramName, final Class<T> resultClass)
             throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDestinations", resultClass,
-                new String[] { "name=" + paramName });
+                ECpdsBase.parameters("name", paramName));
     }
 
     /**
@@ -1697,7 +1812,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDestinationArray(final boolean paramMonitored,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDestinationArray", resultClass,
-                new String[] { "monitored=" + (paramMonitored ? "true" : "false") });
+                ECpdsBase.parameters("monitored", (paramMonitored ? "true" : "false")));
     }
 
     /**
@@ -1720,7 +1835,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDestinationsByCountry(final String paramName,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDestinationsByCountry", resultClass,
-                new String[] { "name=" + paramName });
+                ECpdsBase.parameters("name", paramName));
     }
 
     /**
@@ -1764,19 +1879,22 @@ final class ECpdsGet {
      * @throws IOException
      *             Signals that an I/O exception has occurred.
      */
-    <T extends DataBaseObject> DBIterator<T> getDestinationsByUser(final String paramUid, final String paramName,
-            final String paramComment, final String paramCountry, final String paramOptions, final String paramEnabled,
-            final String paramMonitor, final String paramBackup, final String paramForceProxy,
+    <T extends DataBaseObject> DBIterator<T> getDestinationsByUser(final String paramUid,
+            final SQLBindings.Fragment paramName, final SQLBindings.Fragment paramComment,
+            final SQLBindings.Fragment paramCountry, final SQLBindings.Fragment paramOptions,
+            final SQLBindings.Fragment paramEnabled, final SQLBindings.Fragment paramMonitor,
+            final SQLBindings.Fragment paramBackup, final SQLBindings.Fragment paramForceProxy,
             final String paramFromToAliases, final int paramOrderColumn, final boolean paramAscending,
             final int paramStart, final int paramLength, final String paramStatus, final String paramType,
             final String paramFilter, final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDestinationsByUser", resultClass,
-                new String[] { "uid=" + paramUid, "name-=" + paramName, "comment-=" + paramComment,
-                        "country-=" + paramCountry, "options-=" + paramOptions, "enabled-=" + paramEnabled,
-                        "monitor-=" + paramMonitor, "backup-=" + paramBackup, "forceProxy-=" + paramForceProxy,
-                        "fromToAliases=" + paramFromToAliases, "orderColumn=" + paramOrderColumn,
-                        "ascending=" + paramAscending, "start=" + paramStart, "length=" + paramLength,
-                        "status=" + paramStatus, "type=" + paramType, "filter=" + paramFilter });
+                ECpdsBase.parameters("uid", paramUid, "name", paramName, "comment", paramComment, "country",
+                        paramCountry, "options", paramOptions, "enabled", paramEnabled, "monitor", paramMonitor,
+                        "backup", paramBackup, "forceProxy", paramForceProxy, "fromToAliases",
+                        optionalChoice(paramFromToAliases), "orderColumn",
+                        validOption("getDestinationsByUser", "orderColumn", paramOrderColumn), "ascending",
+                        paramAscending, "start", paramStart, "length", paramLength, "status", paramStatus, "type",
+                        destinationTypes(paramType), "typeFilter", String.valueOf(paramType), "filter", paramFilter));
     }
 
     /**
@@ -1816,17 +1934,18 @@ final class ECpdsGet {
      * @throws IOException
      *             Signals that an I/O exception has occurred.
      */
-    int getDestinationsByUserCount(final String paramUid, final String paramName, final String paramComment,
-            final String paramCountry, final String paramOptions, final String paramEnabled, final String paramMonitor,
-            final String paramBackup, final String paramForceProxy, final String paramFromToAliases,
-            final String paramStatus, final String paramType, final String paramFilter)
-            throws SQLException, IOException {
+    int getDestinationsByUserCount(final String paramUid, final SQLBindings.Fragment paramName,
+            final SQLBindings.Fragment paramComment, final SQLBindings.Fragment paramCountry,
+            final SQLBindings.Fragment paramOptions, final SQLBindings.Fragment paramEnabled,
+            final SQLBindings.Fragment paramMonitor, final SQLBindings.Fragment paramBackup,
+            final SQLBindings.Fragment paramForceProxy, final String paramFromToAliases, final String paramStatus,
+            final String paramType, final String paramFilter) throws SQLException, IOException {
         return _database.executeCountAsInt("ECpdsBase", "getDestinationsByUserCount",
-                new String[] { "uid=" + paramUid, "name-=" + paramName, "comment-=" + paramComment,
-                        "country-=" + paramCountry, "options-=" + paramOptions, "enabled-=" + paramEnabled,
-                        "monitor-=" + paramMonitor, "backup-=" + paramBackup, "forceProxy-=" + paramForceProxy,
-                        "fromToAliases=" + paramFromToAliases, "status=" + paramStatus, "type=" + paramType,
-                        "filter=" + paramFilter });
+                ECpdsBase.parameters("uid", paramUid, "name", paramName, "comment", paramComment, "country",
+                        paramCountry, "options", paramOptions, "enabled", paramEnabled, "monitor", paramMonitor,
+                        "backup", paramBackup, "forceProxy", paramForceProxy, "fromToAliases",
+                        optionalChoice(paramFromToAliases), "status", paramStatus, "type", destinationTypes(paramType),
+                        "typeFilter", String.valueOf(paramType), "filter", paramFilter));
     }
 
     /**
@@ -1843,7 +1962,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getAuthorizedDestinations(final String user) throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getAuthorisedDestinations", new String[] { "user=" + user });
+        return _database.executeSelect("ECpdsBase", "getAuthorisedDestinations", ECpdsBase.parameters("user", user));
     }
 
     /**
@@ -1874,7 +1993,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getAuthorizedHosts(final String user) throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getAuthorisedHosts", new String[] { "user=" + user });
+        return _database.executeSelect("ECpdsBase", "getAuthorisedHosts", ECpdsBase.parameters("user", user));
     }
 
     /**
@@ -1892,7 +2011,7 @@ final class ECpdsGet {
      */
     DBResultSet getAuthorizedHostsAndDestinations(final String user) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getAuthorisedHostsAndDestinations",
-                new String[] { "user=" + user });
+                ECpdsBase.parameters("user", user));
     }
 
     /**
@@ -1915,7 +2034,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDestinationsByHostName(final String paramHost,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDestinationsByHostName", resultClass,
-                new String[] { "host=" + paramHost });
+                ECpdsBase.parameters("host", paramHost));
     }
 
     /**
@@ -1963,8 +2082,10 @@ final class ECpdsGet {
             final String paramSort, final String paramOrder, final int paramStart, final int paramEnd,
             final int paramLength) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getECUserEvents",
-                new String[] { "user=" + paramUser, "date=" + paramDate, "search=" + paramSearch, "sort=" + paramSort,
-                        "order=" + paramOrder, "start=" + paramStart, "end=" + paramEnd, "length=" + paramLength });
+                ECpdsBase.parameters("user", paramUser, "date", paramDate, "search", paramSearch, "sort",
+                        validOption("getECUserEvents", "sort", paramSort), "order",
+                        validOption("getECUserEvents", "order", paramOrder), "start", paramStart, "end", paramEnd,
+                        "length", paramLength));
     }
 
     /**
@@ -2001,9 +2122,11 @@ final class ECpdsGet {
             final String paramOrder, final int paramStart, final int paramEnd, final int paramLength)
             throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getIncomingHistory",
-                new String[] { "user=" + paramUser, "fromDate=" + paramFromDate.getTime(),
-                        "toDate=" + paramToDate.getTime(), "search=" + paramSearch, "sort=" + paramSort,
-                        "order=" + paramOrder, "start=" + paramStart, "end=" + paramEnd, "length=" + paramLength });
+                ECpdsBase.parameters("user", paramUser, "fromDate", paramFromDate.getTime(), "toDate",
+                        paramToDate.getTime(), "search", paramSearch, "sort",
+                        validOption("getIncomingHistory", "sort", paramSort), "order",
+                        validOption("getIncomingHistory", "order", paramOrder), "start", paramStart, "end", paramEnd,
+                        "length", paramLength));
     }
 
     /**
@@ -2020,7 +2143,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getExpiredDataFiles(final int paramLimit) throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getExpiredDataFiles", new String[] { "limit=" + paramLimit });
+        return _database.executeSelect("ECpdsBase", "getExpiredDataFiles", ECpdsBase.parameters("limit", paramLimit));
     }
 
     /**
@@ -2037,7 +2160,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getDataFilesToFilter(final int paramLimit) throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getDataFilesToFilter", new String[] { "limit=" + paramLimit });
+        return _database.executeSelect("ECpdsBase", "getDataFilesToFilter", ECpdsBase.parameters("limit", paramLimit));
     }
 
     /**
@@ -2054,7 +2177,8 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getPublicationsToProcess(final int paramLimit) throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getPublicationsToProcess", new String[] { "limit=" + paramLimit });
+        return _database.executeSelect("ECpdsBase", "getPublicationsToProcess",
+                ECpdsBase.parameters("limit", paramLimit));
     }
 
     /**
@@ -2077,8 +2201,8 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDataTransfersToReplicate(final int paramLimit,
             final ECpdsBase.ReplicationCursor cursor, final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDataTransfersToReplicate", resultClass,
-                new String[] { "limit=" + paramLimit, "afterId=" + cursor.id(), "afterHeld=" + cursor.held(),
-                        "afterPriority=" + cursor.priority(), "afterQueued=" + cursor.queued() });
+                ECpdsBase.parameters("limit", paramLimit, "afterId", cursor.id(), "afterHeld", cursor.held(),
+                        "afterPriority", cursor.priority(), "afterQueued", cursor.queued()));
     }
 
     /**
@@ -2101,7 +2225,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDataTransfersToBackup(final int paramLimit, final Class<T> resultClass)
             throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDataTransfersToBackup", resultClass,
-                new String[] { "limit=" + paramLimit });
+                ECpdsBase.parameters("limit", paramLimit));
     }
 
     /**
@@ -2124,7 +2248,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDataTransfersToProxy(final int paramLimit, final Class<T> resultClass)
             throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDataTransfersToProxy", resultClass,
-                new String[] { "limit=" + paramLimit });
+                ECpdsBase.parameters("limit", paramLimit));
     }
 
     /**
@@ -2147,7 +2271,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getAcquisitionDataTransfersToDownload(final int paramLimit,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getAcquisitionDataTransfersToDownload", resultClass,
-                new String[] { "limit=" + paramLimit });
+                ECpdsBase.parameters("limit", paramLimit));
     }
 
     /**
@@ -2170,7 +2294,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDisseminationDataTransfersToDownload(final int paramLimit,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDisseminationDataTransfersToDownload", resultClass,
-                new String[] { "limit=" + paramLimit });
+                ECpdsBase.parameters("limit", paramLimit));
     }
 
     /**
@@ -2193,7 +2317,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getHostsByTransferMethodId(final String paramMethod,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getHostsByTransferMethodId", resultClass,
-                new String[] { "method=" + paramMethod });
+                ECpdsBase.parameters("method", paramMethod));
     }
 
     /**
@@ -2256,7 +2380,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getInterruptedTransfersPerDestination(final String paramDestination,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getInterruptedTransfersPerDestination", resultClass,
-                new String[] { "destination=" + paramDestination });
+                ECpdsBase.parameters("destination", paramDestination));
     }
 
     /**
@@ -2274,7 +2398,7 @@ final class ECpdsGet {
      */
     DBResultSet getMetaDataByAttribute(final String paramAttribute) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getMetaDataByAttribute",
-                new String[] { "attribute=" + paramAttribute });
+                ECpdsBase.parameters("attribute", paramAttribute));
     }
 
     /**
@@ -2297,7 +2421,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getMetaDataByDataFile(final long paramDatafile, final Class<T> resultClass)
             throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getMetaDataByDataFile", resultClass,
-                new String[] { "datafile=" + paramDatafile });
+                ECpdsBase.parameters("datafile", paramDatafile));
     }
 
     /**
@@ -2319,8 +2443,8 @@ final class ECpdsGet {
      */
     DBResultSet getPendingDataTransfers(final String paramDestination, final java.sql.Timestamp paramBefore,
             final int paramLimit) throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getPendingDataTransfers", new String[] {
-                "destination=" + paramDestination, "before=" + paramBefore.getTime(), "limit=" + paramLimit });
+        return _database.executeSelect("ECpdsBase", "getPendingDataTransfers", ECpdsBase.parameters("destination",
+                paramDestination, "before", paramBefore.getTime(), "limit", paramLimit));
     }
 
     /**
@@ -2352,7 +2476,7 @@ final class ECpdsGet {
      */
     DBResultSet getFailedDataTransfersByGroupBy(final String paramGroupBy) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getFailedDataTransfersByGroupBy",
-                new String[] { "groupBy=" + paramGroupBy });
+                ECpdsBase.parameters("groupBy", paramGroupBy));
     }
 
     /**
@@ -2371,7 +2495,7 @@ final class ECpdsGet {
      */
     DBResultSet getRetryingDataTransfersByGroupBy(final String paramGroupBy) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getRetryingDataTransfersByGroupBy",
-                new String[] { "groupBy=" + paramGroupBy });
+                ECpdsBase.parameters("groupBy", paramGroupBy));
     }
 
     /**
@@ -2397,8 +2521,8 @@ final class ECpdsGet {
      */
     DBResultSet getProductStatus(final String paramStream, final String paramTime, final String paramType,
             final long paramStep, final int paramLimit) throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getProductStatus", new String[] { "stream=" + paramStream,
-                "time=" + paramTime, "type=" + paramType, "step=" + paramStep, "limit=" + paramLimit });
+        return _database.executeSelect("ECpdsBase", "getProductStatus", ECpdsBase.parameters("stream", paramStream,
+                "time", paramTime, "type", paramType, "step", paramStep, "limit", paramLimit));
     }
 
     /**
@@ -2423,7 +2547,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getScheduledDataTransfer(final String paramUniqueKey,
             final String paramDestination, final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getScheduledDataTransfer", resultClass,
-                new String[] { "uniqueKey=" + paramUniqueKey, "destination=" + paramDestination });
+                ECpdsBase.parameters("uniqueKey", paramUniqueKey, "destination", paramDestination));
     }
 
     /**
@@ -2441,7 +2565,7 @@ final class ECpdsGet {
      */
     DBResultSet getTransferHistoryPerDataTransfer(final long paramId) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getTransferHistoryPerDataTransfer",
-                new String[] { "id=" + paramId });
+                ECpdsBase.parameters("id", paramId));
     }
 
     /**
@@ -2471,8 +2595,10 @@ final class ECpdsGet {
             final String paramSort, final String paramOrder, final int paramStart, final int paramLength)
             throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getSortedTransferHistoryPerDataTransfer",
-                new String[] { "id=" + paramId, "afterScheduleTime=" + paramAfterScheduleTime, "sort=" + paramSort,
-                        "order=" + paramOrder, "start=" + paramStart, "length=" + paramLength });
+                ECpdsBase.parameters("id", paramId, "afterScheduleTime", paramAfterScheduleTime, "sort",
+                        validOption("getSortedTransferHistoryPerDataTransfer", "sort", paramSort), "order",
+                        validOption("getSortedTransferHistoryPerDataTransfer", "order", paramOrder), "start",
+                        paramStart, "length", paramLength));
     }
 
     /**
@@ -2505,9 +2631,11 @@ final class ECpdsGet {
             final boolean paramAfterScheduleTime, final String paramSort, final String paramOrder, final int paramStart,
             final int paramLength) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getSortedTransferHistoryPerDestinationOnHistoryDate",
-                new String[] { "destination=" + paramDestination, "fromDate=" + paramFromDate.getTime(),
-                        "toDate=" + paramToDate.getTime(), "afterScheduleTime=" + paramAfterScheduleTime,
-                        "sort=" + paramSort, "order=" + paramOrder, "start=" + paramStart, "length=" + paramLength });
+                ECpdsBase.parameters("destination", paramDestination, "fromDate", paramFromDate.getTime(), "toDate",
+                        paramToDate.getTime(), "afterScheduleTime", paramAfterScheduleTime, "sort",
+                        validOption("getSortedTransferHistoryPerDestinationOnHistoryDate", "sort", paramSort), "order",
+                        validOption("getSortedTransferHistoryPerDestinationOnHistoryDate", "order", paramOrder),
+                        "start", paramStart, "length", paramLength));
     }
 
     /**
@@ -2540,9 +2668,11 @@ final class ECpdsGet {
             final boolean paramAfterScheduleTime, final String paramSort, final String paramOrder, final int paramStart,
             final int paramLength) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getSortedTransferHistoryPerDestinationOnProductDate",
-                new String[] { "destination=" + paramDestination, "fromDate=" + paramFromDate.getTime(),
-                        "toDate=" + paramToDate.getTime(), "afterScheduleTime=" + paramAfterScheduleTime,
-                        "sort=" + paramSort, "order=" + paramOrder, "start=" + paramStart, "length=" + paramLength });
+                ECpdsBase.parameters("destination", paramDestination, "fromDate", paramFromDate.getTime(), "toDate",
+                        paramToDate.getTime(), "afterScheduleTime", paramAfterScheduleTime, "sort",
+                        validOption("getSortedTransferHistoryPerDestinationOnProductDate", "sort", paramSort), "order",
+                        validOption("getSortedTransferHistoryPerDestinationOnProductDate", "order", paramOrder),
+                        "start", paramStart, "length", paramLength));
     }
 
     /**
@@ -2565,7 +2695,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getTransferMethodsByEcTransModuleName(final String paramModule,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getTransferMethodsByEcTransModuleName", resultClass,
-                new String[] { "module=" + paramModule });
+                ECpdsBase.parameters("module", paramModule));
     }
 
     /**
@@ -2588,7 +2718,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getTransferServers(final String paramGroup, final Class<T> resultClass)
             throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getTransferServers", resultClass,
-                new String[] { "group=" + paramGroup });
+                ECpdsBase.parameters("group", paramGroup));
     }
 
     /**
@@ -2611,7 +2741,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getTransferServersByDataFileId(final long paramDataFileId,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getTransferServersByDataFileId", resultClass,
-                new String[] { "dataFileId=" + paramDataFileId });
+                ECpdsBase.parameters("dataFileId", paramDataFileId));
     }
 
     /**
@@ -2635,8 +2765,9 @@ final class ECpdsGet {
      */
     DBResultSet getRates(final java.sql.Timestamp paramFromDate, final java.sql.Timestamp paramToDate,
             final String paramCaller, final String paramSourceHost) throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getRates", new String[] { "fromDate=" + paramFromDate.getTime(),
-                "toDate=" + paramToDate.getTime(), "caller=" + paramCaller, "sourceHost=" + paramSourceHost });
+        return _database.executeSelect("ECpdsBase", "getRates",
+                ECpdsBase.parameters("fromDate", paramFromDate.getTime(), "toDate", paramToDate.getTime(), "caller",
+                        paramCaller, "sourceHost", paramSourceHost));
     }
 
     /**
@@ -2661,8 +2792,8 @@ final class ECpdsGet {
     DBResultSet getRatesPerTransferServer(final java.sql.Timestamp paramFromDate, final java.sql.Timestamp paramToDate,
             final String paramCaller, final String paramSourceHost) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getRatesPerTransferServer",
-                new String[] { "fromDate=" + paramFromDate.getTime(), "toDate=" + paramToDate.getTime(),
-                        "caller=" + paramCaller, "sourceHost=" + paramSourceHost });
+                ECpdsBase.parameters("fromDate", paramFromDate.getTime(), "toDate", paramToDate.getTime(), "caller",
+                        paramCaller, "sourceHost", paramSourceHost));
     }
 
     /**
@@ -2690,9 +2821,9 @@ final class ECpdsGet {
             final String paramTransferServerName, final String paramCaller, final String paramSourceHost)
             throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getRatesPerFileSystem",
-                new String[] { "fromDate=" + paramFromDate.getTime(), "toDate=" + paramToDate.getTime(),
-                        "transferServer=" + paramTransferServerName, "caller=" + paramCaller,
-                        "sourceHost=" + paramSourceHost });
+                ECpdsBase.parameters("fromDate", paramFromDate.getTime(), "toDate", paramToDate.getTime(),
+                        "transferServer", paramTransferServerName, "caller", paramCaller, "sourceHost",
+                        paramSourceHost));
     }
 
     /**
@@ -2709,7 +2840,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getUrlsPerCategory(final String paramId) throws SQLException, IOException {
-        return _database.executeSelect("ECpdsBase", "getUrlsPerCategory", new String[] { "id=" + paramId });
+        return _database.executeSelect("ECpdsBase", "getUrlsPerCategory", ECpdsBase.parameters("id", paramId));
     }
 
     /**
@@ -2731,9 +2862,8 @@ final class ECpdsGet {
      */
     int purgeDataBase(final java.sql.Timestamp paramCurrentTime, final java.sql.Date paramPurgeDate,
             final java.sql.Time paramPurgeTime) throws SQLException, IOException {
-        return _database.executeUpdate("ECpdsBase", "purgeDataBase",
-                new String[] { "currentTime=" + paramCurrentTime.getTime(), "purgeDate=" + paramPurgeDate,
-                        "purgeTime=" + paramPurgeTime });
+        return _database.executeUpdate("ECpdsBase", "purgeDataBase", ECpdsBase.parameters("currentTime",
+                paramCurrentTime.getTime(), "purgeDate", paramPurgeDate, "purgeTime", paramPurgeTime));
     }
 
     /**
@@ -2751,7 +2881,7 @@ final class ECpdsGet {
      */
     int resetDataTransferSchedulesByGroup(final String paramGroupBy) throws SQLException, IOException {
         return _database.executeUpdate("ECpdsBase", "resetDataTransferSchedulesByGroup",
-                new String[] { "groupBy=" + paramGroupBy });
+                ECpdsBase.parameters("groupBy", paramGroupBy));
     }
 
     /**
@@ -2768,7 +2898,8 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     int purgeDataFile(final long paramDataFileId) throws SQLException, IOException {
-        return _database.executeUpdate("ECpdsBase", "purgeDataFile", new String[] { "dataFileId=" + paramDataFileId });
+        return _database.executeUpdate("ECpdsBase", "purgeDataFile",
+                ECpdsBase.parameters("dataFileId", paramDataFileId));
     }
 
     /**
@@ -2788,7 +2919,7 @@ final class ECpdsGet {
      */
     int removeDestination(final String paramDestinationName, final boolean remove) throws SQLException, IOException {
         return _database.executeUpdate("ECpdsBase", "removeDestination",
-                new String[] { "destinationName=" + paramDestinationName, "remove=" + (remove ? "true" : "false") });
+                ECpdsBase.parameters("destinationName", paramDestinationName, "remove", (remove ? "true" : "false")));
     }
 
     /**
@@ -2805,7 +2936,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     int removeHost(final String paramHostName) throws SQLException, IOException {
-        return _database.executeUpdate("ECpdsBase", "removeHost", new String[] { "hostName=" + paramHostName });
+        return _database.executeUpdate("ECpdsBase", "removeHost", ECpdsBase.parameters("hostName", paramHostName));
     }
 
     /**
@@ -2823,7 +2954,7 @@ final class ECpdsGet {
      */
     int removeTransferGroup(final String paramGroupName) throws SQLException, IOException {
         return _database.executeUpdate("ECpdsBase", "removeTransferGroup",
-                new String[] { "groupName=" + paramGroupName });
+                ECpdsBase.parameters("groupName", paramGroupName));
     }
 
     /**
@@ -2840,7 +2971,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     int removeWebUser(final String paramWebUserId) throws SQLException, IOException {
-        return _database.executeUpdate("ECpdsBase", "removeWebUser", new String[] { "webUserId=" + paramWebUserId });
+        return _database.executeUpdate("ECpdsBase", "removeWebUser", ECpdsBase.parameters("webUserId", paramWebUserId));
     }
 
     /**
@@ -2857,7 +2988,8 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     int removeCategory(final String paramCategoryId) throws SQLException, IOException {
-        return _database.executeUpdate("ECpdsBase", "removeCategory", new String[] { "categoryId=" + paramCategoryId });
+        return _database.executeUpdate("ECpdsBase", "removeCategory",
+                ECpdsBase.parameters("categoryId", paramCategoryId));
     }
 
     /**
@@ -2874,7 +3006,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     int removeUrl(final String paramUrlName) throws SQLException, IOException {
-        return _database.executeUpdate("ECpdsBase", "removeUrl", new String[] { "urlName=" + paramUrlName });
+        return _database.executeUpdate("ECpdsBase", "removeUrl", ECpdsBase.parameters("urlName", paramUrlName));
     }
 
     /**
@@ -2891,7 +3023,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     int removeIncomingUser(final String paramUserId) throws SQLException, IOException {
-        return _database.executeUpdate("ECpdsBase", "removeIncomingUser", new String[] { "id=" + paramUserId });
+        return _database.executeUpdate("ECpdsBase", "removeIncomingUser", ECpdsBase.parameters("id", paramUserId));
     }
 
     /**
@@ -2908,7 +3040,7 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     int removeIncomingPolicy(final String paramPolicyId) throws SQLException, IOException {
-        return _database.executeUpdate("ECpdsBase", "removeIncomingPolicy", new String[] { "id=" + paramPolicyId });
+        return _database.executeUpdate("ECpdsBase", "removeIncomingPolicy", ECpdsBase.parameters("id", paramPolicyId));
     }
 
     /**
@@ -2930,8 +3062,8 @@ final class ECpdsGet {
      */
     int resetProductStatus(final String paramMetaStream, final String paramMetaTime, final long paramTimeStep)
             throws SQLException, IOException {
-        return _database.executeUpdate("ECpdsBase", "resetProductStatus", new String[] {
-                "metaStream=" + paramMetaStream, "metaTime=" + paramMetaTime, "timeStep=" + paramTimeStep });
+        return _database.executeUpdate("ECpdsBase", "resetProductStatus", ECpdsBase.parameters("metaStream",
+                paramMetaStream, "metaTime", paramMetaTime, "timeStep", paramTimeStep));
     }
 
     /**
@@ -2959,9 +3091,8 @@ final class ECpdsGet {
             final java.sql.Timestamp paramTo, final String paramDestination, final String paramMetaStream,
             final String paramMetaTime) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDataTransfersByDestinationAndMetaData",
-                new String[] { "from=" + paramFrom.getTime(), "to=" + paramTo.getTime(),
-                        "destination=" + paramDestination, "metaStream=" + paramMetaStream,
-                        "metaTime=" + paramMetaTime });
+                ECpdsBase.parameters("from", paramFrom.getTime(), "to", paramTo.getTime(), "destination",
+                        paramDestination, "metaStream", paramMetaStream, "metaTime", paramMetaTime));
     }
 
     /**
@@ -2984,7 +3115,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getUsersPerCategory(final String paramId, final Class<T> resultClass)
             throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getUsersPerCategory", resultClass,
-                new String[] { "id=" + paramId });
+                ECpdsBase.parameters("id", paramId));
     }
 
     /**
@@ -3006,7 +3137,8 @@ final class ECpdsGet {
      */
     <T extends DataBaseObject> DBIterator<T> getPolicyUserList(final String paramId, final Class<T> resultClass)
             throws SQLException, IOException {
-        return _database.executeQuery("ECpdsBase", "getPolicyUserList", resultClass, new String[] { "id=" + paramId });
+        return _database.executeQuery("ECpdsBase", "getPolicyUserList", resultClass,
+                ECpdsBase.parameters("id", paramId));
     }
 
     /**
@@ -3038,7 +3170,7 @@ final class ECpdsGet {
      */
     int removeDataTransfer(final long paramTransferId) throws SQLException, IOException {
         return _database.executeUpdate("ECpdsBase", "removeDataTransfer",
-                new String[] { "transferId=" + paramTransferId });
+                ECpdsBase.parameters("transferId", paramTransferId));
     }
 
     /**
@@ -3057,7 +3189,7 @@ final class ECpdsGet {
     int resetDataTransferQueueAndRetryTimeToScheduledTime(final String paramDestinationName)
             throws SQLException, IOException {
         return _database.executeUpdate("ECpdsBase", "resetDataTransferQueueAndRetryTimeToScheduledTime",
-                new String[] { "destinationName=" + paramDestinationName });
+                ECpdsBase.parameters("destinationName", paramDestinationName));
     }
 
     /**
@@ -3080,7 +3212,7 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getTransferStatisticsByDataTransferId(final long paramDatId,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getTransferStatisticsByDataTransferId", resultClass,
-                new String[] { "datId=" + paramDatId });
+                ECpdsBase.parameters("datId", paramDatId));
     }
 
     /**
@@ -3088,7 +3220,7 @@ final class ECpdsGet {
      */
     <T extends DataBaseObject> DBIterator<T> getDestinationMetaFields(final Class<T> resultClass)
             throws SQLException, IOException {
-        return _database.executeQuery("ECpdsBase", "getDestinationMetaFields", resultClass, new String[0]);
+        return _database.executeQuery("ECpdsBase", "getDestinationMetaFields", resultClass, java.util.Map.of());
     }
 
     /**
@@ -3096,7 +3228,7 @@ final class ECpdsGet {
      */
     <T extends DataBaseObject> DBIterator<T> getAllDestinationMetaFields(final Class<T> resultClass)
             throws SQLException, IOException {
-        return _database.executeQuery("ECpdsBase", "getAllDestinationMetaFields", resultClass, new String[0]);
+        return _database.executeQuery("ECpdsBase", "getAllDestinationMetaFields", resultClass, java.util.Map.of());
     }
 
     /**
@@ -3105,6 +3237,6 @@ final class ECpdsGet {
     <T extends DataBaseObject> DBIterator<T> getDestinationMetaValuesByDestination(final String destinationName,
             final Class<T> resultClass) throws SQLException, IOException {
         return _database.executeQuery("ECpdsBase", "getDestinationMetaValuesByDestination", resultClass,
-                new String[] { "destinationName=" + destinationName });
+                ECpdsBase.parameters("destinationName", destinationName));
     }
 }

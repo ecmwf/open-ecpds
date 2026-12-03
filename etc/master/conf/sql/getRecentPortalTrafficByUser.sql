@@ -9,7 +9,9 @@
 ## Variable(s)
 ##
 #prompt "userId;Incoming user id;%"
+#bind "userId;STRING"
 #prompt "hours;Number of hours to look back;24"
+#bind "hours;INTEGER"
 
 ##
 ## Request(s)
@@ -23,6 +25,6 @@ SELECT
   PTR_DURATION_IN  AS DURATION_IN,
   PTR_DURATION_OUT AS DURATION_OUT
 FROM PORTAL_TRAFFIC
-WHERE PTR_USER = '$userId'
-  AND PTR_TIME >= DATE_SUB(NOW(), INTERVAL '$hours' HOUR)
+WHERE PTR_USER = :userId
+  AND PTR_TIME >= DATE_SUB(NOW(), INTERVAL :hours HOUR)
 ORDER BY PTR_TIME ASC

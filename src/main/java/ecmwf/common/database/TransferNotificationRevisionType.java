@@ -54,7 +54,7 @@ public final class TransferNotificationRevisionType extends UserTypeSupport<Long
         final var mapping = session.getSessionFactory().unwrap(SessionFactoryImplementor.class).getMappingMetamodel()
                 .getEntityDescriptor(DataTransfer.class);
         return mapping.isVersioned() && "DAT_NOTIFICATION_REVISION".equals(mapping.getVersionColumnName())
-                && "notificationRevision".equals(mapping.getPropertyNames()[mapping.getVersionProperty()])
+                && "notificationRevision".equals(mapping.getPropertyNames()[mapping.getVersionPropertyIndex()])
                 && mapping.getVersionType() instanceof CustomType<?> type
                 && type.getUserType() instanceof TransferNotificationRevisionType;
     }

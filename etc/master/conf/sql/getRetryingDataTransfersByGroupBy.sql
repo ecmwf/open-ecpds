@@ -9,6 +9,7 @@
 ## Variable(s)
 ##
 #prompt "groupBy;Group by;%"
+#bind "groupBy;STRING"
 
 ##
 ## Request(s)
@@ -24,5 +25,5 @@ SELECT STRAIGHT_JOIN
    AND DAT.DAT_REPLICATE_COUNT > 0
  WHERE DAF.DAF_DELETED = 0
    AND DAF.DAF_DOWNLOADED = 0
-   AND DAF.DAF_GROUP_BY = '$groupBy'
+   AND DAF.DAF_GROUP_BY = :groupBy
  LIMIT 10

@@ -9,6 +9,7 @@
 ## Variable(s)
 ##
 #prompt "currentDate;Current date;%;java.sql.Timestamp"
+#bind "currentDate;LONG"
 
 ##
 ## Request(s)
@@ -30,4 +31,4 @@ WHERE
   AND NOT DAF_META_TARGET = 'None'
   AND NOT DAF_META_TIME = 'None'
   AND DAF_TIME_STEP != '-1'
-  AND DAT_SCHEDULED_TIME < '$currentDate'
+  AND DAT_SCHEDULED_TIME < :currentDate

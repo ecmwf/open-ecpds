@@ -9,7 +9,8 @@
 ## Variable(s)
 ##
 #prompt "name;Name;;"
+#bind "name;STRING"
 ##
 ## Request(s)
 ##
-DELETE FROM STORAGE_POLICY WHERE SPO_NAME='$name'
+DELETE FROM STORAGE_POLICY WHERE SPO_NAME=:name

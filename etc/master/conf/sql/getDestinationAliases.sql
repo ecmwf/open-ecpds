@@ -9,8 +9,9 @@
 ## Variable(s)
 ##
 #prompt "destination;Which host;%"
-#prompt "mode;Which host;%"
-#prompt "expected;Which class;%"
+#bind "destination;STRING"
+#prompt "mode;Which host;%;%|aliases|aliasedFrom"
+#prompt "expected;Which class;%;%|Destination|Alias"
 
 ##
 ## Request(s)
@@ -22,14 +23,14 @@ SELECT D.*
 #if ('$expected' == 'Alias')
 SELECT A.*
 #fi
-FROM 
+FROM
   DESTINATION D, ALIAS A
-WHERE 
-#if ('$mode' == 'aliases')	
-	A.ALI_DES_NAME = '$destination'	
+WHERE
+#if ('$mode' == 'aliases')
+	A.ALI_DES_NAME = :destination
 	AND A.DES_NAME = D.DES_NAME
 #fi
-#if ('$mode' == 'aliasedFrom')	
-	A.DES_NAME = '$destination'	
+#if ('$mode' == 'aliasedFrom')
+	A.DES_NAME = :destination
 	AND A.ALI_DES_NAME = D.DES_NAME
 #fi
