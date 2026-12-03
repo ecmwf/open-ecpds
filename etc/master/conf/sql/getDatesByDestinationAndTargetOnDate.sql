@@ -12,7 +12,7 @@
 #bind "destination;STRING"
 #prompt "currentTimeMillis;Current Time in Milliseconds;;long"
 #bind "currentTimeMillis;LONG"
-#prompt "order; Ordering (Descending=2,Ascending=1);%;%|1|2"
+#prompt "order; Ordering (Descending=2,Ascending=1);%;%|-1|1|2"
 
 ##
 ## Request(s)

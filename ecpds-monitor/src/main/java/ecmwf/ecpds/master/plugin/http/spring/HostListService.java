@@ -83,16 +83,22 @@ final class HostListService {
         final var requestedLength = parseInt(parameter.apply("length"), 25);
         final var length = requestedLength < 1 ? 25 : Math.min(requestedLength, 250);
         final var orderColumn = parameter.apply("order[0][column]");
-        final var column = parseInt(orderColumn, 1);
+        final var requestedColumn = parseInt(orderColumn, 1);
+        final var column = requestedColumn >= 1 && requestedColumn <= 5 ? requestedColumn : 1;
+        final var sqlColumn = switch (column) {
+        case 2 -> "1";
+        case 3 -> "5";
+        case 4 -> "6";
+        default -> "0";
+        };
         final var ascending = "asc".equalsIgnoreCase(parameter.apply("order[0][dir]"));
         final var propErrors = "yes".equalsIgnoreCase(param(parameter, "propErrors", ""));
         final var directory = "yes".equalsIgnoreCase(param(parameter, "dirNonEmpty", ""));
         final var javascript = "yes".equalsIgnoreCase(param(parameter, "jsNonEmpty", ""));
         final var javaFilter = propErrors || directory || javascript;
         final var inMemory = !full || column == 5 || javaFilter;
-        final var cursor = inMemory ? new DataBaseCursor("0", "1", 0, Integer.MAX_VALUE)
-                : new DataBaseCursor(String.valueOf(parseInt(orderColumn, 0)), ascending ? "1" : "2", start,
-                        (int) Math.min((long) start + length, Integer.MAX_VALUE));
+        final var cursor = inMemory ? new DataBaseCursor("0", "1", 0, Integer.MAX_VALUE) : new DataBaseCursor(sqlColumn,
+                ascending ? "1" : "2", start, (int) Math.min((long) start + length, Integer.MAX_VALUE));
         Collection<Host> hosts = List.of();
         String queryError = null;
         if (full) {
@@ -126,10 +132,21 @@ final class HostListService {
         }
         final var names = destinations;
         List<Host> rows = new ArrayList<>(hosts);
-        if (column == 5) {
-            final Comparator<Host> order = Comparator
-                    .comparingInt(h -> names.getOrDefault(h.getName(), List.of()).size());
-            rows.sort(ascending ? order : order.reversed());
+        if (inMemory) {
+            final Comparator<String> strings = Comparator
+                    .nullsLast(ascending ? Comparator.<String> naturalOrder() : Comparator.<String> reverseOrder());
+            final Comparator<Host> order = switch (column) {
+            case 2 -> Comparator.comparing(Host::getHost, strings);
+            case 3 -> Comparator.comparing(Host::getTransferGroupName, strings);
+            case 4 -> Comparator.comparing(Host::getNetworkName, strings);
+            case 5 -> {
+                final Comparator<Host> counts = Comparator
+                        .comparingInt(h -> names.getOrDefault(h.getName(), List.of()).size());
+                yield ascending ? counts : counts.reversed();
+            }
+            default -> Comparator.comparing(Host::getNickName, strings);
+            };
+            rows.sort(order);
         }
         if (javaFilter) {
             rows = rows.stream()

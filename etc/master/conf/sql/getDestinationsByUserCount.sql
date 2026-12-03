@@ -26,7 +26,7 @@
 #bind "backup;FRAGMENT"
 #prompt "forceProxy;Force Proxy;%"
 #bind "forceProxy;FRAGMENT"
-#prompt "fromToAliases;From To Aliases;%;%|to|from"
+#prompt "fromToAliases;From To Aliases;%;%|all|All|to|from"
 #prompt "status;Select by status;%"
 #bind "status;STRING"
 #prompt "type;Destination type list fragment;;"

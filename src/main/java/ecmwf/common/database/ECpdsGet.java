@@ -42,11 +42,11 @@ final class ECpdsGet {
         case "getDataFilesByMetaData:sort" -> java.util.Set.of("0", "1", "2", "3");
         case "getDataTransferCountAndMetaDataByFilter:countBy" -> java.util.Set.of("status", "status2", "stream",
                 "stream2", "target", "target2");
-        case "getDataTransfersByDestinationAndTarget2:order" -> java.util.Set.of("1", "2");
-        case "getDataTransfersByDestinationAndTarget2:sort" -> java.util.Set.of("1", "2", "3");
-        case "getDataTransfersByDestinationAndTargetOnDate2:order" -> java.util.Set.of("1", "2");
-        case "getDataTransfersByDestinationAndTargetOnDate2:sort" -> java.util.Set.of("1", "2", "3");
-        case "getDatesByDestinationAndTargetOnDate:order" -> java.util.Set.of("1", "2");
+        case "getDataTransfersByDestinationAndTarget2:order" -> java.util.Set.of("-1", "1", "2");
+        case "getDataTransfersByDestinationAndTarget2:sort" -> java.util.Set.of("-1", "1", "2", "3");
+        case "getDataTransfersByDestinationAndTargetOnDate2:order" -> java.util.Set.of("-1", "1", "2");
+        case "getDataTransfersByDestinationAndTargetOnDate2:sort" -> java.util.Set.of("-1", "1", "2", "3");
+        case "getDatesByDestinationAndTargetOnDate:order" -> java.util.Set.of("-1", "1", "2");
         case "getDestinationsByUser:orderColumn" -> java.util.Set.of("0", "1", "2", "3", "4", "5", "6", "7", "8", "9");
         case "getECUserEvents:order" -> java.util.Set.of("1", "2");
         case "getECUserEvents:sort" -> java.util.Set.of("0", "1", "2", "3");
@@ -119,6 +119,11 @@ final class ECpdsGet {
 
     private static String optionalChoice(final String value) {
         return value == null || value.isEmpty() ? "%" : value;
+    }
+
+    private static int portalOrder(final String script, final int sort, final int order) throws IOException {
+        validOption(script, "order", order);
+        return sort == -1 ? -1 : order == -1 ? 1 : order;
     }
 
     /**
@@ -810,7 +815,7 @@ final class ECpdsGet {
                 ECpdsBase.parameters("destination", paramDestination, "target", (target != null ? target : ""),
                         "fromDate", paramFromDate.getTime(), "toDate", paramToDate.getTime(), "sort",
                         validOption("getDataTransfersByDestinationAndTargetOnDate2", "sort", sort), "order",
-                        validOption("getDataTransfersByDestinationAndTargetOnDate2", "order", order)));
+                        portalOrder("getDataTransfersByDestinationAndTargetOnDate2", sort, order)));
     }
 
     /**
@@ -899,7 +904,7 @@ final class ECpdsGet {
                 ECpdsBase.parameters("destination", paramDestination, "target", (target != null ? target : ""),
                         "runnable", (runnable ? "true" : "false"), "sort",
                         validOption("getDataTransfersByDestinationAndTarget2", "sort", sort), "order",
-                        validOption("getDataTransfersByDestinationAndTarget2", "order", order)));
+                        portalOrder("getDataTransfersByDestinationAndTarget2", sort, order)));
     }
 
     /**
