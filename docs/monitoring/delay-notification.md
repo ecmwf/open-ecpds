@@ -13,7 +13,7 @@ Notification** disabled are never listed.
 1. Filter products by name (same syntax as the monitoring page: comma-separated, `*`/`?` wildcards, `!` or `-` to
    exclude), by [model](../administration/product-descriptions.md#product-models), by **Cycle**, and/or by generation timing. Choose **All cycles** to show every available cycle. The
    timing filter is multi-select: *No data / pending*, *Received >30m ahead*, *Received 15-30m ahead*,
-   *Received 0-15m ahead*, *Slightly late (≤60m)*, *Not received / overdue*, and *Transitional / other*.
+   *Received 0-15m ahead*, *Slightly late (≤15m)*, *Not received / overdue*, and *Transitional / other*.
    A product remains visible when any of its visible cycles matches the selected timing categories; **All timings** disables
    this filter. The timing category is the product generation status shown on the product summary page: it is
    computed from each product step against its own schedule and buffer, and completed products count as received
@@ -22,8 +22,8 @@ Notification** disabled are never listed.
    schedule of the most urgent step (as listed on the summary page), or how long it is past schedule. Cycle cells use a soft tint matching the **Product Generation** legend; hover
    a cell to see that cycle's exact timing. Click a cell to set a cycle to **Definite**, **Possible** or cleared.
    Clicking a product name cycles its whole row; clicking a cycle header cycles that cycle for all products shown. Cycles come from the monitoring data. **Uniform cells** gives each
-   cycle cell the same fixed size. **Mark late/overdue D** automatically marks cells slightly late (1-60 minutes past schedule) or
-   overdue (more than 60 minutes) as Definite; **Mark 0-15m ahead P** marks cells received 0-15 minutes ahead as Possible. These buttons
+   cycle cell the same fixed size. **Mark late/overdue D** automatically marks cells slightly late (1-15 minutes past schedule, or still generating) or
+   overdue (not yet received and more than 15 minutes late) as Definite; **Mark 0-15m ahead P** marks cells received 0-15 minutes ahead as Possible. These buttons
    follow the same categories as the cell colors and apply only to the cells shown by the current
    filters. **Clear all** also only removes the selections of the filtered cells. Cells marked earlier but hidden by a
    filter are kept, but are not counted, used for the recipients or included in the message until shown again.
@@ -34,7 +34,10 @@ Notification** disabled are never listed.
    those showing in the monitor unless *Include destinations not showing in the monitor* is on. Their contact emails
    are de-duplicated and the list is always recomputed by the Monitor when the notice is registered.
 4. Choose a predefined reason or select **Other (enter a reason)** and enter a free-text reason in the adjacent field.
-   The reason, ETA and expected delay are added to the message; free-text reasons are saved with the notice and
+   The reason, ETA and expected delay are added to the message. ETA and expected delay are optional: leave
+   **Expected delay** at **-**, or use the ETA clear button, to show **-** instead of an estimate in the mail.
+   Missing values also render as **-** in individual template placeholders and resolution messages, without a UTC suffix.
+   Free-text reasons are saved with the notice and
    restored when it is reopened. **Add a note** is unchecked by default; select it to show the note editor and include
    the note in the message. A saved note is shown when reopening a notice. Review the editable subject and message. The message starts from the
    grouped *Products Delay* message managed in **Product Messages** (`/do/admin/productmessages`); `{{PRODUCTS}}` (or

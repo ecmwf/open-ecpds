@@ -219,6 +219,12 @@
 					<groupId>org.codehaus.mojo</groupId>
 					<artifactId>rpm-maven-plugin</artifactId>
 					<version>2.3.0</version>
+					<configuration>
+						<installScriptlet>
+							<!-- RPM applies file attributes after its shebang checks. -->
+							<script>find "$RPM_BUILD_ROOT" -type f \( -path '*/conf/*' -o -path '*/htdocs/*' \) -exec chmod a-x {} +</script>
+						</installScriptlet>
+					</configuration>
 				</plugin>
 			</plugins>
 		</pluginManagement>

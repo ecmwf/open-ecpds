@@ -630,11 +630,11 @@ function createAndSubmitDynamicForm(action,bcc,subject,body) {
             </tr>
             <tr>
               <td style="padding:2px 8px 2px 0;"><span class="mon-dot mon-dot-4"></span></td>
-              <td>Slightly late (&le;60 min) or still generating</td>
+              <td>Slightly late (&le;15 min) or still generating</td>
             </tr>
             <tr>
               <td style="padding:2px 8px 2px 0;"><span class="mon-dot mon-dot-5"></span></td>
-              <td>Not received / overdue (&gt;60 min late)</td>
+              <td>Not received / overdue (&gt;15 min late)</td>
             </tr>
             <tr>
               <td style="padding:2px 8px 2px 0;"><span class="mon-dot mon-dot-6"></span></td>
