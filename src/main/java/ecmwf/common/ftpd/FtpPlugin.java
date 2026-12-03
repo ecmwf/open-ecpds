@@ -61,6 +61,7 @@ import org.apache.logging.log4j.Logger;
 import ecmwf.common.ecaccess.NativeAuthenticationProvider;
 import ecmwf.common.ectrans.ECtransOptions;
 import ecmwf.common.plugin.PluginThread;
+import ecmwf.common.security.CertificateManager;
 import ecmwf.common.security.LoginManagement;
 import ecmwf.common.technical.Cnf;
 import ecmwf.common.version.Version;
@@ -367,11 +368,18 @@ public final class FtpPlugin extends PluginThread {
                 Cnf.at("HttpPlugin", "keyStore", Cnf.at("Security", "SSLKeyStore"))));
         final var password = Cnf.at(NAME, "keyStorePassword", Cnf.at("HttpPluginSSL", "keyStorePassword",
                 Cnf.at("HttpPlugin", "keyStorePassword", Cnf.at("Security", "SSLKeyStorePassword"))));
-        if (path == null || password == null || !new File(path).isFile()) {
+        if (path == null || password == null) {
             throw new IOException("FTP TLS requires an existing keystore and password");
         }
         final var type = Cnf.at(NAME, "keyStoreType",
                 Cnf.at("HttpPluginSSL", "keyStoreType", Cnf.at("HttpPlugin", "keyStoreType", "PKCS12")));
+        if (Cnf.at(NAME, "keyStore") == null) {
+            CertificateManager.ensureSelfSigned(path, password, java.net.InetAddress.getLocalHost().getHostName(),
+                    type);
+        }
+        if (!new File(path).isFile()) {
+            throw new IOException("FTP TLS requires an existing keystore and password");
+        }
         final var keyPassword = Cnf.at(NAME, "keyPassword", password);
         final var ssl = new SslConfigurationFactory();
         ssl.setKeystoreFile(new File(path));

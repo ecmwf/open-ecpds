@@ -211,6 +211,7 @@ public final class HttpPlugin extends PluginThread implements HandlerReceiver, H
             // REST API (Jersey, EE10)
             final var ecpdsApplication = new ecmwf.ecpds.master.plugin.service.ECpdsApplication();
             final var jerseyConfig = new org.glassfish.jersey.server.ResourceConfig();
+            jerseyConfig.property("jersey.config.jsonFeature", "ECpdsJacksonProvider");
             ecpdsApplication.getClasses().forEach(jerseyConfig::register);
             ecpdsApplication.getSingletons().forEach(jerseyConfig::register);
             final var ecpds = new ServletContextHandler("/ecpds", ServletContextHandler.NO_SESSIONS);

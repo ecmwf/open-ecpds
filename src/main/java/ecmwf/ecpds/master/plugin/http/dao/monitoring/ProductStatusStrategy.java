@@ -62,7 +62,7 @@ public class ProductStatusStrategy {
             return GenerationMonitoringStatus.STATUS_15_0_AHEAD;
         } else if (minsAhead == Integer.MIN_VALUE) {
             return GenerationMonitoringStatus.STATUS_NONE;
-        } else if (minsAhead < -60 && Status.INIT.equals(code)) {
+        } else if (minsAhead < -15 && Status.INIT.equals(code)) {
             return GenerationMonitoringStatus.STATUS_NOT_RECEIVED;
         } else {
             return GenerationMonitoringStatus.STATUS_0_AHEAD;

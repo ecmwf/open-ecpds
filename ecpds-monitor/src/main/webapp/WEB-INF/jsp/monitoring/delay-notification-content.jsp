@@ -103,7 +103,7 @@
        <label class="form-check small mb-1"><input class="form-check-input dn-status-option" type="checkbox" value="1"><span class="form-check-label">Received &gt;30m ahead</span></label>
        <label class="form-check small mb-1"><input class="form-check-input dn-status-option" type="checkbox" value="2"><span class="form-check-label">Received 15-30m ahead</span></label>
        <label class="form-check small mb-1"><input class="form-check-input dn-status-option" type="checkbox" value="3"><span class="form-check-label">Received 0-15m ahead</span></label>
-       <label class="form-check small mb-1"><input class="form-check-input dn-status-option" type="checkbox" value="4"><span class="form-check-label">Slightly late (&le;60m)</span></label>
+       <label class="form-check small mb-1"><input class="form-check-input dn-status-option" type="checkbox" value="4"><span class="form-check-label">Slightly late (&le;15m)</span></label>
        <label class="form-check small mb-1"><input class="form-check-input dn-status-option" type="checkbox" value="5"><span class="form-check-label">Not received / overdue</span></label>
        <label class="form-check small"><input class="form-check-input dn-status-option" type="checkbox" value="other"><span class="form-check-label">Transitional / other</span></label>
       </div>
@@ -122,8 +122,8 @@
      <span><i class="mon-dot mon-dot-1 me-1"></i>&gt;30m ahead</span>
      <span><i class="mon-dot mon-dot-2 me-1"></i>15-30m ahead</span>
      <span><i class="mon-dot mon-dot-3 me-1"></i>0-15m ahead</span>
-     <span><i class="mon-dot mon-dot-4 me-1"></i>Slightly late (&le;60m)</span>
-     <span><i class="mon-dot mon-dot-5 me-1"></i>Overdue (&gt;60m)</span>
+     <span><i class="mon-dot mon-dot-4 me-1"></i>Slightly late (&le;15m)</span>
+     <span><i class="mon-dot mon-dot-5 me-1"></i>Overdue (&gt;15m)</span>
      <span><i class="mon-dot mon-dot-6 me-1"></i>Transitional</span>
     </div>
     <div class="dn-matrix-wrap"><table class="table table-sm table-bordered align-middle mb-0" id="dnMatrix"></table></div>
@@ -180,7 +180,7 @@
              placeholder="Enter the reason" oninput="dnAuto()">
       </div>
      </div>
-     <div class="col-12"><label class="form-label small mb-1">ETA (UTC)</label><input type="hidden" id="dnEta">
+     <div class="col-12"><label class="form-label small mb-1">ETA (UTC, optional)</label><input type="hidden" id="dnEta">
       <div class="input-group input-group-sm dn-eta-input-group">
        <select id="dnEtaH" class="form-select" style="min-width:4.4rem; padding-left:.5rem; padding-right:1.6rem; background-position:right .4rem center" onchange="dnEtaChanged()" title="Hour (UTC)"></select>
        <span class="input-group-text">:</span>
@@ -189,7 +189,7 @@
        <button class="btn btn-outline-secondary" type="button" onclick="dnEtaClear()" title="No ETA"><i class="bi bi-x-lg"></i></button>
       </div></div>
      <div class="w-100"></div>
-     <div class="col-6"><label class="form-label small mb-1">Expected delay</label>
+     <div class="col-6"><label class="form-label small mb-1">Expected delay (optional)</label>
       <select id="dnDelay" class="form-select form-select-sm" onchange="dnAuto()"><option value="">-</option><option>~15 min</option><option>~30 min</option><option>~45 min</option><option>~90 min</option><option>Under investigation</option></select></div>
      <div class="col-12">
       <div class="form-check"><input class="form-check-input" type="checkbox" id="dnNoteOn" onchange="dnNoteToggle()"><label class="form-check-label small d-flex align-items-center gap-2" for="dnNoteOn">Add a note <span id="dnNoteMarkdownHint" class="d-inline-flex align-items-center gap-1 border-start ps-2 text-muted d-none" title="Use Markdown for bold text, bullet lists and links. Preview shows the formatted message.">Markdown enabled <i class="bi bi-info-circle"></i></span></label></div>
@@ -719,8 +719,8 @@ function fillTemplate(tpl, products, cells, details) {
   var body = tpl.split('{{PRODUCTS}}').join(productText).split('{{PRODUCT}}').join(productText).split('{{CYCLES}}').join(cycles).split('{{CYCLE}}').join(cycles)
     .split('{{DESCRIPTION}}').join(desc)
     .split('{{REASON}}').join(details.reason || '')
-    .split('{{ETA}}').join(details.eta ? details.eta + ' UTC' : '')
-    .split('{{EXPECTED_DELAY}}').join(details.expectedDelay || '')
+    .split('{{ETA}}').join(details.eta ? details.eta + ' UTC' : '-')
+    .split('{{EXPECTED_DELAY}}').join(details.expectedDelay || '-')
     .split('{{NOTE}}').join(details.note || '');
   return $('dnCompactEmptyLines').checked ? compactEmptyLines(body) : body;
 }
@@ -733,8 +733,8 @@ function affectedBlock(cells, details, includeDetails) {
   if (d.length) { lines.push('Products and cycles affected:'); lines = lines.concat(d, ''); }
   if (p.length) { lines.push('Products and cycles that might be affected:'); lines = lines.concat(p, ''); }
   if (includeDetails.reason && details.reason) { lines.push('Reason: ' + details.reason); }
-  if (includeDetails.expectedDelay && details.expectedDelay) { lines.push('Expected delay: ' + details.expectedDelay); }
-  if (includeDetails.eta && details.eta) { lines.push('Estimated time of availability: ' + details.eta + ' UTC'); }
+  if (includeDetails.expectedDelay) { lines.push('Expected delay: ' + (details.expectedDelay || '-')); }
+  if (includeDetails.eta) { lines.push('Estimated time of availability: ' + (details.eta ? details.eta + ' UTC' : '-')); }
   if (includeDetails.note && details.note) { lines.push('', details.note); }
   return lines.join('\n').replace(/\s+$/, '');
 }
@@ -762,7 +762,7 @@ function generate() {
   return {subject: subj, body: fillTemplate(tpl, products, cells, details)};
 }
 window.dnAuto = function() {
-  $('dnNoSelectionWarning').classList.toggle('d-none', cellList().length > 0);
+  if (cellList().length) { $('dnNoSelectionWarning').classList.add('d-none'); }
   if ($('dnCompactEmptyLines').checked) {
     $('dnBody').value = compactEmptyLines($('dnBody').value);
   }
@@ -974,7 +974,7 @@ window.dnSend = function(direct) {
   if ($('dnCcOn').checked && !dnValidateCc()) { $('dnCc').focus(); return; }
   if ($('dnBccOn').checked && !dnValidateBcc()) { $('dnBcc').focus(); return; }
   var p = payload();
-  if (!p.cells.length) { alertMsg('Select at least one product and cycle'); return; }
+  if (!p.cells.length) { $('dnNoSelectionWarning').classList.remove('d-none'); alertMsg('Select at least one product and cycle'); return; }
   if (!p.subject.trim() || !p.body.trim()) { alertMsg('The subject and message are required'); return; }
   direct = direct === true;
   var outlookWindow = direct ? null : openOutlookWindow();
@@ -1013,7 +1013,23 @@ function setUpdateMode(on, ref) {
   $('dnDirectLbl').textContent = on ? 'Send update directly' : 'Send notice directly';
   $('dnTabComposeLbl').textContent = on ? 'Update ' + ref : 'Send delay notification';
 }
-window.dnLeaveUpdate = function() { S.update = null; setUpdateMode(false); resetDestinationGroups(); S.sel = {}; S.bodyEdited = false; afterSelection(); };
+window.dnLeaveUpdate = function() {
+  S.update = null; S.sel = {}; S.bodyEdited = false;
+  setUpdateMode(false); resetDestinationGroups();
+  $('dnCcOn').checked = S.allowNoticeCc; $('dnCc').value = S.defaultCc || '';
+  $('dnBccOn').checked = S.allowNoticeBcc; $('dnBcc').value = S.defaultBcc || '';
+  ['Cc', 'Bcc'].forEach(function(field) {
+    $('dn' + field).classList.remove('is-invalid');
+    $('dn' + field + 'Error').style.display = 'none';
+  });
+  $('dnReason').value = $('dnReason').options[0].value;
+  $('dnCustomReason').value = ''; $('dnCustomReason').classList.add('d-none');
+  setEta(''); $('dnDelay').value = '';
+  $('dnNoteOn').checked = false; $('dnNote').value = ''; $('dnNoteWrap').classList.add('d-none');
+  clearTimeout(alertTimer); $('dnAlert').innerHTML = '';
+  $('dnNoSelectionWarning').classList.add('d-none');
+  afterSelection(); dnTab('compose');
+};
 
 function statusBadge(s) {
   var c = {active: 'danger', partial: 'warning', resolved: 'success', cancelled: 'secondary'}[s] || 'secondary';
