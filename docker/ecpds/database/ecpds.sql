@@ -938,6 +938,7 @@ LOCK TABLES `ECTRANS_MODULE` WRITE;
 /*!40000 ALTER TABLE `ECTRANS_MODULE` DISABLE KEYS */;
 INSERT INTO `ECTRANS_MODULE` VALUES
 ('azure','ecmwf.common.ectrans.module.AzureModule','${mover.dir}/lib/ectrans/azure',1),
+('fdb','ecmwf.common.ectrans.module.FdbModule','${mover.dir}/lib/ectrans',1),
 ('ftp','ecmwf.common.ectrans.module.FtpModule','${mover.dir}/lib/ectrans',1),
 ('ftps','ecmwf.common.ectrans.module.FtpsModule','${mover.dir}/lib/ectrans',1),
 ('gcs','ecmwf.common.ectrans.module.GcsModule','${mover.dir}/lib/ectrans/gcs',1),

@@ -670,6 +670,10 @@ public enum ECtransOptions implements ECtransOptionDefinition {
     /** The host exec return code. */
     HOST_EXEC_RETURN_CODE("returnCode", Integer.class, 0),
 
+    /** FDB catalogue port, connection mode and network timeout. */
+    HOST_FDB_PORT("port", Integer.class, 9000), HOST_FDB_CONNECTIONS("connections", Integer.class, 2),
+    HOST_FDB_TIMEOUT("timeout", Duration.class, Duration.ofSeconds(30)),
+
     /** The host ftp port. */
     HOST_FTP_PORT("port", Integer.class, 21),
 

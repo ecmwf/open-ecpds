@@ -161,6 +161,7 @@ nav:
       - FTPS: transfer-modules/ftps.md
       - SFTP: transfer-modules/sftp.md
       - HTTP / HTTPS: transfer-modules/http.md
+      - FDB: transfer-modules/fdb.md
       - WebDAV: transfer-modules/webdav.md
       - Amazon S3: transfer-modules/s3.md
       - Google Cloud Storage: transfer-modules/gcs.md
