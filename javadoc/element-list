@@ -112,3 +112,5 @@ ecmwf.ecpds.mover.plugin.http
 ecmwf.ecpds.mover.plugin.mqtt
 ecmwf.ecpds.mover.plugin.ssh
 ecmwf.ecpds.mover.service
+ecmwf.fdb
+ecmwf.fdb.internal

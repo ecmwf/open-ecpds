@@ -111,4 +111,6 @@ ecmwf.common.rmi
 ecmwf.common.rmi.interruptible
 ecmwf.common.technical
 ecmwf.common.telnet
+ecmwf.fdb
+ecmwf.fdb.internal
 com.hivemq.bootstrap
