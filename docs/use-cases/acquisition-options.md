@@ -17,7 +17,7 @@
 | `acquisition.fileage` | String | *none* | Age-based file filter. Simple forms: `>10d`, `<=5d`. When `$age` is detected the expression is evaluated as JavaScript with `$age` replaced by the file timestamp in milliseconds (e.g. `$age > (5*60*1000) && $age < (20*24*60*60*1000)`) |
 | `acquisition.filesize` | String | *none* | Size-based file filter. Simple forms: `>10kb`, `<=5mb`. When `$size` is detected the expression is evaluated as JavaScript with `$size` replaced by the file size in bytes |
 | `acquisition.onlyValidTime` | Boolean | `false` | When `true`, discard files whose timestamp cannot be read or parsed. When `false`, all files are selected regardless of timestamp validity (those files are exempt from `acquisition.fileage` checks) |
-| `acquisition.useSymlink` | Boolean | *none* | Whether symbolic links found in the listing should be included (`true`) or excluded (`false`) |
+| `acquisition.useSymlink` | Boolean | `false` | Whether symbolic links found in the listing should be included (`true`) or excluded (`false`) |
 | `acquisition.removeParameters` | Boolean | `false` | Strip HTTP query parameters (everything from `?` onwards) from filenames when listing output contains URLs |
 | `acquisition.debug` | Boolean | `false` | Emit extra debug messages in the master logs for this host's acquisition process |
 
@@ -29,14 +29,14 @@ These options control how `$date` and `$dirdate` placeholders are resolved in `a
 |---|---|---|---|
 | `acquisition.datesource` | String | *none* | Source string to parse the date from (e.g. a filename segment). When unset, the current date/time is used |
 | `acquisition.dateformat` | String | `yyyyMMdd` | Java `SimpleDateFormat` pattern used to format the resolved date |
-| `acquisition.datedelta` | Duration | *none* | Offset applied to the resolved date. Positive = forward in time, negative = backward |
+| `acquisition.datedelta` | Duration | `0` | Offset applied to the resolved date. Positive = forward in time, negative = backward |
 | `acquisition.datepattern` | String | *none* | Java `SimpleDateFormat` pattern used to **parse** the string from `acquisition.datesource` |
 | `acquisition.defaultDateFormat` | String | *none* | Default date format expected by the FTP server in listing output |
 | `acquisition.recentDateFormat` | String | *none* | Recent-date format expected by the FTP server (used when dates are displayed in a different format for recent files) |
 | `acquisition.serverTimeZoneId` | String | *none* | Time zone of the FTP server (e.g. `UTC`, `America/New_York`) |
-| `acquisition.serverLanguageCode` | String | *none* | Language code of the FTP server (affects month name parsing in listings) |
+| `acquisition.serverLanguageCode` | String | `en` | Language code of the FTP server (affects month name parsing in listings) |
 | `acquisition.shortMonthNames` | String | *none* | Space-separated abbreviated month names if the server uses non-standard abbreviations |
-| `acquisition.systemKey` | String | *none* | FTP server system key for selecting the correct listing parser |
+| `acquisition.systemKey` | String | `UNIX` | FTP server system key for selecting the correct listing parser |
 | `acquisition.regexFormat` | String | *none* | Regex describing how the FTP server listing line is split into file attributes (see Apache Commons Net FTP file entry parser) |
 
 ## File Registration
@@ -45,14 +45,13 @@ When a new file is discovered it is registered as a data transfer. These options
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `acquisition.target` | String | *none* | Target filename for the registered transfer. Overrides the source filename. Placeholders: `$destination`, `$name`, `$target`, `$original`, `$link`, `$dirdate`, `$date`, `$timestamp` (epoch ms) |
+| `acquisition.target` | String | `$target` | Target filename for the registered transfer. Placeholders: `$destination`, `$name`, `$target`, `$original`, `$link`, `$dirdate`, `$date`, `$timestamp` (epoch ms) |
 | `acquisition.metadata` | String | *none* | Metadata attached to the registered transfer. Comma-separated `key=value` pairs. Same placeholders as `acquisition.target` |
-| `acquisition.lifetime` | Duration | *none* | Lifetime of the registered transfer. Expired transfers are marked unavailable for dissemination or download |
-| `acquisition.priority` | Integer | *none* | Dissemination queue priority for the registered transfer (higher = earlier) |
+| `acquisition.lifetime` | Duration | `2d` | Lifetime of the registered transfer. Expired transfers are marked unavailable for dissemination or download |
+| `acquisition.priority` | Integer | `99` | Dissemination queue priority for the registered transfer (lower = earlier) |
 | `acquisition.standby` | Boolean | `false` | Register the transfer in standby mode (not processed until explicitly released) |
 | `acquisition.noretrieval` | Boolean | `false` | When `true`, the file is not downloaded to the data movers. Instead it is accessed on-demand via the source host |
 | `acquisition.deleteoriginal` | Boolean | `false` | Delete the file from the remote site after it has been successfully retrieved |
-| `acquisition.version` | String | *none* | *(inherited from scheduler context)* Optional version string attached to the transfer |
 | `acquisition.groupby` | String | `ACQ_{destination}_{host}` | Group-by label assigned to the registered transfer |
 | `acquisition.transferGroup` | String | *none* | Transfer group for processing the registered request |
 | `acquisition.event` | Boolean | `false` | Emit an event (e.g. MQTT notification) once the file has been retrieved and disseminated or made available in the Data Portal |
@@ -63,6 +62,7 @@ When a new file is discovered it is registered as a data transfer. These options
 |---|---|---|---|
 | `acquisition.uniqueByTargetOnly` | Boolean | `false` | Use only the target name (not the source URL) as the deduplication key |
 | `acquisition.uniqueByNameAndTime` | Boolean | `false` | Include the file timestamp in the deduplication key when a valid timestamp is available |
+| `acquisition.recordDUP` | Boolean | `false` | Record a [DUP operational event](../event-logging/dup-fields.md) when a discovered file is ignored as an existing duplicate. Select outputs under System Configuration / Operational Event Routing. |
 | `acquisition.useTargetAsUniqueName` | Boolean | `false` | When `acquisition.uniqueByTargetOnly` is enabled, use the target name rather than the original name for the key |
 
 ## Requeue Behaviour
@@ -81,9 +81,9 @@ When a new file is discovered it is registered as a data transfer. These options
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `acquisition.listParallel` | Boolean | `false` | Process multiple directories from the directory editor simultaneously |
-| `acquisition.listMaxThreads` | Integer | *system* | Maximum concurrent connections for parallel directory listing (requires `acquisition.listParallel`) |
-| `acquisition.listMaxWaiting` | Integer | *system* | Maximum queued listing jobs when parallel listing is enabled. Adding beyond this limit blocks until a slot is free |
-| `acquisition.listSynchronous` | Boolean | `false` | When `true`, wait for the full listing to complete before starting to process entries. Disable for MQTT sources where the listing never ends |
+| `acquisition.listMaxThreads` | Integer | `100` | Maximum concurrent connections for parallel directory listing (requires `acquisition.listParallel`) |
+| `acquisition.listMaxWaiting` | Integer | `100` | Maximum queued listing jobs when parallel listing is enabled. Adding beyond this limit blocks until a slot is free |
+| `acquisition.listSynchronous` | Boolean | `true` | When `true`, wait for the full listing to complete before starting to process entries. Disable for MQTT sources where the listing never ends |
 | `acquisition.maximumDuration` | Duration | *none* | Maximum wall-clock time for one acquisition listing cycle |
 | `acquisition.interruptSlow` | Boolean | *system* | Kill the listing when `acquisition.maximumDuration` is exceeded. Falls back to the system-wide value when unset |
 
@@ -91,7 +91,7 @@ When a new file is discovered it is registered as a data transfer. These options
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `acquisition.payloadExtension` | String | *none* | Extension appended to the inline-payload file created alongside the data file when an MQTT notification is received |
+| `acquisition.payloadExtension` | String | `.payload` | Extension appended to the inline-payload file created alongside the data file when an MQTT notification is received |
 
 ### Quick-start examples
 
@@ -135,9 +135,9 @@ These options limit how fast individual files are downloaded from the remote sit
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `retrieval.minimumRate` | ByteSize/s | *none* | Abort the retrieval if the transfer rate drops below this threshold after `retrieval.minimumDuration` has elapsed |
-| `retrieval.minimumDuration` | Duration | *none* | Grace period before rate and duration checks begin |
-| `retrieval.maximumDuration` | Duration | *none* | Abort the retrieval if it exceeds this wall-clock time |
+| `retrieval.minimumRate` | ByteSize/s | `2359296` bytes/s | Abort the retrieval if the transfer rate drops below this threshold after `retrieval.minimumDuration` has elapsed, when `retrieval.interruptSlow` is enabled |
+| `retrieval.minimumDuration` | Duration | `1m` | Interval before checking the transfer rate when `retrieval.interruptSlow` is enabled |
+| `retrieval.maximumDuration` | Duration | `10m` | Maximum duration checked during retrieval when `retrieval.interruptSlow` is enabled |
 | `retrieval.rateThrottling` | ByteSize/s | *none* | Cap the retrieval rate to this maximum |
 | `retrieval.interruptSlow` | Boolean | `false` | Enable the slow-transfer kill switch (requires `retrieval.maximumDuration` or `retrieval.minimumRate`) |
 

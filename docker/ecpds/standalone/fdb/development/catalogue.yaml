@@ -1,0 +1,14 @@
+type: catalogue
+serverPort: 19100
+serverThreaded: false
+supportedConnections: [1, 2]
+dataListenHostname: 127.0.0.1
+dataPortStart: 19110
+dataPortCount: 64
+schema: /etc/ecpds/fdb/schema
+stores:
+- default: "127.0.0.1:19101"
+spaces:
+- handler: Default
+  roots:
+  - path: /data/catalogue

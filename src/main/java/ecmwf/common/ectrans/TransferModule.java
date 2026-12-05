@@ -573,6 +573,25 @@ public abstract class TransferModule implements Closeable {
     public abstract OutputStream put(String name, long posn, long size) throws IOException;
 
     /**
+     * Notify a module that a standard put failed before its output stream is closed. Modules that commit on close may
+     * override this to discard staged data. The default preserves existing close behavior.
+     */
+    public void abortPut() {
+    }
+
+    /**
+     * Best-effort cancellation before Master-loss cleanup is dispatched. Implementations must not wait for the module
+     * monitor or perform routine cleanup here. By default, ordinary transfers retain their existing close behavior.
+     */
+    public void abortOnReset() {
+    }
+
+    /** Whether the input must be closed successfully before a standard put commits on output close. */
+    public boolean closeInputBeforePutOutput() {
+        return false;
+    }
+
+    /**
      * Write the content of the file given by its name, starting at position posn and writing to the provided input
      * stream. By default, doing nothing and returning false.
      *
@@ -734,6 +753,10 @@ public abstract class TransferModule implements Closeable {
      */
     public Object getAttribute(final Object key) {
         return env.get(key);
+    }
+
+    protected void removeAttribute(final Object key) {
+        env.remove(key);
     }
 
     /**

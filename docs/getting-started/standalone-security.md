@@ -48,8 +48,8 @@ published to untrusted networks.
 An empty installation can explicitly opt out with `-e ECPDS_INTERNAL_MTLS=false`;
 this disables mutual TLS and is not suitable for production. Once initialized
 with mutual TLS, the same data directory cannot be restarted with it disabled.
-Back up the internal CA and service keys with `/data`. There is not yet a
-need to renew individual keys independently: replace the CA and all three
+Back up the internal CA and service keys with `/data`. To replace internal
+identities, replace the CA and all three
 service identities together, with the container stopped. This interrupts the
 service and invalidates the old internal identities. Mutual TLS alone does not
 enable Host credential rotation.

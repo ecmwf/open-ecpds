@@ -1,0 +1,2 @@
+localBindingAddress: 0.0.0.0
+monitorPath: /run/fdb/monitor

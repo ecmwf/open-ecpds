@@ -32,7 +32,10 @@ import java.util.function.Consumer;
 import org.apache.logging.log4j.LogManager;
 
 import ecmwf.common.database.DataTransfer;
+import ecmwf.common.database.DataBaseException;
 import ecmwf.common.database.ECpdsBase;
+import ecmwf.common.database.Host;
+import ecmwf.common.ftp.FtpParser.FileEntry;
 import ecmwf.common.technical.Cnf;
 import ecmwf.common.telemetry.TransferTracing;
 import ecmwf.common.version.Version;
@@ -63,6 +66,7 @@ public final class OperationalEvents {
     private volatile Logger telemetry;
     private OpenTelemetrySdk sdk;
     private volatile OperationalEventJournal journal;
+    private volatile Map<String, Boolean> categoryRouting = OperationalEventRouting.defaults();
     private String journalOwner;
     private static volatile long warningPendingCount = 1000;
     private static volatile long criticalPendingCount = 10000;
@@ -86,6 +90,13 @@ public final class OperationalEvents {
     }
 
     public static synchronized void start(final ECpdsBase database) {
+        if (database != null) {
+            try {
+                INSTANCE.loadRouting(OperationalEventRouting.database(database));
+            } catch (final Exception e) {
+                throw new IllegalStateException("Unable to load operational event routing", e);
+            }
+        }
         INSTANCE.splunkEnabled = Cnf.at("OperationalEvents", "splunkEnabled", true);
         if (INSTANCE.sdk != null || !Cnf.at("OperationalEvents", "openTelemetryEnabled", false)) {
             return;
@@ -245,11 +256,84 @@ public final class OperationalEvents {
         return splunkEnabled && legacyEnabled.getAsBoolean() || telemetry != null && !collectionPaused;
     }
 
+    void loadRouting(final OperationalEventRouting.Store store) throws DataBaseException {
+        categoryRouting = OperationalEventRouting.parse(store.load());
+    }
+
+    /** Persist before publishing a new immutable snapshot; event emission never queries the database. */
+    public static synchronized void saveRouting(final ECpdsBase database, final String value, final boolean reset)
+            throws DataBaseException {
+        INSTANCE.saveRouting(OperationalEventRouting.database(database), value, reset);
+    }
+
+    synchronized void saveRouting(final OperationalEventRouting.Store store, final String value, final boolean reset)
+            throws DataBaseException {
+        final Map<String, Boolean> settings;
+        try {
+            if (!reset && (value == null || value.isEmpty()))
+                throw new IllegalArgumentException("A complete event routing matrix is required");
+            settings = reset ? OperationalEventRouting.defaults() : OperationalEventRouting.parse(value);
+        } catch (final IllegalArgumentException e) {
+            throw new DataBaseException(e.getMessage(), e);
+        }
+        if (reset)
+            store.reset();
+        else
+            store.save(OperationalEventRouting.serialize(settings));
+        categoryRouting = settings;
+    }
+
+    public static Map<String, String> routingOutputStatus() {
+        return Map.of("_splunkActive",
+                Boolean.toString(INSTANCE.splunkEnabled && INSTANCE.legacyEnabled.getAsBoolean()),
+                "_openTelemetryConfigured", Boolean.toString(INSTANCE.telemetry != null), "_collectionPaused",
+                Boolean.toString(INSTANCE.collectionPaused));
+    }
+
     public static Field field(final String name, final Object value) {
         return new Field(name, value);
     }
 
     public record Field(String name, Object value) {
+    }
+
+    static void recordAcquisitionDuplicate(final Host host, final String destination, final String original,
+            final String target, final FileEntry entry, final Long dataFileId, final String reason) {
+        INSTANCE.acquisitionDuplicate(host, destination, original, target, entry, dataFileId, reason);
+    }
+
+    void acquisitionDuplicate(final Host host, final String destination, final String original, final String target,
+            final FileEntry entry, final Long dataFileId, final String reason) {
+        try {
+            if (!isEnabled())
+                return;
+            final var urlSource = original.regionMatches(true, 0, "http://", 0, 7)
+                    || original.regionMatches(true, 0, "https://", 0, 8);
+            emit("DUP", field("TimeStamp", Timestamp.from(Instant.now())),
+                    field("HostName", notificationField(host.getName())),
+                    field("HostNickname", notificationField(String.valueOf(host.getNickname()))),
+                    field("DestinationName", notificationField(destination)),
+                    field("Original", notificationField(acquisitionPath(original, urlSource))),
+                    field("Target", notificationField(acquisitionPath(target, urlSource))),
+                    field("FieldEncoding", "percent-record-separators"), field("FileSize", entry.size),
+                    field("FileTime", entry.time), field("DataFileId", dataFileId), field("Reason", reason));
+        } catch (final RuntimeException e) {
+            LOG.error("Failed to record duplicate acquisition discovery", e);
+        }
+    }
+
+    private static String acquisitionPath(final String value, final boolean urlSource) {
+        if (!urlSource)
+            return value;
+        try {
+            final var uri = new java.net.URI(value);
+            if (uri.isAbsolute())
+                return new java.net.URI(uri.getScheme(), null, uri.getHost(), uri.getPort(), uri.getPath(), null, null)
+                        .toString();
+            return value.split("[?#]", 2)[0];
+        } catch (final java.net.URISyntaxException e) {
+            return "[unavailable URL path]";
+        }
     }
 
     /** Record broker outcomes independently of transfer completion and without publishing message bodies. */
@@ -293,11 +377,14 @@ public final class OperationalEvents {
 
     private void emit(final Context context, final String attemptId, final String retrievalId, final String category,
             final Field... fields) {
-        if (splunkEnabled && legacyEnabled.getAsBoolean()) {
+        final var routing = categoryRouting;
+        if (OperationalEventRouting.enabled(routing, category, "splunk") && splunkEnabled
+                && legacyEnabled.getAsBoolean()) {
             emitLegacy(category, fields);
         }
         final var logger = telemetry;
-        if (logger == null || collectionPaused) {
+        if (!OperationalEventRouting.enabled(routing, category, "openTelemetry") || logger == null
+                || collectionPaused) {
             return;
         }
         try {

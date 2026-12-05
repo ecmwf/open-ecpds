@@ -14,12 +14,12 @@ These options affect the transfer requests created for the destination queue.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `scheduler.activeTimeRange` | String | *none* | Comma-separated list of time ranges during which the destination scheduler is active. Use it to process dissemination only within selected windows |
-| `scheduler.asap` | Boolean | *disabled* | Set the schedule time to “now” for each submitted transfer. This overrides the `-asap` option from the `ecpds` command, but transfers can still wait behind other queued work or lower priority |
+| `scheduler.asap` | Boolean | *unset* | When set, override the submitted transfer's ASAP setting. Transfers can still wait behind other queued work |
 | `scheduler.delay` | Duration | *none* | Add an extra delay to the scheduled time of each submitted transfer. This is cumulative with delays already set through `ecpds -delay` or `incoming.delay` |
 | `scheduler.lifetime` | Duration | *none* | Set the lifetime of submitted transfer requests. Once the lifetime expires, the transfer is marked expired and is no longer available for dissemination or download |
 | `scheduler.standby` | String | *none* | Change the `standby` flag of submitted transfer requests. One of `yes`, `no` or `never` |
 | `scheduler.version` | String | *none* | Set an optional version for submitted transfer requests. Supported placeholders include `$date`, `$timestamp`, `$destination`, `$target`, `$original` and `$timefile` |
-| `scheduler.dateformat` | String | *platform default* | Date format used for the `$date` placeholder inside `scheduler.version` |
+| `scheduler.dateformat` | String | `yyyyMMdd` | Date format used for the `$date` placeholder inside `scheduler.version` |
 
 ### Queue management & request attributes
 
@@ -27,9 +27,9 @@ These options affect the transfer requests created for the destination queue.
 |---|---|---|---|
 | `scheduler.transfergroup` | String | *none* | Change the `transfergroup` assigned to submitted transfer requests |
 | `scheduler.noRetrieval` | Boolean | *none* | Change the `noRetrieval` flag of submitted transfer requests |
-| `scheduler.resetQueueOnChange` | Boolean | *disabled* | Reset affected destination queues when new data files arrive through the retrieval scheduler. Useful when newly queued transfers should immediately take priority over transfers already loaded in memory |
+| `scheduler.resetQueueOnChange` | Boolean | `true` | Reset affected destination queues when new data files arrive through the retrieval scheduler. Useful when newly queued transfers should immediately take priority over transfers already loaded in memory |
 | `scheduler.masterToNotifyOnDone` | Hostname | *none* | Notify another master when a transfer completes successfully so the matching transfer on that master can be stopped. Matching is based on destination name, target name and transfer unique key; the remote master must be reachable via RMI |
-| `scheduler.forceStop` | Boolean | *disabled* | Force all transfer requests submitted to this destination into `STOP` status when `failOnDestinationNotFound` is enabled on the master |
+| `scheduler.forceStop` | Boolean | `true` | Force all transfer requests submitted to this destination into `STOP` status when `failOnDestinationNotFound` is enabled on the master |
 
 ### Requeue & duplicate handling
 
@@ -37,7 +37,7 @@ These options affect the transfer requests created for the destination queue.
 |---|---|---|---|
 | `scheduler.storagePolicy` | String | *none* | Name of the [Storage Lifecycle Policy](../administration/storage-lifecycle-policies.md) to apply to this destination, overriding the policy order |
 | `scheduler.requeueon` | JavaScript expression | *none* | Check for another transfer in the same destination with the same target name but a different transfer ID, then put the current transfer on hold when the expression evaluates as a duplicate. Available variables: `$time1`, `$time2`, `$size1`, `$size2`, `$destination`, `$target` |
-| `scheduler.requeuepattern` | Regex | *none* | Regex selecting target names that should be checked by `scheduler.requeueon` |
+| `scheduler.requeuepattern` | Regex | `.*` | Regex selecting target names that should be checked by `scheduler.requeueon` |
 | `scheduler.requeueignore` | Regex | *none* | Regex selecting target names that should be skipped by `scheduler.requeueon` |
 
 ### Force overrides
@@ -70,7 +70,7 @@ scheduler.requeueignore = "(.*)\.tmp"
 scheduler.force = "
   (== {avhrr_n.*}) standby=never;delay=2h
   (.= E1) asap=yes;transfergroup=internet
-  (=. .tmp) standby=always
+  (=. .tmp) standby=yes
 "
 ```
 
@@ -84,12 +84,12 @@ specific Data User.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `incoming.standby` | Boolean | *none* | Force uploaded files into standby mode |
-| `incoming.priority` | Integer | *none* | Set the priority of files pushed through the Data Portal |
+| `incoming.standby` | Boolean | `false` | Force uploaded files into standby mode |
+| `incoming.priority` | Integer | `99` | Set the priority of files pushed through the Data Portal |
 | `incoming.delay` | Duration | `0` | Delay the scheduled time of files pushed through the Data Portal. By default, the scheduled time is the current time |
 | `incoming.lifetime` | Duration | *none* | Set the lifetime of files pushed through the Data Portal. Expired transfers become unavailable for dissemination or download |
 | `incoming.version` | String | *none* | Set an optional version for uploaded files. Supported placeholders include `$date`, `$timestamp`, `$destination`, `$target`, `$original` and `$timefile` |
-| `incoming.dateformat` | String | *platform default* | Date format used for the `$date` placeholder inside `incoming.version` and `incoming.metadata` |
+| `incoming.dateformat` | String | `yyyyMMdd` | Date format used for the `$date` placeholder inside `incoming.version` and `incoming.metadata` |
 | `incoming.event` | Boolean | *disabled* | Generate an event when a user pushes a file through the Data Portal, allowing downstream notification systems such as MQTT to react |
 
 ### Temporary upload handling
@@ -97,7 +97,7 @@ specific Data User.
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `incoming.tmpDetect` | Boolean | *disabled* | Treat uploaded files as temporary based on `incoming.tmpPattern`. Temporary files remain in standby until the user renames them to their final name |
-| `incoming.tmpPattern` | Regex | `(^\.)|(\.tmp$)|(\.temp$)` | Regex used by `incoming.tmpDetect` to identify temporary files. By default, a file is temporary when its basename starts with `.` and/or ends with `.tmp` or `.temp` (case-insensitive) |
+| `incoming.tmpPattern` | Regex | <code>(?:.*/)?(&#92;.[^/]+&#124;[^/]+(?i:&#92;.tmp&#124;&#92;.temp))$</code> | Regex used by `incoming.tmpDetect` to identify temporary files. By default, a file is temporary when its basename starts with `.` and/or ends with `.tmp` or `.temp` (case-insensitive) |
 
 ### Metadata & parsing
 
@@ -152,9 +152,11 @@ incoming.maxBytesPerSecForOutput = "20MB"
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `alias.pattern` | Multi-line rule set | *none* | Select which files should be aliased to the target destination and optionally enforce alias parameters before the alias is created |
+| `alias.<destination>` | Multi-line rule set | *none* | Select files and set alias parameters for an associated destination, using its name as the property suffix |
 
-`alias.pattern` accepts comma-separated parameters such as:
+For an associated destination named `archive`, set `alias.archive`. Without a
+rule, its transfers are matched by default. Each rule accepts comma-separated
+parameters such as:
 
 - selectors: `pattern=...`, `ignore=...`
 - alias attributes: `lifeTime=...`, `priority=...`, `asap=...`, `event=...`, `delay=...`, `recursive=...`
@@ -173,14 +175,14 @@ interpreted as a regex.
 ### Quick-start example — alias GRIB files only
 
 ```properties
-alias.pattern = "pattern=(.*)\.grib,ignore=(.*)\.tmp,lifeTime=P2D,priority=80,asap=yes"
+alias.archive = "pattern=(.*)\.grib,ignore=(.*)\.tmp,lifeTime=P2D,priority=80,asap=yes"
 ```
 
 ### Quick-start example — rewrite targets per pattern
 
 ```properties
-alias.pattern = "
-  (== {(.*)\.dat}) lifeTime=P2D,priority=80,asap=yes,event=no,delay=PT15M,target=/archive/$target
+alias.archive = "
+  (== {.*\.dat}) lifeTime=P2D,priority=80,asap=yes,event=no,delay=PT15M,target=/archive/$target
   (.= M) target=/mirror/$date/$target,dateformat=MMdd,datedelta=-1,datesource=$target[2..12],datepattern=yyyyMMddHH
 "
 ```
@@ -218,7 +220,7 @@ complete.
 | `mqtt.topic` | String | `destinationName/` | MQTT topic to publish to. If the topic ends with `/` — including the default case when no topic is specified — the target name is appended |
 | `mqtt.qos` | Integer | *broker/client default* | MQTT Quality of Service level: `0` (at most once), `1` (at least once), or `2` (exactly once) |
 | `mqtt.expiryInterval` | Duration | Transfer expiry time | How long the broker should retain an undelivered message when subscribers are unavailable |
-| `mqtt.contentType` | MIME type | *none* | Content type describing the MQTT payload format, for example `application/json` |
+| `mqtt.contentType` | MIME type | `text/plain` | Content type describing the MQTT payload format, for example `application/json` |
 | `mqtt.clientId` | String | *none* | Publish messages to a specific MQTT client connected to the HiveMQ broker |
 | `mqtt.retain` | Boolean | *disabled* | Set the MQTT retain flag so the broker stores the latest message on the topic and delivers it to new subscribers until it expires or is replaced |
 | `mqtt.inlineMaxBytes` | Integer | `0` (disabled) | Opt in to exposing complete file content as Base64 in `mqttEventJson.contentBase64`; capped at 16384 original bytes. Set in Properties, before JavaScript executes; unavailable or larger files omit this field |

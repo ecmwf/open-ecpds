@@ -53,7 +53,7 @@
             <li>Stored as a SHA-256 hash in the database — the plaintext is never persisted.</li>
             <li>Independent of your administrator login credentials.</li>
             <li>Required when performing destructive operations such as <em>Purge All Data</em>.</li>
-            <li>Only administrators with access to <em>Admin Tasks</em> can set or renew it.</li>
+            <li>Only administrators with access to this <em>System Configuration</em> page can set or renew it.</li>
             <li>Renewing the password takes effect immediately for all logged-in administrators.</li>
         </ul>
       </div>

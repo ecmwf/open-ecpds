@@ -235,7 +235,7 @@ Extension implementations receive protocol secrets and are trusted application
 code. They must verify the external protocol before returning an identity,
 bound network waits and avoid logging codes, tokens or credentials. Local logout
 clears the pending browser transaction and the application user; federated
-provider logout is not part of this initial interface.
+provider logout is not supported by this interface.
 
 ## Transfer Modules (outgoing)
 
@@ -432,7 +432,7 @@ connection enforcement, JMX MBean registration, and graceful shutdown automatica
 
 ## Extending OpenECPDS
 
-These extension points are designed to be extended. If you need a protocol that is not yet
+These extension points are designed to be extended. If you need a protocol that is not
 supported — whether outgoing or incoming — ECMWF is happy to help guide or collaborate
 on integration and development.
 

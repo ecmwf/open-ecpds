@@ -14,7 +14,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 
-/** Decodes the reference schema; explicit-key partitioning is not full MARS type canonicalization. */
+/** Decodes the reference schema; explicit-key partitioning is not full native-client type canonicalization. */
 public record Schema(Map<String, String> types, String path, List<Rule> rules) {
     public record Predicate(String keyword, String matcher, List<String> arguments) {
     }

@@ -7,7 +7,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
-/** Ordered metadata. Values are already-canonical FDB keys, not a MARS text request. */
+/** Ordered metadata. Values are already-canonical FDB keys, not selection text. */
 public record Key(Map<String, String> values) {
     public Key {
         Objects.requireNonNull(values);

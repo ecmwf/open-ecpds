@@ -1,0 +1,6 @@
+type: remote
+store: remote
+engine: remote
+host: 127.0.0.1
+port: 19100
+supportedConnections: [1]

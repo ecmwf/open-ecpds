@@ -64,7 +64,7 @@
                        placeholder="Enter the Critical Password..." />
                 <div class="form-text text-muted">
                     This password is required to perform irreversible administrative actions. It is different from your
-                    normal administrator password and is managed in <a href="${pageContext.request.contextPath}/do/admin/criticalpassword">Admin Tasks → Critical Password</a>.
+                    normal administrator password and is managed in <a href="${pageContext.request.contextPath}/do/admin/criticalpassword">System Configuration → Critical Password</a>.
                 </div>
             </div>
 <% } %>

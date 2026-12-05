@@ -29,6 +29,7 @@ A module is responsible for the low-level operations of a transfer:
 | Azure | Azure Blob Storage | Dissemination & Acquisition | [Azure Blob Storage](azure.md) |
 | ECauth | SSH/Telnet authentication transport | Dissemination & Acquisition | [ECauth](ecauth.md) |
 | ECaccess (optional extension) | External ECaccess gateway through ECCMD | Dissemination & Acquisition | [ECaccess](ecaccess.md) |
+| FDB | Remote FDB GRIB archive and retrieval | Dissemination & Acquisition | [FDB](fdb.md) |
 | Portal | No-op local staging for Data Portal pull | Dissemination | [Portal](portal.md) |
 | Test | Simulation / benchmarking | Dissemination | [Test](test.md) |
 
@@ -72,26 +73,7 @@ Values commonly accept human-friendly notation:
 
 ## Password rotation capability
 
-Password rotation is protocol-neutral and opt-in. A module advertises support
-by overriding `TransferModule.passwordRotation()` and returning a
-`PasswordRotation` implementation. Its contract includes:
-
-- Parsing and fingerprinting an operator-approved endpoint, including all
-  protocol-specific identity checks, without credentials.
-- Checking the exact transfer-method template, Host options and port in
-  `supports`, without network or other external I/O. Reject options that bypass
-  the supplied password, override the approved endpoint or select another
-  authentication mode.
-- Probing replacement credentials in isolation, including write/cleanup checks.
-- Connecting the actual module instance using the supplied password directly,
-  never a connection URL, a password from the Host configuration, a log message
-  or a reusable cookie.
-- Implementing `TransferModule.isSessionClosureConfirmed()` accurately. A normal
-  return from `close()` is not sufficient evidence when disconnect errors are
-  suppressed. Unknown outcomes must remain unconfirmed.
-
-No protocol switch or core registration is required. Modules without this
-capability remain ineligible. The built-in adapters are:
+Password rotation is opt-in and available for the modules listed below.
 
 | Module | Rotated credential | Encrypted connection |
 |---|---|---|
@@ -146,9 +128,7 @@ Host; arbitrary settings from configured-credential connections are not
 inherited. WebDAV/GCS
 embedded authentication options can be drained, but are never used as fallback
 for the replacement. These adapters put only a full-configuration digest in
-rotation snapshots, not the embedded option values. The SPI's
-`snapshotHostData()` hook must likewise omit embedded credentials when a custom
-module admits such options, while continuing to bind every configuration change.
+rotation snapshots, not the embedded option values.
 
 ### Credential bundles
 

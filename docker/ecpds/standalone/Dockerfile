@@ -1,3 +1,40 @@
+FROM rockylinux/rockylinux:9.7 AS fdb-build
+RUN dnf -y install dnf-plugins-core epel-release && \
+    dnf config-manager --set-enabled crb && \
+    dnf -y --allowerasing install gcc gcc-c++ cmake ninja-build bison flex perl curl tar gzip \
+        eigen3-devel libcurl-devel libjpeg-turbo-devel openjpeg2-devel \
+        libpng-devel openssl-devel xxhash-devel libuuid-devel && \
+    dnf clean all
+COPY fdb/build.sh /build-fdb.sh
+RUN bash /build-fdb.sh
+
+FROM rockylinux/rockylinux:9.7 AS fdb-runtime
+RUN dnf -y install epel-release && \
+    dnf -y --allowerasing install libstdc++ libgomp libcurl libuuid xxhash-libs \
+        openssl-libs libjpeg-turbo openjpeg2 libpng && dnf clean all
+COPY --from=fdb-build /opt/fdb /opt/fdb
+ENV LD_LIBRARY_PATH=/opt/fdb/lib
+RUN ldd /opt/fdb/bin/fdb-server > /tmp/fdb-runtime-libraries && \
+    ! grep -q 'not found' /tmp/fdb-runtime-libraries && \
+    /opt/fdb/bin/grib_get -V && rm /tmp/fdb-runtime-libraries
+
+FROM fdb-runtime AS fdb-development
+RUN dnf -y install supervisor shadow-utils && dnf clean all && \
+    groupadd -g 12006 ecpds-fdb && \
+    useradd -u 12006 -g ecpds-fdb -d /opt/fdb-home -m -s /sbin/nologin ecpds-fdb && \
+    mkdir -p /data/catalogue /data/store /run/fdb && \
+    chown -R ecpds-fdb:ecpds-fdb /data /run/fdb
+COPY fdb/schema /etc/ecpds/fdb/schema
+COPY fdb/development/*.yaml fdb/development/supervisord.conf /etc/ecpds/fdb/
+COPY fdb/development/general /opt/fdb/etc/config/general
+COPY fdb/development/*.sh /usr/local/bin/
+RUN chmod 755 /usr/local/bin/fdb-development.sh /usr/local/bin/fdb-development-healthcheck.sh
+ENV FDB_HOME=/opt/fdb HOME=/opt/fdb-home FDB5_CONFIG_FILE=/etc/ecpds/fdb/client.yaml
+USER 12006:12006
+ENTRYPOINT ["/usr/local/bin/fdb-development.sh"]
+HEALTHCHECK --interval=3s --timeout=10s --start-period=5s --retries=15 \
+    CMD ["/usr/local/bin/fdb-development-healthcheck.sh"]
+
 FROM docker.io/openbao/openbao:2.7.2@sha256:5046911075e137e154ce49ab051502f4ec7cf367d484ae4a4dce665d9b90561f AS openbao
 FROM open-ecpds/java:graalvm
 
@@ -62,11 +99,15 @@ ENV ASSISTANT_ENABLED=false
 
 # ── Install MariaDB, tools, and supervisord ────────────────────────────────────
 COPY MariaDB.repo /etc/yum.repos.d/MariaDB.repo
-RUN dnf -y install MariaDB-server MariaDB-client lbzip2 zstd nmap mtr supervisor nginx openssl jq && \
+RUN dnf -y --allowerasing install MariaDB-server MariaDB-client lbzip2 zstd nmap mtr supervisor nginx openssl jq \
+        libstdc++ libgomp libcurl libuuid xxhash-libs openssl-libs libjpeg-turbo openjpeg2 libpng && \
     mariadbd --version | grep -Eq '11\.4\.[0-9]+-MariaDB' && \
     dnf clean all
 COPY --from=openbao /usr/bin/bao /usr/local/bin/bao
 COPY --from=openbao /licenses/mozilla.txt /usr/share/licenses/openbao/mozilla.txt
+COPY --from=fdb-runtime /opt/fdb /opt/fdb
+COPY fdb/general /opt/fdb/etc/config/general
+COPY fdb/schema fdb/store.yaml fdb/catalogue.yaml fdb/client.yaml /etc/ecpds/fdb/
 
 # The base image's SDKMAN installation is below /root and cannot be traversed
 # by the isolated service identities. Keep the same JDK in an accessible path.
@@ -187,11 +228,13 @@ RUN groupadd --system --gid 12001 ecpds-master && \
     groupadd --system --gid 12003 ecpds-monitor && \
     groupadd --system --gid 12004 ecpds-assistant && \
     groupadd --system --gid 12005 ecpds-openbao && \
+    groupadd --system --gid 12006 ecpds-fdb && \
     useradd --system --uid 12001 --gid ecpds-master --no-create-home --shell /sbin/nologin ecpds-master && \
     useradd --system --uid 12002 --gid ecpds-mover --no-create-home --shell /sbin/nologin ecpds-mover && \
     useradd --system --uid 12003 --gid ecpds-monitor --no-create-home --shell /sbin/nologin ecpds-monitor && \
     useradd --system --uid 12004 --gid ecpds-assistant --no-create-home --shell /sbin/nologin ecpds-assistant && \
-    useradd --system --uid 12005 --gid ecpds-openbao --no-create-home --shell /sbin/nologin ecpds-openbao
+    useradd --system --uid 12005 --gid ecpds-openbao --no-create-home --shell /sbin/nologin ecpds-openbao && \
+    useradd --system --uid 12006 --gid ecpds-fdb --home-dir /opt/fdb-home --no-create-home --shell /sbin/nologin ecpds-fdb
 
 # Verify the optimized runtime as the same unprivileged identities used by the services.
 RUN printf '%s\n' \
@@ -230,6 +273,7 @@ RUN mkdir -p /opt/hawtio/classes && \
 COPY supervisord.conf /etc/supervisord.conf
 COPY entrypoint.sh check-data-version.sh data-lock.sh configure-ftps.sh healthcheck.sh internal-rmi-tls.sh renew-internal-rmi-tls.sh start-master.sh start-mover.sh start-monitor.sh start-hawtio.sh start-openbao.sh openbao-operator.sh \
      /usr/local/ecpds/standalone/
+COPY start-fdb.sh retain-fdb.sh /usr/local/ecpds/standalone/
 COPY openbao.hcl openbao-policy.hcl /etc/ecpds/
 COPY assistant/ /opt/ecpds-assistant/
 COPY prepare-assistant.sh start-assistant.sh /usr/local/ecpds/standalone/

@@ -28,6 +28,7 @@ import static ecmwf.common.ectrans.ECtransOptions.HOST_ACQUISITION_DEBUG;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ACQUISITION_DEFAULT_DATE_FORMAT;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ACQUISITION_DELETEORIGINAL;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ACQUISITION_EVENT;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_ACQUISITION_RECORD_DUP;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ACQUISITION_FILEAGE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ACQUISITION_FILESIZE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ACQUISITION_GROUPBY;
@@ -1304,6 +1305,8 @@ public final class AcquisitionScheduler extends MBeanScheduler {
                         if (found && !force) {
                             // The file has already been recorded in the
                             // database
+                            _recordDuplicate(original, effectiveTarget, entry, transfers[0].getDataFileId(),
+                                    "existing");
                             return "not-selected: exists DatafileId=" + transfers[0].getDataFileId();
                         } else {
                             // The file has not been found in the
@@ -1394,6 +1397,7 @@ public final class AcquisitionScheduler extends MBeanScheduler {
                                 if (error.indexOf("DataFile already exist") != -1) {
                                     // already exists and submitted between
                                     // the check and the insert!
+                                    _recordDuplicate(original, effectiveTarget, entry, null, "concurrent-registration");
                                     return "not-selected:" + error.substring(8);
                                 } else {
                                     MasterServer._log.warn("Registration error", t);
@@ -1413,6 +1417,13 @@ public final class AcquisitionScheduler extends MBeanScheduler {
                 return "not-selected: wrong size/age (time=" + Format.formatTime(entry.time) + ",size=" + entry.size
                         + ")";
             }
+        }
+
+        private void _recordDuplicate(final String original, final String target, final FileEntry entry,
+                final Long dataFileId, final String reason) {
+            if (_getBoolean(HOST_ACQUISITION_RECORD_DUP))
+                OperationalEvents.recordAcquisitionDuplicate(_host, _desName, original, target, entry, dataFileId,
+                        reason);
         }
 
         /**

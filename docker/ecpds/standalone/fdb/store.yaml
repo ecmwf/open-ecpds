@@ -1,0 +1,9 @@
+type: store
+serverPort: 19101
+serverThreaded: true
+supportedConnections: [1, 2]
+dataListenHostname: 127.0.0.1
+spaces:
+- handler: Default
+  roots:
+  - path: /data/lib/fdb/store

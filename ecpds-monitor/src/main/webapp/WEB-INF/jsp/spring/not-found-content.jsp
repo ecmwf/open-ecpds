@@ -73,22 +73,7 @@
     </div>
   </nav:authorized>
 
-  <nav:authorized basePathKey="admin.basepath" paths="/">
-    <div class="col-xl-4 col-md-6 d-flex flex-column">
-      <div class="home-section-card">
-        <div class="home-section-hdr" style="background:#f3f4f6;">
-          <a href="<c:out value='${pageContext.request.contextPath}'/>/do/admin" class="home-section-hdr-link"><i class="bi bi-gear text-secondary"></i> Admin Tasks</a>
-        </div>
-        <ul class="home-menu">
-          <nav:authorizedLink basePathKey="admin.basepath" href="/filter" wrappingTags="li"><i class="bi bi-file-zip"></i>Compress Files</nav:authorizedLink>
-          <nav:authorizedLink basePathKey="admin.basepath" href="/requeue" wrappingTags="li"><i class="bi bi-hourglass-split"></i>Outstanding Transfers</nav:authorizedLink>
-          <nav:authorizedLink basePathKey="admin.basepath" href="/schedulertraffic" wrappingTags="li"><i class="bi bi-arrow-left-right"></i>Scheduler Traffic</nav:authorizedLink>
-          <nav:authorizedLink basePathKey="admin.basepath" href="/upload" wrappingTags="li"><i class="bi bi-upload"></i>Upload Files</nav:authorizedLink>
-          <nav:authorizedLink basePathKey="admin.feedback.basepath" href="" wrappingTags="li"><i class="bi bi-chat-left-text"></i>User Feedback</nav:authorizedLink>
-        </ul>
-      </div>
-    </div>
-  </nav:authorized>
+  <jsp:include page="/WEB-INF/jsp/admin/quick-links.jsp" />
 
   <nav:authorized basePathKey="monitoring.basepath" paths="/">
     <nav:authorized basePathKey="transferhistory.basepath" paths="/">

@@ -123,6 +123,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.FilterInputStream;
 import java.io.StringReader;
 import java.io.UnsupportedEncodingException;
 import java.net.InetSocketAddress;
@@ -493,7 +494,8 @@ public final class HttpModule extends TransferModule {
         // ----- Cookie store (persist across redirects/requests) -----
         cookieStore = new BasicCookieStore();
         builder.setDefaultCookieStore(cookieStore);
-        if (!getSetup().getBoolean(HOST_HTTP_ENABLE_CONTENT_COMPRESSION)) {
+        if (!getSetup().getBoolean(HOST_HTTP_ENABLE_CONTENT_COMPRESSION)
+                || getSetup().getBoolean(ECtransOptions.HOST_HTTP_GRIB_INDEX_MODE)) {
             _log.debug("Disable on-the-fly content compression");
             builder.disableContentCompression();
         }
@@ -581,6 +583,10 @@ public final class HttpModule extends TransferModule {
             // Default headers at client level (so we don't set them on each request)
             final var defaults = new ArrayList<Header>(headersList.size());
             for (final var e : headersList.entrySet()) {
+                if (getSetup().getBoolean(ECtransOptions.HOST_HTTP_GRIB_INDEX_MODE)
+                        && "Range".equalsIgnoreCase(e.getKey())) {
+                    continue;
+                }
                 defaults.add(new BasicHeader(e.getKey(), e.getValue()));
             }
             builder.setDefaultHeaders(defaults);
@@ -886,6 +892,9 @@ public final class HttpModule extends TransferModule {
         if (posn > 0) {
             throw new IOException("Resume not supported by the " + getSetup().getModuleName() + " module");
         }
+        if (getSetup().getBoolean(ECtransOptions.HOST_HTTP_GRIB_INDEX_MODE)) {
+            return getGribIndexEntry(name);
+        }
         final var pr = new PrepareRequest(name);
         final HttpUriRequestBase request = new HttpGet(encodePath(
                 getSetup().getBoolean(HOST_HTTP_ENCODE_URL)
@@ -939,6 +948,9 @@ public final class HttpModule extends TransferModule {
     public long size(final String name) throws IOException {
         _log.debug("Size {}", name);
         setStatus("SIZE");
+        if (getSetup().getBoolean(ECtransOptions.HOST_HTTP_GRIB_INDEX_MODE)) {
+            return resolveGribIndexEntry(name).entry().length();
+        }
         final var pr = new PrepareRequest(name);
         final var uri = encodePath(
                 getSetup().getBoolean(HOST_HTTP_ENCODE_URL)
@@ -2045,6 +2057,10 @@ public final class HttpModule extends TransferModule {
         var directory = targetDirectory;
         var listSize = 0;
         final var counter = new AtomicInteger(0);
+        if (getSetup().getBoolean(ECtransOptions.HOST_HTTP_GRIB_INDEX_MODE)) {
+            listGribIndex(resultList, targetDirectory, pattern);
+            return;
+        }
         if (getSetup().getBoolean(ECtransOptions.HOST_HTTP_AVISO_MODE)) {
             listAviso(resultList, targetDirectory, pattern);
             return;
@@ -2622,6 +2638,231 @@ public final class HttpModule extends TransferModule {
         }
     }
 
+    private String gribIndexUrl() throws IOException {
+        if (!getSetup().getBoolean(HOST_HTTP_FTP_LIKE) || getSetup().getBoolean(HOST_HTTP_MQTT_MODE)
+                || getSetup().getBoolean(ECtransOptions.HOST_HTTP_AVISO_MODE)) {
+            throw new IOException("GRIB index mode requires ftpLike=yes and MQTT and Aviso modes disabled");
+        }
+        final var url = getSetup().getString(ECtransOptions.HOST_HTTP_GRIB_INDEX_URL);
+        if (isNotEmpty(url)) {
+            gribIndexOnOrigin(url);
+        }
+        return url;
+    }
+
+    private String gribIndexOnOrigin(final String url) throws IOException {
+        GribIndex.dataUri(url);
+        final var uri = URI.create(url);
+        final int port = uri.getPort() < 0 ? ("https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80) : uri.getPort();
+        if (!uri.getScheme().equalsIgnoreCase(targetHttpHost.getSchemeName())
+                || !uri.getHost().equalsIgnoreCase(targetHttpHost.getHostName()) || port != targetHttpHost.getPort()) {
+            throw new IOException("GRIB index URL must use the configured HTTP origin");
+        }
+        return targetHttpHost.toURI() + uri.getRawPath();
+    }
+
+    private PrepareRequest gribRequest(final URI uri) throws IOException {
+        if (rotatingCredential) {
+            final int port = uri.getPort() < 0 ? ("https".equalsIgnoreCase(uri.getScheme()) ? 443 : 80) : uri.getPort();
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || !host.equalsIgnoreCase(uri.getHost())
+                    || port != targetHttpHost.getPort()) {
+                throw new IOException("Vault-backed credential target changed");
+            }
+            return new PrepareRequest(uri.getRawPath());
+        }
+        return new PrepareRequest(uri.toString());
+    }
+
+    private static void requireIdentityEncoding(final ClassicHttpResponse response) throws IOException {
+        for (final var header : response.getHeaders("Content-Encoding")) {
+            if (!"identity".equalsIgnoreCase(header.getValue().trim())) {
+                throw new IOException("Encoded GRIB index or range response is not supported");
+            }
+        }
+    }
+
+    private List<GribIndex.Entry> fetchGribIndex(final String url, final boolean embeddedPath, final String source)
+            throws IOException {
+        final var prepared = gribRequest(URI.create(url));
+        final var request = new HttpGet(prepared.getPath());
+        request.setHeader("Accept-Encoding", "identity");
+        final var response = execute(prepared.getHttpHost(), request, 200);
+        try {
+            requireIdentityEncoding(response);
+            final var entity = response.getEntity();
+            final var limit = Math.min(GribIndex.MAX_BYTES, getSetup().getByteSize(HOST_HTTP_MAX_SIZE).size());
+            if (entity == null || limit <= 0 || entity.getContentLength() > limit) {
+                throw new IOException("Missing or oversized GRIB index");
+            }
+            return GribIndex.read(url, entity.getContent(), limit, embeddedPath, source);
+        } finally {
+            CloseableHttpResponse.adapt(response).close(CloseMode.IMMEDIATE);
+        }
+    }
+
+    private void listGribIndex(final ProcessEntry output, final String directory, final String pattern)
+            throws IOException {
+        final var fixedUrl = gribIndexUrl();
+        final var canonical = gribIndexOnOrigin(directory);
+        if (isNotEmpty(fixedUrl) && !fixedUrl.equals(directory)) {
+            throw new IOException("GRIB index Directory must equal http.gribIndexUrl");
+        }
+        final var url = isNotEmpty(fixedUrl) ? fixedUrl : canonical;
+        final var criteria = GribIndex.criteria(getSetup().getString(ECtransOptions.HOST_HTTP_GRIB_INDEX_SELECT));
+        final var entries = fetchGribIndex(url, isEmpty(fixedUrl), null);
+        final var selected = new ArrayList<GribIndex.Entry>();
+        final int max = getSetup().getInteger(HOST_HTTP_LIST_MAX_FILES);
+        if (max <= 0) {
+            throw new IOException("GRIB index listMaxFiles must be positive");
+        }
+        for (final var entry : entries) {
+            if (GribIndex.matches(entry, criteria) && (isEmpty(pattern) || entry.source().matches(pattern))) {
+                selected.add(entry);
+                if (selected.size() > max) {
+                    throw new IOException("GRIB index selection exceeds listMaxFiles");
+                }
+            }
+        }
+        for (final var entry : selected) {
+            output.add(Format.getFtpList("-rw-r--r--", "http", "http", Long.toString(entry.length()), 946684800000L,
+                    entry.source()));
+        }
+    }
+
+    private record ResolvedGribIndexEntry(String indexUrl, GribIndex.Entry entry) {
+    }
+
+    private ResolvedGribIndexEntry resolveGribIndexEntry(final String name) throws IOException {
+        final var fixedUrl = gribIndexUrl();
+        final boolean embeddedPath = isEmpty(fixedUrl);
+        final String url;
+        if (embeddedPath) {
+            final var path = GribIndex.sourcePath(name);
+            url = gribIndexOnOrigin(targetHttpHost.toURI() + path);
+        } else {
+            if (!name.matches("/grib-index/[A-Za-z0-9_-]{1,32}-[0-9a-f]{64}\\.grib2")) {
+                throw new IOException("Invalid GRIB index source identity");
+            }
+            url = fixedUrl;
+        }
+        final var entry = fetchGribIndex(url, embeddedPath, name).stream().filter(e -> e.source().equals(name))
+                .findFirst().orElseThrow(() -> new IOException("GRIB index record changed or is no longer available"));
+        return new ResolvedGribIndexEntry(url, entry);
+    }
+
+    private InputStream getGribIndexEntry(final String name) throws IOException {
+        final var resolved = resolveGribIndexEntry(name);
+        final var entry = resolved.entry();
+        final var prepared = gribRequest(GribIndex.dataUri(resolved.indexUrl()));
+        final var request = new HttpGet(prepared.getPath());
+        final var end = entry.offset() + entry.length() - 1;
+        request.setHeader("Range", "bytes=" + entry.offset() + "-" + end);
+        request.setHeader("Accept-Encoding", "identity");
+        final var response = execute(prepared.getHttpHost(), request, 206);
+        try {
+            requireIdentityEncoding(response);
+            final var ranges = response.getHeaders("Content-Range");
+            final var lengths = response.getHeaders("Content-Length");
+            final var entity = response.getEntity();
+            if (ranges.length != 1 || lengths.length != 1 || entity == null
+                    || !lengths[0].getValue().equals(Long.toString(entry.length()))
+                    || entity.getContentLength() != entry.length()) {
+                throw new IOException("Invalid GRIB range response length");
+            }
+            final var match = java.util.regex.Pattern.compile("bytes ([0-9]+)-([0-9]+)/([0-9]+)")
+                    .matcher(ranges[0].getValue());
+            try {
+                if (!match.matches() || Long.parseLong(match.group(1)) != entry.offset()
+                        || Long.parseLong(match.group(2)) != end || Long.parseLong(match.group(3)) <= end) {
+                    throw new IOException("Invalid GRIB Content-Range");
+                }
+            } catch (final NumberFormatException e) {
+                throw new IOException("Invalid GRIB Content-Range", e);
+            }
+            httpInput = new FilterInputStream(entity.getContent()) {
+                private long remaining = entry.length();
+                private boolean verified;
+                private boolean closed;
+
+                @Override
+                public int read() throws IOException {
+                    final byte[] one = new byte[1];
+                    return read(one, 0, 1) == -1 ? -1 : one[0] & 0xff;
+                }
+
+                @Override
+                public int read(final byte[] buffer, final int offset, final int length) throws IOException {
+                    java.util.Objects.checkFromIndexSize(offset, length, buffer.length);
+                    if (length == 0) {
+                        return 0;
+                    }
+                    try {
+                        if (remaining == 0) {
+                            if (!verified) {
+                                verified = true;
+                                if (in.read() != -1) {
+                                    throw new IOException("GRIB range response has extra bytes");
+                                }
+                            }
+                            return -1;
+                        }
+                        final var n = in.read(buffer, offset, (int) Math.min(remaining, length));
+                        if (n == -1) {
+                            throw new IOException("Truncated GRIB range response");
+                        }
+                        remaining -= n;
+                        return n;
+                    } catch (final IOException e) {
+                        close();
+                        throw e;
+                    }
+                }
+
+                @Override
+                public long skip(final long count) throws IOException {
+                    long skipped = 0;
+                    final var buffer = new byte[8192];
+                    while (skipped < count) {
+                        final var n = read(buffer, 0, (int) Math.min(buffer.length, count - skipped));
+                        if (n == -1) {
+                            break;
+                        }
+                        skipped += n;
+                    }
+                    return skipped;
+                }
+
+                @Override
+                public boolean markSupported() {
+                    return false;
+                }
+
+                @Override
+                public synchronized void mark(final int readLimit) {
+                    // This forward-only range stream cannot be rewound.
+                }
+
+                @Override
+                public synchronized void reset() throws IOException {
+                    throw new IOException("GRIB range stream does not support reset");
+                }
+
+                @Override
+                public void close() throws IOException {
+                    if (!closed) {
+                        closed = true;
+                        CloseableHttpResponse.adapt(response).close(CloseMode.IMMEDIATE);
+                    }
+                }
+            };
+            setAttribute("remote.fileName", name);
+            return httpInput;
+        } catch (final IOException | RuntimeException e) {
+            CloseableHttpResponse.adapt(response).close(CloseMode.IMMEDIATE);
+            throw e;
+        }
+    }
+
     /**
      * Execute the http request with an open streaming response. Ensures the request URI is absolute by resolving
      * against the provided targetHost.
@@ -2643,7 +2884,11 @@ public final class HttpModule extends TransferModule {
         try {
             for (final String key : headersList.keySet().toArray(new String[0])) {
                 final var value = headersList.get(key);
-                if (getSetup().getBoolean(ECtransOptions.HOST_HTTP_AVISO_MODE)
+                if (getSetup().getBoolean(ECtransOptions.HOST_HTTP_GRIB_INDEX_MODE) && "Range".equalsIgnoreCase(key)) {
+                    continue;
+                }
+                if ((getSetup().getBoolean(ECtransOptions.HOST_HTTP_AVISO_MODE)
+                        || getSetup().getBoolean(ECtransOptions.HOST_HTTP_GRIB_INDEX_MODE))
                         && ("Accept".equalsIgnoreCase(key) || "Accept-Encoding".equalsIgnoreCase(key))
                         && httpRequest.containsHeader(key)) {
                     continue;
@@ -2693,11 +2938,19 @@ public final class HttpModule extends TransferModule {
                                 "Received {} for {} ({}); waiting {} before retry {}/{} (rate-limit/overload protection)",
                                 statusCode, httpRequest.getRequestUri(), httpResponse.getReasonPhrase(), wait,
                                 attempt + 1, maxRateLimitRetries);
-                        closeResponse(httpResponse);
+                        if (getSetup().getBoolean(ECtransOptions.HOST_HTTP_GRIB_INDEX_MODE)) {
+                            CloseableHttpResponse.adapt(httpResponse).close(CloseMode.IMMEDIATE);
+                        } else {
+                            closeResponse(httpResponse);
+                        }
                         sleepUninterruptibly(wait);
                         continue;
                     }
-                    closeResponse(httpResponse);
+                    if (getSetup().getBoolean(ECtransOptions.HOST_HTTP_GRIB_INDEX_MODE)) {
+                        CloseableHttpResponse.adapt(httpResponse).close(CloseMode.IMMEDIATE);
+                    } else {
+                        closeResponse(httpResponse);
+                    }
                     throw new IOException("Error " + statusCode + " " + httpResponse.getReasonPhrase());
                 }
                 return httpResponse;

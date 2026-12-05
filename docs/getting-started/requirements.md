@@ -12,13 +12,9 @@ Docker socket enabled:
 
 > Settings → Advanced → **"Allow the default Docker socket to be used"**
 
-The build and run process has been tested on:
-
-- **Linux**
-- **macOS** (Intel / Apple Silicon)
-
-…using **Docker Desktop v4.61.0**. It has also been reported to work on **Windows** with
-the WSL 2 backend and the host networking option enabled.
+On macOS, Docker Desktop provides the container runtime for Intel and Apple
+Silicon hosts. On Windows, configure Docker Desktop with the WSL 2 backend
+and host networking enabled.
 
 ## Kubernetes (optional)
 
@@ -50,39 +46,28 @@ least 15 GB is essential for the development and application containers.
 ## Standalone image resources
 
 The standalone image is the quickest way to try OpenECPDS without building anything.
-It bundles three JVM services, MariaDB and OpenBao in a single container:
+It bundles three JVM services, MariaDB, FDB and OpenBao in a single container:
 
 | Component | Heap / typical RAM |
 |---|---|
-| Master Server | up to 1 GB (`-Xmx1G`) |
-| Data Mover | up to 1 GB (`-Xmx1G`) |
-| Monitor Server | up to 1 GB (`-Xmx1G`) |
+| Master Server | up to 512 MB by default |
+| Data Mover | up to 512 MB by default |
+| Monitor Server | up to 512 MB by default |
 | MariaDB | ~200–300 MB |
+| FDB | Additional memory for the catalogue and store |
 | OpenBao | Additional memory for the embedded vault |
 | OS + supervisord | ~200 MB |
 
 | Resource | Minimum | Recommended |
 |---|---|---|
 | RAM | 2 GB | 4 GB |
-| Disk (image) | 4.5 GB | — |
+| Disk (image) | 7 GB | — |
 | Disk (data volume) | 1 GB | 10 GB+ (grows with transfer data and logs) |
 | Docker | 20.10+ | latest |
 
 Actual memory use depends on transfer volume, metadata and enabled optional services.
-Use the recommended allocation for evaluation and measure the intended workload;
-these values are not production capacity guarantees. A model hosted alongside the
+Allocate resources for the intended workload. A model hosted alongside the
 optional assistant requires additional resources.
-
-## GitHub Copilot CLI (development container)
-
-The GitHub Copilot CLI is installed in the development container. To use it, you must
-configure a GitHub Personal Access Token (PAT).
-
-Instructions on how to create the required PAT are available in the official
-documentation: [https://github.com/github/copilot-cli](https://github.com/github/copilot-cli)
-
-The token must be provided via the environment variable `GH_TOKEN` (preferred) or
-`GITHUB_TOKEN` **before** creating or logging into the development container.
 
 ## Next steps
 

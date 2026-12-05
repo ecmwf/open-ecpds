@@ -40,34 +40,51 @@
 // Generic method to retrieve the file descriptor
 int getSocketDescriptor(JNIEnv *env, jobject socket) {
     jclass socketClass = (*env)->GetObjectClass(env, socket);
-    
-    // Get the getImpl method ID
-    jmethodID getImplMethod = (*env)->GetMethodID(env, socketClass, "getImpl", "()Ljava/net/SocketImpl;");
-    if (getImplMethod == NULL) {
+    jmethodID getChannelMethod = (*env)->GetMethodID(env, socketClass, "getChannel", "()Ljava/nio/channels/SocketChannel;");
+    if (getChannelMethod == NULL) {
         return -2;
     }
-
-    // Invoke the private getImpl method to get the SocketImpl object
-    jobject socketImpl = (*env)->CallObjectMethod(env, socket, getImplMethod);
-    if (socketImpl == NULL) {
+    jobject channel = (*env)->CallObjectMethod(env, socket, getChannelMethod);
+    if ((*env)->ExceptionCheck(env)) {
         return -3;
     }
+    jobject fileDescriptor;
+    if (channel != NULL) {
+        jclass channelClass = (*env)->GetObjectClass(env, channel);
+        jmethodID getFDMethod = (*env)->GetMethodID(env, channelClass, "getFD", "()Ljava/io/FileDescriptor;");
+        if (getFDMethod == NULL) {
+            return -5;
+        }
+        fileDescriptor = (*env)->CallObjectMethod(env, channel, getFDMethod);
+    } else {
+        // Get the getImpl method ID
+        jmethodID getImplMethod = (*env)->GetMethodID(env, socketClass, "getImpl", "()Ljava/net/SocketImpl;");
+        if (getImplMethod == NULL) {
+            return -2;
+        }
 
-    // Get the SocketImpl class
-    jclass socketImplClass = (*env)->GetObjectClass(env, socketImpl);
-    if (socketImplClass == NULL) {
-        return -4;
+        // Invoke the private getImpl method to get the SocketImpl object
+        jobject socketImpl = (*env)->CallObjectMethod(env, socket, getImplMethod);
+        if (socketImpl == NULL) {
+            return -3;
+        }
+
+        // Get the SocketImpl class
+        jclass socketImplClass = (*env)->GetObjectClass(env, socketImpl);
+        if (socketImplClass == NULL) {
+            return -4;
+        }
+
+        // Get the getFileDescriptor method ID
+        jmethodID getFileDescriptorMethod = (*env)->GetMethodID(env, socketImplClass, "getFileDescriptor", "()Ljava/io/FileDescriptor;");
+        if (getFileDescriptorMethod == NULL) {
+            return -5;
+        }
+
+        // Invoke the getFileDescriptor method to get the FileDescriptor object
+        fileDescriptor = (*env)->CallObjectMethod(env, socketImpl, getFileDescriptorMethod);
     }
-
-    // Get the getFileDescriptor method ID
-    jmethodID getFileDescriptorMethod = (*env)->GetMethodID(env, socketImplClass, "getFileDescriptor", "()Ljava/io/FileDescriptor;");
-    if (getFileDescriptorMethod == NULL) {
-        return -5;
-    }
-
-    // Invoke the getFileDescriptor method to get the FileDescriptor object
-    jobject fileDescriptor = (*env)->CallObjectMethod(env, socketImpl, getFileDescriptorMethod);
-    if (fileDescriptor == NULL) {
+    if ((*env)->ExceptionCheck(env) || fileDescriptor == NULL) {
         return -6;
     }
 

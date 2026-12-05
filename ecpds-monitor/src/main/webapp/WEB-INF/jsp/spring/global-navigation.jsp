@@ -10,6 +10,11 @@ if (request.getAttribute("_globalNavRendered") == null) {
     var navTransfer = navMessages.getMessage("transfer.basepath", null, "", navLocale);
     var navAccess = navMessages.getMessage("accesscontrol.basepath", null, "", navLocale);
     var navAdmin = navMessages.getMessage("admin.basepath", null, "", navLocale);
+    var navFeedback = navMessages.getMessage("admin.feedback.basepath", null, "", navLocale);
+    var navCertificates = navMessages.getBeanNamesForType(
+            ecmwf.ecpds.master.plugin.http.spring.admin.CertificatesController.class).length > 0
+            && !navAdmin.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.admin.CertificatesController
+                    .canNavigate(navUser, navHost, request.getContextPath(), navAdmin + "/certificates");
     var navMonitoring = navMessages.getMessage("monitoring.basepath", null, "", navLocale);
     var navHistory = navMessages.getMessage("transferhistory.basepath", null, "", navLocale);
 %>
@@ -25,9 +30,12 @@ if (request.getAttribute("_globalNavRendered") == null) {
     <% if (ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(navUser, navHost, navAccess)) { %>
     <tr><td><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + navAccess)%>"><i class="bi bi-shield-lock"></i> Access Control</a></td></tr>
     <% } %>
-    <% if (ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(navUser, navHost, navAdmin)) { %>
-    <tr><td><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + navAdmin)%>"><i class="bi bi-gear"></i> Admin Tasks</a></td></tr>
-    <% } %>
+    <% for (var navCategory : ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.Category.values()) {
+        if (ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.visible(navCategory, navAdmin, navFeedback,
+                path -> path.equals(navAdmin + "/certificates") ? navCertificates
+                        : ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(navUser, navHost, path))) { %>
+    <tr><td><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + navCategory.href(navAdmin))%>"><i class="bi <%=navCategory.icon()%>"></i> <%=navCategory.title()%></a></td></tr>
+    <% } } %>
     <% if (!navMonitoring.isEmpty() && !navHistory.isEmpty()
             && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(navUser, navHost, navMonitoring + "/")
             && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(navUser, navHost, navHistory + "/")) { %>

@@ -3,6 +3,7 @@ package ecmwf.fdb.internal;
 
 import ecmwf.fdb.Endpoint;
 import ecmwf.fdb.FdbException;
+import ecmwf.fdb.SocketLifecycle;
 import java.io.EOFException;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -13,6 +14,7 @@ import java.nio.channels.SocketChannel;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Separate selectors allow concurrent response consumption and deadline-bounded writes. */
 final class Peer implements AutoCloseable {
@@ -20,9 +22,17 @@ final class Peer implements AutoCloseable {
     private final Selector reads;
     private final Selector writes;
     private final long timeout;
+    private final SocketLifecycle sockets;
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private final AtomicBoolean closing = new AtomicBoolean();
 
     Peer(Endpoint endpoint, Duration timeout) throws IOException {
+        this(endpoint, timeout, SocketLifecycle.NONE);
+    }
+
+    Peer(Endpoint endpoint, Duration timeout, SocketLifecycle sockets) throws IOException {
         this.timeout = timeout.toNanos();
+        this.sockets = java.util.Objects.requireNonNull(sockets);
         channel = SocketChannel.open();
         reads = Selector.open();
         writes = Selector.open();
@@ -37,6 +47,7 @@ final class Peer implements AutoCloseable {
             }
             channel.keyFor(writes).interestOps(SelectionKey.OP_WRITE);
             channel.socket().setTcpNoDelay(true);
+            sockets.connected(channel.socket());
         } catch (IOException | RuntimeException ex) {
             close();
             throw ex;
@@ -51,8 +62,12 @@ final class Peer implements AutoCloseable {
         long remaining = deadline == Long.MAX_VALUE ? TimeUnit.SECONDS.toNanos(1) : deadline - System.nanoTime();
         if (remaining <= 0)
             throw new FdbException(FdbException.Kind.TIMEOUT, "FDB socket deadline expired");
-        selector.select(Math.max(1, Math.min(1000, TimeUnit.NANOSECONDS.toMillis(remaining))));
-        selector.selectedKeys().clear();
+        try {
+            selector.select(Math.max(1, Math.min(1000, TimeUnit.NANOSECONDS.toMillis(remaining))));
+            selector.selectedKeys().clear();
+        } catch (java.nio.channels.ClosedSelectorException ex) {
+            throw new IOException("FDB socket closed", ex);
+        }
         if (Thread.currentThread().isInterrupted())
             throw new IOException("FDB socket operation interrupted");
     }
@@ -98,8 +113,19 @@ final class Peer implements AutoCloseable {
         }
     }
 
+    void prepareClose() {
+        if (closing.compareAndSet(false, true)) {
+            try {
+                sockets.closing(channel.socket());
+            } catch (RuntimeException ignored) {
+            }
+        }
+    }
+
     @Override
     public void close() {
+        if (!closed.compareAndSet(false, true))
+            return;
         try {
             channel.close();
         } catch (IOException ignored) {
@@ -111,6 +137,10 @@ final class Peer implements AutoCloseable {
         try {
             writes.close();
         } catch (IOException ignored) {
+        }
+        try {
+            sockets.closed(channel.socket());
+        } catch (RuntimeException ignored) {
         }
     }
 }

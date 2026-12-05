@@ -270,6 +270,7 @@ If a file already exists in the database, the scheduler evaluates whether it sho
 | `acquisition.groupby` | *auto* | Group key used to batch transfers together (default: `ACQ_{destination}_{host}`). |
 | `acquisition.transferGroup` | — | Override the transfer group used for the retrieval DataMover selection. |
 | `acquisition.event` | `false` | If `true`, trigger an event notification when the file is scheduled. |
+| `acquisition.recordDUP` | `false` | Emit a [DUP operational event](../event-logging/dup-fields.md) for discovered files ignored as duplicates. Independent of `acquisition.event`; select outputs under System Configuration / Operational Event Routing. |
 | `acquisition.noretrieval` | `false` | Register the transfer in the database but skip the actual retrieval (metadata-only scheduling). |
 | `acquisition.deleteoriginal` | `false` | Delete the remote file after it has been successfully retrieved. |
 | `acquisition.payloadExtension` | `.payload` | File extension appended to notification payload filenames when a message body is included in the listing entry. |

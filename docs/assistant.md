@@ -73,8 +73,7 @@ Include `/v1` only if the approved provider requires it. No provider, model or
 download is selected automatically. `model.dataPolicy=approved` is an explicit
 operator acknowledgement: user prompts, bounded conversation history and
 authorized observations are sent to that provider. Approve its retention,
-location and operational-data handling before enabling it. Model suitability,
-quality and cost require evaluation with that approved provider.
+location and operational-data handling before enabling it.
 
 The TLS password and model API key files must be owner-only, nonempty files
 (for example mode `0600`), readable by the assistant identity. Protect the
@@ -206,8 +205,7 @@ other providers remains `max_completion_tokens`.
 
 For remote providers, use authenticated, certificate-verified HTTPS and the
 general assistant configuration above, with an approved data policy. This
-local recipe does not certify any model, transfer operational data during
-setup, or relax the request deadline.
+local setup does not send operational data or change the request deadline.
 
 ## Approve the assistant client
 
@@ -276,8 +274,7 @@ DESTINATION_ONE`. Quote an identifier ending in a period so that it is not
 mistaken for sentence punctuation. This additional check does not replace
 authorization or make generated interpretations authoritative.
 The listener admits at most 64 connections. Saturation, quotas and expired
-credentials fail rather than queuing unlimited work. These are safeguards,
-not capacity certification.
+credentials fail rather than queuing unlimited work.
 
 `GET /api/session` returns identity, expiry and the browser CSRF value.
 `POST /api/chat` accepts JSON:
@@ -318,182 +315,6 @@ for this workload because MCP sessions expire by idle timeout rather than DELETE
 `GET /health` checks listener readiness only, not model availability. Logs contain
 correlation IDs, outcome and duration rather than prompts, observations or
 credentials. Keep provider HTTP/debug logging disabled.
-
-## Operational pilot acceptance
-
-The synthetic checks are a prerequisite, not authorization to send operational
-data to a model. Before enabling a pilot:
-
-1. Select and approve the model, runtime, hosting location and data policy.
-   Pin the model artifact and runtime. Use authenticated, certificate-verified
-   HTTPS; the synthetic Mac bridge below is not production hosting.
-2. Provision the Monitor issuer, Master trust and a dedicated assistant client
-   as described above. Start with explicitly approved users and destinations,
-   retaining their existing Monitor permissions. Provision private credentials
-   and TLS material through the site's normal secret-management process.
-3. On the intended infrastructure, test authentication, consent, both tools,
-   denied destinations, logout, cancellation and service unavailability.
-   Measure latency, memory, concurrency and impact on the Monitor under the
-   expected pilot load. `/health` alone does not establish model readiness.
-4. Evaluate representative incident questions, including ambiguous destination
-   names, follow-ups, empty and truncated results, and untrusted tool text.
-   Check that every response concerns the requested destination and compare
-   the interpretation with the separate evidence. Define an escalation path
-   for incorrect or unsupported answers.
-
-Enable the pilot only after the deployment owner accepts these results and
-approves the operational data flow. Monitor failures and latency without
-logging prompts, observations or credentials. If answers or service behaviour
-are unreliable, disable access to the assistant and investigate; the Monitor
-and read-only MCP retain their independent operation.
-
-## Synthetic model compatibility pilot
-
-The optional synthetic diagnostics and launchers live in the separate local
-test workspace, `../ecpds-test/open-ecpds/`, not in the application checkout
-or release distribution. The commands below assume this sibling layout.
-
-Before using operational data, evaluate an explicitly selected local model with
-the synthetic probe in `../ecpds-test/open-ecpds/ecpds-ai-assistant/src/test/python/model_pilot.py`.
-It sends only synthetic destinations and observations, exercises streamed
-OpenAI-compatible tool calls and measures each round. It does **not** exercise
-assistant login, MCP authorization or the actual Spring AI adapter; a successful
-probe is not production certification. Review the answer text as well as the
-automated checks, especially whether failure coverage and truncation are clear.
-The synthetic cases include empty and truncated failure results. The checks
-are conservative heuristics: they can miss overclaims or flag safe wording.
-An empty result does not prove that no failures occurred or were recorded in
-the whole window. The probe also checks that tool arguments preserve the
-requested destination, including an unquoted identifier; a model can otherwise
-substitute a different destination even when authorization is enforced.
-
-For example, the official
-[Bonsai 2.5 27B Q2_0 model](https://huggingface.co/prism-ml/Ternary-Bonsai-2.5-27B-GGUF)
-requires upstream llama.cpp **b11556 or newer** for correct output. Its PTQ1_0 and PQ2_0
-formats instead require the PrismML fork. The official Q2_0 file is approximately
-7.67 GB; runtime and context require additional memory. Provision a verified runtime and model
-on the intended host; they are not included or downloaded by OpenECPDS. Start
-an isolated, loopback-only server using synthetic data, for example:
-
-```bash
-llama-server -m /path/to/verified-bonsai-Q2_0.gguf \
-  --alias bonsai-pilot --host 127.0.0.1 --port 19381 \
-  -np 1 -c 8192 --jinja --reasoning off
-python3 ../ecpds-test/open-ecpds/ecpds-ai-assistant/src/test/python/model_pilot.py --port 19381
-```
-
-For an Apple Silicon Mac, `bash ../ecpds-test/open-ecpds/ecpds-ai-assistant/src/test/python/start_bonsai_mac.sh`
-builds the pinned upstream runtime and downloads and verifies the Q2_0 model
-into `~/.cache/open-ecpds-bonsai-pilot`. It requires Git, CMake, Xcode Command
-Line Tools, internet access and sufficient free disk space. It runs in the
-foreground with a synthetic API key on Mac loopback only; stop it with Ctrl-C.
-Run the probe above in a second Mac terminal. Docker Desktop reachability of
-Mac loopback is not guaranteed. Do not change the bind address to expose this
-synthetic-only server; the assistant requires authenticated, verified HTTPS.
-
-For a Linux x86-64 CPU-only synthetic test, the
-`../ecpds-test/open-ecpds/ecpds-ai-assistant/src/test/python/start_bonsai_linux.sh` launcher accepts a
-prebuilt `llama-server` and the official Q2_0 model file. Run it as an
-unprivileged user after the host owner approves the test. It checks the pinned
-model checksum and asks for confirmation, then uses four inference and batch
-threads, one slot and lower scheduling priority. These settings are not hard
-CPU or memory limits; coordinate with other workloads and monitor their impact.
-It does not build, download or install anything.
-
-For a single foreground preparation and test, run as an unprivileged user:
-
-```bash
-bash ../ecpds-test/open-ecpds/ecpds-ai-assistant/src/test/python/run_bonsai_linux.sh --prepare
-```
-
-With explicit confirmation, this builds the pinned CPU runtime and downloads
-the 7.67 GB model to a new private user-cache directory; it requires Git, curl,
-CMake, C and C++ compilers and at least 12 GiB free disk space. It installs no
-packages. After a second confirmation it starts the model, runs the synthetic
-probe and stops its own model process. It leaves the build and model in the
-cache. Each `--prepare` run creates a new cache directory: to reuse the
-printed paths later, run `run_bonsai_linux.sh /path/to/llama-server
-/path/to/model.gguf` instead. Neither mode is a production deployment.
-
-If tool selection times out, isolate basic inference using the same cached
-runtime and model:
-
-```bash
-bash ../ecpds-test/open-ecpds/ecpds-ai-assistant/src/test/python/diagnose_bonsai_linux.sh /path/to/cache-directory
-```
-
-This requires GCC 11 or newer (or an installed GCC toolset) and the existing
-`build/bin/llama-server` and model inside that cache. It retains confirmation,
-authentication, checksum verification and the four-thread settings, sends one
-tiny synthetic prompt without tools, and limits output to 16 tokens. It prints
-numeric server timings and process CPU/memory counters while suppressing raw
-server logs, then stops its own server. The request timeout is 300 seconds.
-The result reports `first_s` for the first parsed response frame and `elapsed_s`
-for the completed response. A pass establishes only basic text generation,
-not tool-calling correctness or the assistant's 45-second acceptance.
-
-Set a unique disposable `BONSAI_SYNTHETIC_API_KEY` beginning with `synthetic-`
-and at least 32 characters long in both terminals. In one terminal run
-`bash ../ecpds-test/open-ecpds/ecpds-ai-assistant/src/test/python/start_bonsai_linux.sh /path/to/llama-server /path/to/model.gguf`;
-in the other run `python3 ../ecpds-test/open-ecpds/ecpds-ai-assistant/src/test/python/model_pilot.py --port 19381`.
-Stop the server with Ctrl-C and unset the key afterwards. Local users may see
-the server's key in process arguments, and loopback is not an isolation
-boundary. Use this launcher only for synthetic observations; it is not a
-production model endpoint.
-
-Measure on the intended hardware, with enough memory for weights, context,
-runtime overhead and concurrent sessions. These values are a starting point,
-not capacity guarantees. Compare non-thinking mode and the model vendor's
-recommended thinking settings; reasoning may exceed the assistant's default
-1,024 completion tokens and 45-second **overall** request deadline. The probe's
-timeout is per round and separately reports whether both rounds meet that overall
-deadline.
-
-This loopback HTTP example is for synthetic testing only. The assistant itself
-requires an HTTPS model endpoint with a trusted certificate and an API key;
-`--ca-file` lets the probe verify a local HTTPS server certificate for
-`127.0.0.1`. After endpoint screening, run the real assistant with dedicated
-test accounts and controlled MCP data before any production pilot. Never use
-the example to expose an unauthenticated inference server to the network.
-
-For a synthetic Docker-to-Mac TLS pilot, run
-`python3 ../ecpds-test/open-ecpds/ecpds-ai-assistant/src/test/python/mac_model_tls_bridge.py` on the Mac
-while the loopback model server is running. The bridge listens on Mac loopback
-port 19382, creates a 30-day self-signed certificate and a random API key in
-the owner-only `~/.cache/open-ecpds-bonsai-pilot/tls-bridge` directory, and
-requires the key for requests. It forwards only the chat-completions route
-to the synthetic HTTP model on Mac loopback. Its certificate covers
-`host.docker.internal` and `127.0.0.1`; Docker Desktop reachability must still
-be verified. Give the test client the certificate and API key through a private
-channel, never the server private key. Other local containers may be able to
-reach the listener, so retain authentication and use only synthetic data.
-This bridge is a pilot aid, not production model hosting: traffic between the
-bridge and model is HTTP on the Mac, and the certificate is not publicly trusted.
-
-When the checkout is only in the dev container, the Mac launcher
-`../ecpds-test/open-ecpds/ecpds-ai-assistant/src/test/python/open-ecpds-model-tls.command` starts the
-bridge and copies its certificate and synthetic API key into the container.
-Download the launcher to the Mac and run it with `bash` while the model server
-remains open. It defaults to container `open-ecpds-dev-arm64`; set
-`ECPDS_DEV_CONTAINER` when using a different container. The private handoff
-directory is created only if absent and is not removed automatically.
-From the dev container, the synthetic probe can connect to this bridge with
-`--mac-host --port 19382 --ca-file /path/to/server.crt --api-key-file /path/to/api-key`.
-This mode requires verified HTTPS and an owner-only API-key file; by default
-the probe uses loopback only.
-
-For a synthetic comparison on the same Mac, download and run
-`../ecpds-test/open-ecpds/ecpds-ai-assistant/src/test/python/open-ecpds-qwen-pilot.command` with `bash`
-while the Bonsai model and TLS bridge are running. It asks for explicit
-confirmation before downloading a pinned, checksum-verified **third-party**
-Qwen3-30B-A3B-Instruct-2507 GGUF conversion (18.56 GB). Running both models
-requires substantial additional memory. The launcher uses separate loopback
-ports 19383 and 19384, reuses the synthetic TLS credentials and stops only its
-own processes on exit. Keep the launcher window open, and stop it with Ctrl-C.
-From the dev container, run the same synthetic probe with `--model qwen-pilot
---mac-host --port 19384 --ca-file /path/to/server.crt --api-key-file
-/path/to/api-key`. Manually review the answers and compare timings; neither
-the probe nor this bridge establishes production readiness.
 
 ## Optional container
 

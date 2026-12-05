@@ -40,6 +40,30 @@ if [ "${ASSISTANT_ENABLED:-false}" = true ]; then
     install -d -o ecpds-assistant -g ecpds-assistant -m 0700 /data/log/assistant
 fi
 chown mysql:mysql /data/db /run/mysqld
+for directory in /data/lib /data/log /run/ecpds \
+    /data/lib/fdb /data/lib/fdb/catalogue /data/lib/fdb/store /data/log/fdb /run/ecpds/fdb; do
+    if [ -L "$directory" ] || { [ -e "$directory" ] && [ ! -d "$directory" ]; }; then
+        echo "[standalone] FDB paths must be directories, not symlinks." >&2
+        exit 1
+    fi
+done
+install -d -o ecpds-fdb -g ecpds-fdb -m 0700 \
+    /data/lib/fdb /data/lib/fdb/catalogue /data/lib/fdb/store /data/log/fdb /run/ecpds/fdb
+fdb_wipe_secret=/data/lib/fdb/wipe-secret
+if [ -L "$fdb_wipe_secret" ] || { [ -e "$fdb_wipe_secret" ] && [ ! -f "$fdb_wipe_secret" ]; }; then
+    echo "[standalone] FDB wipe authorization must be a regular private file." >&2
+    exit 1
+fi
+if [ ! -e "$fdb_wipe_secret" ]; then
+    (umask 077; openssl rand -hex 32 > "$fdb_wipe_secret")
+fi
+if [ "$(wc -c < "$fdb_wipe_secret")" -ne 65 ] ||
+    ! grep -Eq '^[0-9a-f]{64}$' "$fdb_wipe_secret"; then
+    echo "[standalone] Invalid FDB wipe authorization file." >&2
+    exit 1
+fi
+chown ecpds-fdb:ecpds-fdb "$fdb_wipe_secret"
+chmod 0600 "$fdb_wipe_secret"
 chown ecpds-monitor:ecpds-monitor /run/hawtio /var/lib/nginx/tmp
 chmod 0755 /var/lib/nginx
 touch /var/log/nginx/error.log

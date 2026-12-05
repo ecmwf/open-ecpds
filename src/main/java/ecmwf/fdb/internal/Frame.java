@@ -9,7 +9,7 @@ import java.util.Set;
 
 public record Frame(int message, boolean control, int client, int request, byte[] payload) {
 
-    public static final int MAX_PAYLOAD = 16 * 1024 * 1024;
+    public static final int MAX_PAYLOAD = 32 * 1024 * 1024;
     private static final Set<Integer> MESSAGES = Set.of(0, 1, 2, 3, 4, 5, 6, 100, 101, 102, 103, 104, 105, 106, 107,
             108, 109, 110, 111, 112, 113, 114, 115, 116, 150, 151, 152, 153, 154, 200, 201, 202, 300, 301);
 

@@ -66,6 +66,7 @@ ectrans.hostSelector = "($network == internal) 10.0.0.5"
 
 | Option | Type | Default | Description |
 |---|---|---|---|
+| `ectrans.filterInputStream` | String | *none* | Decompress retrieved input using comma- or semicolon-separated filters: `lzma`, `zip`, `gzip`, `lbzip2`, `lz4`, `snappy`, or `zstd`. `lbzip2` and `zstd` use configured external commands |
 | `ectrans.filterMinimumSize` | ByteSize | `0` | Minimum file size required for compression to be applied. Files smaller than this threshold are transferred uncompressed |
 | `ectrans.filterpattern` | String | `.*` | Regex pattern matched against the **original** filename to decide whether compression applies. The pattern is not applied to the final target name |
 | `ectrans.checkfiltersize` | Boolean | `true` | When `true` and the compressed file is larger than the original, the original (uncompressed) file is sent instead, without the compression extension |

@@ -45,7 +45,8 @@ public class AdminController {
         default:
             throw new IllegalStateException("Unknown authorization result");
         }
-        model.addAttribute("title", "Administration Tasks");
+        final var category = AdminNavigation.selected(request.getParameter("category"));
+        model.addAttribute("title", category == null ? "Administration" : category.title());
         MonitorPageData.admin(model);
         MonitorPageData.systemMessages(model);
         return "admin/index";

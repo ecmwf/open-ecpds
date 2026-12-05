@@ -11,8 +11,7 @@ The standalone installs signed upstream 11.4 packages and verifies the server ve
 The catalog reflects the schema defined in
 [`docker/ecpds/database/ecpds.sql`](https://github.com/ecmwf/open-ecpds/blob/master/docker/ecpds/database/ecpds.sql).
 Deployments with site-specific changes may have additional or different tables.
-The standalone image build copies this schema into its build context; an existing
-local copy there may be stale until the build context is refreshed.
+The standalone image build copies this schema into its build context.
 
 The database image initializes new installations from `ecpds.sql`. The schema
 includes the operational event, storage lifecycle and credential rotation tables.
@@ -130,7 +129,7 @@ and durable MQTT CloudEvents delivery.
 | `STORAGE_POLICY` | Storage lifecycle policy definitions and their matching criteria. |
 | `STORAGE_LIFECYCLE` | Per-file lifecycle evaluation state, pinning details, eligibility times and reclamation results. |
 | `STORAGE_POLICY_METRIC` | Cumulative reclaimed-byte and dropped-replica metrics, plus the last application time, per storage policy. |
-| `SYS_CONFIG` | Named, shared system settings managed by OpenECPDS features. |
+| `SYS_CONFIG` | Named, shared system settings managed by OpenECPDS features. Operational event output permissions are stored as one JSON matrix under group `OperationalEventRouting`, parameter `routing`; the Monitor manages this value through the configuration API. |
 | `FEEDBACK` | Feedback submitted through the Monitoring Interface. |
 
 ## Statistics and traffic

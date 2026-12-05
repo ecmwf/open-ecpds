@@ -555,6 +555,9 @@ public enum ECtransOptions implements ECtransOptionDefinition {
     /** The host acquisition event. */
     HOST_ACQUISITION_EVENT("event", Boolean.class, false),
 
+    /** Record acquisition files skipped because they are duplicates. */
+    HOST_ACQUISITION_RECORD_DUP("recordDUP", Boolean.class, false),
+
     /** The host acquisition lifetime. */
     HOST_ACQUISITION_LIFETIME("lifetime", Duration.class, Duration.ofDays(2)),
 
@@ -673,6 +676,11 @@ public enum ECtransOptions implements ECtransOptionDefinition {
     /** FDB catalogue port, connection mode and network timeout. */
     HOST_FDB_PORT("port", Integer.class, 9000), HOST_FDB_CONNECTIONS("connections", Integer.class, 2),
     HOST_FDB_TIMEOUT("timeout", Duration.class, Duration.ofSeconds(30)),
+    HOST_FDB_EXPECTED_KEYS("expectedKeys", String.class, STRING_NONE),
+    HOST_FDB_EXPECTED_KEYS_BY_SELECTION("expectedKeysBySelection", String.class, STRING_NONE),
+    HOST_FDB_REQUESTS("requests", String.class, STRING_NONE), HOST_FDB_MAX_FIELDS("maxFields", Integer.class, 10_000),
+    HOST_FDB_RETRIEVAL_THREADS("retrievalThreads", Integer.class, 1),
+    HOST_FDB_MAX_STAGING_SIZE("maxStagingSize", ByteSize.class, BYTE_SIZE_NONE),
 
     /** The host ftp port. */
     HOST_FTP_PORT("port", Integer.class, 21),
@@ -1519,6 +1527,15 @@ public enum ECtransOptions implements ECtransOptionDefinition {
 
     /** The host http url is file name. */
     HOST_HTTP_URL_IS_FILE_NAME("urlIsFileName", String.class, STRING_NONE),
+
+    /** Acquire individual messages from an ECMWF JSON Lines GRIB index. */
+    HOST_HTTP_GRIB_INDEX_MODE("gribIndexMode", Boolean.class, false),
+
+    /** Optional fixed index URL for legacy index source identities. */
+    HOST_HTTP_GRIB_INDEX_URL("gribIndexUrl", String.class, ""),
+
+    /** Exact metadata criteria for GRIB index entries. */
+    HOST_HTTP_GRIB_INDEX_SELECT("gribIndexSelect", String.class, "{}"),
 
     /** The host http max size. */
     HOST_HTTP_MAX_SIZE("maxSize", ByteSize.class, ByteSize.ofMB(10)),

@@ -726,11 +726,15 @@ public final class MoverServer extends StarterServer implements MoverInterface {
 
     /**
      * Is called whenever the DataMover lost the connection with its MasterServer. This method can be called from the
-     * MasterManager if it is connected through RMI or from the TransferRepository if it is connected through the REST
-     * interface.
+     * MasterManager if it is connected through RMI or from MasterREST if it is connected through the REST interface.
      */
     public void resetDataMover() {
         _log.warn("Reseting current DataMover");
+        try {
+            ectrans.abortOnReset();
+        } catch (final Throwable e) {
+            _log.warn(e);
+        }
         try {
             ectrans.close();
         } catch (final Throwable e) {

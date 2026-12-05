@@ -187,6 +187,7 @@ nav:
       - Overview: event-logging/overview.md
       - PRS (Product Status): event-logging/prs-fields.md
       - RET (Retrieval): event-logging/ret-fields.md
+      - DUP (Duplicate Acquisition): event-logging/dup-fields.md
       - UPH (Upload History): event-logging/uph-fields.md
       - INH (Incoming History): event-logging/inh-fields.md
       - ERR (Error): event-logging/err-fields.md

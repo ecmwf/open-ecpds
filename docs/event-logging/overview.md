@@ -60,7 +60,7 @@ File logs can be found in the directories mounted to the containers — see
 Each event-category page has **Splunk (`splunk.log`)** and **OpenTelemetry**
 tabs showing the same event and sample field values. The shared Fields table
 describes both outputs. The examples are illustrative, not captured production
-records; existing sample timestamps are retained and do not necessarily describe
+records; sample timestamps do not necessarily describe
 a chronological transfer lifecycle.
 
 The OpenTelemetry tab is a **simplified Collector/backend representation, not
@@ -148,6 +148,32 @@ gates still apply to both outputs, including the transfer's `recordUPH` selectio
 and the Data User's `portal.recordSplunk` and `portal.triggerEvent` settings.
 The `portal.recordSplunk` setting controls INH event generation, not selection
 of the output platform.
+
+### Per-category routing
+
+Administrators can open **System Configuration → Operational Event Routing**
+(`/do/admin/eventrouting`) to select Splunk and OpenTelemetry independently
+for each category: PRS, RET, DUP, UPH, INH, ERR, CPY, DEA and NTF.
+For example, clear **UPH / Splunk**, leave **UPH / OpenTelemetry** checked,
+and select **Save routing** to permit upload-history events only through
+OpenTelemetry.
+
+Both channels are permitted for every category by default. The matrix is
+saved centrally as one configuration value and takes effect for new events
+without restarting the Master; it is loaded again at Master startup.
+**Restore defaults** removes the saved overrides.
+
+These are emission permissions, not delivery guarantees. A checked switch
+does not enable a globally disabled output, resume paused OpenTelemetry
+collection, or bypass event-generation options. Disabling a category does
+not remove already queued OpenTelemetry records; their delivery and retries
+continue, and in-flight emissions may complete. Transfer traces, metrics
+and other application logs are unaffected.
+
+Duplicate-acquisition events (**DUP**) additionally require
+`acquisition.recordDUP = "yes"` in the acquisition Host's properties.
+This option defaults to off for every Host. See [DUP fields](dup-fields.md)
+for the skip conditions and event metadata.
 
 ### OpenTelemetry connection
 

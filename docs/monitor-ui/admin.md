@@ -6,7 +6,20 @@ available to users with administrator privileges.
 
 ## Administration
 
-The admin home page provides access to: [Destination Metadata](../administration/destination-metadata.md) field configuration (defining custom fields attachable to destinations, e.g. contacts, procedures, Opsview notes), transfer requeue (bulk re-scheduling of failed transfers), file upload (injecting files directly into the data store), the audit/feedback log, [Product Descriptions](../administration/product-descriptions.md) (per-product/type Tips and Descriptions), [TLS certificate management](../administration/certificates.md), monitoring status colors, [Critical Password](../administration/critical-password.md) setup, and the destructive [Purge All Data](../administration/purge.md) reset tool.
+The administration menu is organised into two categories:
+
+- **Administrative Tools**: Outstanding Transfers, Scheduler Traffic, Network Weather,
+  Upload Files, Compress Files, User Feedback and [Purge All Data](../administration/purge.md).
+- **System Configuration**: [Metadata Fields](../administration/destination-metadata.md),
+  [Storage Lifecycle Policies](../administration/storage-lifecycle-policies.md),
+  [TLS Certificates](../administration/certificates.md),
+  [Critical Password](../administration/critical-password.md), Origin Location,
+  [Product Descriptions](../administration/product-descriptions.md),
+  [Product Messages](../administration/product-status-messages.md), Monitoring Status
+  Colors, Operational Event Routing, [System Messages](../administration/system-messages.md)
+  and [Login Page Content](../administration/login-page-content.md).
+
+Entries are shown according to the administrator's permissions.
 
 
 ![Administration](img/admin.png)
@@ -19,6 +32,19 @@ holds. Opt-in enforcement preserves original copies until normal expiry; advance
 settings include pressure watermarks and lazy replication. File and transfer details
 show retention status and link to hold management.
 See [Storage Lifecycle Policies](../administration/storage-lifecycle-policies.md).
+
+## Operational Event Routing
+
+Open **System Configuration / Operational Event Routing**
+(`/do/admin/eventrouting`) to select Splunk and OpenTelemetry independently for
+each operational event category. Settings are saved centrally and apply to new
+events without restarting the Master. Global output settings still apply.
+**Restore defaults** permits both outputs for every category.
+
+The **DUP** category additionally requires `acquisition.recordDUP = "yes"` on each
+acquisition Host; it is off by default at Host level. See
+[Event output routing](../event-logging/overview.md#per-category-routing) and
+[DUP fields](../event-logging/dup-fields.md).
 
 ## Network Weather
 
@@ -185,7 +211,7 @@ are visible in the administration status. Disable automatic selection before sav
 a fixed manual scope. Automatic policy changes are rejected during an in-flight
 reassessment; retry after it finishes.
 Historical discovery samples activity rather than providing an exhaustive history
-scan. Assess its database load on a test system before enabling it in production.
+scan.
 
 ### Scheduled diagnostics
 
@@ -324,24 +350,15 @@ mean they have been saved. Database failures, capacity limits and expired
 observations can leave coverage gaps. Transfer details show sending outcomes when
 available and identify missing provenance; the sending index is not a requeue count.
 
-### Deployment validation
+### Collection controls
 
-1. Keep collection disabled and confirm database readiness on the administration page.
-   **Do not load the destructive full installation dump into a populated database.**
-   Schema operations require the site's database change procedure, backups and DBA
-   review.
-2. Configure approved Continental routes and verified HTTPS/signing, then save a
-   small local and Continental scope. Wait for writer readiness and source
-   registration. Activate from the administrator page; no service restart is
-   needed for subsequent controls.
-3. Exercise successful and failed deliveries, plain retries/requeues, cancellation,
-   late socket cleanup, relay outages and service restarts. Check source capture,
-   saved measurements and reported coverage gaps. Test with
-   nobody viewing Live Earth, and compare transfer latency, database/pool load
-   and ordinary byte totals against the disabled baseline.
-4. Deactivate and verify that collection stops while
-   transfers continue. Only enable in production after the test-system outcome
-   and the normal deployment review are satisfactory.
+The administration page shows database readiness, writer readiness and source
+registration. Collection requires the configured database schema, approved
+Continental routes and HTTPS/signing settings. Save the collection scope and
+activate it from the page. Subsequent control changes do not require a restart.
+Deactivating collection stops measurement capture without stopping transfers.
+
+Do not load the destructive full installation dump into a populated database.
 
 ## Monitoring Status Colors
 
@@ -356,8 +373,8 @@ Monitor instances within 15 seconds.
 
 ## Scheduler Traffic
 
-**Scheduler Traffic** (`/do/admin/schedulertraffic`), linked from Administration
-Tasks, the start page and the administration menu, monitors the Master's current
+**Scheduler Traffic** (`/do/admin/schedulertraffic`), linked from Administrative
+Tools, the start page and the administration menu, monitors the Master's current
 **Proxy**, **Backup** and **Replication** workers. Switch between the three types
 using the buttons above the table. The read-only page uses the same card/table
 style as Outstanding Transfers, with local filtering, sorting, pagination,

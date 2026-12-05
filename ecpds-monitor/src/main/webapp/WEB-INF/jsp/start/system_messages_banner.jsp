@@ -1,6 +1,6 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c"%>
 <%-- System messages: time-bounded warning/maintenance banners, shown to every user on each menu page
-     (Admin Tasks -> System Messages). Included just below each page's introduction card, above any other
+     (System Configuration -> System Messages). Included just below each page's introduction card, above any other
      warning banners (e.g. Critical Password / TLS certificate attention). --%>
 <c:forEach var="sysMsg" items="${activeSystemMessages}">
 <div class="alert alert-${sysMsg.level == 'danger' ? 'danger' : sysMsg.level == 'info' ? 'info' : 'warning'} d-flex align-items-start gap-3 mb-4" role="alert">

@@ -1,0 +1,12 @@
+param: Param;
+step: Step;
+date: Date;
+levelist: Double;
+expver: Expver;
+time: Time;
+
+[ class=od, expver, stream, date, time, domain
+    [ type, levtype
+        [ step?, levelist?, number?, param, quantile?, timespan? ]
+    ]
+]

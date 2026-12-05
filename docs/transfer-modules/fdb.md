@@ -1,11 +1,36 @@
-# Experimental FDB transfer module
+# FDB transfer module
 
-The `fdb` module is for quick testing with the copied pure-Java FDB remote
-client. It is not general file storage. Configure the destination/host location
+The `fdb` module archives and retrieves GRIB fields using the FDB remote
+protocol. It is not general file storage. Configure the destination/host location
 as `fdb://host[:port]` or `host[:port]` (bracket IPv6 addresses). Host options
 `fdb.port`, `fdb.connections` (1 or 2), and `fdb.timeout` override the
 `[FdbModule]` defaults; timeout must be positive and at most five minutes.
-Timeout values use the usual ECtrans duration syntax.
+Timeout values use the usual ECtrans duration syntax. Each FDB Host must also
+set a positive `fdb.maxStagingSize`; this per-transfer limit is not a shared
+disk quota. Use a dedicated temporary filesystem with an enforced quota and
+capacity monitoring; concurrent transfers can consume their combined limits.
+The Java temporary directory must be a trusted, non-symlink Unix directory
+supporting POSIX permissions and secure directory streams. It must not be
+writable by other users without the sticky bit.
+
+This client connects to a remote FDB server and its advertised stores; it does
+not load a filesystem-backed FDB configuration or connect to MARS servers.
+The remote protocol has no
+authentication or TLS: protect all catalogue and store connections using an
+appropriately isolated network.
+
+The shared `ectrans.socketStatistics` switch and TCP-tuning properties apply
+to catalogue and store sockets in both connection modes, including auxiliary
+retrieval and selection-verification connections. These use the usual
+`SocketConfig` settings, with optional `[FDBSocketConfig]` overrides.
+`ectrans.tcpNoDelay` can override the enabled default; keepalive, congestion
+control, pacing, segment/window, timestamps, quick acknowledgements, linger
+and TCP timeout settings use the shared socket hooks. Advanced tuning and
+socket statistics depend on the Mover's native socket-options support and
+the operating system. Statistics are refreshed during collection and before
+orderly shutdown; aborted connections retain any previously collected values
+without delaying cancellation. FDB protocol deadlines remain controlled by
+`fdb.timeout`, alongside the generic ECtrans operation timeouts.
 
 ## Dissemination
 
@@ -21,10 +46,13 @@ For example, to archive GRIB data to a private FDB server:
    fdb.port = "9000"
    fdb.connections = "2"
    fdb.timeout = "30s"
+   fdb.maxStagingSize = "10GB"
    ```
 
    Use the actual catalogue address and port, and choose a connection mode
    supported by the server. Movers must also reach the advertised stores.
+   Set a positive staging limit appropriate for the transfer and available
+   disk space.
 3. Associate the Host with the Destination and submit a supported GRIB file to
    that Destination for dissemination. Do not configure compression of the
    input sent to FDB.
@@ -32,26 +60,50 @@ For example, to archive GRIB data to a private FDB server:
 The Directory and transfer target provide an OpenECPDS target name, not an FDB
 directory or key. The module derives FDB keys from the GRIB fields, stages the
 input on the Mover and archives it on stream close, followed by an explicit
-flush. It does not interpret the target name as a MARS request. Allow sufficient
-local temporary disk space. Resume, remote directory creation and file
-rename/delete are not supported.
+flush. It does not interpret the target name as an FDB selection. Allow sufficient
+local temporary disk space. The input size must be known and must match the
+staged GRIB data; transformations that change its size are not supported.
+Resume, remote directory creation and file rename/delete are not supported.
 
 The client accepts GRIB edition 1 and edition 2 messages and determines the
 edition from each message, not its filename. Automatic key extraction supports
 only a subset of ECMWF metadata, product templates and parameter concepts;
-unsupported messages are rejected. For example, GRIB1 large-block length
-encoding and GRIB2 multi-field messages are not supported.
+unsupported messages are rejected. GRIB1 large-block length encoding is
+supported within the archive frame limit. GRIB2 multi-field messages with
+distinct keys are split into standalone fields before archive, so their
+retrieved bytes can differ from the original physical message. Messages with
+identical metadata sections and keys remain together. Ambiguous duplicate
+keys and unsupported bitmap reuse are rejected. A physical GRIB2 message
+is limited to 256 fields and 32 MiB of reconstructed fields. Each archive
+request, including its metadata and field, must fit the client's 32 MiB frame limit.
 
-This path is experimental: an interrupted input or failed archive/flush may
-leave fields partially archived or their outcome uncertain. OpenECPDS
-dissemination retry policies can retry a failed transfer; reconcile the FDB
-result before retrying because rollback and duplicate-free retries are not
-guaranteed.
+Supported metadata includes ECMWF ensemble and seasonal
+local encodings, pressure/model/height levels, selected layer and potential
+temperature encodings, and ocean two-dimensional fields. Recognized IFS Open
+Data forecast metadata includes the complete zero-hour GRIB2 product used in
+the [standalone FDB demonstration](../getting-started/standalone.md#ecmwf-open-data-and-local-fdb).
+GRIB2 product templates
+0, 1, 2, 8, 11 and 12 are supported for their recognized product combinations.
+Templates 40 and 41 support selected modern chemical model-level fields:
+constituents mapping to `chem=4/24/57/59/231` with parameters `400000` or `402000`.
+Selected statistical surface products support average, accumulation, maximum,
+minimum and standard deviation metadata. These are not blanket support for
+every combination of parameter tables, local definitions, surfaces and templates;
+unrecognized or conflicting metadata is rejected before archive.
+
+The module checks the staged length and validates GRIB metadata against the
+connected schema before sending fields. This does not guarantee server acceptance.
+An archive or flush failure may leave fields partially
+archived or their outcome uncertain. OpenECPDS dissemination retry policies
+can retry a failed transfer automatically. Do not use unattended writes where
+a duplicate or partial archive would be unacceptable. Before retrying, confirm
+the original writer has stopped and reconcile the FDB result. Rollback and
+duplicate-free retries are not guaranteed.
 
 ## Acquisition
 
-Select the FDB transfer method on an Acquisition Host and put one MARS
-selection per line in its **Directory** field, without a `retrieve,` verb:
+Select the FDB transfer method on an Acquisition Host and put one FDB selection
+per line in its **Directory** field, without a `retrieve,` verb:
 
 ```text
 class=ea,expver=1,stream=oper,date=$date,time=00,domain=g,type=fc,levtype=sfc,step=0,param=167
@@ -71,15 +123,79 @@ return base + "0\n" + base + "6";
 
 Adapt the selections to the server's schema and available data. Each nonempty
 selection is inspected and produces one scheduled GRIB file when FDB returns
-fields; an empty result produces no file. Use `acquisition.action = "queue"`
-and do not enable source deletion.
+fields; an empty result produces no file unless it fails an expected-key check.
+Use `acquisition.action = "queue"` and do not enable source deletion.
+`fdb.maxFields` limits the raw number of fields returned by one selection,
+before duplicate filtering. Its default is 10,000 and its supported range is
+1 to 1,000,000. Larger values require sufficient memory for field descriptors
+as well as sufficient staging capacity.
+
+Selection text also accepts canonical `chem`, `quantile`, `timespan` and
+Climate-DT metadata keys (`dataset`, `activity`, `experiment`, `generation`,
+`model`, `realization`, `resolution`). Use the canonical values present in the
+server's fields. These metadata values support literal scalars and lists, not
+additional range or scientific-processing syntax. The client does not perform
+interpolation or regridding.
+
+For an additional completeness check, set `fdb.expectedKeys` to a JSON array
+of complete canonical field-key objects. Every key and value must be a string,
+and each object must contain all field keywords returned by the server.
+The observed keys must match the configured set exactly, without duplicates.
+The same set applies to every selection on the Host; an empty option disables
+the check. Each expected-key array accepts up to 10,000 entries.
+The required keys and values depend on the FDB schema and data.
+For example, the following uses schematic keys, not a complete field key:
+
+```properties
+fdb.expectedKeys="[{"class":"od","param":"130"}]"
+```
+
+Use literal JSON structural quotes inside the Host property; escape quotes and
+backslashes within JSON string values using normal JSON escaping.
+
+For different completeness requirements on the same Host, use
+`fdb.expectedKeysBySelection`. This JSON object maps exact Directory selection
+text, or a named selection such as `@cycle`, to its array of expected keys.
+An entry overrides `fdb.expectedKeys` for that selection; selections without an
+entry retain the Host-wide setting. Arrays must be nonempty and contain complete
+canonical string-valued keys, just as for `fdb.expectedKeys`. For example,
+using schematic keys:
+
+```properties
+fdb.expectedKeysBySelection = "{"@cycle":[{"class":"ea","param":"167"}],"@wind":[{"class":"ea","param":"165"}]}"
+```
+
+### Long and named selections
+
+Longer request text is compressed automatically into the generated source name
+when necessary. The name remains reversible without local lookup files.
+Request text is limited to 65,536 UTF-8 bytes, and its encoded source must fit
+the acquisition identity limit. If compression cannot fit a request, configure
+a named selection using `fdb.requests`, a JSON object mapping names to literal
+request strings:
+
+```properties
+fdb.requests = "{"cycle":"class=ea,expver=1,stream=oper,date=20261205,time=00,domain=g,type=fc,levtype=sfc,step=0/6,param=167"}"
+```
+
+Put `@cycle` on a Directory line. Directory scripts can also return `@cycle`
+and other named selections. Names have 1 to 64 letters, digits, underscores or
+hyphens and start with a letter or digit. Up to 1,000 named selections can be
+configured, within a JSON configuration limit of 4,000,000 characters.
+Named request values are literal: the normal Directory `$date`
+substitution does not expand their contents. For changing dates, use ordinary
+Directory selections or a Directory script returning complete request text.
+
+Generated named-source identities include a digest of the request text.
+Changing a named request produces a different source identity; retrieval of an
+already queued source fails if its configured request has changed. Keep a named
+request unchanged while its acquisitions are pending.
 
 The source and default target names are generated from the request, rather than
-being FDB filenames. The synthetic source name ends in `.grib` regardless of
+being FDB filenames. The generated source name ends in `.grib` regardless of
 whether the returned fields are GRIB1 or GRIB2; a selection may return fields
 of both editions. The suffix does not identify or convert the data. Names are
-stable for identical request text. Requests are limited to 165 UTF-8 bytes so
-generated names fit the normal acquisition identity; longer requests are rejected.
+stable for identical request text.
 The normal `acquisition.target` option can choose a different target name;
 use a `.grib2` target only when the selection is known to return GRIB2 data,
 and ensure distinct requests do not collide. Listing size is the sum of the
@@ -89,29 +205,42 @@ timestamp is available. These are not a
 completeness guarantee or a snapshot: fields can change between listing,
 size checking and retrieval. Normal acquisition duplicate and requeue rules
 apply. Retrieval fails on a detected size mismatch; equal-sized changes
-are not detected.
+between listing and retrieval are not necessarily detected. The client also
+compares field descriptors before and after retrieval using a fresh connection
+and fails if they differ. This is not a snapshot and may miss changes,
+including changed content at the same location.
 
 Use the default UNIX listing parser. Listing filters apply to the generated
-source name, not to MARS metadata or the target name; a filter expecting
-`.grib2` will not match the synthetic `.grib` source. Age filters use the
+source name, not to FDB metadata or the target name; a filter expecting
+`.grib2` will not match the generated `.grib` source. Age filters use the
 listing timestamp.
-Automatic splitting and parallel assembly of one request are not implemented.
+Set `fdb.retrievalThreads` from 1 to 8 to download a selection's fields using
+independent FDB clients. The default is 1. Parallel downloads assemble the same
+fields in their original Inspect order, retain field-length and fresh-descriptor
+checks, and use the same per-transfer staging limit. A failure discards the
+staged result; it does not return a successful partial acquisition.
+Additional clients increase catalogue and store connections, so choose a value
+appropriate for the server and Mover capacity.
+
+Parallel downloads transfer the returned fields without splitting the selection
+into separate requests.
 Independent request lines can be acquired concurrently under the usual Host,
 Destination and download scheduler limits. Divide selections deliberately
 only when their coverage and output semantics are understood.
 
-GET and SIZE interpret the name as MARS selection text accepted by
-`Request.parse` (without a `retrieve,` verb). SIZE sums returned field lengths;
-neither SIZE nor GET establishes selection completeness. Empty selections
-return zero bytes. Resume and file manipulation operations are unsupported.
+GET and SIZE accept FDB selection text without a `retrieve,` verb.
+SIZE sums returned field lengths.
+Without `fdb.expectedKeys`, neither SIZE nor GET checks an expected field set.
+Empty selections return zero bytes unless they fail an expected-key check.
+Resume and file manipulation operations are unsupported.
 
-There is no rollback: archive/flush errors may leave a partial or uncertain
-result, and a valid prefix can be archived if a source fails before the output
-is closed. Reconcile before retrying. Closing the client does not flush; client
-close reports unconfirmed archives but its
-transport implementation suppresses socket-close errors. Temporary files need
-adequate local disk space. This protocol has no authentication or TLS; use only
-an appropriately protected network.
+Staging uses private directories and delete-on-close files;
+crashes can leave empty directories, and file cleanup depends on the filesystem
+and Java runtime. Review any leftovers only after confirming that the owning
+processes have stopped. Cancellation is best effort, not proof that the remote
+writer has stopped.
 
-The runtime sources under `src/main/java/ecmwf/fdb` are copied from the
-standalone `fdb-java-client` Java source tree, with no native runtime dependency.
+When the Master connection is lost or reset, the Mover requests cancellation
+of active FDB uploads. Cancellation does not undo fields already archived.
+
+The FDB client is implemented in Java and has no native runtime dependency.
