@@ -104,9 +104,7 @@ secret is stored separately; see
 
 Open **[the Monitor](https://localhost:8443)** and sign in as `admin` using its
 generated password. The **[Data Portal](https://localhost:7443)** uses the `test`
-account; S3 has a separate generated secret. In the Monitor, open **Transmission
-→ Destinations**, select `hourly_aq` and click **Start Destination** to acquire
-sample data. This requires outbound Internet access.
+account; S3 has a separate generated secret.
 
 > The initial TLS certificates are self-signed, so your browser will show a
 > warning. For connections beyond a trusted test environment, configure clients
@@ -120,6 +118,45 @@ CLI, Hawtio and unauthenticated
 metrics ports are bound to localhost; keep them off untrusted networks. CLI
 connections are unencrypted: use an encrypted tunnel for remote access. See the
 [CLI guide](https://ecmwf.github.io/open-ecpds/getting-started/ecpds-cli/#using-the-cli-against-the-standalone-container).
+
+### Generate traffic and sample files
+
+The acquisition demos are stopped by default. To populate the portal and see
+transfer activity, sign in to the Monitor as `admin`, open **Transmission →
+Destinations**, select `hourly_aq` and click **Start Destination** (▶). The
+destination retrieves public air-quality files for the Data Portal. Outbound
+Internet access is required. Stop the destination when you no longer want it
+to acquire data.
+
+### Try ECMWF Open Data with FDB
+
+The container also starts a local **FDB** catalogue and store. Three stopped
+destinations demonstrate archiving and retrieving GRIB2 fields:
+
+| Destination | What it does |
+|---|---|
+| `ecmwf_indexed_to_fdb` | Downloads the six-hour temperature field using the ECMWF Open Data index and HTTP byte ranges, then archives it in FDB. |
+| `ecmwf_whole_to_fdb` | Downloads the complete zero-hour GRIB2 product and archives its fields in FDB. |
+| `fdb_to_portal` | Retrieves the corresponding temperature fields from FDB as GRIB2 files for the Data Portal. |
+
+1. In **Transmission → Destinations**, open and start either or both FDB feed
+   destinations. The whole-product download is typically about 100 MB.
+2. Open and start `fdb_to_portal`. Each field appears after its feed has
+   archived it; missing fields are checked again on later scans.
+3. Sign in to the Data Portal as `test` and open `fdb_to_portal` to download
+   the GRIB2 files. You can also list them from a terminal:
+
+   ```bash
+   curl -k -u test -H "Accept: application/json" \
+     https://localhost:7443/ecpds/data/list/fdb_to_portal
+   ```
+
+The demos use yesterday's 00z UTC forecast cycle and scan every ten minutes.
+No provider data is downloaded while the feed destinations are stopped.
+The [standalone FDB walkthrough](https://ecmwf.github.io/open-ecpds/getting-started/standalone/#ecmwf-open-data-and-local-fdb)
+explains file names, storage and retention. Forecast data is provided by ECMWF
+under [CC BY 4.0 and the ECMWF Open Data terms](https://apps.ecmwf.int/datasets/licences/general/);
+retain ECMWF attribution when sharing it.
 
 ### Try the protocols
 
@@ -220,7 +257,7 @@ See the [full MQTT walkthrough](https://ecmwf.github.io/open-ecpds/getting-start
 for troubleshooting and remote access.
 
 Explore more in the **[standalone guide](https://ecmwf.github.io/open-ecpds/getting-started/standalone/)**:
-REST API and Aviso examples, logs, backup and recovery. To submit files from
+FDB, REST API and Aviso examples, logs, backup and recovery. To submit files from
 the command line, see the [ECPDS CLI guide](https://ecmwf.github.io/open-ecpds/getting-started/ecpds-cli/#using-the-cli-against-the-standalone-container).
 
 ---
@@ -271,6 +308,8 @@ for the complete development workflow, including `make dev-pull` and its
 requirements. For optional local services, see
 [OpenBao setup](https://ecmwf.github.io/open-ecpds/deployment/kubernetes/#openbao-credential-vault)
 and [OpenTelemetry testing](https://ecmwf.github.io/open-ecpds/getting-started/ide-setup/#local-opentelemetry-and-journal-testing).
+For FDB testing from an IDE, use `make start-fdb`, `make logs-fdb` and
+`make stop-fdb`; see the [IDE setup guide](https://ecmwf.github.io/open-ecpds/getting-started/ide-setup/#local-fdb-testing).
 
 ---
 
