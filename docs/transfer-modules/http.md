@@ -159,6 +159,74 @@ http.useHead = "yes"             # HEAD to get size & date (recommended)
 !!! tip
     Combine with a JavaScript Directory that builds a date-based URL dynamically.
 
+### ECMWF GRIB index
+
+For an ECMWF-style JSON Lines `.index` and its same-basename `.grib2`, set the
+Host Directory to the absolute index URL on the configured HTTP Host origin:
+
+```properties
+http.gribIndexMode = "yes"
+http.gribIndexSelect = "{"param":["2t","10u"],"levtype":"sfc","stream":"oper","type":"fc"}"
+http.scheme = "https"
+http.port = "443"
+http.sslValidation = "yes"
+http.strict = "yes"
+```
+
+For example, with the Master JVM timezone set to UTC, this Directory selects
+the previous UTC day's 00z cycle, forecast step 6:
+
+```text
+https://data.ecmwf.int/forecasts/$date/00z/ifs/0p25/oper/$date000000-6h-oper-fc.index
+```
+
+Set `acquisition.datedelta = "-1d"`; `acquisition.dateformat` defaults to
+`yyyyMMdd`. The scheduler expands `$date` using the Master JVM's default
+timezone, not `acquisition.serverTimeZoneId`.
+
+The selection is a JSON object; each key must match a string metadata value
+exactly, and an array provides alternatives. `{}` selects all records. It
+does not interpret ranges, aliases or meteorological semantics. At most 32
+criteria and 256 alternatives per criterion are accepted. `http.ftpLike`
+must be enabled; MQTT and Aviso modes must be disabled. Index mode replaces
+normal directory and `urlIsFile` listing. URLs must use HTTP(S) and a plain
+ASCII path ending in `.index`, without userinfo, query, fragment, percent
+encoding or dot path segments. The data URL is the same URL with `.grib2`
+substituted for `.index`.
+
+The index is limited by `http.maxSize` and an absolute 16 MiB ceiling, and to
+100,000 records. `http.listMaxFiles` limits selected records; exceeding a limit,
+invalid JSON, duplicate keys, invalid bounds or overlapping records fails the
+listing. LIST obtains the size from the index without per-field HEAD requests.
+Each regular file's source is `/grib-index/z<path>/<param>-<sha256>.grib2`
+(or `field` when `param` is unsuitable); its default target is the final path
+component. The path is raw DEFLATE of the ASCII index path, encoded as
+unpadded URL-safe Base64. The SHA-256 input is the configured HTTP origin
+(scheme, host, port) plus that index path in UTF-8, a zero byte, and compact
+JSON of the entire record with top-level keys sorted lexicographically.
+Source identities are limited to 232 characters and paths to 4096 bytes;
+an index whose encoded identity cannot fit fails the listing. They resolve
+without a cache and retain their original date after later listings.
+The listing timestamp is a fixed historical placeholder, not the product time;
+do not use age filters for these entries.
+
+SIZE and GET each re-fetch the index identified by the queued source on the
+configured origin and require the identical canonical record. SIZE returns its
+`_length` without a HEAD or data-file request; GET streams its byte range.
+An index can change between SIZE and GET, so both validate independently.
+Changing the configured origin or any selected record invalidates already queued
+identities. The optional `http.gribIndexUrl` retains fixed-URL identities: when
+set it must exactly equal the Directory; changing it invalidates queued
+fixed-URL identities, and switching between fixed and rolling modes invalidates
+queued identities. Leave it empty for rolling directories.
+The server must return unencoded HTTP
+206, exact Content-Range and Content-Length; truncation fails the download.
+Resumption is not supported. Redirects and credentials follow the normal HTTP
+Host settings, but compression is disabled for this mode. Since the index has
+no content digest or data-file version, an origin that changes GRIB bytes
+without changing the corresponding index record cannot be detected; publish
+immutable, consistently paired index and data files.
+
 ### URL as-is — no listing fetch
 
 Adds the URL directly to the listing without fetching its content during the LIST phase. The URL is downloaded during the subsequent GET phase.
@@ -434,7 +502,7 @@ acquisition.requeueon = "$time2 > $time1"  # custom requeue condition expression
 acquisition.standby = "no"           # queue immediately (yes = only on explicit demand)
 acquisition.listSynchronous = "no"   # run listing async (yes = wait for full list)
 acquisition.maximumDuration = "PT24H" # max wall-clock time for one acquisition cycle
-acquisition.priority = "99"          # transfer queue priority (higher = earlier)
+acquisition.priority = "99"          # transfer queue priority (lower = earlier)
 acquisition.uniqueByTargetOnly = "yes" # deduplicate by target name only (ignore URL)
 ```
 

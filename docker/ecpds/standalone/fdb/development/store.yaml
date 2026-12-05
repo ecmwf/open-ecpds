@@ -1,0 +1,11 @@
+type: store
+serverPort: 19101
+serverThreaded: false
+supportedConnections: [1, 2]
+dataListenHostname: 127.0.0.1
+dataPortStart: 19110
+dataPortCount: 64
+spaces:
+- handler: Default
+  roots:
+  - path: /data/store

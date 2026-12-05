@@ -1,0 +1,2 @@
+localBindingAddress: 127.0.0.1
+monitorPath: /run/ecpds/fdb/monitor

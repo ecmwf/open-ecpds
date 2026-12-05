@@ -6,7 +6,7 @@ OpenECPDS exposes all its HTTPS endpoints — the Monitoring UI and the Data Por
 
 ## Certificate Status Indicator
 
-The **TLS Certificates** entry in the Admin Tasks card, the left-hand navigation menu, and the start-page quick-links shows a live status based on the health of all certificates across every connected Monitor and Data Mover:
+The **TLS Certificates** entry in the System Configuration card, the left-hand navigation menu, and the start-page quick-links shows a live status based on the health of all certificates across every connected Monitor and Data Mover:
 
 | Colour | Meaning |
 |---|---|

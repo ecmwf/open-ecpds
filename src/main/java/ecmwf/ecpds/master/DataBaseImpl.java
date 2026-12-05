@@ -5144,7 +5144,8 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
 
     /** The SYS_CONFIG groups the Monitor UI may read and write through the generic monitor configuration methods. */
     private static final Set<String> MONITOR_CONFIG_GROUPS = Set.of("ProductModelName", "ProductModel",
-            "DelayNoticeSettings", "MonitoringColors", ecmwf.common.text.LoginPageContent.GROUP);
+            "DelayNoticeSettings", "MonitoringColors", ecmwf.common.text.LoginPageContent.GROUP,
+            OperationalEventRouting.GROUP);
 
     /**
      * Checks that the group is one of the accepted Monitor UI configuration groups.
@@ -5268,7 +5269,10 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     public Map<String, String> getMonitorConfigGroup(final String group) throws DataBaseException, RemoteException {
         final var monitor = new MonitorCall("getMonitorConfigGroup(" + group + ")");
         checkMonitorConfigGroup(group);
-        return monitor.done(ecpds.getSysConfigValuesByGroup(group));
+        final var values = ecpds.getSysConfigValuesByGroup(group);
+        if (OperationalEventRouting.GROUP.equals(group))
+            values.putAll(OperationalEvents.routingOutputStatus());
+        return monitor.done(values);
     }
 
     /**
@@ -5281,6 +5285,13 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
         checkMonitorConfigGroup(group);
         if (name == null || name.isBlank() || name.length() > 128) {
             throw new DataBaseException("Invalid parameter name: " + name);
+        }
+        if (OperationalEventRouting.GROUP.equals(group)) {
+            if (!OperationalEventRouting.KEY.equals(name))
+                throw new DataBaseException("Invalid event routing parameter");
+            OperationalEvents.saveRouting(ecpds, value, false);
+            monitor.done();
+            return;
         }
         if (ecmwf.common.text.LoginPageContent.GROUP.equals(group)) {
             if (!ecmwf.common.text.LoginPageContent.KEY.equals(name)) {
@@ -5306,6 +5317,13 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
         checkMonitorConfigGroup(group);
         if (name == null || name.isBlank() || name.length() > 128) {
             throw new DataBaseException("Invalid parameter name: " + name);
+        }
+        if (OperationalEventRouting.GROUP.equals(group)) {
+            if (!OperationalEventRouting.KEY.equals(name))
+                throw new DataBaseException("Invalid event routing parameter");
+            OperationalEvents.saveRouting(ecpds, null, true);
+            monitor.done();
+            return;
         }
         ecpds.deleteSysConfigValue(group, name);
         monitor.done();

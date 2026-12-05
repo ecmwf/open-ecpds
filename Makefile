@@ -44,6 +44,7 @@ MONITOR_DOCS_DIR := etc/monitor/htdocs/docs
 # Include the optional MCP runtime in Monitor/standalone images.
 MCP ?= false
 ASSISTANT ?= false
+FDB_IMAGE ?= open-ecpds/fdb:5.25.3
 MCP_MAVEN_PROFILE = $(if $(filter true,$(MCP) $(ASSISTANT)),-Pmcp-build,) $(if $(filter true,$(ASSISTANT)),-Passistant-build,)
 
 # Extract the tag number from the Maven file
@@ -157,7 +158,7 @@ build-dev-image = cd .devcontainer && $(DOCKER) build --platform linux/$(ARCH) -
 # Conditional targets based on the environment
 .PHONY: help dev dev-pull .dev-cntnr .run login rm-dev git-publish git-merge \
         get-geodb get-licenses build build-sa build-cli cr-login push push-dev push-sa push-cli push-native push-sa-native push-cli-native manifest sa-manifest cli-manifest release-tools \
-        dev-secrets start-db stop-db start-openbao stop-openbao start-hawtio stop-hawtio start-otel stop-otel logs-otel start-backend stop-backend \
+        dev-secrets start-db stop-db start-openbao stop-openbao start-hawtio stop-hawtio start-otel stop-otel logs-otel start-fdb stop-fdb logs-fdb start-backend stop-backend \
         docs docs-embed docs-screenshots docs-preview docs-publish \
         clean info
 
@@ -403,6 +404,30 @@ stop-otel: ## Stop and remove the test Collector (its captured logs are discarde
 logs-otel: ## Follow decoded logs, traces and metrics received by the test Collector (~)
 	@$(call check-docker)
 	@$(DOCKER) logs --follow ecpds-otel
+
+start-fdb: ## Build and start local FDB for IDE testing (catalogue on localhost:19100) (~)
+	@$(call check-docker)
+	@$(MAKE) -C docker build-fdb DOCKER="$(DOCKER)" ARCH="$(ARCH)" FDB_IMAGE="$(FDB_IMAGE)"
+	@FDB_IMAGE="$(FDB_IMAGE)" $(MAKE) -C run/bin/ecpds up svc=fdb
+	@for attempt in {1..90}; do \
+		state=$$($(DOCKER) inspect --format '{{.State.Status}} {{.State.Health.Status}}' ecpds-fdb) || exit 1; \
+		case "$$state" in \
+			"running healthy") \
+				printf "$(GREEN)FDB ready:$(RESET) 127.0.0.1:19100 (use make logs-fdb)\n"; exit 0 ;; \
+			"running starting") sleep 1 ;; \
+			*) $(DOCKER) logs ecpds-fdb; echo "Error: FDB did not start: $$state" >&2; exit 1 ;; \
+		esac; \
+	done; \
+	$(DOCKER) logs ecpds-fdb; \
+	echo "Error: FDB did not become ready within 90 seconds." >&2; exit 1
+
+stop-fdb: ## Stop local FDB without deleting archived data (~)
+	@$(call check-docker)
+	@$(DOCKER) stop --time 60 ecpds-fdb
+
+logs-fdb: ## Follow local FDB catalogue and store logs (~)
+	@$(call check-docker)
+	@$(DOCKER) logs --follow ecpds-fdb
 
 start-hawtio: ## Build and start the Hawtio JMX web console, with its integrated Basic Auth gateway (~)
 	@$(call check-docker)

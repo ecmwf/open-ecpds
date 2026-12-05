@@ -20,7 +20,7 @@ default; an administrator can explicitly select the bundled WIS2 profile:
 http.mqttMode = "yes"
 http.mqttProfile = "wis2"
 http.ftpLike = "yes"
-acquisition.noRetrieval = "no"
+acquisition.noretrieval = "no"
 acquisition.useSymlink = "yes"
 acquisition.requeueOnFailure = "yes"
 ```

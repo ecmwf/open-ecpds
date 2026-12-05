@@ -536,9 +536,8 @@ No access tokens or Monitor session identifiers are passed in those messages.
 
 Treat all sibling hosts as part of the site's security boundary: they can
 initiate same-site requests and may attempt parent-domain cookie shadowing.
-Review the Monitor's CSRF and cookie protections before enabling. Test the
-login, cookies, denied access, logout, cancellation and service outages on
-every supported browser. If cookies or the assistant are unavailable, the
+Keep the Monitor's CSRF and cookie protections enabled. If cookies or the
+assistant are unavailable, the
 Monitor remains usable and the widget displays recovery guidance. Do not
 change cookies to `SameSite=None` or weaken origin checks as a workaround.
 
@@ -550,7 +549,7 @@ Do not disable client certificate or hostname verification to make a client
 connect. Reverse proxies must preserve the configured public origin without
 turning arbitrary forwarded headers into trusted identity.
 
-The pilot uses short-lived tokens and bounded sessions, request bodies,
+The MCP service uses short-lived tokens and bounded sessions, request bodies,
 concurrency and result pages. Idle sessions expire. Client-initiated session
 DELETE returns `405`; clients can close their connection and allow idle expiry,
 then initialize a new session when needed.

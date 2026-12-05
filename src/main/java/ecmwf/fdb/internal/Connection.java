@@ -3,6 +3,7 @@ package ecmwf.fdb.internal;
 
 import ecmwf.fdb.Endpoint;
 import ecmwf.fdb.FdbException;
+import ecmwf.fdb.SocketLifecycle;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
@@ -48,10 +49,14 @@ public final class Connection implements AutoCloseable {
     private final CompletableFuture<Void> serverExit = new CompletableFuture<>();
 
     public Connection(Endpoint endpoint, int mode, Duration timeout) throws IOException {
+        this(endpoint, mode, timeout, SocketLifecycle.NONE);
+    }
+
+    public Connection(Endpoint endpoint, int mode, Duration timeout, SocketLifecycle sockets) throws IOException {
         if (mode != 1 && mode != 2)
             throw new IllegalArgumentException("Expected one or two connections");
         this.timeout = timeout;
-        control = new Peer(endpoint, timeout);
+        control = new Peer(endpoint, timeout, sockets);
         try {
             Session session = new Session("java-fdb", (int) ProcessHandle.current().pid(),
                     Thread.currentThread().getId(), Instant.now().getEpochSecond());
@@ -98,7 +103,7 @@ public final class Connection implements AutoCloseable {
             if (single) {
                 data = control;
             } else {
-                data = new Peer(dataEndpoint, timeout);
+                data = new Peer(dataEndpoint, timeout, sockets);
                 Wire.Writer startup = new Wire.Writer();
                 session.write(startup);
                 server.write(startup);
@@ -198,6 +203,11 @@ public final class Connection implements AutoCloseable {
         pending.values().forEach(request -> request.ack.completeExceptionally(ex));
     }
 
+    /** Interrupts active socket operations without waiting for the request owner. */
+    public void cancel() {
+        fail(new FdbException(FdbException.Kind.CONNECTION, "FDB connection cancelled"));
+    }
+
     @Override
     public void close() {
         synchronized (this) {
@@ -206,6 +216,9 @@ public final class Connection implements AutoCloseable {
             closed = true;
         }
         if (failure == null && pending.isEmpty() && !listeners.isEmpty()) {
+            control.prepareClose();
+            if (!single && data != null)
+                data.prepareClose();
             try {
                 if (!single && data != null)
                     data.send(new Frame(1, false, 0, 0, new byte[0]));

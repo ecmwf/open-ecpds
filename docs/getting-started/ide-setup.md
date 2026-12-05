@@ -191,6 +191,40 @@ simply running and debugging OpenECPDS within Eclipse. To build the OpenECPDS Do
 images, the development container can be manually created as outlined in
 [Installation](installation.md).
 
+### Local FDB testing
+
+Run a local FDB catalogue and store independently of the database and Java
+services:
+
+```sh
+make start-fdb
+make logs-fdb      # Ctrl-C stops following logs only.
+make stop-fdb      # Archived data remains available on the next start.
+```
+
+`start-fdb` builds the pinned native FDB image and waits for protocol readiness.
+The service is optional and is not started by `start-backend`. Catalogue and
+store data persist in the Compose `fdb-data` volume; stopping the service does
+not remove that volume or expire archived fields.
+
+For a Mover running in Eclipse on the Docker host, configure an FDB Host with
+location `127.0.0.1` and these properties:
+
+```properties
+fdb.port = "19100"
+fdb.connections = "1"
+fdb.timeout = "PT2M"
+fdb.maxStagingSize = "134217728"
+```
+
+Both connection modes are supported. The catalogue uses port 19100 and the
+store uses 19101; dual connections use the bounded range 19110-19173.
+All published ports bind to host loopback. This unauthenticated
+service is for local development, not public network access.
+
+Use the [FDB transfer-module guide](../transfer-modules/fdb.md) for GRIB
+dissemination and acquisition selections.
+
 ### Local OpenTelemetry and journal testing
 
 An optional test Collector accepts OTLP HTTP/protobuf on

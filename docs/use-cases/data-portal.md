@@ -96,11 +96,13 @@ Without a configured `tlsEnabled` value, the plugin leaves TLS disabled.
 TLS configuration errors prevent listener startup; there is no automatic
 plaintext fallback.
 
-The TLS keystore must already exist. `keyStore`, `keyStorePassword` and
+`keyStore`, `keyStorePassword` and
 `keyStoreType` can be set in `[FtpPlugin]`; otherwise the Mover HTTPS/Security
-keystore settings are used. The default type is PKCS12. Supported protocols
+keystore settings are used. An explicitly configured FTP keystore must exist;
+when inheriting the shared keystore, the Mover initializes a missing one with a
+self-signed certificate. The default type is PKCS12. Supported protocols
 are TLSv1.2 and TLSv1.3. Provision a certificate whose SAN covers the public
-FTP hostname and whose chain clients trust. FTP does not generate certificates.
+FTP hostname and whose chain clients trust.
 
 Mover certificate deployment/reload refreshes TLS-enabled FTP listeners. This closes
 active FTP/FTPS sessions; clients must reconnect. A separately configured FTP

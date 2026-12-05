@@ -47,7 +47,11 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.sql.Date;
 import java.sql.Time;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.TimeoutException;
 
 import javax.management.AttributeNotFoundException;
@@ -88,6 +92,9 @@ public final class ECtransContainer implements MBeanService {
 
     /** The repository. */
     private final CookieRepository cookieRepository;
+
+    // Session-backed modules are deliberately excluded from the reusable cookie pool.
+    private final Set<TransferModule> sessionModules = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** The defaultProvider. */
     private final ECtransProvider defaultProvider;
@@ -897,6 +904,26 @@ public final class ECtransContainer implements MBeanService {
         close(defaultProvider);
     }
 
+    /** Cancel opted-in writers before any serial close dispatch or asynchronous cleanup can delay cancellation. */
+    public void abortOnReset() {
+        final ArrayList<TransferModule> modules;
+        synchronized (sessionModules) {
+            modules = new ArrayList<>(sessionModules);
+        }
+        if (cookieRepository != null) {
+            for (final CookieElement element : cookieRepository.getList()) {
+                modules.add(element.getTransferModule());
+            }
+        }
+        for (final TransferModule module : modules) {
+            try {
+                module.abortOnReset();
+            } catch (final Throwable failure) {
+                _log.warn("Aborting transfer before reset", failure);
+            }
+        }
+    }
+
     /**
      * Close.
      *
@@ -1187,6 +1214,11 @@ public final class ECtransContainer implements MBeanService {
                 final var initial = msuser.toString();
                 module = provider.loadTransferModule(ectrans);
                 module.setTransferSession(session);
+                if (session != null) {
+                    synchronized (sessionModules) {
+                        sessionModules.add(module);
+                    }
+                }
                 module.setRemoteProvider(provider);
                 module.setMSUser(msuser);
                 module.setECUser(ecuser);
@@ -1832,6 +1864,7 @@ public final class ECtransContainer implements MBeanService {
             TransferModule module = null;
             var completed = false;
             String comment = null;
+            Exception executionFailure = null;
             try {
                 module = getTransferModule();
                 action.init(finder.getRemoteProvider(), ECtransContainer.this, callback, cookie);
@@ -1848,23 +1881,45 @@ public final class ECtransContainer implements MBeanService {
                 }
                 comment = setAndGetError("timeout occured on " + action.getName() + " request");
                 _log.warn("Processing {} request: {}", action.getName(), comment);
-                throw new ECtransException("ECtrans " + action.getName() + " timeout", e);
+                final var failure = new ECtransException("ECtrans " + action.getName() + " timeout", e);
+                executionFailure = failure;
+                throw failure;
             } catch (final ECtransException | IOException e) {
                 comment = setAndGetError(Format.getMessage(e));
                 _log.warn("Processing {} request: {}", action.getName(), comment, e);
+                executionFailure = e;
                 throw e;
             } catch (final Throwable t) {
                 comment = setAndGetError(Format.getMessage(t));
                 _log.warn("Processing {} request: {}", action.getName(), comment, t);
-                throw new ECtransException("ECtrans " + action.getName() + " error", t);
+                final var failure = new ECtransException("ECtrans " + action.getName() + " error", t);
+                executionFailure = failure;
+                throw failure;
             } finally {
                 if (module != null) {
                     module.setClosedOnError(!completed);
                 }
                 boolean closed = false;
+                Throwable closeFailure = null;
                 try {
                     action.close(module, closeTimeout, asynchronous);
                     closed = true;
+                } catch (final IOException | RuntimeException e) {
+                    closeFailure = e;
+                    if (comment == null)
+                        comment = setAndGetError(Format.getMessage(e));
+                    if (executionFailure != null) {
+                        if (executionFailure != e)
+                            executionFailure.addSuppressed(e);
+                    } else
+                        throw e;
+                } catch (final Error e) {
+                    closeFailure = e;
+                    if (comment == null)
+                        comment = setAndGetError(Format.getMessage(e));
+                    if (executionFailure != null)
+                        e.addSuppressed(executionFailure);
+                    throw e;
                 } finally {
                     try {
                         callback.executionFinished(module,
@@ -1873,12 +1928,23 @@ public final class ECtransContainer implements MBeanService {
                         _log.warn("Optional execution evidence callback failed; ordinary terminal processing continues",
                                 e);
                     }
-                }
-                if (completed && (history == null || !history.getError())) {
-                    callback.completed(module);
-                } else {
-                    callback.failed(module, history != null && history.getError() && isNotEmpty(history.getComment())
-                            ? history.getComment() : comment);
+                    try {
+                        if (closed && completed && (history == null || !history.getError())) {
+                            callback.completed(module);
+                        } else {
+                            callback.failed(module,
+                                    history != null && history.getError() && isNotEmpty(history.getComment())
+                                            ? history.getComment() : comment);
+                        }
+                    } catch (final RuntimeException e) {
+                        if (executionFailure != null)
+                            executionFailure.addSuppressed(e);
+                        else if (closeFailure != null) {
+                            if (closeFailure != e)
+                                closeFailure.addSuppressed(e);
+                        } else
+                            throw e;
+                    }
                 }
             }
         }
@@ -1991,7 +2057,7 @@ public final class ECtransContainer implements MBeanService {
     /**
      * The Class CloseTransferModuleThread.
      */
-    private static final class CloseTransferModuleThread extends WaitingThread {
+    private final class CloseTransferModuleThread extends WaitingThread {
         /** The provider. */
         private final RemoteProvider provider;
 
@@ -2025,8 +2091,14 @@ public final class ECtransContainer implements MBeanService {
                 module.close();
                 module.transferSessionClosed();
             } finally {
-                provider.unloadTransferModule(module);
-                log(module, "close", false);
+                try {
+                    provider.unloadTransferModule(module);
+                    log(module, "close", false);
+                } finally {
+                    synchronized (sessionModules) {
+                        sessionModules.remove(module);
+                    }
+                }
             }
         }
     }

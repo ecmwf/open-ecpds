@@ -17,8 +17,9 @@
 | `portal.accessGuide` | Boolean | `true` | Show the Access Guide button (connection instructions) in the portal UI. Set to `false` to hide it |
 | `portal.loginButton` | Boolean | `true` | Show the Login button in the portal UI. Set to `false` to hide it |
 | `portal.disabledProtocols` | String | *none* | Disable comma-separated protocols: `https`, `s3`, `ftp` (FTP and FTPS), `ftps` (TLS FTP only), `sftp` (SFTP/SCP), or `dav`. Also hides their Access Guide instructions |
+| `portal.excludeProtocols` | String | *none* | Reject sessions whose protocol exactly matches a comma-separated entry. Excluding `ftp` also rejects `ftps`; this backend check is separate from `portal.disabledProtocols` |
 | `portal.geoblocking` | String | *none* | Comma-separated list of continents, ISO country codes, and/or city names to restrict portal access by location (e.g. `Europe` or `FR,Paris`). If the source IP cannot be geolocated, access is denied |
-| `portal.maxConnections` | Integer | *none* | Maximum number of concurrent connections allowed for this user |
+| `portal.maxConnections` | Integer | `[Server] maxIncomingConnections`, or `10` if unset | Maximum number of concurrent connections allowed for this user |
 | `portal.maxConnectionsSchedule` | String | *none* | Time-based connection limit, overriding `portal.maxConnections` for given UTC time windows. Comma-separated entries in the format `HH:MM-HH:MM=N`. Example: `00:00-08:00=200,08:00-20:00=50,20:00-24:00=100`. The `maxConnections` value is used as fallback when no range matches |
 
 ### Quick-start example
@@ -37,7 +38,7 @@ portal.geoblocking = "Europe,US"
 | `portal.uploadPeriod` | Duration | *none* | Rolling window for the upload quota. Both this and `portal.maxUploadBytes` must be set to activate the quota |
 | `portal.maxDownloadBytes` | ByteSize | *none* | Maximum bytes the user may download within the rolling window defined by `portal.downloadPeriod`. New connections are refused once the limit is reached. Disabled when unset |
 | `portal.downloadPeriod` | Duration | *none* | Rolling window for the download quota. Both this and `portal.maxDownloadBytes` must be set to activate the quota |
-| `portal.maxRangesAllowed` | Integer | `128` | Maximum number of byte ranges permitted in a single HTTP `multipart/byteranges` request |
+| `portal.maxRangesAllowed` | ByteSize | `128` | Maximum number of byte ranges permitted in a single HTTP `multipart/byteranges` request |
 
 Download byte quota accounting requires `portal.triggerEvent` to be enabled.
 
@@ -61,7 +62,7 @@ portal.maxRangesAllowed = "16"
 | `portal.welcome` | String | *none* | FTP welcome banner shown to the user on connect |
 | `portal.msgTop` | String | *none* | Message displayed immediately before the file listing |
 | `portal.msgDown` | String | *none* | Message displayed immediately after the file listing |
-| `portal.sort` | String | *none* | Sort the listing by `size`, `name`, or `time` |
+| `portal.sort` | String | *none* | Sort the listing by `size`, `target`, or `time` |
 | `portal.order` | String | *none* | Sort direction when `portal.sort` is set: `asc` or `desc` |
 | `portal.simpleList` | Boolean | `false` | Serve the directory listing as a plain text file list instead of an HTML page. Useful for command-line access (`curl`, `wget`) |
 | `portal.trafficStats` | Boolean | `true` | Show the traffic statistics panel (connection count, quota usage). Automatically hidden when no connection limit is configured |
@@ -77,7 +78,7 @@ portal.maxRangesAllowed = "16"
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `portal.headerRegistry` | String | *none* | Per-extension response header rules for files served over HTTP. Multi-line; each line follows the format `({operator} {value}) {header=value;...}`. Operators: `==`, `!=`, `.=` (starts-with), `=.` (ends-with). Example: `(== {*.grib}) Content-Type=application/grib`. The headers `Accept-Ranges`, `Content-Disposition`, `ETag`, and `Last-Modified` cannot be overridden |
+| `portal.headerRegistry` | String | *none* | Response header rules matched against the requested filename. Multi-line; each line follows the format `({operator} {value}) header=value;...`. Operators: `==`, `!=`, `.=` (starts-with), `=.` (ends-with); braces with `==` indicate a Java regex. Example: `(=. .grib) Content-Type=application/grib`. The headers `Accept-Ranges`, `Content-Disposition`, `ETag`, and `Last-Modified` cannot be overridden |
 | `portal.corsAllowOrigin` | String | *none* | Sets `Access-Control-Allow-Origin` on HTTP GET/HEAD responses for the DNS-mapped portal path of this user. Use `*` for fully public datasets or a specific origin such as `https://app.example.com`. When set, the following headers are also added automatically: `Access-Control-Allow-Methods` (`GET, HEAD, OPTIONS`), `Access-Control-Allow-Headers` (`Range, Content-Type, Authorization`), `Access-Control-Expose-Headers` (`Content-Range, Content-Length, Accept-Ranges, ETag, Last-Modified`). OPTIONS preflight requests are answered with `204 No Content`. Leave empty (default) to fall back to the global `corsAllowOrigin` value in the `HttpPlugin` configuration |
 
 ### Quick-start example — CORS for a public open-data endpoint
@@ -90,9 +91,9 @@ portal.corsAllowOrigin = "*"
 
 ```properties
 portal.headerRegistry = "
-(== {*.grib}) Content-Type=application/grib
-(== {*.nc}) Content-Type=application/x-netcdf
-(.= {*.zarr}) Content-Type=application/octet-stream
+(=. .grib) Content-Type=application/grib
+(=. .nc) Content-Type=application/x-netcdf
+(=. .zarr) Content-Type=application/octet-stream
 "
 ```
 

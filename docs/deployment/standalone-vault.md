@@ -8,7 +8,7 @@ to protect production credentials.
 Choose a mode when creating a **new** standalone data volume. The integration
 does not support changing the seal mode of an initialized vault; do not delete
 the seal marker or switch modes by changing an environment variable.
-The standalone container is not yet a production-ready deployment.
+The standalone container is intended for evaluation.
 
 ## Automatic unsealing with an external key
 

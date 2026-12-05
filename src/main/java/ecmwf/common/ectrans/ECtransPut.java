@@ -55,6 +55,7 @@ import static ecmwf.common.text.Util.isNotEmpty;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
@@ -144,6 +145,39 @@ public final class ECtransPut extends ECtransAction {
         this.size = size;
         this.toFilter = toFilter;
         this.handler = handler;
+    }
+
+    static boolean closePutOutput(final TransferModule module, final InputStream in, final OutputStream out,
+            final String message) throws IOException {
+        var inputClosed = false;
+        if (message != null) {
+            module.abortPut();
+        } else if (module.closeInputBeforePutOutput()) {
+            try {
+                in.close();
+                inputClosed = true;
+            } catch (final IOException | RuntimeException ex) {
+                module.abortPut();
+                throw ex;
+            }
+        }
+        out.close();
+        return inputClosed;
+    }
+
+    static void finishPut(final TransferModule module, final InputStream in, final OutputStream out,
+            final boolean success) throws IOException {
+        if (!success) {
+            module.abortPut();
+        }
+        try {
+            module.updateSocketStatistics();
+        } finally {
+            if (!success) {
+                StreamPlugThread.closeQuietly(in);
+                StreamPlugThread.closeQuietly(out);
+            }
+        }
     }
 
     /**
@@ -285,6 +319,7 @@ public final class ECtransPut extends ECtransAction {
                 MonitoredOutputStream mOut = null;
                 var success = false;
                 var done = false;
+                var inputClosed = false;
                 try {
                     if (!toFilter) {
                         _log.debug("Trying optimized put (providing input stream to transfer module)");
@@ -321,18 +356,16 @@ public final class ECtransPut extends ECtransAction {
                         plug.configurableRun();
                         message = plug.getMessage();
                         plug.close();
-                        out.close();
+                        inputClosed = closePutOutput(module, in, out, message);
                     }
                     if (message == null) {
-                        in.close();
+                        if (!inputClosed) {
+                            in.close();
+                        }
                         success = true;
                     }
                 } finally {
-                    module.updateSocketStatistics();
-                    if (!success) {
-                        StreamPlugThread.closeQuietly(in);
-                        StreamPlugThread.closeQuietly(out);
-                    }
+                    finishPut(module, in, out, success);
                 }
                 final var hasMessage = isNotEmpty(message);
                 // This is the size of the data sent and rate (plain or compressed)

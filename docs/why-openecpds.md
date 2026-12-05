@@ -67,8 +67,7 @@ and integrate it into existing tooling without being locked into a proprietary w
 At the same time,
 it is documented,
 container-ready,
-and structured enough to be evaluated like an enterprise platform rather than like an internal
-prototype.
+and provides configuration guides for deployment and operation.
 
 ## Common Ground with MFT Platforms
 

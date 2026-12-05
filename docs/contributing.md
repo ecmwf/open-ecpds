@@ -70,6 +70,9 @@ before/after release comparisons or plans for future functionality.
 Describe configuration and operations through the Monitor UI, command-line tools
 and supported APIs. Do not instruct users, including administrators, to edit
 application records directly in the database.
+Keep developer-only test evidence, readiness assessments and implementation
+investigations in local, untracked notes rather than end-user/admin guides.
+Dedicated contributor and IDE-development pages remain separate.
 Physical database table names belong only in the [database reference](architecture/database.md)
 and [changelog](changelog.md), not in other documentation or user-facing option help.
 

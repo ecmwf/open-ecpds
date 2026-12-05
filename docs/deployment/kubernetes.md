@@ -98,9 +98,8 @@ make wait PROFILE=cluster
 create or modify the declared application PVs/PVCs; on a fresh cluster
 profile OpenBao's StatefulSet creates its own claim. OpenBao intentionally
 remains unready until initialized and unsealed. The controller checks detect
-listener and database initialization failures, but do not validate application
-readiness end to end. Confirm login, registration and a representative transfer
-before accepting the deployment. Set workload resources and expose required TCP
+listener and database initialization failures. Set workload resources and expose
+required TCP
 protocols explicitly in a site overlay.
 
 ## OpenBao credential vault

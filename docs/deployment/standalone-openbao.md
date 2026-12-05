@@ -131,6 +131,3 @@ restore both an encrypted Raft backup and its separately protected recovery
 material; the data volume alone is not a recovery backup. Revoke
 expired/replaced application tokens through OpenBao after confirming the Master
 is using the replacement.
-
-For automated regression commands, see
-[Credential rotation checks](../contributing.md#credential-rotation-checks).

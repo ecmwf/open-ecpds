@@ -32,11 +32,11 @@ https://github.com/user-attachments/assets/951b8fcf-59a8-4de8-b876-d73c2c99aec6
 
 ## 🚀 Try it now — no build required
 
-The standalone image bundles the Master, Data Mover, Monitor, MariaDB and OpenBao
+The standalone image bundles the Master, Data Mover, Monitor, MariaDB, FDB and OpenBao
 in one container. It is intended for **evaluation, demos and local exploration**,
 not production.
 
-**Requirements:** Docker 20.10+, 4 GB RAM recommended, 4.5 GB for the image and
+**Requirements:** Docker 20.10+, 4 GB RAM recommended, 7 GB for the image and
 10 GB or more recommended for data. See the
 [standalone guide](https://ecmwf.github.io/open-ecpds/getting-started/standalone/)
 for minimum requirements and deployment details.

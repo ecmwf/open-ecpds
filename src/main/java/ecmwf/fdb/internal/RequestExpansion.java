@@ -12,13 +12,15 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** Bounded, opt-in subset of the pinned FDBToolRequest/MarsExpansion behavior. */
+/** Bounded, opt-in expansion of the characterized selection syntax. */
 public final class RequestExpansion {
     private static final int LIMIT = 10_000;
-    private static final Map<String, Set<String>> ENUMS = Map.of("class", Set.of("ea", "od", "e6", "mc", "d1"),
-            "stream", Set.of("oper", "enfo", "enda", "scda"), "type",
-            Set.of("fc", "an", "pf", "cf", "em", "ep", "efi", "es"), "levtype", Set.of("sfc", "pl", "ml"), "domain",
-            Set.of("g"));
+    private static final Map<String, Set<String>> ENUMS = Map.of("class", Set.of("ea", "od", "e6", "mc", "d1", "cr"),
+            "stream", Set.of("oper", "enfo", "enda", "scda", "efhs", "clte"), "type",
+            Set.of("fc", "an", "pf", "cf", "em", "ep", "efi", "es", "cd"), "levtype",
+            Set.of("sfc", "pl", "ml", "hl", "pt", "o2d"), "domain", Set.of("g"));
+    private static final Set<String> METADATA = Set.of("chem", "quantile", "timespan", "dataset", "activity",
+            "experiment", "generation", "model", "realization", "resolution");
     private static final Map<String, String> PARAMETERS = Map.of("2t", "167", "t", "130", "u", "131", "v", "132", "10u",
             "165", "10v", "166", "100u", "228246", "100v", "228247");
 
@@ -44,7 +46,8 @@ public final class RequestExpansion {
             default -> name;
             };
             if (!ENUMS.containsKey(name)
-                    && !Set.of("date", "time", "step", "number", "levelist", "expver", "param").contains(name)) {
+                    && !Set.of("date", "time", "step", "number", "levelist", "expver", "param").contains(name)
+                    && !METADATA.contains(name)) {
                 throw invalid();
             }
             List<String> tokens = new ArrayList<>();
@@ -100,6 +103,8 @@ public final class RequestExpansion {
 
     private static String canonical(String name, String value) {
         String lower = value.toLowerCase(Locale.ROOT);
+        if (METADATA.contains(name))
+            return lower;
         if (ENUMS.containsKey(name)) {
             if (name.equals("type") && lower.equals("forecast"))
                 lower = "fc";

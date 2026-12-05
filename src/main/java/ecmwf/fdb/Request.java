@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-/** Raw structured selection; textual MARS expansion is deliberately not implied. */
+/** Raw structured selection; text expansion is deliberately not implied. */
 public record Request(Map<String, List<String>> values) {
     public Request {
         Objects.requireNonNull(values);

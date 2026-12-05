@@ -9,28 +9,50 @@ import ecmwf.fdb.internal.Wire;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Serialized operations for the pinned remote protocol, not full native-client parity. */
 public final class FdbClient implements AutoCloseable {
     private record Route(String canonical, Endpoint reachable) {
     }
 
+    private record ArchivePayload(Schema.Parts parts, byte[] bytes) {
+    }
+
+    private final Endpoint endpoint;
     private final Connection catalogue;
     private final int discoveryClient;
     private final Schema schema;
     private final Duration timeout;
     private final int mode;
+    private final int maxFields;
+    private final SocketLifecycle sockets;
     private final List<Route> routes = new ArrayList<>();
-    private final Map<Endpoint, Connection> stores = new LinkedHashMap<>();
+    private final Map<Endpoint, Connection> stores = new ConcurrentHashMap<>();
     private final Map<Key, Cycle> cycles = new LinkedHashMap<>();
     private IOException archiveFailure;
     private long queuedLocationBytes;
     private boolean closed;
+    private volatile boolean cancelled;
+    private volatile FdbClient verificationClient;
+    private volatile ParallelRetrieval parallelRetrieval;
+    private final Object startupLock = new Object();
+    private Thread storeStartup;
 
     private static final class Cycle {
         final int catalogueClient;
@@ -53,12 +75,27 @@ public final class FdbClient implements AutoCloseable {
     }
 
     public FdbClient(Endpoint endpoint, int connections, Duration timeout) throws IOException {
+        this(endpoint, connections, timeout, 10_000);
+    }
+
+    /** Bounds raw List/Inspect results, including occurrences discarded by listing filters. */
+    public FdbClient(Endpoint endpoint, int connections, Duration timeout, int maxFields) throws IOException {
+        this(endpoint, connections, timeout, maxFields, SocketLifecycle.NONE);
+    }
+
+    public FdbClient(Endpoint endpoint, int connections, Duration timeout, int maxFields, SocketLifecycle sockets)
+            throws IOException {
+        if (maxFields < 1 || maxFields > 1_000_000)
+            throw new IllegalArgumentException("Maximum fields must be between one and 1000000");
         if (timeout.isNegative() || timeout.isZero() || timeout.compareTo(Duration.ofMinutes(5)) > 0) {
             throw new IllegalArgumentException("Timeout must be positive and at most five minutes");
         }
+        this.endpoint = endpoint;
         this.timeout = timeout;
         this.mode = connections;
-        catalogue = new Connection(endpoint, connections, timeout);
+        this.maxFields = maxFields;
+        this.sockets = java.util.Objects.requireNonNull(sockets);
+        catalogue = new Connection(endpoint, connections, timeout, sockets);
         try {
             discoveryClient = catalogue.client();
             Wire.Reader in = new Wire.Reader(catalogue.call(4, discoveryClient, new byte[0]));
@@ -93,15 +130,32 @@ public final class FdbClient implements AutoCloseable {
     }
 
     private void open() throws IOException {
-        if (closed)
+        if (closed || cancelled)
             throw new FdbException(FdbException.Kind.CONNECTION, "FDB client is closed");
     }
 
     private Connection store(Route route) throws IOException {
         Connection connection = stores.get(route.reachable);
         if (connection == null) {
-            connection = new Connection(route.reachable, mode, timeout);
-            stores.put(route.reachable, connection);
+            synchronized (startupLock) {
+                open();
+                storeStartup = Thread.currentThread();
+            }
+            try {
+                connection = new Connection(route.reachable, mode, timeout, sockets);
+                stores.put(route.reachable, connection);
+                synchronized (startupLock) {
+                    storeStartup = null;
+                    if (cancelled) {
+                        connection.cancel();
+                        open();
+                    }
+                }
+            } finally {
+                synchronized (startupLock) {
+                    storeStartup = null;
+                }
+            }
         }
         return connection;
     }
@@ -153,8 +207,8 @@ public final class FdbClient implements AutoCloseable {
                 Field field = Field.read(in);
                 in.finish();
                 route(field.location());
-                if (++received > 10_000)
-                    throw Wire.protocol("Selection exceeds 10000-field limit");
+                if (++received > maxFields)
+                    throw Wire.protocol("Selection exceeds " + maxFields + "-field limit");
                 if (mode.include(field, seen))
                     result.add(field);
             }
@@ -166,12 +220,31 @@ public final class FdbClient implements AutoCloseable {
 
     /**
      * Streams native Inspect results in their returned order without closing or flushing output. Returns zero for an
-     * empty selection. Missing requested combinations are not an error. Failure leaves any already-written prefix in
-     * output; no automatic retry is attempted.
+     * empty selection. Missing requested combinations are not an error. The selection is inspected again after
+     * retrieval using a fresh remote client; a changed result fails the operation, although bytes already written to
+     * output cannot be undone. This check does not provide a snapshot, guarantee completeness, or detect content
+     * changes at an unchanged location. No automatic retry is attempted.
      */
     public synchronized long retrieve(Request request, OutputStream output) throws IOException {
         java.util.Objects.requireNonNull(output, "output");
+        return retrieveSelection(request, inspect(request), output);
+    }
+
+    /**
+     * Retrieves only if the initial inspection matches the expected ordered selection, then checks again using a fresh
+     * client. A post-retrieval failure can leave bytes in output. The checks do not provide a snapshot or guarantee
+     * completeness.
+     */
+    public synchronized long retrieve(Request request, List<Field> expectedFields, OutputStream output)
+            throws IOException {
+        java.util.Objects.requireNonNull(output, "output");
+        List<Field> expected = List.copyOf(expectedFields);
         List<Field> fields = inspect(request);
+        ensureSelectionUnchanged(expected, fields);
+        return retrieveSelection(request, fields, output);
+    }
+
+    private long retrieveSelection(Request request, List<Field> fields, OutputStream output) throws IOException {
         long length = 0;
         for (Field field : fields) {
             if (field.length() > Long.MAX_VALUE - length)
@@ -180,7 +253,229 @@ public final class FdbClient implements AutoCloseable {
         }
         for (Field field : fields)
             retrieve(field, output);
+        verifySelection(request, fields);
         return length;
+    }
+
+    private void verifySelection(Request request, List<Field> fields) throws IOException {
+        try (FdbClient verification = new FdbClient(endpoint, mode, timeout, maxFields, sockets)) {
+            verificationClient = verification;
+            try {
+                if (cancelled) {
+                    verification.cancel();
+                    open();
+                }
+                ensureSelectionUnchanged(fields, verification.inspect(request));
+            } finally {
+                verificationClient = null;
+            }
+        }
+    }
+
+    /**
+     * Assembles fields at positional offsets starting at output.position(), preserving Inspect order even when
+     * transfers complete out of order. Uses at most eight independent clients, never splits the request, and checks the
+     * descriptors again on a fresh client after every field succeeds. This is not a snapshot. Failure may leave partial
+     * staging bytes, but never returns success; the caller must discard failed staging. The channel is not closed or
+     * flushed. Its position advances only after successful verification.
+     */
+    public synchronized long retrieve(Request request, List<Field> expectedFields, FileChannel output, int parallelism)
+            throws IOException {
+        java.util.Objects.requireNonNull(output, "output");
+        if (parallelism < 1 || parallelism > 8)
+            throw new IllegalArgumentException("Parallelism must be between one and eight");
+        List<Field> expected = List.copyOf(expectedFields);
+        List<Field> fields = inspect(request);
+        ensureSelectionUnchanged(expected, fields);
+        long start = output.position();
+        long end = start;
+        long[] offsets = new long[fields.size()];
+        for (int i = 0; i < fields.size(); i++) {
+            long length = fields.get(i).length();
+            if (length < 0 || length > Long.MAX_VALUE - end)
+                throw Wire.protocol("Selection length exceeds client bound");
+            offsets[i] = end;
+            end += length;
+        }
+        ParallelRetrieval group = new ParallelRetrieval();
+        parallelRetrieval = group;
+        boolean interrupted = false;
+        try (ExecutorService executor = Executors
+                .newFixedThreadPool(Math.min(parallelism, Math.max(1, fields.size())))) {
+            group.executor = executor;
+            var completed = new ExecutorCompletionService<Void>(executor);
+            AtomicInteger next = new AtomicInteger();
+            int workers = Math.min(parallelism, fields.size());
+            try {
+                if (cancelled)
+                    group.cancel();
+                open();
+                for (int i = 0; i < workers; i++) {
+                    completed.submit(() -> {
+                        try {
+                            group.withClient(client -> {
+                                for (int index; (index = next.getAndIncrement()) < fields.size();) {
+                                    group.check();
+                                    Field field = fields.get(index);
+                                    client.retrieve(field,
+                                            new PositionalOutput(output, offsets[index], field.length()));
+                                }
+                            });
+                            return null;
+                        } catch (Exception | Error ex) {
+                            group.fail(ex);
+                            throw ex;
+                        }
+                    });
+                }
+                for (int i = 0; i < workers; i++)
+                    completed.take().get();
+                group.check();
+                completed.submit(() -> {
+                    try {
+                        group.withClient(client -> ensureSelectionUnchanged(fields, client.inspect(request)));
+                        return null;
+                    } catch (Exception | Error ex) {
+                        group.fail(ex);
+                        throw ex;
+                    }
+                });
+                completed.take().get();
+                group.check();
+                open();
+                output.position(end);
+                return end - start;
+            } catch (InterruptedException ex) {
+                interrupted = true;
+                IOException failure = new IOException("FDB parallel retrieval interrupted", ex);
+                group.fail(failure);
+                return throwParallelFailure(group.failure);
+            } catch (ExecutionException | RejectedExecutionException ex) {
+                if (group.failure == null)
+                    group.fail(new IOException("FDB parallel retrieval failed", ex));
+                return throwParallelFailure(group.failure);
+            } catch (IOException | RuntimeException | Error ex) {
+                group.fail(ex);
+                return throwParallelFailure(group.failure);
+            } finally {
+                // Close sockets before ExecutorService.close joins, including clients racing startup.
+                group.cancel();
+                interrupted |= Thread.interrupted();
+            }
+        } finally {
+            parallelRetrieval = null;
+            if (interrupted)
+                Thread.currentThread().interrupt();
+        }
+    }
+
+    private static long throwParallelFailure(Throwable failure) throws IOException {
+        if (failure instanceof IOException io)
+            throw io;
+        if (failure instanceof RuntimeException runtime)
+            throw runtime;
+        if (failure instanceof Error error)
+            throw error;
+        throw new IOException("FDB parallel retrieval failed", failure);
+    }
+
+    @FunctionalInterface
+    private interface ClientAction {
+        void run(FdbClient client) throws IOException;
+    }
+
+    private final class ParallelRetrieval {
+        private final Set<FdbClient> clients = new HashSet<>();
+        private final Set<Thread> starting = new HashSet<>();
+        private volatile ExecutorService executor;
+        private boolean stopped;
+        private volatile Throwable failure;
+
+        synchronized void check() throws IOException {
+            if (stopped || cancelled)
+                throw new IOException("FDB parallel retrieval cancelled");
+        }
+
+        void withClient(ClientAction action) throws IOException {
+            Thread thread = Thread.currentThread();
+            synchronized (this) {
+                check();
+                starting.add(thread);
+            }
+            try (FdbClient client = new FdbClient(endpoint, mode, timeout, maxFields, sockets)) {
+                synchronized (this) {
+                    starting.remove(thread);
+                    clients.add(client);
+                    if (stopped || cancelled)
+                        client.cancel();
+                }
+                try {
+                    check();
+                    action.run(client);
+                } finally {
+                    client.cancel();
+                }
+            } finally {
+                synchronized (this) {
+                    starting.remove(thread);
+                }
+            }
+        }
+
+        synchronized void fail(Throwable ex) {
+            if (failure == null)
+                failure = ex;
+            else if (failure != ex)
+                failure.addSuppressed(ex);
+            cancel();
+        }
+
+        synchronized void cancel() {
+            stopped = true;
+            clients.forEach(FdbClient::cancel);
+            // Interrupt startup only: interrupting a positional write would close the caller's FileChannel.
+            starting.forEach(Thread::interrupt);
+            ExecutorService pool = executor;
+            if (pool != null)
+                pool.shutdown();
+        }
+    }
+
+    private static final class PositionalOutput extends OutputStream {
+        private final FileChannel output;
+        private long position;
+        private long remaining;
+
+        PositionalOutput(FileChannel output, long position, long length) {
+            this.output = output;
+            this.position = position;
+            this.remaining = length;
+        }
+
+        @Override
+        public void write(int value) throws IOException {
+            write(new byte[] { (byte) value }, 0, 1);
+        }
+
+        @Override
+        public void write(byte[] bytes, int offset, int length) throws IOException {
+            java.util.Objects.checkFromIndexSize(offset, length, bytes.length);
+            if (length > remaining)
+                throw Wire.protocol("Field output exceeds its assigned extent");
+            ByteBuffer buffer = ByteBuffer.wrap(bytes, offset, length);
+            while (buffer.hasRemaining()) {
+                int count = output.write(buffer, position);
+                if (count <= 0)
+                    throw new IOException("FDB staging channel made no write progress");
+                position += count;
+                remaining -= count;
+            }
+        }
+    }
+
+    static void ensureSelectionUnchanged(List<Field> before, List<Field> after) throws IOException {
+        if (!before.equals(after))
+            throw new IOException("FDB selection changed during retrieval; output is not verified");
     }
 
     /** Streams a full, length-checked field; failure leaves the caller's output partial, never successful. */
@@ -227,15 +522,9 @@ public final class FdbClient implements AutoCloseable {
         open();
         if (archiveFailure != null)
             throw archiveFailure;
-        if (bytes.length == 0 || bytes.length > Frame.MAX_PAYLOAD) {
-            throw new FdbException(FdbException.Kind.VALIDATION, "Archive field must fit one bounded, nonempty frame");
-        }
-
-        Schema.Parts parts = schema.partition(key);
-        byte[] payload = new Wire.Writer().key(parts.database()).key(key).raw(bytes).bytes();
-        if (payload.length > Frame.MAX_PAYLOAD) {
-            throw new FdbException(FdbException.Kind.VALIDATION, "Field exceeds the bounded archive frame size");
-        }
+        ArchivePayload prepared = prepareArchive(schema, key, bytes);
+        Schema.Parts parts = prepared.parts();
+        byte[] payload = prepared.bytes();
         try {
             Cycle cycle = cycles.get(parts.database());
             if (cycle == null) {
@@ -280,9 +569,63 @@ public final class FdbClient implements AutoCloseable {
         }
     }
 
+    private static ArchivePayload prepareArchive(Schema schema, Key key, byte[] bytes) throws IOException {
+        if (bytes.length == 0 || bytes.length > Frame.MAX_PAYLOAD) {
+            throw new FdbException(FdbException.Kind.VALIDATION, "Archive field must fit one bounded, nonempty frame");
+        }
+
+        Schema.Parts parts = schema.partition(key);
+        byte[] payload = new Wire.Writer().key(parts.database()).key(key).raw(bytes).bytes();
+        if (payload.length > Frame.MAX_PAYLOAD) {
+            throw new FdbException(FdbException.Kind.VALIDATION, "Field exceeds the bounded archive frame size");
+        }
+        return new ArchivePayload(parts, payload);
+    }
+
+    static List<Key> prepareArchiveRecords(Schema schema, List<GribReader.Message> messages) throws IOException {
+        List<Key> keys = new ArrayList<>(messages.size());
+        Set<List<String>> identities = new HashSet<>();
+        for (var message : messages) {
+            Key key = schema.canonicalize(message.metadata());
+            Schema.Parts parts = prepareArchive(schema, key, message.bytes()).parts();
+            List<String> identity = List.of(String.join(":", parts.database().values().values()),
+                    String.join(":", parts.index().values().values()),
+                    String.join(":", parts.datum().values().values()));
+            if (!identities.add(identity)) {
+                throw new FdbException(FdbException.Kind.VALIDATION,
+                        "GRIB fields in one message resolve to the same FDB key");
+            }
+            keys.add(key);
+        }
+        return keys;
+    }
+
     /**
-     * Archives a GRIB stream using derived metadata; does not close input or flush. A failure after a field was sent
-     * poisons this archive cycle: reconcile rather than replay.
+     * Validates every derived GRIB archive record against the connected schema and archive frame bounds without sending
+     * data or closing the input. Returns the number of records, or zero for an empty stream. This does not guarantee
+     * server acceptance or successful delivery.
+     */
+    public synchronized long validateArchive(InputStream input) throws IOException {
+        open();
+        if (archiveFailure != null)
+            throw archiveFailure;
+        return validateArchive(schema, input);
+    }
+
+    static long validateArchive(Schema schema, InputStream input) throws IOException {
+        GribReader reader = new GribReader(input);
+        long count = 0;
+        List<GribReader.Message> messages;
+        while ((messages = reader.nextBatch()) != null) {
+            prepareArchiveRecords(schema, messages);
+            count += messages.size();
+        }
+        return count;
+    }
+
+    /**
+     * Archives a GRIB stream using derived metadata and returns the number of records; does not close input or flush. A
+     * failure after a record was sent poisons this archive cycle: reconcile rather than replay.
      */
     public synchronized long archive(InputStream input) throws IOException {
         open();
@@ -291,10 +634,13 @@ public final class FdbClient implements AutoCloseable {
         long count = 0;
         try {
             GribReader reader = new GribReader(input);
-            GribReader.Message message;
-            while ((message = reader.next()) != null) {
-                archive(schema.canonicalize(message.metadata()), message.bytes());
-                count++;
+            List<GribReader.Message> messages;
+            while ((messages = reader.nextBatch()) != null) {
+                List<Key> keys = prepareArchiveRecords(schema, messages);
+                for (int i = 0; i < messages.size(); i++) {
+                    archive(keys.get(i), messages.get(i).bytes());
+                    count++;
+                }
             }
             return count;
         } catch (IOException ex) {
@@ -338,6 +684,23 @@ public final class FdbClient implements AutoCloseable {
                     "Flush outcome is uncertain; reconcile before retrying", ex);
             throw archiveFailure;
         }
+    }
+
+    /** Interrupts active transports and parallel startup without closing caller-owned output. */
+    public void cancel() {
+        cancelled = true;
+        synchronized (startupLock) {
+            if (storeStartup != null)
+                storeStartup.interrupt();
+        }
+        catalogue.cancel();
+        stores.values().forEach(Connection::cancel);
+        FdbClient verification = verificationClient;
+        if (verification != null)
+            verification.cancel();
+        ParallelRetrieval parallel = parallelRetrieval;
+        if (parallel != null)
+            parallel.cancel();
     }
 
     /** Close never silently flushes. Unflushed writes are reported, even while transports are released. */

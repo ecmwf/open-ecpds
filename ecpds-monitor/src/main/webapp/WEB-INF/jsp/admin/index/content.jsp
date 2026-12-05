@@ -30,7 +30,7 @@
     <div class="d-flex align-items-start gap-2">
         <i class="bi bi-gear text-secondary flex-shrink-0 mt-1"></i>
         <span>
-            Administrative tools for managing files and operations in
+            Administrative tools and system configuration for
             <strong><%=System.getProperty("monitor.nickName")%></strong>.
             These actions may affect live data flows, use with care.
         </span>
@@ -79,21 +79,16 @@
 </div>
 <% } %>
 
+<%
+    var _selectedCategory = ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.selected(request.getParameter("category"));
+%>
+<% if ((_selectedCategory == null || _selectedCategory == ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.Category.TOOLS)
+        && ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.visible(ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.Category.TOOLS, _adminBase, _feedbackBase,
+                path -> path.equals(_adminBase + "/certificates") ? certLink
+                        : ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), path))) { %>
+<section class="mb-4" aria-labelledby="admin-tools-title">
+<h2 id="admin-tools-title" class="h5"><i class="bi bi-tools"></i> Administrative Tools</h2>
 <div class="row row-cols-1 row-cols-md-2 g-3">
-
-    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/filter")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/filter")%>">
-    <div class="col">
-    <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
-        <i class="bi bi-file-zip text-secondary flex-shrink-0" style="font-size:1.6rem; margin-top:0.1rem;"></i>
-        <div>
-            <span class="tool-title">Compress Files</span>
-            <p class="tool-desc">Run a compression simulation against a Destination to test filter rules before applying them
-            to live data flows. Allows verifying file patterns and compression ratios without affecting production.</p>
-        </div>
-    </div>
-    </div>
-    </a><% } %>
-
     <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/requeue")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/requeue")%>">
     <div class="col">
     <% if (hasBadTransfers) { %>
@@ -132,6 +127,19 @@
     </div>
     </a><% } %>
 
+    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/networkweather")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/networkweather")%>">
+    <div class="col">
+    <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
+        <i class="bi bi-cloud-sun text-secondary flex-shrink-0" style="font-size:1.6rem;"></i>
+        <div>
+            <span class="tool-title">Network Weather</span>
+            <p class="tool-desc">Monitor delivery conditions between Data Movers and dissemination Hosts:
+            choose paths, activate collection, schedule probes and view measurements.</p>
+        </div>
+    </div>
+    </div>
+    </a><% } %>
+
     <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/upload")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/upload")%>">
     <div class="col">
     <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
@@ -140,6 +148,19 @@
             <span class="tool-title">Upload Files</span>
             <p class="tool-desc">Upload a text-based configuration or data file directly to a Transfer Host.
             Useful for deploying scripts, property files or other assets to remote hosts without manual intervention.</p>
+        </div>
+    </div>
+    </div>
+    </a><% } %>
+
+    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/filter")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/filter")%>">
+    <div class="col">
+    <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
+        <i class="bi bi-file-zip text-secondary flex-shrink-0" style="font-size:1.6rem; margin-top:0.1rem;"></i>
+        <div>
+            <span class="tool-title">Compress Files</span>
+            <p class="tool-desc">Run a compression simulation against a Destination to test filter rules before applying them
+            to live data flows. Allows verifying file patterns and compression ratios without affecting production.</p>
         </div>
     </div>
     </div>
@@ -170,6 +191,31 @@
     </div>
     </a><% } %>
 
+    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/purge")) { %><div class="col-12 w-100"><hr/><span class="small text-danger">Destructive action</span></div><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/purge")%>">
+    <div class="col">
+    <div class="admin-tool border border-danger-subtle h-100 p-3 d-flex align-items-start gap-3">
+        <i class="bi bi-trash3-fill text-danger flex-shrink-0" style="font-size:1.6rem; margin-top:0.1rem;"></i>
+        <div>
+            <span class="tool-title text-danger">Purge All Data</span>
+            <p class="tool-desc">
+                Permanently cancels all pending transfers and removes all files from every data mover's disk.
+                Protected by a two-step confirmation and the Critical Password.
+            </p>
+        </div>
+    </div>
+    </div>
+    </a><% } %>
+
+</div>
+</section>
+<% } %>
+<% if ((_selectedCategory == null || _selectedCategory == ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.Category.CONFIGURATION)
+        && ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.visible(ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.Category.CONFIGURATION, _adminBase, _feedbackBase,
+                path -> path.equals(_adminBase + "/certificates") ? certLink
+                        : ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), path))) { %>
+<section class="mb-4" aria-labelledby="admin-configuration-title">
+<h2 id="admin-configuration-title" class="h5"><i class="bi bi-gear"></i> System Configuration</h2>
+<div class="row row-cols-1 row-cols-md-2 g-3">
     <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/metafields")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/metafields")%>">
     <div class="col">
     <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
@@ -178,6 +224,19 @@
             <span class="tool-title">Metadata Fields</span>
             <p class="tool-desc">Define, edit, and activate destination metadata fields. These definitions drive the
             auto-generated metadata forms on each destination page. Add new fields without any code changes.</p>
+        </div>
+    </div>
+    </div>
+    </a><% } %>
+
+    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/storagepolicies")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/storagepolicies")%>">
+    <div class="col">
+    <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
+        <i class="bi bi-hdd-stack-fill text-secondary flex-shrink-0" style="font-size:1.6rem; margin-top:0.1rem;"></i>
+        <div>
+            <span class="tool-title">Storage Lifecycle Policies</span>
+            <p class="tool-desc">Define how long data files are kept on the Data Movers per destination, destination
+            type or transfer group, and whether replicas are dropped. Policies never extend the transfer lifetime.</p>
         </div>
     </div>
     </div>
@@ -248,6 +307,19 @@
     </div>
     </a><% } %>
 
+    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/productdescriptions")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/productdescriptions")%>">
+    <div class="col">
+    <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
+        <i class="bi bi-card-list text-secondary flex-shrink-0" style="font-size:1.6rem; margin-top:0.1rem;"></i>
+        <div>
+            <span class="tool-title">Product Descriptions</span>
+            <p class="tool-desc">Add or remove a short text description for each product, made available as the
+            <code>{{DESCRIPTION}}</code> placeholder inside the Product Messages.</p>
+        </div>
+    </div>
+    </div>
+    </a><% } %>
+
     <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/productmessages")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/productmessages")%>">
     <div class="col">
     <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
@@ -274,52 +346,14 @@
     </div>
     </a><% } %>
 
-    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/networkweather")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/networkweather")%>">
+    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/eventrouting")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/eventrouting")%>">
     <div class="col">
     <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
-        <i class="bi bi-cloud-sun text-secondary flex-shrink-0" style="font-size:1.6rem;"></i>
+        <i class="bi bi-signpost-split text-secondary flex-shrink-0" style="font-size:1.6rem;"></i>
         <div>
-            <span class="tool-title">Network Weather</span>
-            <p class="tool-desc">Monitor delivery conditions between Data Movers and dissemination Hosts:
-            choose paths, activate collection, schedule probes and view measurements.</p>
-        </div>
-    </div>
-    </div>
-    </a><% } %>
-
-    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/storagepolicies")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/storagepolicies")%>">
-    <div class="col">
-    <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
-        <i class="bi bi-hdd-stack-fill text-secondary flex-shrink-0" style="font-size:1.6rem; margin-top:0.1rem;"></i>
-        <div>
-            <span class="tool-title">Storage Lifecycle Policies</span>
-            <p class="tool-desc">Define how long data files are kept on the Data Movers per destination, destination
-            type or transfer group, and whether replicas are dropped. Policies never extend the transfer lifetime.</p>
-        </div>
-    </div>
-    </div>
-    </a><% } %>
-
-    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/productdescriptions")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/productdescriptions")%>">
-    <div class="col">
-    <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
-        <i class="bi bi-card-list text-secondary flex-shrink-0" style="font-size:1.6rem; margin-top:0.1rem;"></i>
-        <div>
-            <span class="tool-title">Product Descriptions</span>
-            <p class="tool-desc">Add or remove a short text description for each product, made available as the
-            <code>{{DESCRIPTION}}</code> placeholder inside the Product Messages.</p>
-        </div>
-    </div>
-    </div>
-    </a><% } %>
-
-    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/logincontent")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/logincontent")%>">
-    <div class="col">
-    <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
-        <i class="bi bi-chat-quote text-secondary flex-shrink-0" style="font-size:1.6rem;"></i>
-        <div>
-            <span class="tool-title">Login Page Content</span>
-            <div class="text-muted small">Manage public phrases and documentation links for both login pages.</div>
+            <span class="tool-title">Operational Event Routing</span>
+            <p class="tool-desc">Enable or disable each operational event category independently for Splunk and
+            OpenTelemetry, with centrally saved settings.</p>
         </div>
     </div>
     </div>
@@ -339,19 +373,18 @@
     </div>
     </a><% } %>
 
-    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/purge")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/purge")%>">
+    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/logincontent")) { %><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/logincontent")%>">
     <div class="col">
     <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
-        <i class="bi bi-trash3-fill text-secondary flex-shrink-0" style="font-size:1.6rem; margin-top:0.1rem;"></i>
+        <i class="bi bi-chat-quote text-secondary flex-shrink-0" style="font-size:1.6rem;"></i>
         <div>
-            <span class="tool-title">Purge All Data</span>
-            <p class="tool-desc">
-                Permanently cancels all pending transfers and removes all files from every data mover's disk.
-                Protected by a two-step confirmation and the Critical Password.
-            </p>
+            <span class="tool-title">Login Page Content</span>
+            <div class="text-muted small">Manage public phrases and documentation links for both login pages.</div>
         </div>
     </div>
     </div>
     </a><% } %>
 
 </div>
+</section>
+<% } %>

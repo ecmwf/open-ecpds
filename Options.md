@@ -9,6 +9,7 @@
 - [Ecpds Options](#ecpds-options)
 - [Ectrans Options](#ectrans-options)
 - [Exec Options](#exec-options)
+- [Fdb Options](#fdb-options)
 - [Ftp Options](#ftp-options)
 - [Ftps Options](#ftps-options)
 - [Gcs Options](#gcs-options)
@@ -109,6 +110,9 @@ When a new file is discovered and registered as a data transfer, allow specifyin
 
 ### acquisition.recentDateFormat
 When listing remote files, this parameter is related to the recent date format string expected by the FTP server. It defines the format in which recent dates (if different from "acquisition.defaultDateFormat") are sent or received by the FTP server. It also adheres to the format supported by SimpleDateFormat.
+
+### acquisition.recordDUP
+Emit a DUP operational event when acquisition ignores a discovered file because it is already registered, including concurrent duplicate registration. Disabled by default. Select Splunk and OpenTelemetry independently under System Configuration &gt; Operational Event Routing. Requeued files and files rejected for other reasons do not produce DUP. A duplicate may be reported again on each discovery.
 
 ### acquisition.regexFormat
 This pattern delineates how the FTP server listing data is segmented and transformed into distinct file attributes (e.g. file name, permissions, size, timestamp). For more details, please refer to the documentation related to the FTP file entry parser within the Apache Commons Net library.
@@ -442,6 +446,37 @@ These options help fine-tune the exec transfer module and are accessible via the
 
 ### exec.returnCode
 Allow setting the expected exit code of the script started with the "script" option specified in the ECaccess Gateway configuration file. If the exit code is different from the one specified in this parameter then the transmission is tagged as failed. This option is only used in the "synchronous" mode (see the table below), otherwise the script is started in the background and ECtrans does not wait for the exit code to return.
+
+## Fdb Options
+
+These options configure the FDB remote transfer module and are accessible via the host editor.
+
+### fdb.connections
+Specify the number of FDB remote protocol connections to negotiate: 1 uses a single connection; 2 enables dual-connection mode. This controls connection mode, not the number of FDB catalogue or store endpoints. The client advertises this fixed preference and rejects a server mode that cannot accept it.
+
+### fdb.expectedKeys
+Optional JSON array of complete canonical field-key objects. Host property syntax is fdb.expectedKeys="[{"class":"od","param":"130"}]"; this is schematic only, not a complete key for typical schemas. Include every returned field keyword as a string. Use literal JSON structural quotes, not backslash-escaped structural quotes; within JSON string values escape quotes and backslashes as JSON requires. Acquisition succeeds only when the returned keys exactly match this set without duplicates. Applies to every selection for this Host; empty means no completeness check. This compares observed metadata, not a transactional snapshot or field contents.
+
+### fdb.expectedKeysBySelection
+Optional JSON object mapping exact Directory selection text or @name to a nonempty array of complete canonical field-key objects. Each entry overrides fdb.expectedKeys for that selection; other selections keep the Host-wide setting. Objects contain string values and must match all returned keys without duplicates. At most 1000 selections and 10000 expected keys per selection; this is a metadata completeness check, not a snapshot.
+
+### fdb.maxFields
+Maximum raw fields returned by one FDB List or Inspect, from 1 to 1000000, default 10000. The bound applies before duplicate filtering and to fresh verification connections. Increase only with sufficient Mover memory and staging capacity; each selection retains field descriptors in memory.
+
+### fdb.maxStagingSize
+Required positive maximum size per staged FDB GET or PUT, for example 10GB; configure it explicitly for each Host. Missing, zero and invalid values are rejected before connecting. Concurrent transfers can consume the sum of their individual limits; configure filesystem quotas separately. A successful GET staging file is deleted when its returned stream is closed, even if the module has already closed.
+
+### fdb.port
+Specify the FDB catalogue port. The Host name or fdb:// location supplies the catalogue host; this port is used when the location omits a port.
+
+### fdb.requests
+Optional JSON object mapping selection names to complete FDB request strings, for example {"cycle":"class=ea,expver=1,date=20261205,time=00,param=167"}. Put @cycle on a Directory line to acquire that selection. Names contain 1 to 64 letters, digits, underscores or hyphens and start with a letter or digit. Requests contain at most 65536 UTF-8 bytes. Generated source names include a digest of the request; queued retrieval fails if the named request has changed. Directory scripts can return @name lines. Named requests are literal text; Directory date substitutions do not expand their contents.
+
+### fdb.retrievalThreads
+Number of independent FDB clients used to download a selection's fields, from 1 to 8, default 1. Parallel downloads assemble fields in the original Inspect order, retain size and descriptor checks, and share the per-transfer staging limit. Additional clients increase catalogue/store connections; choose a value appropriate for server capacity. Requests are not partitioned or regridded.
+
+### fdb.timeout
+Specify the FDB operation timeout. It must be positive and no greater than five minutes.
 
 ## Ftp Options
 
@@ -846,6 +881,15 @@ When "http.ftpLike" option is selected allow forcing a group name in the listing
 
 ### http.ftpuser
 When "http.ftpLike" option is selected allow forcing a user name in the listing output. Default user name is the login name.
+
+### http.gribIndexMode
+Acquire individual GRIB2 messages from the ECMWF JSON Lines .index URL in the Host Directory and its same-basename .grib2 file, on the configured HTTP origin. Requires http.ftpLike=yes, http.mqttMode=no and http.avisoMode=no. Range responses must be uncompressed HTTP 206 with exact Content-Range and Content-Length. See docs/transfer-modules/http.md.
+
+### http.gribIndexSelect
+JSON object of exact metadata string values or non-empty arrays of strings, for example {"param":["2t","10u"],"levtype":"sfc"}. All keys must match; values in an array are alternatives. The default {} selects all records.
+
+### http.gribIndexUrl
+Optional fixed absolute HTTP(S) .index URL, identical to the Host Directory, for legacy fixed-URL identities. Leave empty for rolling Directory URLs. Keep unchanged while queued fixed-URL messages are pending.
 
 ### http.hasParameters
 By default, URL strings are encoded using URL encoding rules based on the UTF-8 character set. This encoding replaces certain characters in the string with their hexadecimal representations, making the string safe for use in a URL. This option allows encoding to be disabled if needed and should be enabled if the URL contains placeholders with '$' characters.

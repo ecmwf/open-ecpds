@@ -15,8 +15,33 @@
 
 volumes:
   openbao-data:
+  fdb-data:
 
 services:
+  fdb:
+    profiles: ["fdb"]
+    container_name: ecpds-fdb
+    image: ${FDB_IMAGE:-open-ecpds/fdb:5.25.3}
+    ports:
+      - "127.0.0.1:19100:19100"
+      - "127.0.0.1:19101:19101"
+      - "127.0.0.1:19110-19173:19110-19173"
+    volumes:
+      - fdb-data:/data
+    read_only: true
+    tmpfs:
+      - /run/fdb:uid=12006,gid=12006,mode=0700
+      - /opt/fdb/etc/fdb:uid=12006,gid=12006,mode=0700
+      - /tmp:mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 256
+    logging:
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   openbao:
     profiles: ["openbao"]
     image: ${OPENBAO_IMAGE:-open-ecpds/openbao:2.7.2}
