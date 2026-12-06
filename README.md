@@ -128,36 +128,6 @@ destination retrieves public air-quality files for the Data Portal. Outbound
 Internet access is required. Stop the destination when you no longer want it
 to acquire data.
 
-### Try ECMWF Open Data with FDB
-
-The container also starts a local **FDB** catalogue and store. Three stopped
-destinations demonstrate archiving and retrieving GRIB2 fields:
-
-| Destination | What it does |
-|---|---|
-| `ecmwf_indexed_to_fdb` | Downloads the six-hour temperature field using the ECMWF Open Data index and HTTP byte ranges, then archives it in FDB. |
-| `ecmwf_whole_to_fdb` | Downloads the complete zero-hour GRIB2 product and archives its fields in FDB. |
-| `fdb_to_portal` | Retrieves the corresponding temperature fields from FDB as GRIB2 files for the Data Portal. |
-
-1. In **Transmission → Destinations**, open and start either or both FDB feed
-   destinations. The whole-product download is typically about 100 MB.
-2. Open and start `fdb_to_portal`. Each field appears after its feed has
-   archived it; missing fields are checked again on later scans.
-3. Sign in to the Data Portal as `test` and open `fdb_to_portal` to download
-   the GRIB2 files. You can also list them from a terminal:
-
-   ```bash
-   curl -k -u test -H "Accept: application/json" \
-     https://localhost:7443/ecpds/data/list/fdb_to_portal
-   ```
-
-The demos use yesterday's 00z UTC forecast cycle and scan every ten minutes.
-No provider data is downloaded while the feed destinations are stopped.
-The [standalone FDB walkthrough](https://ecmwf.github.io/open-ecpds/getting-started/standalone/#ecmwf-open-data-and-local-fdb)
-explains file names, storage and retention. Forecast data is provided by ECMWF
-under [CC BY 4.0 and the ECMWF Open Data terms](https://apps.ecmwf.int/datasets/licences/general/);
-retain ECMWF attribution when sharing it.
-
 ### Try the protocols
 
 Use the generated `test` password from `initial-accounts` when prompted. These
@@ -316,3 +286,44 @@ For FDB testing from an IDE, use `make start-fdb`, `make logs-fdb` and
 ## 📜 License
 
 Copyright 2022–2026 ECMWF. Licensed under the [Apache License 2.0](LICENSE.txt).
+
+---
+
+## Try ECMWF Open Data with FDB
+
+This example shows how OpenECPDS's
+[transfer modules](https://ecmwf.github.io/open-ecpds/transfer-modules/)
+connect to a specialized backend. FDB is one integration, not a requirement for
+general file transfer: OpenECPDS can move files in any format and from any domain.
+GRIB2 itself also represents [hydrological, land-surface, oceanographic and other
+scientific products](https://www.nco.ncep.noaa.gov/pmb/docs/grib2/grib2_doc/grib2_table0-0.shtml),
+although the [FDB module](https://ecmwf.github.io/open-ecpds/transfer-modules/fdb/)
+supports a defined subset of GRIB metadata and products.
+
+The standalone container starts a local **FDB** catalogue and store. Three
+stopped destinations demonstrate archiving and retrieving GRIB2 fields:
+
+| Destination | What it does |
+|---|---|
+| `ecmwf_indexed_to_fdb` | Downloads the six-hour temperature field using the ECMWF Open Data index and HTTP byte ranges, then archives it in FDB. |
+| `ecmwf_whole_to_fdb` | Downloads the complete zero-hour GRIB2 product and archives its fields in FDB. |
+| `fdb_to_portal` | Retrieves the corresponding temperature fields from FDB as GRIB2 files for the Data Portal. |
+
+1. In **Transmission → Destinations**, open and start either or both FDB feed
+   destinations. The whole-product download is typically about 100 MB.
+2. Open and start `fdb_to_portal`. Each field appears after its feed has
+   archived it; missing fields are checked again on later scans.
+3. Sign in to the Data Portal as `test` and open `fdb_to_portal` to download
+   the GRIB2 files. You can also list them from a terminal:
+
+   ```bash
+   curl -k -u test -H "Accept: application/json" \
+     https://localhost:7443/ecpds/data/list/fdb_to_portal
+   ```
+
+The demos use yesterday's 00z UTC forecast cycle and scan every ten minutes.
+No provider data is downloaded while the feed destinations are stopped.
+The [standalone FDB walkthrough](https://ecmwf.github.io/open-ecpds/getting-started/standalone/#ecmwf-open-data-and-local-fdb)
+explains file names, storage and retention. Forecast data is provided by ECMWF
+under [CC BY 4.0 and the ECMWF Open Data terms](https://apps.ecmwf.int/datasets/licences/general/);
+retain ECMWF attribution when sharing it.
