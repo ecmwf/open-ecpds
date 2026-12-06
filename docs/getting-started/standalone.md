@@ -15,9 +15,11 @@ ready to use. No build step, no manual database setup, no separate compose file 
 
 The Master schedules transfers, the Data Mover handles data protocols, and the
 Monitor provides the UI and REST API. MariaDB stores the database; a local FDB
-catalogue and store provide GRIB field storage. OpenBao is
-the credential vault and is enabled by default. The arrows show data flow,
-not which side initiates a network connection.
+catalogue and store support the [FDB integration example](#ecmwf-open-data-and-local-fdb).
+OpenBao is the credential vault and is enabled by default. OpenECPDS transfers
+files from any domain; the FDB example illustrates one specialized backend, not
+a requirement for general file transfer. The arrows show data flow, not which
+side initiates a network connection.
 
 An optional [read-only MCP runtime](../mcp.md) can be included at build time.
 Its integrated issuer uses the ordinary Monitor login, without an external
@@ -242,54 +244,6 @@ data from external providers:
 
 Once started, the destination retrieves files from its source host and makes them
 available through the Data Portal, so the commands below have something to list and download.
-
-### ECMWF Open Data and local FDB
-
-Three destinations demonstrate anonymous acquisition from
-[ECMWF Open Data](https://data.ecmwf.int), GRIB archiving and field retrieval:
-
-| Destination | Data flow |
-|---|---|
-| `ecmwf_indexed_to_fdb` | Reads the IFS 0.25-degree six-hour product index and downloads only its 2-metre-temperature GRIB2 field using an HTTP byte range, then archives it in the local FDB. |
-| `ecmwf_whole_to_fdb` | Downloads the complete IFS 0.25-degree zero-hour GRIB2 product and archives all its fields in the local FDB. |
-| `fdb_to_portal` | Retrieves the zero-hour and six-hour 2-metre-temperature fields as separate GRIB2 files for the Data Portal. |
-
-All three destinations are stopped by default. The FDB services start with the
-container; no environment switch or separate downloader is required.
-
-1. Start either or both acquisition destinations in the Monitor.
-2. Start `fdb_to_portal`. Each selection becomes available after its corresponding
-   field has been archived; missing selections are checked again on later scans.
-3. Log into `https://localhost:7443` as `test` and open `fdb_to_portal`.
-   Files are named `ifs_YYYYMMDD_00z_2t_step0.grib2` and
-   `ifs_YYYYMMDD_00z_2t_step6.grib2`.
-
-The destinations use yesterday's 00z cycle in UTC and scan every ten minutes.
-The two feeds use different forecast steps, so their archived field keys do not
-overlap. Portal retrieval is enabled by starting its destination; its output
-stays in dissemination standby. Stopping a feed prevents subsequent acquisition.
-No provider data is downloaded while both feeds remain stopped.
-
-The whole product is typically about 100 MB; its input and each FDB transfer's
-staging are limited to 128 MiB. Acquisition files expire after 48 hours.
-FDB data persists beneath `/data/lib/fdb`, independently of the portal cache.
-Hourly native FDB retention removes demo cycles older than the current UTC date
-and its two preceding dates, including their catalogue and store data.
-This retention applies to the demo namespace
-`class=od,expver=0001,stream=oper,time=0000,domain=g`.
-Other data in that namespace has the same retention. Storage needs to accommodate
-the archive, acquisition cache and simultaneous staging.
-
-The FDB catalogue and store listen only on container loopback; do not publish
-their ports. Their logs are under `/data/log/fdb`, and container health includes
-both services and successful retention. See the
-[FDB module](../transfer-modules/fdb.md) and
-[indexed HTTP acquisition](../transfer-modules/http.md#ecmwf-grib-index)
-for their configuration and supported operations.
-
-Forecast data is provided by ECMWF under
-[CC BY 4.0 and the ECMWF Open Data terms](https://apps.ecmwf.int/datasets/licences/general/).
-Retain ECMWF attribution when sharing the data.
 
 ## Try the protocols
 
@@ -888,3 +842,59 @@ unsealing during planned restarts if using manual vault mode.
 - Read [Data Acquisition](../use-cases/acquisition.md) and [Data Dissemination](../use-cases/dissemination.md) to understand the two active services.
 - Explore the [Data Portal](../use-cases/data-portal.md) for how remote users push and pull data.
 - Ready for a real deployment? See [Installation](installation.md) → [First Run](first-run.md).
+
+## Try ECMWF Open Data with FDB { #ecmwf-open-data-and-local-fdb }
+
+This example shows how OpenECPDS's [transfer modules](../transfer-modules/index.md)
+integrate a specialized backend. General file acquisition, dissemination and
+Data Portal access work with files from any domain and do not require FDB.
+GRIB2 can also represent [hydrological, land-surface, oceanographic and other
+scientific products](https://www.nco.ncep.noaa.gov/pmb/docs/grib2/grib2_doc/grib2_table0-0.shtml);
+the [FDB module](../transfer-modules/fdb.md) supports a defined subset of GRIB
+metadata and products, not every GRIB2 field.
+
+Three destinations demonstrate anonymous acquisition from
+[ECMWF Open Data](https://data.ecmwf.int), GRIB archiving and field retrieval:
+
+| Destination | Data flow |
+|---|---|
+| `ecmwf_indexed_to_fdb` | Reads the IFS 0.25-degree six-hour product index and downloads only its 2-metre-temperature GRIB2 field using an HTTP byte range, then archives it in the local FDB. |
+| `ecmwf_whole_to_fdb` | Downloads the complete IFS 0.25-degree zero-hour GRIB2 product and archives all its fields in the local FDB. |
+| `fdb_to_portal` | Retrieves the zero-hour and six-hour 2-metre-temperature fields as separate GRIB2 files for the Data Portal. |
+
+All three destinations are stopped by default. The FDB services start with the
+container; no environment switch or separate downloader is required.
+
+1. Start either or both acquisition destinations in the Monitor.
+2. Start `fdb_to_portal`. Each selection becomes available after its corresponding
+   field has been archived; missing selections are checked again on later scans.
+3. Log into `https://localhost:7443` as `test` and open `fdb_to_portal`.
+   Files are named `ifs_YYYYMMDD_00z_2t_step0.grib2` and
+   `ifs_YYYYMMDD_00z_2t_step6.grib2`.
+
+The destinations use yesterday's 00z cycle in UTC and scan every ten minutes.
+The two feeds use different forecast steps, so their archived field keys do not
+overlap. Portal retrieval is enabled by starting its destination; its output
+stays in dissemination standby. Stopping a feed prevents subsequent acquisition.
+No provider data is downloaded while both feeds remain stopped.
+
+The whole product is typically about 100 MB; its input and each FDB transfer's
+staging are limited to 128 MiB. Acquisition files expire after 48 hours.
+FDB data persists beneath `/data/lib/fdb`, independently of the portal cache.
+Hourly native FDB retention removes demo cycles older than the current UTC date
+and its two preceding dates, including their catalogue and store data.
+This retention applies to the demo namespace
+`class=od,expver=0001,stream=oper,time=0000,domain=g`.
+Other data in that namespace has the same retention. Storage needs to accommodate
+the archive, acquisition cache and simultaneous staging.
+
+The FDB catalogue and store listen only on container loopback; do not publish
+their ports. Their logs are under `/data/log/fdb`, and container health includes
+both services and successful retention. See the
+[FDB module](../transfer-modules/fdb.md) and
+[indexed HTTP acquisition](../transfer-modules/http.md#ecmwf-grib-index)
+for their configuration and supported operations.
+
+Forecast data is provided by ECMWF under
+[CC BY 4.0 and the ECMWF Open Data terms](https://apps.ecmwf.int/datasets/licences/general/).
+Retain ECMWF attribution when sharing the data.
