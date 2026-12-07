@@ -101,7 +101,7 @@ get-licenses: ## Get the licenses for the java image
 	@if [ ! -d $(LICENSES_DIR) ]; then \
 		printf "$(RED)** Licenses not found — run 'mvn prepare-package -pl ecpds-core -Ddependency-check.skip=true' first **$(RESET)\n" && exit 1; \
 	fi
-	cp -fr $(LICENSES_DIR)/licenses* ecpds/java/.
+	cp -fr $(LICENSES_DIR)/licenses $(LICENSES_DIR)/licenses.xml ecpds/java/.
 	@if [ -d $(LICENSES_DIR)/licenses-mcp ]; then \
 		mkdir -p ecpds/java/licenses/mcp; \
 		cp -fr $(LICENSES_DIR)/licenses-mcp/. ecpds/java/licenses/mcp/; \
