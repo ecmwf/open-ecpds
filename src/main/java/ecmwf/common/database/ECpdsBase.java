@@ -58,6 +58,113 @@ import ecmwf.common.text.DateUtil;
  * The Class ECpdsBase.
  */
 public final class ECpdsBase extends DataBase {
+    @FunctionalInterface
+    public interface GribAdmissionWork {
+        void run() throws Exception;
+    }
+
+    private static final ThreadLocal<AdmissionContext> GRIB_ADMISSION = new ThreadLocal<>();
+
+    private record AdmissionContext(ScriptTransaction transaction, java.util.Set<String> destinations) {
+    }
+
+    public void withGribAdmission(final java.util.Map<String, String> targets, final GribAdmissionWork work)
+            throws java.io.IOException {
+        if (GRIB_ADMISSION.get() != null) {
+            throw new java.io.IOException("Nested GRIB admission is not supported");
+        }
+        final java.util.Set<String> indexes;
+        try {
+            final var candidates = gribAdmissionTargets(targets);
+            indexes = candidates.isEmpty() ? java.util.Set.of()
+                    : scriptTransactionOnce("ECpdsBase", tx -> gribIndexTargets(tx, candidates));
+        } catch (final java.sql.SQLException | RuntimeException failure) {
+            throw new java.io.IOException("GRIB admission failed", failure);
+        }
+        if (indexes.isEmpty()) {
+            GRIB_ADMISSION.set(new AdmissionContext(null, java.util.Set.of()));
+            try {
+                work.run();
+            } catch (final Exception failure) {
+                throw new java.io.IOException("GRIB admission failed", failure);
+            } finally {
+                GRIB_ADMISSION.remove();
+            }
+            return;
+        }
+        try {
+            scriptTransactionOnce("ECpdsBase", tx -> {
+                final java.util.Map<String, String> guarded = new java.util.HashMap<>();
+                for (final var name : indexes) {
+                    guarded.put(name, targets.get(name));
+                }
+                gribIndexTargets(tx, guarded);
+                GRIB_ADMISSION.set(new AdmissionContext(tx, indexes));
+                try {
+                    work.run();
+                    return null;
+                } catch (final Exception failure) {
+                    throw new java.sql.SQLException("GRIB admission failed", failure);
+                } finally {
+                    GRIB_ADMISSION.remove();
+                }
+            });
+        } catch (final java.sql.SQLException | RuntimeException failure) {
+            throw new java.io.IOException("GRIB admission failed", failure);
+        }
+    }
+
+    public void validateGribAdmission(final java.util.Map<String, String> targets) throws java.io.IOException {
+        final var admission = GRIB_ADMISSION.get();
+        if (admission == null) {
+            throw new java.io.IOException("Destination aliases changed during GRIB admission");
+        }
+        try {
+            final var candidates = gribAdmissionTargets(targets);
+            if (candidates.isEmpty()) {
+                return;
+            }
+            final var indexes = scriptTransactionOnce("ECpdsBase", tx -> gribIndexTargets(tx, candidates));
+            if (!admission.destinations().containsAll(indexes)) {
+                throw new java.io.IOException("Destination aliases changed during GRIB admission");
+            }
+        } catch (final java.sql.SQLException | RuntimeException failure) {
+            throw new java.io.IOException("Cannot validate GRIB admission", failure);
+        }
+    }
+
+    private static java.util.Map<String, String> gribAdmissionTargets(final java.util.Map<String, String> targets) {
+        final java.util.Map<String, String> candidates = new java.util.HashMap<>();
+        targets.forEach((destination, target) -> {
+            // Only printable ASCII has an unambiguous suffix under the database collation.
+            if (target == null || target.chars().anyMatch(c -> c < 32 || c > 126)
+                    || target.regionMatches(true, target.length() - 6, ".index", 0, 6)) {
+                candidates.put(destination, target);
+            }
+        });
+        return candidates;
+    }
+
+    private static java.util.Set<String> gribIndexTargets(final ScriptTransaction tx,
+            final java.util.Map<String, String> targets) throws java.sql.SQLException {
+        final java.util.Set<String> indexes = new java.util.TreeSet<>();
+        for (final var name : new java.util.TreeSet<>(targets.keySet())) {
+            try (var statement = tx.prepare("gribAdmissionLock",
+                    java.util.Map.of("destination", name, "target", targets.get(name)));
+                    var result = statement.executeQuery()) {
+                if (!result.next()) {
+                    throw new java.sql.SQLException("Destination admission state not found: " + name);
+                }
+                if (result.getBoolean(2)) {
+                    if (result.getBoolean(1)) {
+                        throw new java.sql.SQLException("Index namespace is reserved in destination " + name);
+                    }
+                    indexes.add(name);
+                }
+            }
+        }
+        return indexes;
+    }
 
     public static final int TRANSFER_DESTINATION_BATCH_SIZE = 256;
 

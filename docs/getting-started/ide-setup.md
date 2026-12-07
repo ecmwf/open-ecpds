@@ -203,9 +203,24 @@ make stop-fdb      # Archived data remains available on the next start.
 ```
 
 `start-fdb` builds the pinned native FDB image and waits for protocol readiness.
-The service is optional and is not started by `start-backend`. Catalogue and
-store data persist in the Compose `fdb-data` volume; stopping the service does
-not remove that volume or expire archived fields.
+`make start-backend` starts all local backend dependencies: the database,
+OpenTelemetry Collector, OpenBao, Hawtio and FDB. Use individual `start-*`
+targets when only selected dependencies are needed. `make stop-backend` stops
+all five without deleting their persistent data.
+Catalogue and store data persist in the Compose `fdb-data` volume; stopping
+FDB does not remove that volume or expire archived fields. **`make clean`
+permanently deletes application runtime data and this project's named volumes,
+including FDB archives and OpenBao vault contents and secrets.** Stop IDE JVMs
+first and back up anything you need. Configuration, TLS identities, saved
+development credentials and unrelated volumes are preserved; external volumes
+cause cleanup to abort. OpenBao needs initialization, unsealing and bootstrap
+again after this reset.
+
+In `run/bin/ecpds`, default `make up` starts all services, including OpenBao,
+OpenTelemetry and FDB, from available images and prepares OpenBao TLS material.
+Use `svc=...` to start only selected services. Runtime `make clean` resets all
+service data without removing images or build outputs; shutdown completes
+before deletion, including with parallel Make.
 
 For a Mover running in Eclipse on the Docker host, configure an FDB Host with
 location `127.0.0.1` and these properties:
@@ -239,8 +254,10 @@ make stop-otel      # Stop/remove the container and discard its captured logs.
 ```
 
 The pinned Collector image and service are defined in the development Compose
-files; its configuration is `run/etc/ecpds/otel/config.yaml`. It is opt-in and
-is not started by `start-db`, `start-backend` or an ordinary Compose `up`.
+files; its configuration is `run/etc/ecpds/otel/config.yaml`. It is started by
+`start-otel`, `start-backend` or default `make up` in `run/bin/ecpds`, not by
+`start-db`. Direct Compose commands still require the `otel` profile or explicit
+service selection.
 The published port is bound to the Docker host's loopback interface. A process
 inside another container cannot use its own `127.0.0.1` to reach it; on the
 macOS development `ecpds-backbone` network, use `http://otel:4318` instead.

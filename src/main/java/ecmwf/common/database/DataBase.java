@@ -159,6 +159,14 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
         return transaction(current -> work.run(new ScriptTransaction(current, dataFile, menu)));
     }
 
+    <T> T scriptTransactionOnce(final String menu, final ScriptWork<T> work) throws SQLException {
+        try (var broker = brokerFactory.getBroker()) {
+            return broker.transaction(current -> work.run(new ScriptTransaction(current, dataFile, menu)));
+        } catch (final BrokerException failure) {
+            throw new SQLException("Database broker unavailable", failure);
+        }
+    }
+
     /** Database-only work may be retried after a transaction conflict. */
     <T> T transaction(final Broker.TransactionWork<T> work) {
         if (brokerFactory == null) {
@@ -186,6 +194,13 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
     }
 
     private static boolean transactionConflict(final Throwable failure) {
+        for (var cause = failure; cause != null; cause = cause.getCause()) {
+            for (final var suppressed : cause.getSuppressed()) {
+                if (suppressed instanceof Broker.RestoredAfterRollback) {
+                    return false;
+                }
+            }
+        }
         for (var cause = failure; cause != null; cause = cause.getCause()) {
             if (cause instanceof SQLException sql && ("40001".equals(sql.getSQLState()) || sql.getErrorCode() == 1213
                     || sql.getErrorCode() == 1205)) {
@@ -273,6 +288,7 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
             throw new DataBaseException("Class " + brokerProxy + " not a BrokerFactory");
         }
         factory.init(debugSqlRequests, driverClassName, protocol, subProtocol, alias, user, password);
+        factory.setLifecycle(new DestinationOptionLifecycle(dataFile));
         brokerFactory = factory;
     }
 
@@ -1645,6 +1661,14 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
      *             the data base exception
      */
     public void update(final DataBaseObject object) throws DataBaseException {
+        if (object instanceof Destination) {
+            try (var current = brokerFactory.getBroker()) {
+                current.store(object, true);
+                return;
+            } catch (final Exception failure) {
+                throw DataBaseException.withCause("Destination is busy or could not be updated", failure);
+            }
+        }
         Throwable throwable = null;
         for (var i = 0; i < 5; i++) {
             // Was there an error already ?

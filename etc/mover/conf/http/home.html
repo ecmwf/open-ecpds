@@ -681,6 +681,29 @@
   </div>
 
 
+  <div class="modal fade" id="gribInspector" tabindex="-1" aria-labelledby="gribInspectorTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 id="gribInspectorTitle" class="modal-title fs-5">GRIB metadata inspector</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <p id="gribInspectorName" class="fw-semibold text-break"></p>
+          <p class="small text-muted">Inspection uses your normal access and download quota. It checks framing, reference time and selected codes, not values or full GRIB validity. Meanings cover a limited set of common codes and may depend on the originating centre and table version. GRIB2 parameter codes are supported only for product templates 0 and 8. Version checks are not immutable snapshots.</p>
+          <p id="gribInspectorStatus" role="status" aria-live="polite"></p>
+          <button id="gribInspectorCancel" type="button" class="btn btn-sm btn-outline-secondary mb-3" hidden>Cancel inspection</button>
+          <div id="gribPairActions" class="mb-3" hidden>
+            <a id="gribPairIndex" class="btn btn-sm btn-outline-primary" download="source.index">Download immutable index</a>
+            <a id="gribPairSource" class="btn btn-sm btn-outline-primary" download="source.grib2">Download paired GRIB</a>
+            <button id="gribPairInspect" type="button" class="btn btn-sm btn-outline-secondary">Inspect indexed metadata</button>
+          </div>
+          <ol id="gribInspectorResults" class="list-unstyled"></ol>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal fade" id="portalTrafficModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
       <div class="modal-content">
@@ -793,6 +816,7 @@
   <script src="/datatables/js/dataTables.min.js"></script>
   <script src="/datatables/js/dataTables.bootstrap5.min.js"></script>
   <script src="/js/chart.umd.min.js"></script>
+  <script src="/js/grib-pairs.js?v=1"></script>
   <script>
     $.fn.dataTable.ext.errMode = 'none';
     $(document).on('error.dt', function(e, settings, techNote, message) {
@@ -904,6 +928,63 @@
       try { var v = parseInt(localStorage.getItem('portalPageLen'), 10); return [10,25,50,100,250].indexOf(v) >= 0 ? v : 25; } catch(e) { return 25; }
     })();
     document.getElementById('listingPageLen').value = _savedLen;
+
+    // Install only lightweight controls here; the inspector and worker load on demand.
+    (function() {
+      var loading, activation = 0, trigger;
+      var panel = document.getElementById('gribInspector');
+      panel.addEventListener('hide.bs.modal', function() {
+        activation++;
+        if (window.ecpdsGribInspector) window.ecpdsGribInspector.cancel();
+        if (window.ecpdsGribPairs) window.ecpdsGribPairs.cancel();
+      });
+      panel.addEventListener('hidden.bs.modal', function() {
+        if (trigger && trigger.isConnected) trigger.focus();
+      });
+      document.querySelectorAll('#listingTable tbody tr').forEach(function(row) {
+        var link = row.querySelector('td:first-child > a');
+        if (!link || !link.querySelector('.bi-file-earmark') ||
+            !/\.(grib|grib1|grib2|grb|grb1|grb2)$/i.test(link.textContent.trim())) return;
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn-sm btn-outline-secondary ms-2';
+        var icon = document.createElement('i');
+        icon.className = 'bi bi-search';
+        icon.setAttribute('aria-hidden', 'true');
+        button.appendChild(icon);
+        button.title = 'Inspect GRIB metadata';
+        button.setAttribute('aria-label', 'Inspect GRIB metadata: ' + link.textContent.trim());
+        button.addEventListener('click', function() {
+          var current = ++activation;
+          var status = document.getElementById('gribInspectorStatus');
+          trigger = button;
+          document.getElementById('gribInspectorName').textContent = link.textContent.trim();
+          document.getElementById('gribInspectorResults').replaceChildren();
+          if (window.ecpdsGribPairs) window.ecpdsGribPairs.start(link.href);
+          status.textContent = 'Loading inspector…';
+          bootstrap.Modal.getOrCreateInstance(panel).show(button);
+          if (!loading) loading = new Promise(function(resolve, reject) {
+            var script = document.createElement('script');
+            script.src = '/js/grib-inspector.js?v=4';
+            var timeout = setTimeout(function() {
+              script.remove();
+              reject(new Error('Inspector loading timed out'));
+            }, 10000);
+            script.onload = function() { clearTimeout(timeout); resolve(); };
+            script.onerror = function() { clearTimeout(timeout); script.remove(); reject(new Error('Inspector unavailable')); };
+            document.head.appendChild(script);
+          }).catch(function(error) { loading = null; throw error; });
+          loading.then(function() {
+            if (current === activation && !(window.ecpdsGribPairs && window.ecpdsGribPairs.isIndexView()))
+              window.ecpdsGribInspector.start(link.href, link.textContent.trim());
+          }).catch(function() {
+            if (current === activation && !(window.ecpdsGribPairs && window.ecpdsGribPairs.isIndexView()))
+              status.textContent = 'Inspector could not be loaded. Download remains available.';
+          });
+        });
+        link.parentNode.appendChild(button);
+      });
+    }());
 
     var _table = $('#listingTable').DataTable({
       paging:       true,

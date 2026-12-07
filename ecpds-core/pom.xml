@@ -36,6 +36,7 @@
 				<directory>${project.basedir}/../src/main/resources</directory>
 				<includes>
 					<include>**/*.properties</include>
+					<include>ecmwf/common/grib/eccodes-2.50.2/**</include>
 				</includes>
 			</resource>
 		</resources>

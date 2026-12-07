@@ -136,6 +136,8 @@ final class BrokerHibernate implements Broker {
 
     /** The session. */
     private final Session session;
+    private final java.util.Set<DataBaseObject> rollbackCandidates = java.util.Collections
+            .newSetFromMap(new java.util.IdentityHashMap<>());
 
     /** The Hibernate cache. */
     private final Cache cache;
@@ -171,13 +173,117 @@ final class BrokerHibernate implements Broker {
     }
 
     BrokerHibernate(final org.hibernate.SessionFactory sessionFactory) throws BrokerException {
+        this(sessionFactory, null);
+    }
+
+    BrokerHibernate(final org.hibernate.SessionFactory sessionFactory, final Broker.Lifecycle lifecycle)
+            throws BrokerException {
         if (sessionFactory == null) {
             throw new BrokerException("Hibernate session initialization failed");
+        }
+        if (lifecycle != null) {
+            installLifecycle(sessionFactory, lifecycle);
         }
         session = sessionFactory.openSession();
         genericConnection = GenericJdbcConnectionWrapper.wrap(session);
         cache = sessionFactory.getCache();
         TRACKER.onOpen();
+    }
+
+    private static synchronized void installLifecycle(final org.hibernate.SessionFactory factory,
+            final Broker.Lifecycle lifecycle) {
+        final var registry = factory.unwrap(SessionFactoryImplementor.class).getServiceRegistry()
+                .getService(org.hibernate.event.service.spi.EventListenerRegistry.class);
+        for (final var existing : registry.getEventListenerGroup(org.hibernate.event.spi.EventType.PRE_UPDATE)
+                .listeners()) {
+            if (existing instanceof final EntityLifecycle listener) {
+                listener.lifecycle = lifecycle;
+                return;
+            }
+        }
+        final var listener = new EntityLifecycle(lifecycle);
+        registry.appendListeners(org.hibernate.event.spi.EventType.PRE_UPDATE, listener);
+        registry.appendListeners(org.hibernate.event.spi.EventType.POST_INSERT, listener);
+        registry.appendListeners(org.hibernate.event.spi.EventType.PRE_DELETE, listener);
+    }
+
+    private void restoreAfterRollback(final Throwable failure) {
+        final var registry = session.getSessionFactory().unwrap(SessionFactoryImplementor.class).getServiceRegistry()
+                .getService(org.hibernate.event.service.spi.EventListenerRegistry.class);
+        for (final var existing : registry.getEventListenerGroup(org.hibernate.event.spi.EventType.PRE_UPDATE)
+                .listeners()) {
+            if (existing instanceof final EntityLifecycle listener) {
+                final var objects = new java.util.ArrayList<>(rollbackCandidates);
+                if (session instanceof final SessionImplementor current) {
+                    for (final var entity : current.getPersistenceContextInternal().getEntitiesByKey().values()) {
+                        if (entity instanceof final DataBaseObject object) {
+                            objects.add(object);
+                        }
+                    }
+                }
+                try {
+                    for (final var object : objects) {
+                        listener.invoke(object, session.unwrap(SessionImplementor.class), (entity, transaction) -> {
+                            if (listener.lifecycle.afterRollback(entity, transaction)) {
+                                // Retrying a caller's now-restored entity could silently persist the wrong Options.
+                                failure.addSuppressed(new Broker.RestoredAfterRollback());
+                            }
+                        });
+                    }
+                } catch (final RuntimeException restoration) {
+                    failure.addSuppressed(restoration);
+                }
+                return;
+            }
+        }
+    }
+
+    private static final class EntityLifecycle implements org.hibernate.event.spi.PreUpdateEventListener,
+            org.hibernate.event.spi.PostInsertEventListener, org.hibernate.event.spi.PreDeleteEventListener {
+        private volatile Broker.Lifecycle lifecycle;
+
+        EntityLifecycle(final Broker.Lifecycle lifecycle) {
+            this.lifecycle = lifecycle;
+        }
+
+        @FunctionalInterface
+        private interface Callback {
+            void run(DataBaseObject object, Broker.QueryTransaction transaction) throws SQLException;
+        }
+
+        private void invoke(final Object entity,
+                final org.hibernate.engine.spi.SharedSessionContractImplementor current, final Callback callback) {
+            if (entity instanceof final DataBaseObject object && lifecycle.accepts(object)) {
+                current.doWork(connection -> callback.run(object,
+                        (sql, parameters, timeout) -> preparedQuery(connection, sql, parameters, timeout)));
+            }
+        }
+
+        @Override
+        public boolean onPreUpdate(final org.hibernate.event.spi.PreUpdateEvent event) {
+            invoke(event.getEntity(), event.getSession(), lifecycle::beforeUpdate);
+            return false;
+        }
+
+        @Override
+        public void onPostInsert(final org.hibernate.event.spi.PostInsertEvent event) {
+            if (event.getEntity() instanceof final DataBaseObject object && lifecycle.accepts(object)) {
+                // AFTER INSERT triggers must have executed even when Hibernate batches assigned-key inserts.
+                event.getSession().getJdbcCoordinator().executeBatch();
+            }
+            invoke(event.getEntity(), event.getSession(), lifecycle::afterInsert);
+        }
+
+        @Override
+        public boolean onPreDelete(final org.hibernate.event.spi.PreDeleteEvent event) {
+            invoke(event.getEntity(), event.getSession(), lifecycle::beforeDelete);
+            return false;
+        }
+
+        @Override
+        public boolean requiresPostCommitHandling(final org.hibernate.persister.entity.EntityPersister persister) {
+            return false;
+        }
     }
 
     @Override
@@ -198,8 +304,10 @@ final class BrokerHibernate implements Broker {
                     failure.addSuppressed(rollback);
                 }
             }
+            restoreAfterRollback(failure);
             throw failure;
         } finally {
+            rollbackCandidates.clear();
             session.clear();
         }
     }
@@ -214,35 +322,7 @@ final class BrokerHibernate implements Broker {
         @Override
         public Broker.PreparedQuery prepare(final String sql, final Object[] parameters, final int timeout)
                 throws SQLException {
-            final var statement = prepareStatement(connection, sql, parameters, timeout);
-            return new Broker.PreparedQuery() {
-                @Override
-                public ResultSet executeQuery() throws SQLException {
-                    return statement.executeQuery();
-                }
-
-                @Override
-                public int executeUpdate() throws SQLException {
-                    return statement.executeUpdate();
-                }
-
-                @Override
-                public int[] executeBatch(final List<Object[]> parameters) throws SQLException {
-                    for (final var row : parameters) {
-                        statement.clearParameters();
-                        for (var i = 0; i < row.length; i++) {
-                            bindJdbc(statement, i + 1, row[i]);
-                        }
-                        statement.addBatch();
-                    }
-                    return statement.executeBatch();
-                }
-
-                @Override
-                public void close() throws SQLException {
-                    statement.close();
-                }
-            };
+            return preparedQuery(connection, sql, parameters, timeout);
         }
 
         @Override
@@ -251,10 +331,14 @@ final class BrokerHibernate implements Broker {
             final var previousCacheMode = session.getCacheMode();
             try {
                 session.setCacheMode(org.hibernate.CacheMode.IGNORE);
-                return (T) session.find(object.getClass(), getObjectIdentifier(object, session),
+                final var result = (T) session.find(object.getClass(), getObjectIdentifier(object, session),
                         java.util.Map.of("jakarta.persistence.cache.retrieveMode",
                                 jakarta.persistence.CacheRetrieveMode.BYPASS, "jakarta.persistence.cache.storeMode",
                                 jakarta.persistence.CacheStoreMode.BYPASS));
+                if (result != null) {
+                    rollbackCandidates.add(result);
+                }
+                return result;
             } finally {
                 session.setCacheMode(previousCacheMode);
             }
@@ -262,11 +346,13 @@ final class BrokerHibernate implements Broker {
 
         @Override
         public <T extends DataBaseObject> T merge(final T object) {
+            rollbackCandidates.add(object);
             return session.merge(object);
         }
 
         @Override
         public void persist(final DataBaseObject object) {
+            rollbackCandidates.add(object);
             session.persist(object);
         }
 
@@ -294,6 +380,39 @@ final class BrokerHibernate implements Broker {
         public boolean supportsTransferRevisionFencing() {
             return TransferNotificationRevisionType.isMapped(session);
         }
+    }
+
+    private static Broker.PreparedQuery preparedQuery(final Connection connection, final String sql,
+            final Object[] parameters, final int timeout) throws SQLException {
+        final var statement = prepareStatement(connection, sql, parameters, timeout);
+        return new Broker.PreparedQuery() {
+            @Override
+            public ResultSet executeQuery() throws SQLException {
+                return statement.executeQuery();
+            }
+
+            @Override
+            public int executeUpdate() throws SQLException {
+                return statement.executeUpdate();
+            }
+
+            @Override
+            public int[] executeBatch(final List<Object[]> parameters) throws SQLException {
+                for (final var row : parameters) {
+                    statement.clearParameters();
+                    for (var i = 0; i < row.length; i++) {
+                        bindJdbc(statement, i + 1, row[i]);
+                    }
+                    statement.addBatch();
+                }
+                return statement.executeBatch();
+            }
+
+            @Override
+            public void close() throws SQLException {
+                statement.close();
+            }
+        };
     }
 
     @FunctionalInterface
@@ -961,7 +1080,8 @@ final class BrokerHibernate implements Broker {
      */
     @Override
     public void store(final DataBaseObject object, final boolean update) {
-        retryablePerform(update ? ExecuteOperation.UPDATE : ExecuteOperation.SAVE, object, RETRY_TRANSACTION_COUNT);
+        retryablePerform(update ? ExecuteOperation.UPDATE : ExecuteOperation.SAVE, object,
+                object instanceof Destination ? 0 : RETRY_TRANSACTION_COUNT);
     }
 
     /**
@@ -1042,6 +1162,7 @@ final class BrokerHibernate implements Broker {
 
     private void performTransaction(final ExecuteOperation operation, final DataBaseObject object,
             final boolean verifyRevision, final int revisionRetries) {
+        rollbackCandidates.add(object);
         DataTransfer versionSource = null;
         DataTransfer versionSnapshot = null;
         try {
@@ -1095,6 +1216,7 @@ final class BrokerHibernate implements Broker {
             } catch (final RuntimeException rollbackFailure) {
                 e.addSuppressed(rollbackFailure);
             }
+            restoreAfterRollback(e);
             for (var cause = (Throwable) e; cause != null; cause = cause.getCause()) {
                 if (cause instanceof final StaleObjectStateException stale) {
                     try {
@@ -1132,6 +1254,7 @@ final class BrokerHibernate implements Broker {
             }
             throw e;
         } finally {
+            rollbackCandidates.clear();
             session.clear();
         }
     }

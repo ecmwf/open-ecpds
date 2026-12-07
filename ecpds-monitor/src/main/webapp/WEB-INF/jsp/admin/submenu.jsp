@@ -5,6 +5,12 @@
     var _adminMenuMessages = org.springframework.web.servlet.support.RequestContextUtils.findWebApplicationContext(request);
     var _adminMenuBase = _adminMenuMessages.getMessage("admin.basepath", null, "", request.getLocale());
     var _adminFeedbackBase = _adminMenuMessages.getMessage("admin.feedback.basepath", null, "", request.getLocale());
+    var _adminMenuForwardedUri = (String) request.getAttribute("jakarta.servlet.forward.request_uri");
+    var _adminMenuCategory = ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.forPath(
+            _adminMenuForwardedUri != null ? _adminMenuForwardedUri : request.getRequestURI(),
+            request.getContextPath() + _adminMenuBase);
+    if (_adminMenuCategory == null)
+        _adminMenuCategory = ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.selected(request.getParameter("category"));
     final boolean _adminMenuCertLink = _adminMenuMessages.getBeanNamesForType(
             ecmwf.ecpds.master.plugin.http.spring.admin.CertificatesController.class).length > 0
             && !_adminMenuBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.admin.CertificatesController
@@ -65,7 +71,8 @@
     final String _sm_originIconClass = "bi-geo-alt" + (_sm_originNotResolved ? " text-warning" : "");
 %>
 
-<% if (ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.visible(ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.Category.TOOLS,
+<% if ((_adminMenuCategory == null || _adminMenuCategory == ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.Category.TOOLS)
+        && ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.visible(ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.Category.TOOLS,
         _adminMenuBase, _adminFeedbackBase, path -> path.equals(_adminMenuBase + "/certificates") ? _adminMenuCertLink
                 : ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation
                 .canAccess(_adminMenuUser, request.getServerName(), path))) { %>
@@ -91,12 +98,12 @@
 <tr><td><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminFeedbackBase + "")%>"><i class="bi <%=_sm_feedbackIconClass%>"></i> User Feedback</a></td></tr>
 <% } %>
 <% if (!_adminMenuBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminMenuUser, request.getServerName(), _adminMenuBase + "/purge")) { %>
-<tr><td><hr class="my-2"/><span class="small text-danger">Destructive action</span></td></tr>
 <tr><td><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminMenuBase + "/purge")%>"><i class="bi bi-trash3-fill"></i> Purge All Data</a></td></tr>
 <% } %>
 </table>
 <% } %>
-<% if (ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.visible(ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.Category.CONFIGURATION,
+<% if ((_adminMenuCategory == null || _adminMenuCategory == ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.Category.CONFIGURATION)
+        && ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.visible(ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.Category.CONFIGURATION,
         _adminMenuBase, _adminFeedbackBase, path -> path.equals(_adminMenuBase + "/certificates") ? _adminMenuCertLink
                 : ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation
                 .canAccess(_adminMenuUser, request.getServerName(), path))) { %>

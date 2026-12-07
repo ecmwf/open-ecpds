@@ -517,6 +517,11 @@ public final class ECtransSetup implements Serializable {
         return get(option.getModule(), option.getName(), option.getDefaultString(), false);
     }
 
+    /** Reads a persisted local property without global defaults or expression evaluation. */
+    public String getLocalUnresolved(final ECtransOptionDefinition option) {
+        return dataContent.get(option.getParameter());
+    }
+
     /**
      * Gets the.
      *

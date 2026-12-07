@@ -113,6 +113,64 @@ public abstract class Checksum {
         throw new NoSuchAlgorithmException(name);
     }
 
+    /** Select the algorithm encoded in a checksum, or the legacy fallback. */
+    public static Algorithm getAlgorithm(final String value, final Algorithm fallback) throws NoSuchAlgorithmException {
+        if (value == null || value.indexOf(':') < 0) {
+            return fallback;
+        }
+        final var prefix = value.substring(0, value.indexOf(':'));
+        for (final var candidate : Algorithm.values()) {
+            if (candidate.name().equalsIgnoreCase(prefix)) {
+                final var digest = value.substring(value.indexOf(':') + 1);
+                final int length = switch (candidate) {
+                case ADLER32, CRC32 -> 8;
+                case MD5 -> 32;
+                case SHA1 -> 40;
+                case SHA256 -> 64;
+                };
+                if (!digest.matches("[0-9a-f]+") || digest.length() > length || (candidate != Algorithm.ADLER32
+                        && candidate != Algorithm.CRC32 && digest.length() != length)) {
+                    throw new NoSuchAlgorithmException("Malformed checksum: " + value);
+                }
+                return candidate;
+            }
+        }
+        throw new NoSuchAlgorithmException("Unknown checksum algorithm: " + prefix);
+    }
+
+    /** Return the digest without its optional algorithm tag. */
+    public static String digest(final String value) {
+        return value != null && value.indexOf(':') >= 0 ? value.substring(value.indexOf(':') + 1) : value;
+    }
+
+    /** Preserve the legacy untagged representation when generating a replacement. */
+    public static String format(final String template, final String digest) {
+        return template != null && template.indexOf(':') >= 0
+                ? template.substring(0, template.indexOf(':') + 1) + digest : digest;
+    }
+
+    /** The original part of a possibly filtered checksum. */
+    public static String original(final String value) {
+        if (value == null) {
+            return null;
+        }
+        final int index = value.indexOf('/');
+        return index < 0 ? value : value.substring(0, index);
+    }
+
+    /** Return only an explicitly tagged, valid acquired SHA256. */
+    public static String acquiredSha256(final String value) {
+        final var original = original(value);
+        if (original == null || !original.startsWith("sha256:")) {
+            return null;
+        }
+        try {
+            return getAlgorithm(original, Algorithm.ADLER32) == Algorithm.SHA256 ? digest(original) : null;
+        } catch (final NoSuchAlgorithmException malformed) {
+            return null;
+        }
+    }
+
     /**
      * Gets the checksum.
      *
@@ -166,12 +224,14 @@ public abstract class Checksum {
      */
     public static Checksum getChecksum(final String value, final Algorithm algorithm, final InputStream in)
             throws NoSuchAlgorithmException {
-        return switch (algorithm) {
-        case ADLER32 -> new Adler32(value, in);
-        case CRC32 -> new CRC32(value, in);
-        case MD5 -> new JDK(value, Algorithm.MD5.name, in);
-        case SHA1 -> new JDK(value, Algorithm.SHA1.name, in);
-        case SHA256 -> new JDK(value, Algorithm.SHA256.name, in);
+        final var selected = getAlgorithm(value, algorithm);
+        final var expected = digest(value);
+        return switch (selected) {
+        case ADLER32 -> new Adler32(expected, in);
+        case CRC32 -> new CRC32(expected, in);
+        case MD5 -> new JDK(expected, Algorithm.MD5.name, in);
+        case SHA1 -> new JDK(expected, Algorithm.SHA1.name, in);
+        case SHA256 -> new JDK(expected, Algorithm.SHA256.name, in);
         default -> throw new NoSuchAlgorithmException();
         };
     }
@@ -193,12 +253,14 @@ public abstract class Checksum {
      */
     public static Checksum getChecksum(final String value, final Algorithm algorithm, final OutputStream out)
             throws NoSuchAlgorithmException {
-        return switch (algorithm) {
-        case ADLER32 -> new Adler32(value, out);
-        case CRC32 -> new CRC32(value, out);
-        case MD5 -> new JDK(value, Algorithm.MD5.name, out);
-        case SHA1 -> new JDK(value, Algorithm.SHA1.name, out);
-        case SHA256 -> new JDK(value, Algorithm.SHA256.name, out);
+        final var selected = getAlgorithm(value, algorithm);
+        final var expected = digest(value);
+        return switch (selected) {
+        case ADLER32 -> new Adler32(expected, out);
+        case CRC32 -> new CRC32(expected, out);
+        case MD5 -> new JDK(expected, Algorithm.MD5.name, out);
+        case SHA1 -> new JDK(expected, Algorithm.SHA1.name, out);
+        case SHA256 -> new JDK(expected, Algorithm.SHA256.name, out);
         default -> throw new NoSuchAlgorithmException();
         };
     }

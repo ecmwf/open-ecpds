@@ -31,6 +31,7 @@ import java.rmi.Remote;
 import java.util.List;
 
 import ecmwf.common.ecaccess.FileListElement;
+import ecmwf.common.database.GribSnapshotStore;
 import ecmwf.common.ecaccess.UserSession.DownloadRange;
 import ecmwf.common.technical.ProxySocket;
 
@@ -38,6 +39,18 @@ import ecmwf.common.technical.ProxySocket;
  * The Interface DataAccessInterface.
  */
 public interface DataAccessInterface extends Remote {
+    GribSnapshotStore.Generation getGribSnapshot(String id) throws MasterException, IOException;
+
+    String getLatestGribSnapshot(String destination, long transfer, long file, int instance)
+            throws MasterException, IOException;
+
+    ProxySocket openGribSnapshot(String id, boolean index, long offset, long length)
+            throws MasterException, IOException;
+
+    long getGribSnapshotRate(String destination) throws MasterException;
+
+    void recordGribSnapshotDownload(String id, ProxySocket proxy, boolean success) throws MasterException, IOException;
+
     /**
      * Gets the file last modified.
      *

@@ -345,7 +345,7 @@ sa-manifest: ## Combine arch standalone images into a multi-arch manifest on CR 
 cli-manifest: ## Combine arch CLI images into a multi-arch manifest on CR (~)
 	@cd docker && $(MAKE) cli-manifest
 
-# ─── Local services (database + AI) ───────────────────────────────────────────
+# ─── Local backend dependencies ──────────────────────────────────────────────
 dev-secrets: ## Prepare local credentials or interactively choose regeneration
 	@python3 scripts/dev-secrets.py --interactive
 
@@ -373,8 +373,6 @@ stop-db: ## Stop the database service (~)
 start-openbao: ## Build and start the local TLS OpenBao service (~)
 	@$(call check-docker)
 	@$(MAKE) -C docker build-openbao
-	@OPENBAO_CONTAINER_ENGINE="$(notdir $(DOCKER))" bash docker/ecpds/standalone/openbao/standalone-openbao-make-cert.sh \
-		--allow-missing-ca run/etc/ecpds/openbao/tls run/etc/ecpds/openbao/operator
 	@$(MAKE) -C run/bin/ecpds up svc=openbao
 
 stop-openbao: ## Stop local OpenBao without removing vault data (~)
@@ -448,11 +446,16 @@ stop-hawtio: ## Stop the Hawtio JMX web console and its integrated gateway (~)
 	@$(call check-docker)
 	@cd run/bin/ecpds && $(MAKE) down svc=hawtio
 
-start-backend: ## Build and start the development database (~)
+start-backend: ## Start database, OpenTelemetry, OpenBao, Hawtio and FDB (~)
 	@$(MAKE) start-db
+	@$(MAKE) start-otel
+	@$(MAKE) start-openbao
+	@$(MAKE) start-hawtio
+	@$(MAKE) start-fdb
 
-stop-backend: ## Stop the development database (~)
-	@$(MAKE) stop-db
+stop-backend: ## Stop all backend dependencies, preserving persistent data (~)
+	@$(call check-docker)
+	@$(MAKE) -C run/bin/ecpds stop svc="fdb hawtio openbao otel database"
 
 # ─── Documentation ────────────────────────────────────────────────────────────
 docs: ## Build the documentation site (MkDocs + JavaDocs) into site/ (**)
@@ -503,9 +506,9 @@ docs-publish: docs ## Build and publish the documentation to GitHub Pages (**)
 	@rm -rf $(SITE_DIR)
 
 # ─── Utilities ────────────────────────────────────────────────────────────────
-clean: ## Stop containers, remove images, JARs, RPMs and dependencies (**)
+clean: ## Stop containers; delete runtime/vault/FDB data, images, JARs, RPMs and dependencies (**)
 	@$(call is-dev-container,"",inside)
-	@cd run/bin/ecpds && $(MAKE) -s down && $(MAKE) -s clean
+	@cd run/bin/ecpds && $(MAKE) -s clean
 	@cd docker && $(MAKE) -s rm-images ARCH=$(ARCH) || exit 1
 	@cd docker && $(MAKE) clean  || exit 1
 	@mvn clean  || exit 1

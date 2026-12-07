@@ -54,6 +54,12 @@ public abstract class UserSession {
         throw new IOException("Prepared downloads are not supported by this data service");
     }
 
+    /** Authorizes a retained immutable generation without resolving the mutable ordinary file. */
+    public void checkGribSnapshotPermission(final String source,
+            final ecmwf.common.database.GribSnapshotStore.Generation generation) throws EccmdException, IOException {
+        throw new EccmdException("Permission denied for GRIB snapshot");
+    }
+
     public void cancelDownloads(final List<ProxySocket> proxies) throws EccmdException, IOException {
         for (final var proxy : proxies) {
             proxy.close();

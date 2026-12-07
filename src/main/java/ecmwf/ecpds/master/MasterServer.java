@@ -581,14 +581,17 @@ public final class MasterServer extends ECaccessProvider
     private volatile Map<String, Integer> _confirmedConnectionCounts = new ConcurrentHashMap<>();
 
     /**
-     * Pending connection reservations: login approved but not yet confirmed by poll snapshot. Each entry is the
-     * System.currentTimeMillis() at reservation time. Entries older than PENDING_CONNECTION_TTL_MS are treated as
-     * expired (e.g. the mover died before the snapshot could confirm the connection) so a leaked slot cannot
-     * permanently block the user.
+     * Pending connection reservations: login approved but not yet confirmed by poll snapshot. Entries record their
+     * creation time and identity. Ordinary reservations expire if the mover never confirms them; snapshot reservations
+     * remain counted until their own token is released, even if a heartbeat also counts the stream. A lost release RPC
+     * can leave an orphaned slot.
      */
     private static final long PENDING_CONNECTION_TTL_MS = 30_000L;
 
-    private final transient ConcurrentHashMap<String, LinkedList<Long>> _pendingConnections = new ConcurrentHashMap<>();
+    private record PendingConnection(long created, String id, boolean snapshot) {
+    }
+
+    private final transient ConcurrentHashMap<String, LinkedList<PendingConnection>> _pendingConnections = new ConcurrentHashMap<>();
 
     /** Per-user interned locks used to make the check-and-reserve atomic. */
     private final transient ConcurrentHashMap<String, Object> _connLocks = new ConcurrentHashMap<>();
@@ -644,6 +647,7 @@ public final class MasterServer extends ECaccessProvider
 
     /** The data access. */
     private final transient DataFileAccessImpl dataAccess;
+    private transient Thread gribSnapshotThread;
 
     /** The event script content. */
     final StringBuffer eventScriptContent = new StringBuffer(Cnf.fileContentAt("Scheduler", "eventScriptFile", ""));
@@ -1011,6 +1015,9 @@ public final class MasterServer extends ECaccessProvider
             _log.debug("Monitors to notify: {}", containersToNotify);
             _log.debug("Passwords allowed from: {}", allowedPasswordOn);
             localContainer.startPlugins();
+            gribSnapshotThread = new Thread(new GribSnapshotWorker(this), "grib-snapshot-worker");
+            gribSnapshotThread.setDaemon(true);
+            gribSnapshotThread.start();
             // Trigger an initial forced host-location update in the background so that
             // forced GeoIP entries from the [GeoIP] config section are applied at startup.
             final var startupThread = new Thread(() -> {
@@ -1346,10 +1353,53 @@ public final class MasterServer extends ECaccessProvider
         synchronized (_connLockFor(incomingUser)) {
             final var deque = _pendingConnections.get(incomingUser);
             if (deque != null && !deque.isEmpty()) {
-                deque.pollFirst();
+                final var iterator = deque.iterator();
+                while (iterator.hasNext()) {
+                    if (!iterator.next().snapshot()) {
+                        iterator.remove();
+                        break;
+                    }
+                }
                 if (_log.isDebugEnabled())
                     _log.debug("releaseConnectionSlot for {}: pending={} confirmed={}", incomingUser, deque.size(),
                             _getIncomingConnectionCountFor(incomingUser));
+            }
+        }
+    }
+
+    @Override
+    public String reserveGribSnapshotConnection(final String incomingUser) throws RemoteException {
+        try {
+            final var base = getECpdsBase();
+            final var user = base.getIncomingUserObject(incomingUser);
+            if (user == null || !user.getActive()) {
+                throw new MasterException("Login failed");
+            }
+            final var setup = USER_PORTAL.getECtransSetup(base.getDataFromUserPolicies(user));
+            final var limit = _getMaxConnectionsForSchedule(setup.getString(USER_PORTAL_MAX_CONNECTIONS_SCHEDULE),
+                    LocalTime.now(ZoneOffset.UTC)).orElse(setup.getInteger(USER_PORTAL_MAX_CONNECTIONS));
+            synchronized (_connLockFor(incomingUser)) {
+                final var count = _getIncomingConnectionCountFor(incomingUser) + _countPendingFor(incomingUser);
+                if (count >= limit) {
+                    throw new MasterException("Maximum number of connections exceeded (" + count + ")");
+                }
+                final var token = java.util.UUID.randomUUID().toString();
+                _pendingConnections.computeIfAbsent(incomingUser, _ -> new LinkedList<>())
+                        .addLast(new PendingConnection(System.currentTimeMillis(), token, true));
+                return token;
+            }
+
+        } catch (final Exception failure) {
+            throw Format.getRemoteException("MasterServer=" + getRoot(), failure);
+        }
+    }
+
+    @Override
+    public void releaseGribSnapshotConnection(final String incomingUser, final String token) throws RemoteException {
+        synchronized (_connLockFor(incomingUser)) {
+            final var deque = _pendingConnections.get(incomingUser);
+            if (deque != null && token != null) {
+                deque.removeIf(reservation -> reservation.snapshot() && token.equals(reservation.id()));
             }
         }
     }
@@ -1490,6 +1540,7 @@ public final class MasterServer extends ECaccessProvider
             final var maxConnections = _getMaxConnectionsForSchedule(
                     setup.getString(USER_PORTAL_MAX_CONNECTIONS_SCHEDULE), LocalTime.now(ZoneOffset.UTC))
                             .orElse(setup.getInteger(USER_PORTAL_MAX_CONNECTIONS));
+            final PendingConnection reservation;
             synchronized (_connLockFor(incomingUser)) {
                 final var confirmed = _getIncomingConnectionCountFor(incomingUser);
                 final var pending = _countPendingFor(incomingUser);
@@ -1503,8 +1554,9 @@ public final class MasterServer extends ECaccessProvider
                 }
                 // Reserve a slot — will be released when the session appears in the next poll snapshot,
                 // or will expire automatically after PENDING_CONNECTION_TTL_MS if the mover dies first
-                _pendingConnections.computeIfAbsent(incomingUser, _ -> new LinkedList<>())
-                        .addLast(System.currentTimeMillis());
+                reservation = new PendingConnection(System.currentTimeMillis(), java.util.UUID.randomUUID().toString(),
+                        false);
+                _pendingConnections.computeIfAbsent(incomingUser, _ -> new LinkedList<>()).addLast(reservation);
                 if (_log.isDebugEnabled())
                     _log.debug("getIncomingProfile slot reserved for {}: confirmed={} pending={} (now {})",
                             incomingUser, confirmed, pending + 1, count + 1);
@@ -1530,7 +1582,7 @@ public final class MasterServer extends ECaccessProvider
                     synchronized (_connLockFor(incomingUser)) {
                         final var pending = _pendingConnections.get(incomingUser);
                         if (pending != null)
-                            pending.pollLast();
+                            pending.remove(reservation);
                     }
                     recordPortalAccessDenial(incomingUser, message, from);
                     _log.warn("{} for IncomingUser {}", message, incomingUser);
@@ -1550,7 +1602,7 @@ public final class MasterServer extends ECaccessProvider
                     synchronized (_connLockFor(incomingUser)) {
                         final var pending = _pendingConnections.get(incomingUser);
                         if (pending != null)
-                            pending.pollLast();
+                            pending.remove(reservation);
                     }
                     recordPortalAccessDenial(incomingUser, message, from);
                     _log.warn("{} for IncomingUser {}", message, incomingUser);
@@ -3239,11 +3291,12 @@ public final class MasterServer extends ECaccessProvider
                     if (deque != null) {
                         synchronized (_connLockFor(uid)) {
                             var released = 0;
-                            for (var i = 0; i < gained; i++) {
-                                if (deque.isEmpty())
-                                    break;
-                                deque.pollFirst();
-                                released++;
+                            final var iterator = deque.iterator();
+                            while (iterator.hasNext() && released < gained) {
+                                if (!iterator.next().snapshot()) {
+                                    iterator.remove();
+                                    released++;
+                                }
                             }
                             if (released > 0 && _log.isDebugEnabled())
                                 _log.debug("updateIncomingConnectionIds[{}]: gained={} released={} pending={} for {}",
@@ -3776,7 +3829,7 @@ public final class MasterServer extends ECaccessProvider
     }
 
     /**
-     * Count pending (unconfirmed) connection slots for the given user, pruning any entries that have exceeded
+     * Count pending connection slots for the given user, pruning ordinary entries that have exceeded
      * PENDING_CONNECTION_TTL_MS. Must be called within the per-user lock (_connLockFor).
      *
      * @param uid
@@ -3788,13 +3841,19 @@ public final class MasterServer extends ECaccessProvider
         final var list = _pendingConnections.get(uid);
         if (list == null || list.isEmpty())
             return 0;
-        // Timestamps are always added in ascending order (addLast), so expired entries
-        // are always at the front. Drain only from the front — O(k) not O(n).
+        // Timestamps are ordered, but snapshot reservations must not expire.
         final var cutoff = System.currentTimeMillis() - PENDING_CONNECTION_TTL_MS;
         var expired = 0;
-        while (!list.isEmpty() && list.peekFirst() < cutoff) {
-            list.pollFirst();
-            expired++;
+        final var iterator = list.iterator();
+        while (iterator.hasNext()) {
+            final var reservation = iterator.next();
+            if (reservation.created() >= cutoff) {
+                break;
+            }
+            if (!reservation.snapshot()) {
+                iterator.remove();
+                expired++;
+            }
         }
         if (expired > 0 && _log.isDebugEnabled())
             _log.debug("_countPendingFor {}: expired {} TTL slots, {} remaining", uid, expired, list.size());
@@ -7772,6 +7831,9 @@ public final class MasterServer extends ECaccessProvider
      */
     @Override
     public void shutdown() {
+        if (gribSnapshotThread != null) {
+            gribSnapshotThread.interrupt();
+        }
         if (hostPasswordStaging != null) {
             hostPasswordStaging.close();
         }

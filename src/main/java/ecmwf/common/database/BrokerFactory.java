@@ -32,6 +32,10 @@ package ecmwf.common.database;
 
 interface BrokerFactory {
 
+    default void setLifecycle(Broker.Lifecycle lifecycle) {
+        throw new UnsupportedOperationException("Transactional entity lifecycle is not supported");
+    }
+
     /**
      * Inits the broker.
      *

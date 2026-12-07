@@ -205,12 +205,15 @@ class MoverRepository implements GenericRepository {
                         final var checksumForFilter = checksumValue.substring(index + searchString.length());
                         final var fileSize = dataFile.getFilterSize();
                         if (size == fileSize) {
-                            MoverServer._log.debug("Checking against {} hash ({}={})", MoverServer._algorithm.getName(),
-                                    filter, checksumForFilter);
+                            MoverServer._log.debug("Checking checksum ({}={})", filter, checksumForFilter);
                             try {
                                 return Checksum.getChecksum(checksumForFilter, MoverServer._algorithm, in)
                                         .getInputStream();
                             } catch (final Throwable t) {
+                                if (checksumForFilter.indexOf(':') >= 0) {
+                                    StreamPlugThread.closeQuietly(in);
+                                    throw new IOException("Invalid filtered checksum", t);
+                                }
                                 MoverServer._log.warn("Cannot init {}", MoverServer._algorithm.getName(), t);
                             }
                         } else {
@@ -234,11 +237,14 @@ class MoverRepository implements GenericRepository {
                         // which might have been appended!
                         final var index = checksumValue.indexOf("/");
                         final var checksumForPlain = index != -1 ? checksumValue.substring(0, index) : checksumValue;
-                        MoverServer._log.debug("Checking against {} hash ({})", MoverServer._algorithm.getName(),
-                                checksumForPlain);
+                        MoverServer._log.debug("Checking checksum ({})", checksumForPlain);
                         try {
                             return Checksum.getChecksum(checksumForPlain, MoverServer._algorithm, in).getInputStream();
                         } catch (final Throwable t) {
+                            if (checksumForPlain.indexOf(':') >= 0) {
+                                StreamPlugThread.closeQuietly(in);
+                                throw new IOException("Invalid original checksum", t);
+                            }
                             MoverServer._log.warn("Cannot init {}", MoverServer._algorithm.getName(), t);
                         }
                     } else {

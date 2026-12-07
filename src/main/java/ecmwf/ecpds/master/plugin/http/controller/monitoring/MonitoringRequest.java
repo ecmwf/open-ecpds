@@ -35,24 +35,17 @@ package ecmwf.ecpds.master.plugin.http.controller.monitoring;
 import static ecmwf.common.text.Util.isEmpty;
 import static ecmwf.common.text.Util.isNotEmpty;
 
-import java.io.BufferedReader;
-import java.io.File;
-import java.io.FileReader;
-import java.io.FileWriter;
-import java.io.PrintWriter;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.StringTokenizer;
 import java.util.TreeSet;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 import javax.management.timer.Timer;
@@ -62,6 +55,7 @@ import org.apache.logging.log4j.Logger;
 
 import ecmwf.common.technical.Cnf;
 import ecmwf.common.text.Format;
+import ecmwf.ecpds.master.MasterManager;
 import ecmwf.ecpds.master.plugin.http.dao.monitoring.DestinationProductStatusResetterTask;
 import ecmwf.ecpds.master.plugin.http.home.monitoring.DestinationProductStatusHome;
 import ecmwf.ecpds.master.plugin.http.home.monitoring.DestinationStatusHome;
@@ -133,7 +127,9 @@ public class MonitoringRequest {
     private final List<String> allProductNames;
 
     /** The Constant contacts. */
-    private static final Map<String, ContactList> contacts = new ConcurrentHashMap<>();
+    private static final ProductContacts contacts = new ProductContacts();
+
+    private Map<String, String> resolvedContacts;
 
     /** The destinations. */
     private final List<Destination> destinations;
@@ -171,33 +167,12 @@ public class MonitoringRequest {
     /** The filtered destinations size. */
     private int filteredDestinationsSize = 0;
 
-    // Reading the list of email per Product from the configuration file
     static {
-        if (CONTACTS_FILE_NAME == null) {
-            log.warn("No contacts file available");
-        } else {
-            final var contactsFile = new File(CONTACTS_FILE_NAME);
-            if (contactsFile.exists() && contactsFile.canRead()) {
-                try (final var br = new BufferedReader(new FileReader(contactsFile))) {
-                    String line;
-                    while ((line = br.readLine()) != null) {
-                        final var tokenizer = new StringTokenizer(line, ",");
-                        if (tokenizer.countTokens() > 2) {
-                            final var product = tokenizer.nextToken();
-                            final var lastupdate = Long.parseLong(tokenizer.nextToken());
-                            final var emailList = tokenizer.nextToken("\n").substring(1);
-                            final var contactList = new ContactList(emailList, lastupdate);
-                            if (log.isDebugEnabled()) {
-                                log.debug("Importing contacts for {}: {}", product, contactList.displayEmailList());
-                            }
-                            contacts.put(product, contactList);
-                        }
-                    }
-                } catch (final Throwable t) {
-                    log.warn("Importing contacts", t);
-                }
-            } else {
-                log.warn("No contacts file available: {}", contactsFile.getAbsolutePath());
+        if (CONTACTS_FILE_NAME != null) {
+            try {
+                contacts.load(Path.of(CONTACTS_FILE_NAME + ".destinations.json"));
+            } catch (final Exception e) {
+                log.warn("Importing product destination history", e);
             }
         }
     }
@@ -205,70 +180,29 @@ public class MonitoringRequest {
     /**
      * Refresh contacts list. Compute the contacts list and dump it to the configuration file!
      *
-     * @param contactsPerDestinations
-     *            the contacts per destinations
      */
-    public static void refreshContactsList(final Map<String, String> contactsPerDestinations) {
+    public static synchronized void refreshContactsList() {
         try {
-            log.debug("Starting refresh");
-            // Update the contacts list with the latest information!
-            for (final DestinationProductStatus dps : DestinationProductStatusHome.findFromMemory().values()) {
-                if (dps != null && dps.isPresent()) {
-                    final var product = dps.getProduct() + "@" + dps.getTime();
-                    final var found = contactsPerDestinations.get(dps.getDestinationName());
-                    final HashMap<String, Long> emailList;
-                    if (isNotEmpty(found)) {
-                        synchronized (contacts) {
-                            final var contactList = contacts.get(product);
-                            if (contactList == null) {
-                                // This list does not exists yet!
-                                emailList = new HashMap<>();
-                            } else {
-                                emailList = contactList.emailList;
-                            }
-                            for (final String email : found.split(",")) {
-                                emailList.put(email, System.currentTimeMillis());
-                            }
-                            if (contactList == null) {
-                                // The entry does not exists so we create it!
-                                contacts.put(product, new ContactList(emailList));
-                            }
-                        }
-                        log.debug("Contacts for {}: {}", product, emailList);
-                    }
-                }
-            }
-            // Do we write it to the disk and synchronize it with ActiveDirectory?
+            contacts.observe(DestinationProductStatusHome.findFromMemory().values());
             if (CONTACTS_FILE_NAME != null
                     && System.currentTimeMillis() - lastContactListUpdate > 5 * Timer.ONE_MINUTE) {
-                var successful = true;
-                log.debug("Exporting contact list to: {}", CONTACTS_FILE_NAME);
-                try (final var pw = new PrintWriter(new FileWriter(new File(CONTACTS_FILE_NAME)))) {
-                    synchronized (contacts) {
-                        for (final String product : contacts.keySet()) {
-                            final var contactList = contacts.get(product);
-                            pw.println(product + "," + contactList.lastupdate + "," + contactList.displayEmailList());
-                            pw.flush();
-                        }
-                    }
-                } catch (final Throwable t) {
-                    log.warn("Exporting contacts", t);
-                    successful = false;
-                }
-                if (successful) {
-                    log.debug("Synchronizing contact list with ActiveDirectory");
-                    try {
-                        ActiveDirectory.synchronize(CONTACTS_FILE_NAME);
-                    } catch (final Throwable t) {
-                        log.warn("Synchronizing contacts", t);
-                    }
-                }
                 lastContactListUpdate = System.currentTimeMillis();
+                contacts.save(Path.of(CONTACTS_FILE_NAME + ".destinations.json"));
+                final var now = System.currentTimeMillis();
+                final var export = new StringBuilder();
+                for (final var entry : productContacts(true, true).entrySet()) {
+                    export.append(entry.getKey()).append(',').append(now);
+                    for (final var email : entry.getValue().emails()) {
+                        export.append(',').append(email).append('=').append(now);
+                    }
+                    export.append('\n');
+                }
+                ProductContacts.write(Path.of(CONTACTS_FILE_NAME), export.toString());
+                ActiveDirectory.synchronize(CONTACTS_FILE_NAME);
             }
-        } catch (final Throwable t) {
+        } catch (final Exception t) {
             log.warn("Setting contacts list", t);
         }
-        log.debug("{} contact(s) registered", contacts.size());
     }
 
     public MonitoringRequest(final String page, final List<String> networks, final List<String> types,
@@ -315,96 +249,6 @@ public class MonitoringRequest {
             allProductNames = calculateAllProductNames(allProducts, allDestinations);
         }
         status = new Status();
-    }
-
-    /**
-     * The Class ContactList. Allow keeping track of the list of contacts!
-     */
-    static final class ContactList {
-
-        /** The email list. */
-        HashMap<String, Long> emailList;
-
-        /** The lastupdate. */
-        long lastupdate;
-
-        /**
-         * Instantiates a new contact list.
-         *
-         * @param emailList
-         *            the email list
-         */
-        // The list is provided as is!
-        ContactList(final HashMap<String, Long> emailList) {
-            this.lastupdate = System.currentTimeMillis();
-            this.emailList = emailList;
-        }
-
-        /**
-         * Instantiates a new contact list.
-         *
-         * @param emailList
-         *            the email list
-         * @param lastupdate
-         *            the lastupdate
-         */
-        // The list is in the format email=update!
-        ContactList(final String emailList, final long lastupdate) {
-            this.lastupdate = lastupdate;
-            this.emailList = new HashMap<>();
-            for (final String emailAndUpdate : emailList.split(",")) {
-                final var indexOf = emailAndUpdate.indexOf("=");
-                if (indexOf != -1) {
-                    // We parse the email and last update value!
-                    final var update = Long.parseLong(emailAndUpdate.substring(indexOf + 1));
-                    final var email = emailAndUpdate.substring(0, indexOf);
-                    if (isValid(email, update)) {
-                        this.emailList.put(email, update);
-                    }
-                } else {
-                    // We assume there is no last update value!
-                    this.emailList.put(emailAndUpdate, System.currentTimeMillis());
-                }
-            }
-        }
-
-        /**
-         * Checks if is valid.
-         *
-         * @param email
-         *            the email
-         * @param update
-         *            the update
-         *
-         * @return true, if is valid
-         */
-        static boolean isValid(final String email, final long update) {
-            final var result = System.currentTimeMillis() - update < 35 * Timer.ONE_DAY;
-            // Entry is older than 35 days?
-            if (!result) {
-                log.info("Discarding entry: " + email + " (" + Format.formatTime(update) + ")");
-            }
-            return result;
-        }
-
-        /**
-         * Display email list.
-         *
-         * @return the string
-         */
-        // Retrieve email list and remove old entries!
-        public String displayEmailList() {
-            final var sb = new StringBuilder();
-            for (final String email : emailList.keySet().toArray(new String[0])) {
-                final long update = emailList.get(email);
-                if (isValid(email, update)) {
-                    sb.append(sb.length() > 0 ? "," : "").append(email + "=" + update);
-                } else {
-                    this.emailList.remove(email);
-                }
-            }
-            return sb.toString();
-        }
     }
 
     /**
@@ -502,28 +346,55 @@ public class MonitoringRequest {
      * @return the contacts
      */
     public Map<String, String> getContacts() {
+        if (resolvedContacts != null) {
+            return resolvedContacts;
+        }
         final Map<String, String> result = new HashMap<>();
         final Map<String, Set<String>> groupedEmails = new HashMap<>();
-        final Set<String> allEmails = new LinkedHashSet<>();
-        synchronized (contacts) {
-            for (final String key : contacts.keySet()) {
-                final var contactList = contacts.get(key);
-                final var sb = new StringBuilder();
-                for (final String contact : contactList.emailList.keySet()) {
-                    sb.append(sb.length() > 0 ? "," : "").append(contact);
-                }
-                result.put(key, sb.toString());
+        final Set<String> allEmails = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        try {
+            for (final var entry : productContacts(true, true).entrySet()) {
+                final var key = entry.getKey();
+                final var emails = entry.getValue().emails();
+                result.put(key, String.join(",", emails));
                 final var at = key.lastIndexOf('@');
                 final var product = at >= 0 ? key.substring(0, at) : key;
-                groupedEmails.computeIfAbsent(product, _ -> new LinkedHashSet<>())
-                        .addAll(contactList.emailList.keySet());
-                allEmails.addAll(contactList.emailList.keySet());
+                groupedEmails.computeIfAbsent(product, _ -> new TreeSet<>(String.CASE_INSENSITIVE_ORDER))
+                        .addAll(emails);
+                allEmails.addAll(emails);
             }
+        } catch (final Exception e) {
+            log.warn("Resolving product contacts", e);
         }
         for (final var e : groupedEmails.entrySet()) {
             result.put(e.getKey() + "@", String.join(",", e.getValue()));
         }
         result.put("*@", String.join(",", allEmails));
+        resolvedContacts = result;
+        return resolvedContacts;
+    }
+
+    /** One contact snapshot shared by the monitoring page, delay recipients and Client API. */
+    public static Map<String, ProductContacts.Result> productContacts(final boolean includeMonitored,
+            final boolean includeNonMonitored) throws Exception {
+        contacts.observe(DestinationProductStatusHome.findFromMemory().values());
+        final var eligible = new TreeSet<String>();
+        for (final var destination : MasterManager.getDB().getDestinationArray()) {
+            if (destination.getActive() && (destination.getMonitor() ? includeMonitored : includeNonMonitored)) {
+                eligible.add(destination.getName());
+            }
+        }
+        final var currentEmails = MasterManager.getMI().getContacts();
+        if (currentEmails == null) {
+            throw new IllegalStateException("Destination contacts are unavailable");
+        }
+        final var result = contacts.resolveAll(currentEmails, eligible);
+        for (final var status : ProductStatusHome.findFromMemory().values()) {
+            if (status.getProduct() != null && status.getTime() != null && !status.getTime().isBlank()) {
+                result.putIfAbsent(status.getProduct() + "@" + status.getTime(), new ProductContacts.Result(
+                        new java.util.TreeMap<>(), new TreeSet<>(String.CASE_INSENSITIVE_ORDER)));
+            }
+        }
         return result;
     }
 

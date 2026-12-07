@@ -80,6 +80,7 @@ public class DataFile extends DataBaseObject {
 
     /** The daf checksum. */
     protected String DAF_CHECKSUM;
+    private boolean gribDigestRequested;
 
     /** The daf filter name. */
     protected String DAF_FILTER_NAME;
@@ -182,6 +183,14 @@ public class DataFile extends DataBaseObject {
 
     public boolean isRetrievalSizeVerificationBypassed() {
         return retrievalSizeVerificationBypassed;
+    }
+
+    public boolean isGribDigestRequested() {
+        return gribDigestRequested;
+    }
+
+    public void setGribDigestRequested(final boolean value) {
+        gribDigestRequested = value;
     }
 
     public void setRetrievalSizeVerificationBypassed(final boolean bypassed) {
@@ -545,7 +554,10 @@ public class DataFile extends DataBaseObject {
      *            the new checksum
      */
     public void setChecksum(final String param) {
-        DAF_CHECKSUM = strim(param, 33);
+        if (param != null && param.length() > 255) {
+            throw new IllegalArgumentException("Checksum exceeds 255 characters");
+        }
+        DAF_CHECKSUM = param;
     }
 
     /**

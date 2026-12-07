@@ -659,6 +659,23 @@ public class Destination extends DataBaseObject {
         return DES_GROUPBY_DATE;
     }
 
+    public boolean getGribIndex() {
+        final var option = ecmwf.common.ectrans.ECtransOptions.DESTINATION_SCHEDULER_GRIB_INDEX;
+        final var setup = ecmwf.common.ectrans.ECtransGroups.Module.DESTINATION_SCHEDULER.getECtransSetup(getData());
+        final var value = setup.getLocalUnresolved(option);
+        final var script = setup.getScriptContent();
+        if (script != null && ecmwf.common.ectrans.ECtransSetup.isOptionDefined(option, script)) {
+            throw new IllegalArgumentException("scheduler.gribIndex must be a static destination option");
+        }
+        if (value == null || value.isBlank() || "no".equalsIgnoreCase(value) || "false".equalsIgnoreCase(value)) {
+            return false;
+        }
+        if ("yes".equalsIgnoreCase(value) || "true".equalsIgnoreCase(value)) {
+            return true;
+        }
+        throw new IllegalArgumentException("scheduler.gribIndex must be yes/no or true/false");
+    }
+
     /**
      * Sets the group by date.
      *

@@ -35,6 +35,34 @@ import ecmwf.common.technical.ProxySocket;
  * The Class AttachmentAccessProxy.
  */
 final class AttachmentAccessProxy implements DataAccessInterface {
+    @Override
+    public ecmwf.common.database.GribSnapshotStore.Generation getGribSnapshot(final String id) throws IOException {
+        throw new IOException("GRIB snapshots are not available for attachments");
+    }
+
+    @Override
+    public String getLatestGribSnapshot(final String destination, final long transfer, final long file,
+            final int instance) throws IOException {
+        throw new IOException("GRIB snapshots are not available for attachments");
+    }
+
+    @Override
+    public ProxySocket openGribSnapshot(final String id, final boolean index, final long offset, final long length)
+            throws IOException {
+        throw new IOException("GRIB snapshots are not available for attachments");
+    }
+
+    @Override
+    public long getGribSnapshotRate(final String destination) throws MasterException {
+        throw new MasterException("GRIB snapshots are not available for attachments");
+    }
+
+    @Override
+    public void recordGribSnapshotDownload(final String id, final ProxySocket proxy, final boolean success)
+            throws IOException {
+        throw new IOException("GRIB snapshots are not available for attachments");
+    }
+
     /** The _attachment interface. */
     private final DataAccessInterface _attachmentInterface;
 

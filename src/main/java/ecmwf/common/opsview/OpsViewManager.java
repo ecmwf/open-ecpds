@@ -40,12 +40,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509TrustManager;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
@@ -85,13 +87,17 @@ public final class OpsViewManager {
     /** The Constant ACTIVATED. */
     private static final boolean ACTIVATED = Cnf.at("OpsViewManager", "activated", true);
 
+    private static final boolean DEBUG_HTTP = Cnf.at("OpsViewManager", "debugHttp", false);
+
+    private static final AtomicLong HTTP_TRACE_SEQUENCE = new AtomicLong();
+
     /** The Constant OPTIONS. */
     private static final String OPTIONS = Cnf.at("OpsViewManager", "options", "");
 
     private static final Duration REQUEST_TIMEOUT = getRequestTimeout();
 
     /** The Constant URL:. */
-    private static final String URL = Cnf.at("OpsViewManager", "url", "https://localhost/passive:1443");
+    private static final String URL = Cnf.at("OpsViewManager", "url", "https://localhost:1443");
 
     /** The Constant URL_LOGIN. */
     private static final String URL_LOGIN = Cnf.at("OpsViewManager", "urlLogin", URL + "/rest/login");
@@ -616,6 +622,8 @@ public final class OpsViewManager {
     private static CloseableClientResponse send(final String url, final String method,
             final Map<String, String> headers, final Map<String, String> query, final Object body) throws IOException {
         final var started = System.nanoTime();
+        final var trace = DEBUG_HTTP && _log.isWarnEnabled();
+        final var traceId = trace ? HTTP_TRACE_SEQUENCE.incrementAndGet() : 0;
         try {
             final var builder = HttpRequest.newBuilder(buildUri(url, query)).timeout(REQUEST_TIMEOUT).header("Accept",
                     "application/json");
@@ -623,26 +631,82 @@ public final class OpsViewManager {
             if (body != null) {
                 builder.header("Content-Type", "application/json");
             }
-            final HttpRequest request;
-            if (body == null) {
-                request = builder.method(method, HttpRequest.BodyPublishers.noBody()).build();
-            } else if (body instanceof String s) {
-                request = builder.method(method, HttpRequest.BodyPublishers.ofString(s)).build();
-            } else {
-                request = builder
-                        .method(method, HttpRequest.BodyPublishers.ofString(OBJECT_MAPPER.writeValueAsString(body)))
-                        .build();
+            final var payload = body == null ? null
+                    : body instanceof String s ? s : OBJECT_MAPPER.writeValueAsString(body);
+            final var request = builder.method(method, payload == null ? HttpRequest.BodyPublishers.noBody()
+                    : HttpRequest.BodyPublishers.ofString(payload)).build();
+            if (trace) {
+                _log.warn(
+                        "Opsview HTTP trace {} request: method={},endpoint={},query={},timeoutMs={},headers={},body={}",
+                        traceId, method, getDiagnosticEndpoint(url), traceContent(query, false),
+                        REQUEST_TIMEOUT.toMillis(), traceContent(request.headers().map(), false),
+                        traceContent(payload, url.equals(URL_LOGIN)));
             }
-            return new CloseableClientResponse(REST_CLIENT.send(request, HttpResponse.BodyHandlers.ofString()));
+            final var response = REST_CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
+            if (trace) {
+                _log.warn("Opsview HTTP trace {} response: status={},elapsedMs={},headers={},body={}", traceId,
+                        response.statusCode(), (System.nanoTime() - started) / 1_000_000,
+                        traceContent(response.headers().map(), false),
+                        traceContent(response.body(), url.equals(URL_LOGIN)));
+            }
+            return new CloseableClientResponse(response);
         } catch (final IOException e) {
+            if (trace) {
+                _log.warn("Opsview HTTP trace {} failed: failure={},elapsedMs={}", traceId, e.getClass().getName(),
+                        (System.nanoTime() - started) / 1_000_000);
+            }
             _log.warn("Opsview request failed (method={},endpoint={},timeoutMs={},elapsedMs={},failure={})", method,
                     getDiagnosticEndpoint(url), REQUEST_TIMEOUT.toMillis(), (System.nanoTime() - started) / 1_000_000,
                     e.getClass().getName());
             throw e;
         } catch (final InterruptedException e) {
             Thread.currentThread().interrupt();
+            if (trace) {
+                _log.warn("Opsview HTTP trace {} interrupted: elapsedMs={}", traceId,
+                        (System.nanoTime() - started) / 1_000_000);
+            }
             throw new IOException("OpsView request interrupted", e);
         }
+    }
+
+    private static String traceContent(final Object content, final boolean authentication) {
+        if (content == null) {
+            return "(no body)";
+        }
+        String text;
+        try {
+            final var json = content instanceof String s
+                    ? OBJECT_MAPPER.reader().with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).readTree(s)
+                    : OBJECT_MAPPER.valueToTree(content);
+            if (json == null) {
+                return "(empty body)";
+            }
+            text = CloseableClientResponse.redactCredentials(json).toString();
+        } catch (final IOException e) {
+            if (authentication) {
+                return "[unparseable authentication body omitted]";
+            }
+            text = redactKnownCredentials(content.toString());
+        }
+        return text.replace("\r", "\\r").replace("\n", "\\n").replace("\t", "\\t");
+    }
+
+    private static String redactKnownCredentials(final String text) {
+        var result = redactSecret(text, PASSWORD);
+        synchronized (OpsViewManager.class) {
+            if (!_token.isEmpty()) {
+                result = redactSecret(result, _token.toString());
+            }
+        }
+        return result;
+    }
+
+    private static String redactSecret(final String text, final String secret) {
+        if (secret.isEmpty()) {
+            return text;
+        }
+        final var quoted = OBJECT_MAPPER.valueToTree(secret).toString();
+        return text.replace(secret, "[redacted]").replace(quoted.substring(1, quoted.length() - 1), "[redacted]");
     }
 
     private static String getDiagnosticEndpoint(final String url) {
@@ -752,35 +816,32 @@ public final class OpsViewManager {
             } catch (final IOException ignored) {
                 // Gateways can return plain text or HTML instead of an Opsview JSON error.
             }
-            if (!PASSWORD.isEmpty()) {
-                message = message.replace(PASSWORD, "[redacted]");
-            }
-            synchronized (OpsViewManager.class) {
-                if (!_token.isEmpty()) {
-                    message = message.replace(_token.toString(), "[redacted]");
-                }
-            }
+            message = redactKnownCredentials(message);
             message = message.replaceAll("[\\p{Cntrl}\\p{Zl}\\p{Zp}\\s]+", " ").strip();
             return message.length() > MAX_RESPONSE_MESSAGE_LENGTH
                     ? message.substring(0, MAX_RESPONSE_MESSAGE_LENGTH) + "... [truncated]" : message;
         }
 
-        private static void redactCredentials(final JsonNode json) {
+        private static JsonNode redactCredentials(final JsonNode json) {
             if (json instanceof ObjectNode object) {
                 for (final var entry : object.properties()) {
                     final var name = entry.getKey().toLowerCase(Locale.ROOT);
                     if (name.contains("password") || name.contains("token") || name.contains("secret")
-                            || name.contains("authorization")) {
+                            || name.contains("authorization") || name.contains("cookie") || name.contains("api-key")
+                            || name.contains("api_key")) {
                         object.put(entry.getKey(), "[redacted]");
                     } else {
-                        redactCredentials(entry.getValue());
+                        object.set(entry.getKey(), redactCredentials(entry.getValue()));
                     }
                 }
-            } else if (json.isArray()) {
-                for (final var value : json) {
-                    redactCredentials(value);
+            } else if (json instanceof ArrayNode array) {
+                for (var index = 0; index < array.size(); index++) {
+                    array.set(index, redactCredentials(array.get(index)));
                 }
+            } else if (json.isTextual()) {
+                return OBJECT_MAPPER.getNodeFactory().textNode(redactKnownCredentials(json.asText()));
             }
+            return json;
         }
 
         /**

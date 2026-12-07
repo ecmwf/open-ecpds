@@ -2016,6 +2016,13 @@ public final class ECpdsPlugin extends SimplePlugin implements ProgressInterface
                 } else if (captureResult == MasterServer.StrictCaptureResult.ALREADY_COMMITTED) {
                     continue;
                 }
+                if (groupBy == null && errorMessage == null) {
+                    try {
+                        ecmwf.common.database.GribSnapshotStore.enqueue(DATABASE, transfer);
+                    } catch (final Exception failure) {
+                        _log.warn("Could not enqueue GRIB snapshot for transfer {}", transfer.getId(), failure);
+                    }
+                }
                 if (notDownloaded && !forceStop) {
                     MASTER.addTransferHistory(transfer, thisStatus,
                             "File not retrieved (source host will be used instead)");
@@ -2050,6 +2057,31 @@ public final class ECpdsPlugin extends SimplePlugin implements ProgressInterface
      * Puts the req.
      */
     public void putReq() {
+        final var admissionTarget = currentTarget != null ? currentTarget : source == null ? original : source;
+        if (selectedDestination == null || admissionTarget == null || userName == null || remoteIp == null) {
+            putReqWithAdmission();
+            return;
+        }
+        try {
+            final var destination = DATABASE.getDestinationObject(selectedDestination);
+            if (destination == null) {
+                putReqWithAdmission();
+                return;
+            }
+            final var aliases = new AliasesParser(destination, admissionTarget, lifeTimeString, currentDelay,
+                    currentPriority, currentAsap, currentEvent);
+            final java.util.Map<String, String> targets = new java.util.HashMap<>();
+            for (final var alias : aliases.getDestinations()) {
+                targets.put(alias.getName(), aliases.getAliasOptions(alias.getName()).getTarget());
+            }
+            DATABASE.withGribAdmission(targets, this::putReqWithAdmission);
+        } catch (final Exception failure) {
+            _log.warn("GRIB namespace admission failed", failure);
+            stopAndError("GRIB namespace admission failed: " + Format.getMessage(failure));
+        }
+    }
+
+    private void putReqWithAdmission() {
         if (userName == null || remoteIp == null) {
             stopAndError("Please login first");
             return;
@@ -2393,6 +2425,11 @@ public final class ECpdsPlugin extends SimplePlugin implements ProgressInterface
                 // the target filename)!
                 final var aliases = new AliasesParser(currentDestination, currentTarget, lifeTimeString, currentDelay,
                         currentPriority, currentAsap, currentEvent);
+                final java.util.Map<String, String> admissionTargets = new java.util.HashMap<>();
+                for (final var alias : aliases.getDestinations()) {
+                    admissionTargets.put(alias.getName(), aliases.getAliasOptions(alias.getName()).getTarget());
+                }
+                DATABASE.validateGribAdmission(admissionTargets);
                 // Check for each Destination that we have not reached the
                 // limit and that we are authorized!
                 for (final Destination destination : aliases.getDestinations()) {
@@ -2672,6 +2709,10 @@ public final class ECpdsPlugin extends SimplePlugin implements ProgressInterface
             stopAndError("Please login first");
             return;
         }
+        if (incomingProfile != null) {
+            stopAndError("Raw database requests are not available to incoming users");
+            return;
+        }
         if (currentSize == -1) {
             _log.error("Missing parameters");
             error("Missing parameters");
@@ -2711,6 +2752,10 @@ public final class ECpdsPlugin extends SimplePlugin implements ProgressInterface
     public void updateReq() {
         if (userName == null || remoteIp == null) {
             stopAndError("Please login first");
+            return;
+        }
+        if (incomingProfile != null) {
+            stopAndError("Raw database requests are not available to incoming users");
             return;
         }
         if (currentSize == -1) {

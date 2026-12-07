@@ -357,29 +357,40 @@ final class ManagementImpl extends CallBackObject implements ManagementInterface
     private HashMap<String, String> loadContactsFromDB() {
         final var contacts = new HashMap<String, String>();
         try {
-            // Find all email-type fields
-            final var emailFieldIds = new java.util.HashSet<Integer>();
+            final var emailFields = new java.util.HashMap<Integer, ecmwf.common.database.DestinationMetaField>();
             for (final var field : base.getDestinationMetaFields()) {
                 final var type = field.getType();
                 if ("email".equals(type) || "contact".equals(type) || "mail-group".equals(type)) {
-                    emailFieldIds.add(field.getId());
+                    emailFields.put(field.getId(), field);
                 }
             }
-            if (emailFieldIds.isEmpty()) {
+            if (emailFields.isEmpty()) {
                 return contacts;
             }
-            // For each destination, collect all email-type values
+            final var fieldTypes = base.getDestinationMetaFieldTypeMap();
             for (final Destination d : base.getDestinationArray()) {
                 if (!d.getActive()) {
                     continue;
                 }
                 final var name = d.getName();
                 final var emails = new java.util.LinkedHashSet<String>();
-                for (final var val : base.getDestinationMetaValuesByDestination(name)) {
-                    if (!emailFieldIds.contains(val.getFieldId())) {
-                        continue;
+                final var rawValues = new java.util.ArrayList<String>();
+                for (final var field : emailFields.values()) {
+                    final var allowedTypes = fieldTypes.get(field.getId());
+                    if (!field.getEditable()
+                            && (allowedTypes == null || allowedTypes.isEmpty() || allowedTypes.contains(d.getType()))) {
+                        rawValues.add(field.getDefaultValue());
                     }
-                    final var raw = val.getValue();
+                }
+                for (final var val : base.getDestinationMetaValuesByDestination(name)) {
+                    final var field = emailFields.get(val.getFieldId());
+                    final var allowedTypes = fieldTypes.get(val.getFieldId());
+                    if (field != null && field.getEditable()
+                            && (allowedTypes == null || allowedTypes.isEmpty() || allowedTypes.contains(d.getType()))) {
+                        rawValues.add(val.getValue());
+                    }
+                }
+                for (final var raw : rawValues) {
                     if (raw == null || raw.isBlank()) {
                         continue;
                     }
@@ -403,7 +414,7 @@ final class ManagementImpl extends CallBackObject implements ManagementInterface
             }
             _log.debug("loadContactsFromDB: contacts updated for {} Destination(s)", contacts.size());
         } catch (final Exception e) {
-            _log.warn("loadContactsFromDB failed", e);
+            throw new IllegalStateException("Destination contacts are unavailable", e);
         }
         return contacts;
     }
@@ -424,9 +435,10 @@ final class ManagementImpl extends CallBackObject implements ManagementInterface
         synchronized (contactsCache) {
             if (reload || contactsCacheLastUpdate == -1
                     || System.currentTimeMillis() - contactsCacheLastUpdate > METADATA_RELOAD) {
-                contactsCacheLastUpdate = System.currentTimeMillis();
+                final var current = loadContactsFromDB();
                 contactsCache.clear();
-                contactsCache.putAll(loadContactsFromDB());
+                contactsCache.putAll(current);
+                contactsCacheLastUpdate = System.currentTimeMillis();
                 if (METADATA_MISSING_CONTACTS.length() > 0) {
                     // Let's build the list of missing contacts per type of Destination for the
                     // sending of the email!
@@ -459,8 +471,8 @@ final class ManagementImpl extends CallBackObject implements ManagementInterface
                     }
                 }
             }
+            return monitor.done(new HashMap<>(contactsCache));
         }
-        return monitor.done(contactsCache);
     }
 
     /**

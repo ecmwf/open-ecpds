@@ -476,6 +476,7 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
         try {
             ecpds.insert(object, createPk, true);
             inserted = true;
+            refreshDestinationContacts(object);
             monitor.done();
         } catch (final DataBaseException e) {
             _log.warn(exception = e);
@@ -572,6 +573,7 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
         try {
             ecpds.update(object);
             updated = true;
+            refreshDestinationContacts(object);
             monitor.done();
         } catch (final DataBaseException e) {
             _log.warn(exception = e);
@@ -629,6 +631,7 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
         Exception exception = null;
         try {
             ecpds.remove(object);
+            refreshDestinationContacts(object);
             monitor.done();
         } catch (final DataBaseException e) {
             _log.warn(exception = e);
@@ -1742,6 +1745,7 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     public void saveDestinationMetaField(final DestinationMetaField field) throws DataBaseException {
         final var monitor = new MonitorCall("saveDestinationMetaField()");
         ecpds.saveDestinationMetaField(field);
+        refreshDestinationContacts();
         monitor.done();
     }
 
@@ -1752,6 +1756,7 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     public void deleteDestinationMetaField(final DestinationMetaField field) throws DataBaseException {
         final var monitor = new MonitorCall("deleteDestinationMetaField()");
         ecpds.deleteDestinationMetaField(field);
+        refreshDestinationContacts();
         monitor.done();
     }
 
@@ -1781,6 +1786,7 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
             throws DataBaseException {
         final var monitor = new MonitorCall("setDestinationMetaFieldTypes(" + fieldId + ")");
         ecpds.setDestinationMetaFieldTypes(fieldId, types);
+        refreshDestinationContacts();
         monitor.done();
     }
 
@@ -1811,6 +1817,7 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     public void saveDestinationMetaValue(final DestinationMetaValue value) throws DataBaseException {
         final var monitor = new MonitorCall("saveDestinationMetaValue()");
         ecpds.saveDestinationMetaValue(value);
+        refreshDestinationContacts();
         monitor.done();
     }
 
@@ -1821,6 +1828,7 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     public void deleteDestinationMetaValue(final long dmvId) throws DataBaseException {
         final var monitor = new MonitorCall("deleteDestinationMetaValue(" + dmvId + ")");
         ecpds.deleteDestinationMetaValue(dmvId);
+        refreshDestinationContacts();
         monitor.done();
     }
 
@@ -1832,6 +1840,7 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
             throws DataBaseException {
         final var monitor = new MonitorCall("setDestinationMetaValues(" + destinationName + ")");
         ecpds.setDestinationMetaValues(destinationName, values);
+        refreshDestinationContacts();
         monitor.done();
     }
 
@@ -1839,7 +1848,26 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     public String updateDestinationMetaValues(final String destinationName, final Collection<Integer> fields,
             final Collection<DestinationMetaValue> values, final String revision, final String key)
             throws DataBaseException {
-        return ecpds.updateDestinationMetaValues(destinationName, fields, values, revision, key);
+        final var updated = ecpds.updateDestinationMetaValues(destinationName, fields, values, revision, key);
+        if (updated != null) {
+            refreshDestinationContacts();
+        }
+        return updated;
+    }
+
+    private void refreshDestinationContacts(final DataBaseObject object) throws DataBaseException {
+        if (object instanceof Destination || object instanceof DestinationMetaField
+                || object instanceof DestinationMetaValue) {
+            refreshDestinationContacts();
+        }
+    }
+
+    private void refreshDestinationContacts() throws DataBaseException {
+        try {
+            master.getManagementInterface().refreshContactsCache();
+        } catch (final RemoteException e) {
+            throw new DataBaseException("Cannot invalidate destination contacts", e);
+        }
     }
 
     /**

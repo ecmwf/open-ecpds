@@ -45,13 +45,32 @@ interface Broker extends AutoCloseable {
         T run(Transaction transaction) throws SQLException;
     }
 
-    /** Operations sharing one connection and commit; none commits independently. */
-    interface Transaction {
+    interface QueryTransaction {
         default PreparedQuery prepare(String sql, Object... parameters) throws SQLException {
             return prepare(sql, parameters, 5);
         }
 
         PreparedQuery prepare(String sql, Object[] parameters, int timeout) throws SQLException;
+    }
+
+    interface Lifecycle {
+        boolean accepts(DataBaseObject object);
+
+        void beforeUpdate(DataBaseObject object, QueryTransaction transaction) throws SQLException;
+
+        void afterInsert(DataBaseObject object, QueryTransaction transaction) throws SQLException;
+
+        void beforeDelete(DataBaseObject object, QueryTransaction transaction) throws SQLException;
+
+        boolean afterRollback(DataBaseObject object, QueryTransaction transaction) throws SQLException;
+    }
+
+    final class RestoredAfterRollback extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+    }
+
+    /** Operations sharing one connection and commit; none commits independently. */
+    interface Transaction extends QueryTransaction {
 
         /** Read current state without consulting or populating the shared entity cache. */
         <T extends DataBaseObject> T get(T object);

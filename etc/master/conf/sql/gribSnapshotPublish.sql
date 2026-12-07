@@ -1,0 +1,26 @@
+#menu "ECpdsBase"
+#name "gribSnapshotPublish"
+#group "update"
+#prompt "id;Generation identifier;;"
+#prompt "sourceSize;Source byte count;;"
+#prompt "indexSize;Index byte count;;"
+#prompt "artifact;Mover artifact identifier;;"
+#prompt "definitionsSha256;Definitions digest;;"
+#bind "artifact;STRING"
+#bind "definitionsSha256;STRING"
+#bind "id;STRING"
+#bind "sourceSize;LONG"
+#bind "indexSize;LONG"
+UPDATE GRIB_SNAPSHOT s JOIN DATA_TRANSFER t ON t.DAT_ID=s.DAT_ID AND t.DAF_ID=s.DAF_ID AND t.DES_NAME=s.DES_NAME
+JOIN DATA_FILE f ON f.DAF_ID=s.DAF_ID
+JOIN DESTINATION d ON d.DES_NAME=s.DES_NAME
+JOIN GRIB_DESTINATION g ON g.DES_NAME=d.DES_NAME
+SET s.GSP_READY=1, s.GSP_SOURCE_SIZE=:sourceSize, s.GSP_INDEX_SIZE=:indexSize, s.GSP_ARTIFACT=:artifact, s.GSP_DEFINITIONS_SHA256=:definitionsSha256
+WHERE s.GSP_ID=:id AND s.GSP_READY=0 AND COALESCE(f.DAF_FILE_INSTANCE,-1)=s.GSP_INSTANCE
+  AND BINARY f.DAF_GET_HOST=BINARY s.GSP_MOVER AND f.DAF_SIZE=:sourceSize
+  AND COALESCE(t.DAT_EXPIRY_TIME,9223372036854775807)=s.GSP_EXPIRY
+  AND g.GDS_TOKEN=s.GSP_DES_TOKEN
+  AND CHAR_LENGTH(SUBSTRING_INDEX(f.DAF_CHECKSUM,'/',1))=71 AND CONVERT(SUBSTRING_INDEX(f.DAF_CHECKSUM,'/',1) USING ascii) COLLATE ascii_bin REGEXP '^sha256:[0-9a-f]{64}$' AND BINARY SUBSTRING_INDEX(f.DAF_CHECKSUM,'/',1)=BINARY CONCAT('sha256:',s.GSP_SHA256)
+  AND t.DAT_TARGET=s.GSP_TARGET AND t.DAT_TIME_BASE=s.GSP_TIME_BASE
+  AND t.DAT_DELETED=0 AND f.DAF_DOWNLOADED=1 AND t.STA_CODE NOT IN ('INIT','SCHE','FETC','FAIL') AND g.GDS_ENABLED=1
+  AND s.GSP_EXPIRY>UNIX_TIMESTAMP(CURRENT_TIMESTAMP(3))*1000

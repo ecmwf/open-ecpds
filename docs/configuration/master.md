@@ -672,6 +672,16 @@ Transfer-operation message template. `$destination[...]`, `$dataFile[...]` and r
 
 ### [OpsViewManager]
 
+The Master launcher reads `/etc/ecpds/master.cnf` and propagates a nonempty
+`OPSVIEW_HOST` as `-Dopsview.host`, also enabling Opsview publication.
+The shipped template explicitly configures every endpoint, including
+`urlNotes=https://${opsview.host}/rest/notes/service`, so it does not need a
+`url` setting. A JVM started directly from an IDE does not read
+the shell file: supply `-Dopsview.host` and `-Dopsview.activated=yes` as VM
+arguments instead. Individual endpoint options remain configurable. An omitted
+endpoint uses its REST path under the optional `url` base, whose code fallback
+is `https://localhost:1443`.
+
 The `ECPDS_OPSVIEW_PASSWORD` environment variable, when nonempty, overrides
 the configured `password`. Supply credentials at deployment time rather than
 putting them in an RPM or image. Environment variables may be visible to
@@ -679,21 +689,38 @@ privileged users and container administrators; protect access accordingly.
 
 OpsView publication endpoints, credentials, filters and TLS verification. URLs default relative to `url`; filter names differ by acquisition/dissemination/other roles. `trustAllCerts=true` skips certificate validation.
 
+For temporary HTTP diagnostics, set `debugHttp=yes` in `[OpsViewManager]` and
+restart the Master. Requests and responses, including login, status updates,
+notes, host synchronization and reloads, are logged at **WARN** so the normal
+Master logging configuration captures them without enabling general DEBUG logs.
+Paired records share a trace ID and include method, sanitized endpoint, supplied
+query parameters, headers, timeout, response status, elapsed time and complete,
+untruncated bodies. JSON is compacted; non-JSON responses are included with
+line breaks escaped. Malformed authentication bodies are omitted.
+
+Passwords, tokens, authorization headers and cookies are redacted; URL
+credentials and embedded URL queries are omitted. Operational payloads, including
+notes and contact information, are still sensitive. Restrict access to these
+logs, allow for substantial log volume and overhead, and disable the flag after
+the investigation. The default is `no`; disabled tracing does not parse or
+format payloads for logging. This setting is read at JVM startup.
+
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `acquisitionFilterName` | `ECPDS_Acquisition` | - | [OpsViewManager:120](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L120) |
 | `activated` | `true` | `${opsview.activated}` | [OpsViewManager:81](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L81) |
+| `debugHttp` | `false` | `no` | [OpsViewManager](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java) |
 | `disseminationFilterName` | `ECPDS_Dissemination` | - | [OpsViewManager:116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L116) |
 | `filterName` | No direct literal reader; template entry | `ECPDS_Destinations` | [Template:313](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L313) |
 | `options` | Empty string | - | [OpsViewManager:84](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L84) |
 | `otherFilterName` | `ECPDS_Other` | - | [OpsViewManager:124](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L124) |
 | `password` | Empty string | `Protected value/reference` | [OpsViewManager:113](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L113) |
 | `trustAllCerts` | `true` | `yes` | [OpsViewManager:146](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L146); [OpsViewManager:224](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L224) |
-| `url` | `https://localhost/passive:1443` | - | [OpsViewManager:87](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L87) |
+| `url` | `https://localhost:1443` | - | [OpsViewManager:100](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L100) |
 | `urlDetail` | `URL + "/rest/detail"` | `https://${opsview.host}/rest/detail` | [OpsViewManager:107](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L107) |
 | `urlHost` | `URL + "/rest/config/host"` | `https://${opsview.host}/rest/config/host` | [OpsViewManager:93](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L93) |
 | `urlLogin` | `URL + "/rest/login"` | `https://${opsview.host}/rest/login` | [OpsViewManager:90](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L90) |
-| `urlNotes` | `URL + "/rest/notes/service"` | - | [OpsViewManager:101](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L101) |
+| `urlNotes` | `URL + "/rest/notes/service"` | `https://${opsview.host}/rest/notes/service` | [OpsViewManager:114](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L114) |
 | `urlReload` | `URL + "/rest/reload"` | `https://${opsview.host}/rest/reload` | [OpsViewManager:104](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L104) |
 | `user` | Empty string | `grid-apiconfig` | [OpsViewManager:110](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/opsview/OpsViewManager.java#L110) |
 
