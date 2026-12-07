@@ -998,7 +998,9 @@ BEGIN
     END IF;
   END IF;
 END//
-CREATE TRIGGER `grib_transfer_update_guard` BEFORE UPDATE ON `DATA_TRANSFER` FOR EACH ROW
+-- Keep notification_transfer_revision as the only BEFORE UPDATE trigger.
+-- InnoDB rolls back updates rejected by this AFTER UPDATE namespace guard.
+CREATE TRIGGER `grib_transfer_update_guard` AFTER UPDATE ON `DATA_TRANSFER` FOR EACH ROW
 BEGIN
   DECLARE reserved smallint DEFAULT 1;
   IF (NOT (BINARY OLD.DAT_TARGET <=> BINARY NEW.DAT_TARGET)

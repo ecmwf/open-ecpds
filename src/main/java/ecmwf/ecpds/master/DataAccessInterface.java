@@ -47,7 +47,7 @@ public interface DataAccessInterface extends Remote {
     ProxySocket openGribSnapshot(String id, boolean index, long offset, long length)
             throws MasterException, IOException;
 
-    long getGribSnapshotRate(String destination) throws MasterException;
+    long getGribSnapshotRate(String destination) throws MasterException, IOException;
 
     void recordGribSnapshotDownload(String id, ProxySocket proxy, boolean success) throws MasterException, IOException;
 
