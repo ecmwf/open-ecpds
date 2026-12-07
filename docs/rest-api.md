@@ -852,6 +852,52 @@ Sets a configuration option on a host. The `name` parameter uses dot-notation `<
 
 ### Monitoring
 
+#### `GET /v1/monitoring/contacts`
+
+Returns products and their contact email addresses, grouped by cycle, using the
+same resolver as monitoring and Delay Notification. Product/cycle-to-destination
+associations are retained for 35 days after their last observation. Addresses
+come from the destinations' current metadata; inactive and deleted destinations
+are excluded. This is observed receiving history, not a configured subscription list.
+
+Requires HTTPS, Basic authentication and the dedicated `monitoringContactsList`
+permission. Enable **monitoringContactsList** on the API-client permission page
+(for example `/do/user/api/ops`); monitoring-summary permission alone is insufficient.
+
+| Parameter | Default | Description |
+|---|---|---|
+| `product` | All products | Exact, case-insensitive product name |
+| `time` | All cycles | Exact, case-insensitive cycle, e.g. `00` |
+| `monitoredOnly` | `false` | `true` limits destinations to those showing in monitoring; only `true` and `false` are accepted |
+
+```bash
+curl --user apiuser \
+  'https://<host>/ecpds/v1/monitoring/contacts?product=GWAVE&monitoredOnly=true'
+```
+
+```json
+{
+  "success": "yes",
+  "productContacts": [
+    {
+      "product": "GWAVE",
+      "emails": ["operations@example.org"],
+      "cycles": [
+        {"time": "00", "emails": ["operations@example.org"], "destinations": ["wave_feed"]}
+      ]
+    }
+  ],
+  "exportedAt": "2026-12-07T12:00:00Z"
+}
+```
+
+Each product's `emails` is the deduplicated union of its returned cycles.
+Known cycles without eligible contact addresses have empty email lists. No
+matches returns `productContacts: []`. Responses are snapshots, not an atomic
+transaction across monitoring and metadata. Successful responses use
+`Cache-Control: no-store`; errors follow the Client API's `success: "no"` convention,
+with HTTP authentication and invalid-parameter errors retaining their HTTP status.
+
 #### `GET /v1/monitoring/summary`
 
 Returns the merged step-status list for **every product and cycle** currently known (the same data shown in the

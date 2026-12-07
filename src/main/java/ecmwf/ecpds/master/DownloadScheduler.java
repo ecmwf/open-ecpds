@@ -860,6 +860,8 @@ public abstract class DownloadScheduler extends MBeanScheduler {
                 }
                 // Shall we generate a checksum?
                 dataFile.setChecksum(_processChecksum ? null : "none");
+                dataFile.setGribDigestRequested(relatedTransfers.stream().anyMatch(
+                        transfer -> transfer.getDestination() != null && transfer.getDestination().getGribIndex()));
                 final var retrievalTrace = TransferTracing.retrieval(dataFile, _transfer, _source);
                 final TransferScheduler.DownloadResult dr;
                 try (retrievalTrace) {
@@ -1012,6 +1014,12 @@ public abstract class DownloadScheduler extends MBeanScheduler {
                             continue;
                         }
                         _master.theTransferRepository.update(transfer);
+                        try {
+                            ecmwf.common.database.GribSnapshotStore.enqueue(base, transfer);
+                        } catch (final Exception failure) {
+                            MasterServer._log.warn("Could not enqueue GRIB snapshot for transfer {}", transfer.getId(),
+                                    failure);
+                        }
                         if (setup.getBoolean(DESTINATION_SCHEDULER_RESET_QUEUE_ON_CHANGE)) {
                             _master.reloadDestination(transfer);
                         }

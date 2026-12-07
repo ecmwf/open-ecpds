@@ -72,6 +72,8 @@ import ecmwf.common.database.DataFileVersion;
 import ecmwf.common.database.DataTransfer;
 import ecmwf.common.database.Destination;
 import ecmwf.common.database.ECpdsBase;
+import ecmwf.common.database.GribSnapshotStore;
+import ecmwf.ecpds.mover.MoverInterface;
 import ecmwf.common.database.IncomingHistory;
 import ecmwf.common.database.IncomingUser;
 import ecmwf.common.database.PortalTraffic;
@@ -115,6 +117,82 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
 
     /** The master. */
     private final transient MasterServer master;
+
+    @Override
+    public GribSnapshotStore.Generation getGribSnapshot(final String id) throws IOException, MasterException {
+        if (id == null || !id.matches("[0-9a-f]{32}")) {
+            return null;
+        }
+        final var generation = new GribSnapshotStore(master.getECpdsBase()).get(id, System.currentTimeMillis());
+        if (generation != null) {
+            final var destination = getDestination(generation.owner().destination());
+            checkDownloadQuota(destination.getName(), DESTINATION_INCOMING.getECtransSetup(destination.getData()));
+        }
+        return generation;
+    }
+
+    @Override
+    public String getLatestGribSnapshot(final String destination, final long transfer, final long file,
+            final int instance) throws IOException {
+        return new GribSnapshotStore(master.getECpdsBase()).latest(
+                new GribSnapshotStore.Owner(destination, transfer, file, instance, 0), System.currentTimeMillis());
+    }
+
+    @Override
+    public ProxySocket openGribSnapshot(final String id, final boolean index, final long offset, final long length)
+            throws IOException, MasterException {
+        final var generation = getGribSnapshot(id);
+        if (generation == null || offset < 0 || length < 0) {
+            throw new IOException("GRIB snapshot not available");
+        }
+        final long size = index ? generation.indexSize() : generation.sourceSize();
+        if (size < 0 || offset > size || length > size - offset) {
+            throw new IOException("Invalid GRIB snapshot range");
+        }
+        final var mover = master.getDataMoverInterface(generation.mover());
+        if (mover == null) {
+            throw new IOException("GRIB snapshot storage mover unavailable");
+        }
+        final var proxy = mover.openGribSnapshot(generation.artifact(), index, offset, length);
+        if (proxy == null) {
+            throw new IOException("GRIB snapshot storage mover returned no stream");
+        }
+        proxy.addObject(MoverInterface.class.getName(), generation.mover());
+        return proxy;
+    }
+
+    @Override
+    public long getGribSnapshotRate(final String name) throws MasterException {
+        final var destination = getDestination(name);
+        return DESTINATION_INCOMING.getECtransSetup(destination.getData())
+                .getOptionalByteSize(DESTINATION_INCOMING_MAX_BYTES_PER_SEC_FOR_INPUT).map(ByteSize::size).orElse(0L);
+    }
+
+    @Override
+    public void recordGribSnapshotDownload(final String id, final ProxySocket proxy, final boolean success)
+            throws MasterException, IOException {
+        final var generation = (GribSnapshotStore.Generation) proxy
+                .getObject(GribSnapshotStore.Generation.class.getName());
+        if (generation == null || !generation.id().equals(id)) {
+            throw new MasterException("Invalid GRIB snapshot download event");
+        }
+        final var transfer = master.getDataTransfer(generation.owner().transfer());
+        final boolean matchingTransfer = transfer != null && !transfer.getDeleted()
+                && transfer.getDataFileId() == generation.owner().file()
+                && generation.owner().destination().equals(transfer.getDestinationName())
+                && generation.target().equals(transfer.getTarget()) && transfer.getTimeBase() != null
+                && transfer.getTimeBase().getTime() == generation.timeBase();
+        if (matchingTransfer) {
+            proxy.addObject(DataTransfer.class.getName(), transfer);
+        }
+        check(proxy, success);
+        if (!matchingTransfer) {
+            final var event = (ProxyEvent) proxy.getObject(ProxyEvent.class.getName());
+            if (event != null && (success || event.getSent() > 0)) {
+                MasterServer.recordDestinationBytes(generation.owner().destination(), false, event.getSent());
+            }
+        }
+    }
 
     /**
      * Instantiates a new data file access impl.
@@ -722,8 +800,10 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
             final var file = (DataFile) dataFile.clone();
             element.setFileVersion(destination.getName(), transfer.getTarget(), file.getId(),
                     file.getFileInstance() == null ? 0 : file.getFileInstance(), DataFileVersion.etag(file));
+            element.setSnapshotFileInstance(file.getFileInstance());
         }
         element.setComment(String.valueOf(transfer.getId()));
+        element.setTransferTimeBase(transfer.getTimeBase() == null ? null : transfer.getTimeBase().getTime());
         element.setGroup(destination.getCountryIso());
         element.setName(target);
         final var time = transfer.getQueueTime();
@@ -1116,6 +1196,8 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
                             && !setup.matches(DESTINATION_INCOMING_TMP_PATTERN, target));
             final var aliases = new AliasesParser(destination, target, null, 0, -1, false, false);
             final var dataBase = master.getDataBase();
+            final java.util.Map<String, String> admissionTargets = new java.util.HashMap<>();
+            final java.util.Map<DataTransfer, String> renameTargets = new java.util.LinkedHashMap<>();
             for (final DataTransfer transfer : master.getDataTransfers(file.getId())) {
                 final var currentDestination = transfer.getDestination();
                 final var currentDestinationName = currentDestination.getName();
@@ -1127,8 +1209,6 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
                             transfer.getId());
                     continue;
                 }
-                // We have to deal with the target name!
-                final var oldTarget = transfer.getTarget();
                 var newTarget = options.getTarget();
                 if (destination.getGroupByDate()) {
                     // We group by date so we remove the directory name from the
@@ -1161,41 +1241,51 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
                     // We should have a proper target!
                     throw new MasterException("No target name specified");
                 }
-                transfer.setTarget(newTarget);
-                final var data = currentDestination.getData();
-                // What else to do?
-                if (tmpToDefinitive
-                        && !DESTINATION_INCOMING.getECtransSetup(data).getBoolean(DESTINATION_INCOMING_STANDBY)
-                        && !DESTINATION_SCHEDULER.getECtransSetup(data).getBoolean(DESTINATION_SCHEDULER_STANDBY)
-                        && StatusFactory.HOLD.equals(transfer.getStatusCode())) {
-                    // The file was a temporary file and the new name is not a
-                    // temporary file so we have to process the Aliases and
-                    // queue it!
-                    final var status = StatusFactory.WAIT;
-                    transfer.setStatusCode(status);
-                    transfer.setComment(
-                            "Renamed from " + oldTarget + " to " + newTarget + " and scheduled for no sooner than "
-                                    + Format.formatTime("MMM dd HH:mm:ss", transfer.getScheduledTime().getTime())
-                                    + (isNotEmpty(byAndFrom) ? " " + byAndFrom : ""));
-                    _log.debug("DataTransfer {} renamed from {} to {} and queued", transfer.getId(), oldTarget,
-                            newTarget);
-                } else {
-                    // It was not a temporary file or the new name is still a
-                    // temporary file or the DataTransfer is not in Standby so
-                    // there is nothing to do!
-                    transfer.setComment("Renamed from " + oldTarget + " to " + newTarget
-                            + (isNotEmpty(byAndFrom) ? " " + byAndFrom : ""));
-                    _log.debug("DataTransfer {} renamed from {} to {}", transfer.getId(), oldTarget, newTarget);
-                }
-                dataBase.update(transfer);
-                master.addTransferHistory(transfer);
-                final var currentStatus = transfer.getStatusCode();
-                // If the file is now queued then we might want to reload the
-                // Destination to flush the cache!
-                if (StatusFactory.WAIT.equals(currentStatus) || StatusFactory.RETR.equals(currentStatus)) {
-                    master.reloadDestination(transfer);
-                }
+                admissionTargets.put(currentDestinationName, newTarget);
+                renameTargets.put(transfer, newTarget);
             }
+            master.getECpdsBase().withGribAdmission(admissionTargets, () -> {
+                for (final var entry : renameTargets.entrySet()) {
+                    final var transfer = entry.getKey();
+                    final var currentDestination = transfer.getDestination();
+                    final var oldTarget = transfer.getTarget();
+                    final var newTarget = entry.getValue();
+                    transfer.setTarget(newTarget);
+                    final var data = currentDestination.getData();
+                    // What else to do?
+                    if (tmpToDefinitive
+                            && !DESTINATION_INCOMING.getECtransSetup(data).getBoolean(DESTINATION_INCOMING_STANDBY)
+                            && !DESTINATION_SCHEDULER.getECtransSetup(data).getBoolean(DESTINATION_SCHEDULER_STANDBY)
+                            && StatusFactory.HOLD.equals(transfer.getStatusCode())) {
+                        // The file was a temporary file and the new name is not a
+                        // temporary file so we have to process the Aliases and
+                        // queue it!
+                        final var status = StatusFactory.WAIT;
+                        transfer.setStatusCode(status);
+                        transfer.setComment(
+                                "Renamed from " + oldTarget + " to " + newTarget + " and scheduled for no sooner than "
+                                        + Format.formatTime("MMM dd HH:mm:ss", transfer.getScheduledTime().getTime())
+                                        + (isNotEmpty(byAndFrom) ? " " + byAndFrom : ""));
+                        _log.debug("DataTransfer {} renamed from {} to {} and queued", transfer.getId(), oldTarget,
+                                newTarget);
+                    } else {
+                        // It was not a temporary file or the new name is still a
+                        // temporary file or the DataTransfer is not in Standby so
+                        // there is nothing to do!
+                        transfer.setComment("Renamed from " + oldTarget + " to " + newTarget
+                                + (isNotEmpty(byAndFrom) ? " " + byAndFrom : ""));
+                        _log.debug("DataTransfer {} renamed from {} to {}", transfer.getId(), oldTarget, newTarget);
+                    }
+                    dataBase.update(transfer);
+                    master.addTransferHistory(transfer);
+                    final var currentStatus = transfer.getStatusCode();
+                    // If the file is now queued then we might want to reload the
+                    // Destination to flush the cache!
+                    if (StatusFactory.WAIT.equals(currentStatus) || StatusFactory.RETR.equals(currentStatus)) {
+                        master.reloadDestination(transfer);
+                    }
+                }
+            });
         } catch (final DataBaseException e) {
             throw new MasterException("DataBase error");
         }

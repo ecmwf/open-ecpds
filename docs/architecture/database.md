@@ -36,6 +36,40 @@ includes the operational event, storage lifecycle and credential rotation tables
 | `METADATA_VALUE` | Metadata attribute values associated with individual data files. |
 | `PRODUCT_METADATA` | Product descriptions and tips, optionally scoped by product type. |
 
+## Acquired GRIB index generations
+
+These tables support optional [immutable GRIB/index pairs](../use-cases/data-portal.md#acquired-grib-index-generations).
+
+Acquisition SHA-256 is stored as an explicitly tagged content checksum in
+`DATA_FILE.DAF_CHECKSUM`, which also accommodates original and filtered-content
+checksums. Legacy untagged checksums retain their Adler-32 interpretation.
+Snapshot eligibility requires an explicit SHA-256 checksum; an untagged value
+is not treated as SHA-256 based on its length.
+
+| Table | Purpose |
+|---|---|
+| `GRIB_DESTINATION` | Destination index-namespace admission state and an ownership identity that changes when a destination is recreated. |
+| `GRIB_SNAPSHOT_JOB` | Durable, retryable index work for acquired file instances. |
+| `GRIB_SNAPSHOT` | Generation identity, source and definition digests, Mover artifact location, original path, sizes, frozen expiry and publication state. Source and index bytes remain on Mover storage. |
+| `GRIB_SNAPSHOT_HEAD` | Published generation selection for an acquired transfer and file instance. |
+
+Installation-owned triggers coordinate destination activation with transfer
+registration and reject reserved `.index` targets using the database collation.
+Transfer guards consult admission state only for reserved-name inserts or
+destination/target changes into that namespace, not ordinary progress updates.
+Printable ASCII targets outside that namespace bypass the GRIB admission
+queries; other character sets retain database-collation checks.
+The opt-in is `scheduler.gribIndex` in destination Options. Java interprets
+the option and synchronizes the durable admission state in the destination
+write transaction; SQL does not parse the Options text.
+Application runtime reads and updates this schema through named requests; it
+does not create or repair the tables or triggers.
+Index maintenance runs on a 30-second cadence. Discovery advances through
+primary-key pages of at most 512 transfers, and cleanup through at most 128
+job candidates per pass. Discovery and claiming check for enabled destinations
+before examining transfer candidates. Completed jobs do not trigger repeated
+catalogue scans; cleanup still progresses while indexing is disabled.
+
 ## Notification history and delivery
 
 These tables support optional [notification history and replay](../notifications/history.md)

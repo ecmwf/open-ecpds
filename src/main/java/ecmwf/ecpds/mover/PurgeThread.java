@@ -120,6 +120,8 @@ final class PurgeThread extends ConfigurableRunnable {
             }
             final List<String> alreadyProcessed = new ArrayList<>();
             for (final GenericFile dataVolume : volumes) {
+                if (GribFileStore.DIRECTORY.equals(dataVolume.getName()))
+                    continue;
                 final var realPath = dataVolume.getFile().toPath().toRealPath().toString();
                 if (alreadyProcessed.contains(realPath)) {
                     // This volume was already processed!
@@ -135,6 +137,8 @@ final class PurgeThread extends ConfigurableRunnable {
                     continue;
                 }
                 for (final GenericFile arrivedTime : times) {
+                    if (GribFileStore.DIRECTORY.equals(arrivedTime.getName()))
+                        continue;
                     if (force || worthChecking(dataVolume.getName() + "/" + arrivedTime.getName(),
                             arrivedTime.listCount(), arrivedTime.listSize())) {
                         // We can scan this directory!

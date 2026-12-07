@@ -1,0 +1,38 @@
+These unmodified GRIB2 shortName concept files are from ECMWF ecCodes 2.50.2
+(Apache-2.0), https://github.com/ecmwf/eccodes/tree/2.50.2/definitions/grib2.
+LICENSE and NOTICE are included in this directory.
+
+grib1/shortName.def is a generated bounded-profile concept file, not an
+unmodified upstream concept catalogue. Its 209 parameter names are from
+ecCodes 2.50.2 definitions/grib1/2.98.128.table (Apache-2.0), expressed as
+centre=98, table2Version=128 and indicatorOfParameter predicates. It preserves
+the index writer's supported table-128 names without Java mapping constants.
+
+SHA-256:
+836a0edc404c0b4d68ee48cfbe932ac127608c3f8cd841f92da276753992fac5 grib2/shortName.lte33.def
+5608fe23801b7fb956b4fce782f26aae8f368ef327396284aaa96e1393ac97fa grib2/shortName.legacy.def
+2388835ddad4b321e3eba4bb149f2e611f3be14635c105d110776806cb1b308d grib2/localConcepts/ecmf/shortName.lte33.def
+19bb5d2f62c0d0814f29b889dbcb76a65dec481e7e163c6a2fb2bb1083bd9803 grib2/localConcepts/ecmf/shortName.legacy.def
+
+The Java evaluator follows accessor/Concept.cc, action/Concept.cc and griby.y
+from this version: rules are parsed in reverse file order, local rules precede
+master rules, and the last equally specific matching rule wins. Array predicates
+compare full arrays and contribute their length to specificity. A legacy
+concept is consulted only when the primary concept has no match. The writer
+uses this only for its characterized pre-MTG2 pressure, surface, height,
+model-level, potential-temperature and potential-vorticity profiles;
+an undecoded potentially winning predicate causes rejection, not a guess.
+
+Routing is constrained to the ECMWF IFS/AIFS identification and local sections
+already checked by GribIndexWriter. See definitions/grib2/parameters.def,
+section.4.def, MTG2SwitchConcept.def, MTG2SwitchViaTablesVersionConcept.def,
+and accessor/G2ParamConceptFilename.cc in the same version. Unsupported GRIB
+templates, non-characterized product and grid contexts, and post-MTG2 concepts
+are not covered by this evaluator. It does not interpret packed values.
+
+The bounded vertical aliases also follow grib2/marsLevtypeConcept.lte33.def,
+localConcepts/ecmf/marsLevtypeConcept.lte33.def, templates/template.4.horizontal.def
+and accessor/G2Level.cc. For fixed surface 109 the level multiplier assumes
+production status 0, as required by GribIndexWriter; TIGGE status 4/5 differs.
+Model-level products may include section-4 coordinate values; their declared
+count and encoded length are checked, but the values are not interpreted.

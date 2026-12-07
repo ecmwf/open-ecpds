@@ -30,9 +30,12 @@ Notification** disabled are never listed.
    When filters leave no visible products, the matrix shows *No matching records found.* and the marking buttons
    are disabled. The layout buttons switch between side-by-side matrix and notice, matrix only, or notice only.
 3. The **To** pill shows the number of destinations concerned; click it to list them. They are the destinations
-   receiving the selected product/cycle combinations (as in the table at the bottom of `/do/monitoring`), limited to
-   those showing in the monitor unless *Include destinations not showing in the monitor* is on. Their contact emails
-   are de-duplicated and the list is always recomputed by the Monitor when the notice is registered.
+   observed receiving the selected product/cycle combinations within the retained 35-day association window,
+   limited to active destinations showing in the monitor unless
+   *Include destinations not showing in the monitor* is on. Contacts are resolved from current destination metadata,
+   de-duplicated and recomputed when the notice is registered. Inactive and deleted destinations are excluded.
+   Monitoring and the Client API use the same association history and current-address resolver.
+   Recipient snapshots already stored with registered notices are not retroactively rewritten.
 4. Choose a predefined reason or select **Other (enter a reason)** and enter a free-text reason in the adjacent field.
    The reason, ETA and expected delay are added to the message. ETA and expected delay are optional: leave
    **Expected delay** at **-**, or use the ETA clear button, to show **-** instead of an estimate in the mail.

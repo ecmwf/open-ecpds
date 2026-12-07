@@ -53,6 +53,7 @@ import ecmwf.common.version.Version;
 import ecmwf.ecpds.master.DownloadProgress;
 import ecmwf.ecpds.mover.ECaccessTicket;
 import ecmwf.ecpds.mover.FileDescriptorTicket;
+import ecmwf.ecpds.mover.GribFileTicket;
 import ecmwf.ecpds.mover.MoverServer;
 
 /**
@@ -476,6 +477,27 @@ public final class ECproxyPlugin extends SimplePlugin {
                     ectransTicket.setError(message, t);
                     ectransTicket.completed();
                     _log.warn(message, t);
+                }
+            } else if (genericTicket instanceof GribFileTicket gribTicket) {
+                final var socket = getSocket();
+                _setupSOTimeout(socket);
+                gribTicket.toClose(socket);
+                try {
+                    final var out = getOutputStream();
+                    out.write("0".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+                    out.flush();
+                    final var in = gribTicket.getInputStream();
+                    final var plug = new StreamPlugThread(in, out);
+                    plug.toClose(in);
+                    plug.toClose(out);
+                    plug.toClose(new AbstractTicket.CompleteTicket(gribTicket));
+                    setCloseOnExit(false);
+                    setLoop(false);
+                    plug.execute();
+                } catch (final Throwable failure) {
+                    StreamPlugThread.closeQuietly(socket);
+                    gribTicket.setError("Processing GRIB ticket", failure);
+                    gribTicket.completed();
                 }
             } else if (genericTicket instanceof FileDescriptorTicket) {
                 ThreadService.setCookieIfNotAlreadySet("FileDescriptorTicket-" + ticket);

@@ -28,6 +28,12 @@ package ecmwf.common.database;
  * @since 2024-07-01
  */
 public class BrokerFactoryHibernate implements BrokerFactory {
+    private Broker.Lifecycle lifecycle;
+
+    @Override
+    public void setLifecycle(final Broker.Lifecycle lifecycle) {
+        this.lifecycle = lifecycle;
+    }
 
     /**
      * {@inheritDoc}
@@ -47,6 +53,6 @@ public class BrokerFactoryHibernate implements BrokerFactory {
      */
     @Override
     public Broker getBroker() throws BrokerException {
-        return new BrokerHibernate();
+        return new BrokerHibernate(HibernateSessionFactory.getSessionFactory(), lifecycle);
     }
 }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package ecmwf.fdb;
 
+import ecmwf.common.grib.GribException;
+import ecmwf.common.grib.GribReader;
 import ecmwf.fdb.internal.Connection;
 import ecmwf.fdb.internal.Frame;
 import ecmwf.fdb.internal.Location;
@@ -586,7 +588,7 @@ public final class FdbClient implements AutoCloseable {
         List<Key> keys = new ArrayList<>(messages.size());
         Set<List<String>> identities = new HashSet<>();
         for (var message : messages) {
-            Key key = schema.canonicalize(message.metadata());
+            Key key = schema.canonicalize(new Key(message.metadata()));
             Schema.Parts parts = prepareArchive(schema, key, message.bytes()).parts();
             List<String> identity = List.of(String.join(":", parts.database().values().values()),
                     String.join(":", parts.index().values().values()),
@@ -616,7 +618,7 @@ public final class FdbClient implements AutoCloseable {
         GribReader reader = new GribReader(input);
         long count = 0;
         List<GribReader.Message> messages;
-        while ((messages = reader.nextBatch()) != null) {
+        while ((messages = nextArchiveBatch(reader)) != null) {
             prepareArchiveRecords(schema, messages);
             count += messages.size();
         }
@@ -635,7 +637,7 @@ public final class FdbClient implements AutoCloseable {
         try {
             GribReader reader = new GribReader(input);
             List<GribReader.Message> messages;
-            while ((messages = reader.nextBatch()) != null) {
+            while ((messages = nextArchiveBatch(reader)) != null) {
                 List<Key> keys = prepareArchiveRecords(schema, messages);
                 for (int i = 0; i < messages.size(); i++) {
                     archive(keys.get(i), messages.get(i).bytes());
@@ -649,6 +651,18 @@ public final class FdbClient implements AutoCloseable {
                         "GRIB stream failed after fields were sent; reconcile before retrying", ex);
             }
             throw archiveFailure == null ? ex : archiveFailure;
+        }
+    }
+
+    private static List<GribReader.Message> nextArchiveBatch(GribReader reader) throws IOException {
+        try {
+            return reader.nextBatch();
+        } catch (GribException ex) {
+            FdbException.Kind kind = switch (ex.kind()) {
+            case VALIDATION -> FdbException.Kind.VALIDATION;
+            case UNSUPPORTED -> FdbException.Kind.UNSUPPORTED;
+            };
+            throw new FdbException(kind, ex.getMessage(), ex);
         }
     }
 

@@ -1,0 +1,1048 @@
+# SPDX-License-Identifier: Apache-2.0
+# ECMWF GRIB1 table 128 short names, generated from ecCodes 2.50.2 grib1/2.98.128.table.
+# Bounded index profile, not the full ecCodes GRIB1 concept catalogue.
+'strf' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 1 ;
+}
+'vp' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 2 ;
+}
+'pt' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 3 ;
+}
+'eqpt' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 4 ;
+}
+'sept' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 5 ;
+}
+'ssfr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 6 ;
+}
+'scfr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 7 ;
+}
+'sro' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 8 ;
+}
+'ssro' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 9 ;
+}
+'ws' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 10 ;
+}
+'udvw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 11 ;
+}
+'vdvw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 12 ;
+}
+'urtw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 13 ;
+}
+'vrtw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 14 ;
+}
+'aluvp' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 15 ;
+}
+'aluvd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 16 ;
+}
+'alnip' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 17 ;
+}
+'alnid' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 18 ;
+}
+'uvcs' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 19 ;
+}
+'parcs' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 20 ;
+}
+'uctp' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 21 ;
+}
+'ucln' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 22 ;
+}
+'ucdv' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 23 ;
+}
+'cl' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 26 ;
+}
+'cvl' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 27 ;
+}
+'cvh' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 28 ;
+}
+'tvl' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 29 ;
+}
+'tvh' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 30 ;
+}
+'ci' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 31 ;
+}
+'asn' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 32 ;
+}
+'rsn' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 33 ;
+}
+'sst' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 34 ;
+}
+'istl1' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 35 ;
+}
+'istl2' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 36 ;
+}
+'istl3' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 37 ;
+}
+'istl4' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 38 ;
+}
+'swvl1' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 39 ;
+}
+'swvl2' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 40 ;
+}
+'swvl3' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 41 ;
+}
+'swvl4' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 42 ;
+}
+'slt' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 43 ;
+}
+'es' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 44 ;
+}
+'smlt' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 45 ;
+}
+'sdur' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 46 ;
+}
+'dsrp' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 47 ;
+}
+'magss' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 48 ;
+}
+'10fg' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 49 ;
+}
+'lspf' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 50 ;
+}
+'mx2t24' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 51 ;
+}
+'mn2t24' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 52 ;
+}
+'mont' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 53 ;
+}
+'pres' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 54 ;
+}
+'mean2t24' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 55 ;
+}
+'mn2d24' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 56 ;
+}
+'uvb' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 57 ;
+}
+'par' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 58 ;
+}
+'cape' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 59 ;
+}
+'pv' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 60 ;
+}
+'obct' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 62 ;
+}
+'stsktd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 63 ;
+}
+'ftsktd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 64 ;
+}
+'sktd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 65 ;
+}
+'lai_lv' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 66 ;
+}
+'lai_hv' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 67 ;
+}
+'msr_lv' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 68 ;
+}
+'msr_hv' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 69 ;
+}
+'bc_lv' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 70 ;
+}
+'bc_hv' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 71 ;
+}
+'issrd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 72 ;
+}
+'istrd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 73 ;
+}
+'sdfor' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 74 ;
+}
+'crwc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 75 ;
+}
+'cswc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 76 ;
+}
+'etadot' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 77 ;
+}
+'tclw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 78 ;
+}
+'tciw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 79 ;
+}
+'mx2t6' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 121 ;
+}
+'mn2t6' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 122 ;
+}
+'10fg6' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 123 ;
+}
+'emis' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 124 ;
+}
+'vite' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 125 ;
+}
+'at' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 127 ;
+}
+'bv' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 128 ;
+}
+'z' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 129 ;
+}
+'t' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 130 ;
+}
+'u' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 131 ;
+}
+'v' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 132 ;
+}
+'q' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 133 ;
+}
+'sp' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 134 ;
+}
+'w' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 135 ;
+}
+'tcw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 136 ;
+}
+'tcwv' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 137 ;
+}
+'vo' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 138 ;
+}
+'stl1' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 139 ;
+}
+'swl1' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 140 ;
+}
+'sd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 141 ;
+}
+'lsp' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 142 ;
+}
+'cp' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 143 ;
+}
+'sf' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 144 ;
+}
+'bld' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 145 ;
+}
+'sshf' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 146 ;
+}
+'slhf' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 147 ;
+}
+'chnk' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 148 ;
+}
+'snr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 149 ;
+}
+'tnr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 150 ;
+}
+'msl' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 151 ;
+}
+'lnsp' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 152 ;
+}
+'swhr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 153 ;
+}
+'lwhr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 154 ;
+}
+'d' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 155 ;
+}
+'gh' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 156 ;
+}
+'r' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 157 ;
+}
+'tsp' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 158 ;
+}
+'blh' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 159 ;
+}
+'sdor' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 160 ;
+}
+'isor' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 161 ;
+}
+'anor' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 162 ;
+}
+'slor' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 163 ;
+}
+'tcc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 164 ;
+}
+'10u' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 165 ;
+}
+'10v' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 166 ;
+}
+'2t' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 167 ;
+}
+'2d' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 168 ;
+}
+'ssrd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 169 ;
+}
+'stl2' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 170 ;
+}
+'swl2' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 171 ;
+}
+'lsm' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 172 ;
+}
+'sr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 173 ;
+}
+'al' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 174 ;
+}
+'strd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 175 ;
+}
+'ssr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 176 ;
+}
+'str' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 177 ;
+}
+'tsr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 178 ;
+}
+'ttr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 179 ;
+}
+'ewss' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 180 ;
+}
+'nsss' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 181 ;
+}
+'e' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 182 ;
+}
+'stl3' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 183 ;
+}
+'swl3' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 184 ;
+}
+'ccc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 185 ;
+}
+'lcc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 186 ;
+}
+'mcc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 187 ;
+}
+'hcc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 188 ;
+}
+'sund' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 189 ;
+}
+'ewov' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 190 ;
+}
+'nsov' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 191 ;
+}
+'nwov' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 192 ;
+}
+'neov' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 193 ;
+}
+'btmp' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 194 ;
+}
+'lgws' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 195 ;
+}
+'mgws' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 196 ;
+}
+'gwd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 197 ;
+}
+'src' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 198 ;
+}
+'veg' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 199 ;
+}
+'vso' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 200 ;
+}
+'mx2t' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 201 ;
+}
+'mn2t' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 202 ;
+}
+'o3' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 203 ;
+}
+'paw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 204 ;
+}
+'ro' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 205 ;
+}
+'tco3' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 206 ;
+}
+'10si' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 207 ;
+}
+'tsrc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 208 ;
+}
+'ttrc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 209 ;
+}
+'ssrc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 210 ;
+}
+'strc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 211 ;
+}
+'tisr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 212 ;
+}
+'vimd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 213 ;
+}
+'dhr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 214 ;
+}
+'dhvd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 215 ;
+}
+'dhcc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 216 ;
+}
+'dhlc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 217 ;
+}
+'vdzw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 218 ;
+}
+'vdmw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 219 ;
+}
+'ewgd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 220 ;
+}
+'nsgd' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 221 ;
+}
+'ctzw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 222 ;
+}
+'ctmw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 223 ;
+}
+'vdh' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 224 ;
+}
+'htcc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 225 ;
+}
+'htlc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 226 ;
+}
+'crnh' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 227 ;
+}
+'tp' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 228 ;
+}
+'iews' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 229 ;
+}
+'inss' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 230 ;
+}
+'ishf' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 231 ;
+}
+'ie' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 232 ;
+}
+'asq' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 233 ;
+}
+'lsrh' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 234 ;
+}
+'skt' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 235 ;
+}
+'stl4' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 236 ;
+}
+'swl4' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 237 ;
+}
+'tsn' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 238 ;
+}
+'csf' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 239 ;
+}
+'lsf' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 240 ;
+}
+'acf' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 241 ;
+}
+'alw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 242 ;
+}
+'fal' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 243 ;
+}
+'fsr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 244 ;
+}
+'flsr' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 245 ;
+}
+'clwc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 246 ;
+}
+'ciwc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 247 ;
+}
+'cc' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 248 ;
+}
+'aiw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 249 ;
+}
+'ice' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 250 ;
+}
+'atte' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 251 ;
+}
+'athe' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 252 ;
+}
+'atze' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 253 ;
+}
+'atmw' = {
+ centre = 98 ;
+ table2Version = 128 ;
+ indicatorOfParameter = 254 ;
+}

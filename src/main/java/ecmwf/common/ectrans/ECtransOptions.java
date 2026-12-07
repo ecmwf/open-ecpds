@@ -192,6 +192,7 @@ public enum ECtransOptions implements ECtransOptionDefinition {
 
     /** The destination scheduler reset queue on change. */
     DESTINATION_SCHEDULER_RESET_QUEUE_ON_CHANGE("resetQueueOnChange", Boolean.class, true),
+    DESTINATION_SCHEDULER_GRIB_INDEX("gribIndex", Boolean.class, false),
 
     /** The destination scheduler master to notify on done. */
     DESTINATION_SCHEDULER_MASTER_TO_NOTIFY_ON_DONE("masterToNotifyOnDone", String.class, STRING_NONE),

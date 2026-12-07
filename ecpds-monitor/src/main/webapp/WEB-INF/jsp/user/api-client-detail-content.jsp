@@ -177,7 +177,7 @@ $(function() {
       'getDestinationMetaFields','getDestinationMetaValuesByDestination','setDestinationMetaValues',
       'incomingUserAdd','incomingUserAdd2','incomingUserList','incomingUserDel',
       'incomingAssociationAdd','incomingAssociationDel','incomingAssociationList',
-      'incomingCategoryAdd','updateHostOption','monitoringSummaryList','showSensitiveInfo',
+      'incomingCategoryAdd','updateHostOption','monitoringSummaryList','monitoringContactsList','showSensitiveInfo',
       'webUserAdd','webUserAdd2','webUserList','webUserDel'
     ];
 
@@ -411,6 +411,7 @@ $(function() {
           </div>
           <div class="d-flex flex-column gap-1 ps-1">
             <div class="form-check mb-0"><input class="form-check-input api-perm-chk" type="checkbox" id="apc-monitoringSummaryList" data-group="monitoring" value="monitoringSummaryList"><label class="form-check-label small font-monospace" for="apc-monitoringSummaryList">monitoringSummaryList</label></div>
+            <div class="form-check mb-0"><input class="form-check-input api-perm-chk" type="checkbox" id="apc-monitoringContactsList" data-group="monitoring" value="monitoringContactsList"><label class="form-check-label small font-monospace" for="apc-monitoringContactsList">monitoringContactsList</label></div>
           </div>
         </div>
 

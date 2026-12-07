@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-package ecmwf.fdb;
+package ecmwf.common.grib;
 
-import ecmwf.fdb.internal.Frame;
-import ecmwf.fdb.internal.GribMetadata;
+import ecmwf.common.grib.internal.GribMetadata;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /** Bounded GRIB1/2 framing and characterized ECMWF metadata, without unpacking values. */
 public final class GribReader {
-    public record Message(Key metadata, byte[] bytes) {
+    public static final int MAX_MESSAGE_SIZE = 32 * 1024 * 1024;
+
+    public record Message(Map<String, String> metadata, byte[] bytes) {
         public Message {
-            Objects.requireNonNull(metadata);
+            metadata = Collections.unmodifiableMap(new LinkedHashMap<>(metadata));
             bytes = bytes.clone();
         }
 
@@ -46,7 +50,7 @@ public final class GribReader {
 
     /**
      * Returns the validated fields from one physical message, or null at EOF. A split batch contains at most 256 fields
-     * and at most {@link Frame#MAX_PAYLOAD} reconstructed bytes in total. Archive callers must validate
+     * and at most {@link #MAX_MESSAGE_SIZE} reconstructed bytes in total. Archive callers must validate
      * schema-normalized keys for the whole batch before sending any field. If mixed with {@link #next()}, returns the
      * remaining fields from its current physical message before reading another.
      */
@@ -89,9 +93,9 @@ public final class GribReader {
             exact(header, 8, 8);
             length = java.nio.ByteBuffer.wrap(header, 8, 8).getLong();
         } else {
-            throw new FdbException(FdbException.Kind.UNSUPPORTED, "Only GRIB editions 1 and 2 are supported");
+            throw new GribException(GribException.Kind.UNSUPPORTED, "Only GRIB editions 1 and 2 are supported");
         }
-        if (length < headerLength + 4 || length > Frame.MAX_PAYLOAD) {
+        if (length < headerLength + 4 || length > MAX_MESSAGE_SIZE) {
             throw invalid("GRIB message length is outside the bounded archive limit");
         }
         byte[] bytes = Arrays.copyOf(header, (int) length);
@@ -115,7 +119,7 @@ public final class GribReader {
         if ((flags & 64) != 0)
             readSection(prefix, 6);
 
-        if (prefix.size() > Frame.MAX_PAYLOAD - 7)
+        if (prefix.size() > MAX_MESSAGE_SIZE - 7)
             throw invalid("GRIB message length is outside the bounded archive limit");
         byte[] section4Length = new byte[3];
         exact(section4Length, 0, section4Length.length);
@@ -125,7 +129,7 @@ public final class GribReader {
         int section4Offset = prefix.size() - section4Length.length;
         long messageLength = encodedSection4Length < 120 ? (encodedLength & 0x7fffffL) * 120 - encodedSection4Length + 4
                 : encodedLength;
-        if (messageLength < prefix.size() + 4 || messageLength > Frame.MAX_PAYLOAD) {
+        if (messageLength < prefix.size() + 4 || messageLength > MAX_MESSAGE_SIZE) {
             throw invalid("GRIB message length is outside the bounded archive limit");
         }
         long actualSection4Length = messageLength - section4Offset - 4;
@@ -145,13 +149,13 @@ public final class GribReader {
     }
 
     private byte[] readSection(ByteArrayOutputStream prefix, int minimum) throws IOException {
-        if (prefix.size() > Frame.MAX_PAYLOAD - 7)
+        if (prefix.size() > MAX_MESSAGE_SIZE - 7)
             throw invalid("GRIB message length is outside the bounded archive limit");
         byte[] header = new byte[3];
         exact(header, 0, header.length);
         int length = (Byte.toUnsignedInt(header[0]) << 16) | (Byte.toUnsignedInt(header[1]) << 8)
                 | Byte.toUnsignedInt(header[2]);
-        if (length < minimum || length > Frame.MAX_PAYLOAD - prefix.size() - 4)
+        if (length < minimum || length > MAX_MESSAGE_SIZE - prefix.size() - 4)
             throw invalid("Invalid GRIB1 section length");
         byte[] section = new byte[length];
         System.arraycopy(header, 0, section, 0, header.length);
@@ -165,7 +169,7 @@ public final class GribReader {
             throw invalid("Truncated GRIB message");
     }
 
-    private static FdbException invalid(String message) {
-        return new FdbException(FdbException.Kind.VALIDATION, message);
+    private static GribException invalid(String message) {
+        return new GribException(GribException.Kind.VALIDATION, message);
     }
 }

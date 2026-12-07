@@ -14,6 +14,13 @@ all-cycles pages (and across products on the all-products summary). The entire
 **Email Notifications** card, including both sets of buttons, is shown only when
 explicit contact email addresses are available for the current product/cycle scope.
 Registering and tracking notices remains a separate workflow.
+Product contacts retain observed product/cycle-to-destination associations for
+35 days, resolving the current metadata addresses of active destinations rather
+than retaining old email addresses. Inactive and deleted destinations are
+excluded. The default contact list includes active destinations whether or not
+they show in monitoring. It describes observed receivers, not configured
+subscriptions. The [Client API](../rest-api.md#get-v1monitoringcontacts) exposes
+the same mapping, with an optional monitored-only filter.
 **Register Delay Notice** opens the matrix filtered to that product and, when specified,
 that cycle, without applying saved model or generation-timing filters. The **Cycle**
 selector can restore all cycles; row selection and bulk actions respect the visible cycle.

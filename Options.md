@@ -1498,6 +1498,9 @@ When a file is pushed to this destination, this option allows modification of va
 ### scheduler.forceStop
 If the "failOnDestinationNotFound" option is enabled in the "ECpdsPlugin" of the master (ecmwf.properties files), this setting allows any data transfer request submitted to this destination to be forcibly set to the STOP status.
 
+### scheduler.gribIndex
+Publish immutable GRIB source and index snapshots for authorized HTTP clients. Disabled by default. Use a static yes/no or true/false destination option; scripts, placeholders and global defaults cannot activate it. Enabling reserves all target names ending in .index, including dated and case-insensitive variants, and fails if any existing transfer (even deleted) uses that namespace or registration is in progress. Only successfully acquired .grib and .grib2 files with a verified acquisition SHA256 are eligible; an index appears only after successful snapshot publication. Existing transfers are never adopted as generated indexes. Disabling stops new snapshots without discarding ownership reservations; re-enabling checks collisions again.
+
 ### scheduler.lifetime
 This option allows for changing the lifetime of any data transfer request submitted to this destination. When a data transfer has exceeded its designated lifetime, it is marked as expired and becomes unavailable for dissemination or download.
 

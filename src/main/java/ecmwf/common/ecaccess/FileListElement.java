@@ -71,6 +71,24 @@ public final class FileListElement implements Serializable, Cloneable {
     private String target;
     private Long dataFileId;
     private Integer fileInstance;
+    private Integer snapshotFileInstance;
+    private Long transferTimeBase;
+
+    public Long getTransferTimeBase() {
+        return transferTimeBase;
+    }
+
+    public void setTransferTimeBase(final Long value) {
+        transferTimeBase = value;
+    }
+
+    public Integer getSnapshotFileInstance() {
+        return snapshotFileInstance;
+    }
+
+    public void setSnapshotFileInstance(final Integer value) {
+        snapshotFileInstance = value;
+    }
 
     public void setFileVersion(final String destination, final String target, final long dataFileId,
             final int fileInstance, final String etag) {

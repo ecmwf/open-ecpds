@@ -191,7 +191,13 @@
     </div>
     </a><% } %>
 
-    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/purge")) { %><div class="col-12 w-100"><hr/><span class="small text-danger">Destructive action</span></div><a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/purge")%>">
+</div>
+    <% if (!_adminBase.isEmpty() && ecmwf.ecpds.master.plugin.http.spring.MonitorNavigation.canAccess(_adminUser, request.getServerName(), _adminBase + "/purge")) { %>
+<h6 class="text-muted fw-semibold mb-2 mt-4 d-flex align-items-center gap-2">
+    <i class="bi bi-exclamation-triangle text-danger"></i> Destructive action
+</h6>
+<div class="row row-cols-1 row-cols-md-2 g-3">
+    <a href="<%=org.springframework.web.util.HtmlUtils.htmlEscape(request.getContextPath() + _adminBase + "/purge")%>">
     <div class="col">
     <div class="admin-tool border border-danger-subtle h-100 p-3 d-flex align-items-start gap-3">
         <i class="bi bi-trash3-fill text-danger flex-shrink-0" style="font-size:1.6rem; margin-top:0.1rem;"></i>
@@ -204,9 +210,9 @@
         </div>
     </div>
     </div>
-    </a><% } %>
-
+    </a>
 </div>
+    <% } %>
 </section>
 <% } %>
 <% if ((_selectedCategory == null || _selectedCategory == ecmwf.ecpds.master.plugin.http.spring.AdminNavigation.Category.CONFIGURATION)

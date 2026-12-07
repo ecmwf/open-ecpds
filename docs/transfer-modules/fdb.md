@@ -13,6 +13,22 @@ The Java temporary directory must be a trusted, non-symlink Unix directory
 supporting POSIX permissions and secure directory streams. It must not be
 writable by other users without the sticky bit.
 
+Automatic GRIB metadata extraction uses the independent `ecmwf.common.grib`
+API. Its [definition overrides](../use-cases/data-portal.md#grib-definition-overrides)
+also apply to FDB archive preflight and reading; validate custom labels against
+the target FDB schema before use. Destination index generation is independent
+of this module: the storage Mover attempts inline indexing with bounded
+streaming and a parser-wait budget, retains the immutable source via a
+same-volume hardlink and its
+index sidecar in private `.grib-index` storage through expiry, and supports
+local background preparation for eligible existing files and recovery. It
+requires local POSIX same-volume hardlinks; otherwise index publication fails
+without failing the ordinary acquisition. The
+Master stores metadata and jobs only; portal ranges
+stream directly from the owning Mover over a ticketed data channel. If that
+Mover or the same immutable artifact is unavailable, access fails closed
+rather than substituting a replica or another generation.
+
 This client connects to a remote FDB server and its advertised stores; it does
 not load a filesystem-backed FDB configuration or connect to MARS servers.
 The remote protocol has no
@@ -137,18 +153,52 @@ server's fields. These metadata values support literal scalars and lists, not
 additional range or scientific-processing syntax. The client does not perform
 interpolation or regridding.
 
-For an additional completeness check, set `fdb.expectedKeys` to a JSON array
-of complete canonical field-key objects. Every key and value must be a string,
-and each object must contain all field keywords returned by the server.
-The observed keys must match the configured set exactly, without duplicates.
-The same set applies to every selection on the Host; an empty option disables
-the check. Each expected-key array accepts up to 10,000 entries.
-The required keys and values depend on the FDB schema and data.
-For example, the following uses schematic keys, not a complete field key:
+### Optional completeness checks
+
+The **Directory** selection tells FDB **which fields to retrieve**.
+`fdb.expectedKeys` independently specifies **which complete field keys must be
+present in the result**. It does not select fields or change the request.
+For ordinary acquisition, leave this property unset unless you know the exact
+field set required by the product.
+
+Without an expected-key check, available fields can be acquired even when other
+requested fields are missing; an empty listing produces no file. With the check,
+missing, additional or duplicate field keys cause a failure instead of an accepted
+incomplete result. Define the expected set from the product's requirements, not
+from whatever fields happen to be returned: deriving it from those results would
+not detect missing fields.
+
+For example, suppose your product requires IFS Open Data surface
+2-metre-temperature fields at **both steps 0 and 6** from the
+2026-12-05 00 UTC cycle. Put this **single line** in the Host's **Directory**:
+
+```text
+class=od,expver=0001,stream=oper,date=20261205,time=0000,domain=g,type=fc,levtype=sfc,step=0/6,param=167
+```
+
+This requests both forecast steps as one acquisition. To require exactly those
+two fields, set this Host property alongside your connection and staging settings:
 
 ```properties
-fdb.expectedKeys="[{"class":"od","param":"130"}]"
+fdb.expectedKeys = "[{"class":"od","expver":"0001","stream":"oper","date":"20261205","time":"0000","domain":"g","type":"fc","levtype":"sfc","step":"0","param":"167"},{"class":"od","expver":"0001","stream":"oper","date":"20261205","time":"0000","domain":"g","type":"fc","levtype":"sfc","step":"6","param":"167"}]"
 ```
+
+If only step 0 is available, the check rejects the one-field result because
+step 6 is missing. If both are available exactly once, the result passes the
+check and the acquired GRIB file contains both fields. The Directory describes
+the selection using `step=0/6`; the JSON enumerates the two required complete
+keys rather than repeating that selection syntax.
+
+Use a cycle actually archived in your FDB and update the date in the Directory
+and **both** expected keys. Each JSON object must contain every field keyword
+returned by the server; all keys and values must be strings in their canonical
+form, including `expver="0001"` and `time="0000"` in this example. Adapt the
+complete keys to your server's schema and data, not just the filter keywords.
+
+The same expected set applies to every selection on the Host; an unset or empty
+`fdb.expectedKeys` disables the Host-wide check. Each expected-key array accepts
+up to 10,000 entries. Per-selection requirements can still enable a check, as
+described below.
 
 Use literal JSON structural quotes inside the Host property; escape quotes and
 backslashes within JSON string values using normal JSON escaping.
@@ -158,11 +208,21 @@ For different completeness requirements on the same Host, use
 text, or a named selection such as `@cycle`, to its array of expected keys.
 An entry overrides `fdb.expectedKeys` for that selection; selections without an
 entry retain the Host-wide setting. Arrays must be nonempty and contain complete
-canonical string-valued keys, just as for `fdb.expectedKeys`. For example,
-using schematic keys:
+canonical string-valued keys, just as for `fdb.expectedKeys`. To acquire steps
+0 and 6 separately, configure the named selections and their complete expected
+keys together:
 
 ```properties
-fdb.expectedKeysBySelection = "{"@cycle":[{"class":"ea","param":"167"}],"@wind":[{"class":"ea","param":"165"}]}"
+fdb.requests = "{"step0":"class=od,expver=0001,stream=oper,date=20261205,time=0000,domain=g,type=fc,levtype=sfc,step=0,param=167","step6":"class=od,expver=0001,stream=oper,date=20261205,time=0000,domain=g,type=fc,levtype=sfc,step=6,param=167"}"
+fdb.expectedKeysBySelection = "{"@step0":[{"class":"od","expver":"0001","stream":"oper","date":"20261205","time":"0000","domain":"g","type":"fc","levtype":"sfc","step":"0","param":"167"}],"@step6":[{"class":"od","expver":"0001","stream":"oper","date":"20261205","time":"0000","domain":"g","type":"fc","levtype":"sfc","step":"6","param":"167"}]}"
+```
+
+Set **Directory** to these two lines, and update every date when selecting
+another archived cycle:
+
+```text
+@step0
+@step6
 ```
 
 ### Long and named selections
@@ -230,7 +290,8 @@ only when their coverage and output semantics are understood.
 
 GET and SIZE accept FDB selection text without a `retrieve,` verb.
 SIZE sums returned field lengths.
-Without `fdb.expectedKeys`, neither SIZE nor GET checks an expected field set.
+Without a Host-wide or per-selection expected-key requirement, neither SIZE nor
+GET checks an expected field set.
 Empty selections return zero bytes unless they fail an expected-key check.
 Resume and file manipulation operations are unsupported.
 

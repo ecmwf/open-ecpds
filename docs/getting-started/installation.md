@@ -76,6 +76,26 @@ local test credentials without overwriting an existing file.
 
 `make rm-dev` removes a running or stopped dev container and its local image.
 Application cleanup with `make clean` leaves dev images untouched.
+It permanently deletes application runtime data and the selected development
+Compose project's named volumes, including FDB archives and **OpenBao vault
+contents and secrets**. Stop IDE JVMs first and back up anything you need.
+Configuration, TLS identities, saved development credentials and unrelated
+volumes are preserved; external volumes cause cleanup to abort. OpenBao must
+be initialized, unsealed and bootstrapped again after its vault is deleted.
+
+`make start-backend` builds or starts all local backend dependencies: the
+database, OpenTelemetry Collector, OpenBao, Hawtio and FDB. Individual
+`start-db`, `start-otel`, `start-openbao`, `start-hawtio` and `start-fdb` targets
+remain available. `make stop-backend` stops all five while preserving persistent
+data; it does not stop application JVMs running in your IDE.
+
+From `run/bin/ecpds`, `make up` starts every Compose service, including OpenBao,
+OpenTelemetry and FDB, using available service images. It prepares credentials
+and OpenBao TLS material without replacing existing identities. `make up svc=fdb`
+and other explicit selections remain scoped. Status, logs, configuration and
+shutdown commands include all service profiles. Runtime `make clean` performs
+the same permanent service-data reset as root `make clean`, without deleting
+images or build outputs.
 
 Public GHCR images can be pulled without authentication. For a private package,
 log in on the host with `docker login ghcr.io` using a token with `read:packages`
@@ -279,7 +299,7 @@ an option is omitted.
 
 ## Optional local OpenTelemetry Collector
 
-The development Compose files also provide an opt-in `otel` service for testing
+The development Compose files also provide an `otel` service for testing
 operational events, traces and metrics. From the repository root, on the host
 or inside the development container with access to Docker/Podman:
 
@@ -291,8 +311,8 @@ make stop-otel
 
 No OpenECPDS image build is needed. The Collector accepts OTLP HTTP/protobuf
 on the Docker host at `http://127.0.0.1:4318` and prints decoded telemetry to
-container logs. It is not started by ordinary `make up`, `make start-db` or
-`make start-backend`. Start it explicitly with `make start-otel`.
+container logs. It is started by `make start-otel`, `make start-backend` or
+default `make up` in `run/bin/ecpds`, but not by `make start-db`.
 
 This is a diagnostic sink, not durable storage: acknowledgements allow the
 Master to remove delivered journal rows, and removing the container discards

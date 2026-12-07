@@ -550,14 +550,15 @@ public final class MoverProvider extends NativeAuthenticationProvider {
                 }
             }
         }
-        return new UserDataSpace(incomingProfile, sessionToken, from, profile, host, closeable);
+        return new UserDataSpace(incomingProfile, sessionToken, from, profile, host, closeable,
+                password == null || !password.startsWith(PORTAL_SESSION_PREFIX));
     }
 
     public UserSession getSignedS3Session(final String host, final String user, final Closeable closeable)
             throws Exception {
         final var from = "Using s3 on DataMover=" + _mover.getRoot() + " from " + user + "@" + host;
         final var profile = _mover.getMasterInterface().getSignedS3Profile(user, from);
-        return new UserDataSpace(profile, UUID.randomUUID().toString(), from, "s3", host, closeable);
+        return new UserDataSpace(profile, UUID.randomUUID().toString(), from, "s3", host, closeable, true);
     }
 
     /**
@@ -712,6 +713,7 @@ public final class MoverProvider extends NativeAuthenticationProvider {
 
         /** The _closeable. */
         private final Closeable _closeable;
+        private final java.util.concurrent.atomic.AtomicBoolean ownsConnectionReservation;
 
         /** The _profile. */
         private final IncomingProfile _profile;
@@ -777,8 +779,10 @@ public final class MoverProvider extends NativeAuthenticationProvider {
          *             the exception
          */
         UserDataSpace(final IncomingProfile profile, final String sessionToken, final String from,
-                final String protocol, final String host, final Closeable closeable) throws Exception {
+                final String protocol, final String host, final Closeable closeable, final boolean reserved)
+                throws Exception {
             super(profile.getIncomingUser().getId(), sessionToken);
+            ownsConnectionReservation = new java.util.concurrent.atomic.AtomicBoolean(reserved);
             _id = _mover.getRoot() + "_" + this.hashCode();
             _profile = profile;
             _from = from;
@@ -808,10 +812,12 @@ public final class MoverProvider extends NativeAuthenticationProvider {
         public void close(final boolean remove) {
             _log.debug("Closing DataSpace");
             _remove(this);
-            try {
-                _mover.getMasterProxy().releaseConnectionSlot(getUser());
-            } catch (final Throwable t) {
-                _log.warn("releaseConnectionSlot for {}", getUser(), t);
+            if (ownsConnectionReservation.compareAndSet(true, false)) {
+                try {
+                    _mover.getMasterProxy().releaseConnectionSlot(getUser());
+                } catch (final Throwable t) {
+                    _log.warn("releaseConnectionSlot for {}", getUser(), t);
+                }
             }
         }
 
@@ -1219,6 +1225,23 @@ public final class MoverProvider extends NativeAuthenticationProvider {
                     throw new EccmdException(e.getMessage());
                 }
             });
+        }
+
+        @Override
+        public void checkGribSnapshotPermission(final String source,
+                final ecmwf.common.database.GribSnapshotStore.Generation generation)
+                throws EccmdException, IOException {
+            final var url = new FtpURL(_defaultDestination, source);
+            if (generation == null || url.getType() != FtpURL.TYPE_BY_DATA || url.countTokens() < 2) {
+                throw new EccmdException("Permission denied for GRIB snapshot");
+            }
+            final var destination = _checkDestination(url.nextElement());
+            final var requestedPath = url.nextElements();
+            if (!destination.getName().equals(generation.owner().destination())
+                    || !Format.normalizePath(requestedPath).equals(Format.normalizePath(generation.path()))) {
+                throw new EccmdException("Permission denied for GRIB snapshot");
+            }
+            _profile.checkPermission("get", source);
         }
 
         @Override
@@ -1770,6 +1793,8 @@ public final class MoverProvider extends NativeAuthenticationProvider {
                     element.setFileVersion(fle.getDestination(), fle.getTarget(), fle.getDataFileId(),
                             fle.getFileInstance(), fle.getETag());
                 }
+                element.setTransferTimeBase(fle.getTransferTimeBase());
+                element.setSnapshotFileInstance(fle.getSnapshotFileInstance());
                 // If the name is given by its DataTransferId then lets replace it by its real
                 // name returned from the Master Server
                 element.setName(_getDestinationRootDir(_destination) + "/"

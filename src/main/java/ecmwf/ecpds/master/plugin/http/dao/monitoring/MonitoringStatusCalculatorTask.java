@@ -32,7 +32,6 @@ package ecmwf.ecpds.master.plugin.http.dao.monitoring;
 
 import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 
 import javax.management.timer.Timer;
@@ -91,10 +90,8 @@ public class MonitoringStatusCalculatorTask extends MBeanScheduler {
             final var start = System.currentTimeMillis();
             log.info("Started calculating Monitoring Status");
             fillProductStatii();
-            final var contactsPerDestinations = fillDestinationStatii();
-            if (!contactsPerDestinations.isEmpty()) {
-                MonitoringRequest.refreshContactsList(contactsPerDestinations);
-            }
+            fillDestinationStatii();
+            MonitoringRequest.refreshContactsList();
             log.info("Finished calculating Monitoring Status. Time taken: "
                     + (System.currentTimeMillis() - start) / 1000 + " seconds.");
         } catch (final Exception e) {
@@ -104,18 +101,10 @@ public class MonitoringStatusCalculatorTask extends MBeanScheduler {
     }
 
     /**
-     * Fill data in the DestinationStatus cache and return the contacts per destinations!
-     *
-     * @return the hash map
+     * Fill data in the DestinationStatus cache.
      */
-    private static final HashMap<String, String> fillDestinationStatii() {
-        final var contactsPerDestinations = new HashMap<String, String>();
+    private static final void fillDestinationStatii() {
         try {
-            try {
-                contactsPerDestinations.putAll(MasterManager.getMI().getContacts());
-            } catch (final Throwable t) {
-                log.warn("Couldn't get contacts per Destinations", t);
-            }
             for (final Destination destination : DestinationHome.findAll()) {
                 final var ds = destination.getMonitoringStatus();
                 ds.setCalculationDate(new Date());
@@ -157,7 +146,6 @@ public class MonitoringStatusCalculatorTask extends MBeanScheduler {
         } catch (final TransferException e) {
             log.warn("Problem writing 'DestinationProductStatus' cache entry", e);
         }
-        return contactsPerDestinations;
     }
 
     /**

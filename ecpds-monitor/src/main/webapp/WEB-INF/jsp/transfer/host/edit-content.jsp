@@ -839,7 +839,9 @@ oninput="validateMailInput(this); toggleMailRows()" />
 	    	    }), 'Available Options for Host of Type ' + getHostType() + ' with Transfer Method ' + getTransferMethodName()))
 		/* Move the group nav pills to the fixed slot above the scrollable area */
 		var navEl = document.querySelector('#hostEditHelpContent .help-nav');
-		if (navEl) document.getElementById('hostEditHelpNav').appendChild(navEl);
+		var navContainer = document.getElementById('hostEditHelpNav');
+		navContainer.replaceChildren();
+		if (navEl) navContainer.appendChild(navEl);
 	}
     
 	// Create a custom completer

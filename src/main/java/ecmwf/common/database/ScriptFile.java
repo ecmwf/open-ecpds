@@ -195,7 +195,7 @@ public abstract class ScriptFile {
         return script;
     }
 
-    final Broker.PreparedQuery prepare(final Broker.Transaction transaction, final String menu, final String name,
+    final Broker.PreparedQuery prepare(final Broker.QueryTransaction transaction, final String menu, final String name,
             final Map<String, ?> values) throws SQLException, IOException {
         final var request = executeRequest(values, transactionScript(menu, name), false);
         if (request == null) {

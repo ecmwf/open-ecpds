@@ -178,6 +178,9 @@ class ActiveDirectory {
                 }
             }
             if (groupFound == null) {
+                if (emailsPerProduct.get(productName).isEmpty()) {
+                    continue;
+                }
                 // The group does not exists in LDAP
                 log.info("Creating Group: ECPDS {}", productName);
                 try {
@@ -835,7 +838,7 @@ class ActiveDirectory {
             final var scanner = new Scanner(new File(configFileName));
             while (scanner.hasNextLine()) {
                 final var line = scanner.nextLine().split(",");
-                if (line.length > 2) {
+                if (line.length >= 2) {
                     final Set<String> list = new LinkedHashSet<>();
                     final var productName = line[0].split("@");
                     result.put(extension + productName[1] + "-" + productName[0], list);

@@ -152,6 +152,53 @@ import ecmwf.ecpds.master.transfer.HostOption;
  * The Class MoverServer.
  */
 public final class MoverServer extends StarterServer implements MoverInterface {
+    private volatile GribFileStore gribFiles;
+
+    private GribFileStore gribFiles() throws IOException {
+        var files = gribFiles;
+        if (files == null) {
+            synchronized (this) {
+                files = gribFiles;
+                if (files == null)
+                    gribFiles = files = new GribFileStore(java.nio.file.Path.of(getRepository()), true);
+            }
+        }
+        return files;
+    }
+
+    @Override
+    public ecmwf.common.database.GribSnapshotStore.Artifact prepareGribSnapshot(final DataFile file,
+            final String expectedSha256, final long expiry) throws RemoteException {
+        try (final var lease = ecmwf.ecpds.master.storage.StorageFileLocks.read(file.getId())) {
+            if (!file.getDownloaded() || file.getFileSystem() == null
+                    || !expectedSha256.equals(ecmwf.common.checksum.Checksum.acquiredSha256(file.getChecksum())))
+                throw new IOException("GRIB source is not an acquired local file");
+            final var path = GenericFile.getGenericFile(getRepository(), getPath(file)).getFile().toPath();
+            return gribFiles().prepare(path, file.getId(), file.getFileInstance() == null ? -1 : file.getFileInstance(),
+                    file.getSize(), expectedSha256, expiry);
+        } catch (final Exception failure) {
+            throw Format.getRemoteException("Cannot prepare Mover GRIB index", failure);
+        }
+    }
+
+    @Override
+    public ProxySocket openGribSnapshot(final String artifactId, final boolean index, final long offset,
+            final long length) throws RemoteException {
+        try {
+            final var input = gribFiles().open(artifactId, index, offset, length);
+            try {
+                final var ticket = getTicketRepository().add(new GribFileTicket(input));
+                final var socketConfig = new SocketConfig("ECproxyPlugin");
+                return new ProxySocket(ticket.getId(), socketConfig.getPublicAddress(), socketConfig.getPort(), true);
+            } catch (final Exception failure) {
+                input.close();
+                throw failure;
+            }
+        } catch (final Exception failure) {
+            throw Format.getRemoteException("Cannot open Mover GRIB artifact", failure);
+        }
+    }
+
     private final Object storageReplicaLock = new Object();
     private final Map<FileDescriptor, Boolean> storageReaders = new java.util.WeakHashMap<>();
     /** The Constant serialVersionUID. */
@@ -646,7 +693,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                                 final var cached = sharedVolumeUsage.get(path);
                                 final var now = System.currentTimeMillis();
                                 if (cached == null || now - cached[0] >= 30_000) {
-                                    final var size = vol.listSize();
+                                    final var size = GribFileStore.volumeSize(vol);
                                     sharedVolumeUsage.put(path, new long[] { System.currentTimeMillis(), size });
                                     usedPerVolume[idx] = size;
                                 } else {
@@ -957,6 +1004,15 @@ public final class MoverServer extends StarterServer implements MoverInterface {
             ticketRepository.start();
         } else {
             ticketRepository = null;
+        }
+        final var repository = getRepository();
+        if (repository != null && java.nio.file.Files
+                .isDirectory(java.nio.file.Path.of(repository).resolve(GribFileStore.DIRECTORY))) {
+            try {
+                gribFiles();
+            } catch (final IOException failure) {
+                _log.warn("Cannot resume GRIB artifact cleanup", failure);
+            }
         }
         if (Cnf.at("Server", "transferRepository", true)) {
             _log.debug("Starting TransferRepository");
@@ -1723,9 +1779,16 @@ public final class MoverServer extends StarterServer implements MoverInterface {
             OutputStream fos = null;
             var success = false;
             final var fileSize = dataFile.getSize();
-            final var cheksumAlgorithm = _algorithm.getName();
             final var checksum = dataFile.getChecksum();
             final var processChecksum = !"none".equalsIgnoreCase(checksum);
+            final var originalExpected = Checksum.original(checksum);
+            final Checksum.Algorithm algorithm;
+            try {
+                algorithm = Checksum.getAlgorithm(originalExpected, _algorithm);
+            } catch (final java.security.NoSuchAlgorithmException e) {
+                throw new IOException("Invalid original checksum", e);
+            }
+            final var cheksumAlgorithm = algorithm.getName();
             Checksum checksumOriginal = null;
             Checksum checksumFiltered = null;
             dataFile.setChecksum(null);
@@ -1736,17 +1799,17 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                 if (processChecksum) {
                     _log.debug("Processing {} hash on input (original)", cheksumAlgorithm);
                     try {
-                        checksumOriginal = Checksum.getChecksum(_algorithm, fis);
+                        checksumOriginal = Checksum.getChecksum(algorithm, fis);
                         fis = checksumOriginal.getInputStream();
                     } catch (final Throwable t) {
-                        _log.warn("Cannot init {}", cheksumAlgorithm, t);
+                        throw new IOException("Cannot initialize original checksum", t);
                     }
                     _log.debug("Processing {} hash on output (filtered)", cheksumAlgorithm);
                     try {
-                        checksumFiltered = Checksum.getChecksum(_algorithm, fos);
+                        checksumFiltered = Checksum.getChecksum(algorithm, fos);
                         fos = checksumFiltered.getOutputStream();
                     } catch (final Throwable t) {
-                        _log.warn("Cannot init {}", cheksumAlgorithm, t);
+                        throw new IOException("Cannot initialize filtered checksum", t);
                     }
                 }
                 fos = StreamManagerImp.getFilters(fos, filter, 0);
@@ -1761,12 +1824,12 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                 _log.debug("Size is valid");
                 final String valueOriginal;
                 if (checksumOriginal != null) {
-                    valueOriginal = checksumOriginal.getValue();
+                    valueOriginal = Checksum.format(originalExpected, checksumOriginal.getValue());
                     _log.debug("{}: {} -> {} (original)", cheksumAlgorithm, in.getAbsolutePath(), valueOriginal);
                     if (checksum != null) {
                         // There was already a checksum so let's check if it is
                         // the same (in the form 'checksum' or 'checksum1/filter=checksum2')?
-                        if (!checksum.equals(valueOriginal) && !checksum.startsWith(valueOriginal + "/")) {
+                        if (!originalExpected.equals(valueOriginal)) {
                             // Not the expected checksum!
                             throw new IOException("Checksum error (" + checksum + " != " + valueOriginal + ")");
                         }
@@ -1780,8 +1843,13 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                     valueOriginal = "";
                 }
                 if (checksumFiltered != null) {
-                    final var valueFiltered = checksumFiltered.getValue();
+                    final var valueFiltered = Checksum.format(originalExpected, checksumFiltered.getValue());
                     _log.debug("{}: {} -> {} (filtered)", cheksumAlgorithm, outFileName, valueFiltered);
+                    final var marker = "/" + filter + "=";
+                    final var index = checksum == null ? -1 : checksum.indexOf(marker);
+                    if (index >= 0 && !checksum.substring(index + marker.length()).equals(valueFiltered)) {
+                        throw new IOException("Filtered checksum error");
+                    }
                     dataFile.setChecksum(valueOriginal + "/" + filter + "=" + valueFiltered);
                 }
                 success = true;
@@ -1790,6 +1858,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                 throw e;
             } finally {
                 if (!success || !tmp.renameTo(outFileName)) {
+                    dataFile.setChecksum(checksum);
                     if (!tmp.delete()) {
                         _log.warn("DataFile {} temporary filtered file NOT deleted: {}", dataFile.getId(), tmpFileName);
                     }
@@ -1841,7 +1910,8 @@ public final class MoverServer extends StarterServer implements MoverInterface {
     @Override
     public DataFile replicate(final DataFile dataFile, final Host targetHost, final Host[] hostsForSource)
             throws RemoteException {
-        try (final var _ = ecmwf.ecpds.master.storage.StorageFileLocks.read(dataFile.getId())) {
+        try (final var gribLock = GribFileStore.lockFile(dataFile.getId());
+                final var _ = ecmwf.ecpds.master.storage.StorageFileLocks.read(dataFile.getId())) {
             return replicateWithStorageLease(dataFile, targetHost, hostsForSource);
         }
     }
@@ -2240,7 +2310,8 @@ public final class MoverServer extends StarterServer implements MoverInterface {
     @Override
     public DataFile download(final DataFile dataFile, final Host hostForSource) throws RemoteException {
         dataFile.setRetrievalSizeVerificationBypassed(false);
-        try (final var trace = MoverTracing.retrieval(dataFile, hostForSource)) {
+        try (final var gribLock = GribFileStore.lockFile(dataFile.getId());
+                final var trace = MoverTracing.retrieval(dataFile, hostForSource)) {
             try (final var _ = ecmwf.ecpds.master.storage.StorageFileLocks.read(dataFile.getId())) {
                 final var result = downloadWithStorageLease(dataFile, hostForSource);
                 trace.finish(result, true);
@@ -2312,6 +2383,8 @@ public final class MoverServer extends StarterServer implements MoverInterface {
             final var sourceFileSize = ectransIn.getSourceFileSize();
             InputStream get = ectransIn; // We need to have a standard input stream for buffering and more!
             Checksum checksum = null;
+            String checksumValue = null;
+            GribFileStore.Receipt gribReceipt = null;
             String cheksumAlgorithm = null;
             final var start = System.currentTimeMillis();
             try {
@@ -2330,13 +2403,17 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                     _log.debug("Using InterruptibleInputStream for donwload");
                     get = new InterruptibleInputStream(get);
                 }
-                cheksumAlgorithm = _algorithm.getName();
-                if (!"none".equalsIgnoreCase(dataFile.getChecksum())) {
+                final var downloadAlgorithm = dataFile.isGribDigestRequested() ? Checksum.Algorithm.SHA256 : _algorithm;
+                cheksumAlgorithm = downloadAlgorithm.getName();
+                if (dataFile.isGribDigestRequested() || !"none".equalsIgnoreCase(dataFile.getChecksum())) {
                     _log.debug("Processing {} hash", cheksumAlgorithm);
                     try {
-                        checksum = Checksum.getChecksum(_algorithm, get);
+                        checksum = Checksum.getChecksum(downloadAlgorithm, get);
                         get = checksum.getInputStream();
                     } catch (final Throwable t) {
+                        if (dataFile.isGribDigestRequested()) {
+                            throw new IOException("Cannot initialize acquired SHA256", t);
+                        }
                         _log.warn("Cannot init {}", cheksumAlgorithm, t);
                     }
                 }
@@ -2390,11 +2467,32 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                         }
                     });
                 }
+                if (dataFile.isGribDigestRequested()) {
+                    try {
+                        gribReceipt = gribFiles().receive(get);
+                        get = gribReceipt.stream();
+                    } catch (final IOException | RuntimeException failure) {
+                        _log.debug("Deferring GRIB indexing for DataFile {}", dataFile.getId(), failure);
+                    }
+                }
                 file.receiveFile(get, sourceFileSize);
                 if (integrity != null)
                     integrity.verify(expectedDigest.digest());
+                if (checksum != null)
+                    checksumValue = checksum.getValue();
+                if (gribReceipt != null) {
+                    try {
+                        gribReceipt.complete(file.getFile().toPath(), dataFile.getId(),
+                                dataFile.getFileInstance() == null ? -1 : dataFile.getFileInstance(), file.length(),
+                                checksumValue);
+                    } catch (final IOException | RuntimeException failure) {
+                        _log.debug("Deferring GRIB indexing for DataFile {}", dataFile.getId(), failure);
+                    }
+                }
                 completed.setCharAt(0, '1');
             } finally {
+                if (gribReceipt != null)
+                    StreamPlugThread.closeQuietly(gribReceipt);
                 // Let's make sure the download is removed from the download
                 // repository and the monitored stream is closed properly!
                 StreamPlugThread.closeQuietly(get);
@@ -2416,7 +2514,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
             dataFile.setChecksum(null);
             if (checksum != null) {
                 // A Checksum was requested!
-                final var value = checksum.getValue();
+                final var value = dataFile.isGribDigestRequested() ? "sha256:" + checksumValue : checksumValue;
                 dataFile.setChecksum(value);
                 _log.debug("{}: {} -> {}", cheksumAlgorithm, fileName, value);
             }
@@ -3620,6 +3718,8 @@ public final class MoverServer extends StarterServer implements MoverInterface {
      */
     @Override
     public synchronized void shutdown() {
+        if (gribFiles != null)
+            gribFiles.close();
         if (ectrans != null) {
             try {
                 ectrans.close();

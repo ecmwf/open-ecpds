@@ -295,6 +295,14 @@ External service-status integration, independent of the web monitoring UI. `acti
 
 Monitor HTTPS, status calculation, display and directory-integration options. Watchdogs are minutes; refresh is milliseconds; product look-ahead is hours; product event age is days; `maxFormContentSize` is bytes. Product counts limit the normal display window, with grouped entries handled separately. LDAP settings are used by the optional directory lookup, not by the password/OTP form selector.
 
+`contactsFileName`, when set, enables a five-minute CSV contact export for optional
+Active Directory synchronization. The Monitor also persists its 35-day
+product/cycle-to-destination history at `<contactsFileName>.destinations.json`;
+keep that companion file on persistent storage, with its parent directory
+writable by the Monitor. The history contains destination names and observation
+times, not email addresses. The CSV resolves current metadata addresses for active
+destinations. Without this option, association history is in memory only.
+
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `authMode` | `password,otp` | `password` | [LoginController](https://github.com/ecmwf/open-ecpds/blob/master/ecpds-monitor/src/main/java/ecmwf/ecpds/master/plugin/http/spring/login/LoginController.java) |

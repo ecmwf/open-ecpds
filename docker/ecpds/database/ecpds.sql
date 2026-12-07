@@ -239,7 +239,10 @@ INSERT INTO `CATEGORY` VALUES
 (10055,'hourly_aq operations','Destination Operations & Monitoring',1),
 (10059,'wis2_sbo operations','Destination Operations & Monitoring',1),
 (10060,'efas_iconeu_opendata operations','Destination Operations & Monitoring',1),
-(10061,'s2s_kwbc_enfo operations','Destination Operations & Monitoring',1);
+(10061,'s2s_kwbc_enfo operations','Destination Operations & Monitoring',1),
+(10062,'ecmwf_indexed_to_fdb operations','Destination Operations & Monitoring',1),
+(10063,'ecmwf_whole_to_fdb operations','Destination Operations & Monitoring',1),
+(10064,'fdb_to_portal operations','Destination Operations & Monitoring',1);
 /*!40000 ALTER TABLE `CATEGORY` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -300,14 +303,26 @@ INSERT INTO `CAT_URL` VALUES
 (104,'/do/transfer/destination/deletions/'),
 (104,'/do/transfer/destination/edit/'),
 (10052,'/do/transfer/destination/aviso_demo'),
+(10052,'/do/transfer/destination/ecmwf_indexed_to_fdb'),
+(10062,'/do/transfer/destination/ecmwf_indexed_to_fdb'),
+(10052,'/do/transfer/destination/ecmwf_whole_to_fdb'),
+(10063,'/do/transfer/destination/ecmwf_whole_to_fdb'),
 (10052,'/do/transfer/destination/efas_iconeu_opendata'),
 (10060,'/do/transfer/destination/efas_iconeu_opendata'),
+(10052,'/do/transfer/destination/fdb_to_portal'),
+(10064,'/do/transfer/destination/fdb_to_portal'),
 (10052,'/do/transfer/destination/hourly_aq'),
 (10055,'/do/transfer/destination/hourly_aq'),
 (10052,'/do/transfer/destination/mqtt_demo'),
 (10052,'/do/transfer/destination/hostsStatus/aviso_demo'),
+(10052,'/do/transfer/destination/hostsStatus/ecmwf_indexed_to_fdb'),
+(10062,'/do/transfer/destination/hostsStatus/ecmwf_indexed_to_fdb'),
+(10052,'/do/transfer/destination/hostsStatus/ecmwf_whole_to_fdb'),
+(10063,'/do/transfer/destination/hostsStatus/ecmwf_whole_to_fdb'),
 (10052,'/do/transfer/destination/hostsStatus/efas_iconeu_opendata'),
 (10060,'/do/transfer/destination/hostsStatus/efas_iconeu_opendata'),
+(10052,'/do/transfer/destination/hostsStatus/fdb_to_portal'),
+(10064,'/do/transfer/destination/hostsStatus/fdb_to_portal'),
 (10052,'/do/transfer/destination/hostsStatus/hourly_aq'),
 (10055,'/do/transfer/destination/hostsStatus/hourly_aq'),
 (10052,'/do/transfer/destination/hostsStatus/mqtt_demo'),
@@ -316,8 +331,14 @@ INSERT INTO `CAT_URL` VALUES
 (10052,'/do/transfer/destination/hostsStatus/wis2_sbo'),
 (10059,'/do/transfer/destination/hostsStatus/wis2_sbo'),
 (10052,'/do/transfer/destination/metadata/aviso_demo'),
+(10052,'/do/transfer/destination/metadata/ecmwf_indexed_to_fdb'),
+(10062,'/do/transfer/destination/metadata/ecmwf_indexed_to_fdb'),
+(10052,'/do/transfer/destination/metadata/ecmwf_whole_to_fdb'),
+(10063,'/do/transfer/destination/metadata/ecmwf_whole_to_fdb'),
 (10052,'/do/transfer/destination/metadata/efas_iconeu_opendata'),
 (10060,'/do/transfer/destination/metadata/efas_iconeu_opendata'),
+(10052,'/do/transfer/destination/metadata/fdb_to_portal'),
+(10064,'/do/transfer/destination/metadata/fdb_to_portal'),
 (10052,'/do/transfer/destination/metadata/hourly_aq'),
 (10055,'/do/transfer/destination/metadata/hourly_aq'),
 (10052,'/do/transfer/destination/metadata/mqtt_demo'),
@@ -326,8 +347,14 @@ INSERT INTO `CAT_URL` VALUES
 (10052,'/do/transfer/destination/metadata/wis2_sbo'),
 (10059,'/do/transfer/destination/metadata/wis2_sbo'),
 (10052,'/do/transfer/destination/operations/aviso_demo/'),
+(10052,'/do/transfer/destination/operations/ecmwf_indexed_to_fdb/'),
+(10062,'/do/transfer/destination/operations/ecmwf_indexed_to_fdb/'),
+(10052,'/do/transfer/destination/operations/ecmwf_whole_to_fdb/'),
+(10063,'/do/transfer/destination/operations/ecmwf_whole_to_fdb/'),
 (10052,'/do/transfer/destination/operations/efas_iconeu_opendata/'),
 (10060,'/do/transfer/destination/operations/efas_iconeu_opendata/'),
+(10052,'/do/transfer/destination/operations/fdb_to_portal/'),
+(10064,'/do/transfer/destination/operations/fdb_to_portal/'),
 (10052,'/do/transfer/destination/operations/hourly_aq/'),
 (10055,'/do/transfer/destination/operations/hourly_aq/'),
 (10052,'/do/transfer/destination/operations/mqtt_demo/'),
@@ -707,7 +734,7 @@ CREATE TABLE `DATA_FILE` (
   `DAF_ECAUTH_USER` varchar(32) DEFAULT NULL,
   `DAF_FILTER_TIME` decimal(20,0) DEFAULT NULL,
   `DAF_FILTER_NAME` varchar(16) DEFAULT NULL,
-  `DAF_CHECKSUM` varchar(33) DEFAULT NULL,
+  `DAF_CHECKSUM` varchar(255) DEFAULT NULL,
   `DAF_FILE_SYSTEM` decimal(2,0) DEFAULT NULL,
   `DAF_FILE_INSTANCE` decimal(5,0) DEFAULT NULL,
   `DAF_GET_HOST` varchar(32) DEFAULT NULL,
@@ -905,6 +932,101 @@ INSERT INTO `DESTINATION` VALUES
 /*!40000 ALTER TABLE `DESTINATION` ENABLE KEYS */;
 UNLOCK TABLES;
 
+DROP TABLE IF EXISTS `GRIB_DESTINATION`;
+CREATE TABLE `GRIB_DESTINATION` (
+  `DES_NAME` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
+  `GDS_ENABLED` smallint NOT NULL DEFAULT 0,
+  `GDS_TOKEN` char(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY (`DES_NAME`)
+) ENGINE=InnoDB;
+INSERT INTO GRIB_DESTINATION SELECT DES_NAME, 0, REPLACE(UUID(),'-','') FROM DESTINATION;
+DROP TABLE IF EXISTS `GRIB_SNAPSHOT_HEAD`;
+DROP TABLE IF EXISTS `GRIB_SNAPSHOT_CHUNK`;
+DROP TABLE IF EXISTS `GRIB_SNAPSHOT`;
+DROP TABLE IF EXISTS `GRIB_SNAPSHOT_JOB`;
+CREATE TABLE `GRIB_SNAPSHOT_JOB` (
+  `DES_NAME` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
+  `DAT_ID` decimal(20,0) NOT NULL,
+  `DAF_ID` decimal(20,0) NOT NULL,
+  `GSP_INSTANCE` int NOT NULL,
+  `GJB_REVISION` bigint NOT NULL,
+  `GJB_NEXT` bigint NOT NULL,
+  PRIMARY KEY (`DES_NAME`,`DAT_ID`,`DAF_ID`,`GSP_INSTANCE`),
+  KEY (`GJB_NEXT`)
+) ENGINE=InnoDB;
+CREATE TABLE `GRIB_SNAPSHOT` (
+  `GSP_SEQUENCE` bigint unsigned NOT NULL AUTO_INCREMENT,
+  `GSP_ID` char(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `DES_NAME` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
+  `DAT_ID` decimal(20,0) NOT NULL,
+  `DAF_ID` decimal(20,0) NOT NULL,
+  `GSP_INSTANCE` int NOT NULL,
+  `GSP_TARGET` varchar(1024) CHARACTER SET latin1 COLLATE latin1_swedish_ci NOT NULL,
+  `GSP_TIME_BASE` decimal(20,0) NOT NULL,
+  `GSP_PATH` varchar(1100) CHARACTER SET latin1 COLLATE latin1_swedish_ci NOT NULL,
+  `GSP_DES_TOKEN` char(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `GSP_SHA256` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `GSP_MOVER` varchar(32) DEFAULT NULL,
+  `GSP_ARTIFACT` varchar(255) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `GSP_DEFINITIONS_SHA256` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `GSP_EXPIRY` bigint NOT NULL,
+  `GSP_READY` smallint NOT NULL DEFAULT 0,
+  `GSP_SOURCE_SIZE` bigint NOT NULL DEFAULT 0,
+  `GSP_INDEX_SIZE` bigint NOT NULL DEFAULT 0,
+  PRIMARY KEY (`GSP_SEQUENCE`),
+  UNIQUE KEY (`GSP_ID`),
+  KEY (`GSP_EXPIRY`)
+) ENGINE=InnoDB;
+CREATE TABLE `GRIB_SNAPSHOT_HEAD` (
+  `DES_NAME` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
+  `DAT_ID` decimal(20,0) NOT NULL,
+  `DAF_ID` decimal(20,0) NOT NULL,
+  `GSP_INSTANCE` int NOT NULL,
+  `GSP_SEQUENCE` bigint unsigned NOT NULL,
+  `GSP_ID` char(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY (`DES_NAME`,`DAT_ID`,`DAF_ID`,`GSP_INSTANCE`),
+  FOREIGN KEY (`GSP_ID`) REFERENCES `GRIB_SNAPSHOT` (`GSP_ID`) ON DELETE CASCADE
+) ENGINE=InnoDB;
+DELIMITER //
+CREATE TRIGGER `grib_transfer_insert_guard` BEFORE INSERT ON `DATA_TRANSFER` FOR EACH ROW
+BEGIN
+  DECLARE reserved smallint DEFAULT 1;
+  IF NEW.DAT_TARGET LIKE '%.index' THEN
+    SELECT GDS_ENABLED INTO reserved FROM GRIB_DESTINATION WHERE DES_NAME=NEW.DES_NAME LOCK IN SHARE MODE;
+    IF reserved=1 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='GRIB index namespace is reserved';
+    END IF;
+  END IF;
+END//
+CREATE TRIGGER `grib_transfer_update_guard` BEFORE UPDATE ON `DATA_TRANSFER` FOR EACH ROW
+BEGIN
+  DECLARE reserved smallint DEFAULT 1;
+  IF (NOT (BINARY OLD.DAT_TARGET <=> BINARY NEW.DAT_TARGET)
+        OR NOT (BINARY OLD.DES_NAME <=> BINARY NEW.DES_NAME))
+      AND NEW.DAT_TARGET LIKE '%.index' THEN
+    SELECT GDS_ENABLED INTO reserved FROM GRIB_DESTINATION WHERE DES_NAME=NEW.DES_NAME LOCK IN SHARE MODE;
+    IF reserved=1 THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='GRIB index namespace is reserved';
+    END IF;
+  END IF;
+END//
+CREATE TRIGGER `grib_destination_activation_guard` BEFORE UPDATE ON `GRIB_DESTINATION` FOR EACH ROW
+BEGIN
+  DECLARE conflict decimal(20,0) DEFAULT NULL;
+  IF NEW.GDS_ENABLED=1 AND OLD.GDS_ENABLED=0 THEN
+    SELECT DAT_ID INTO conflict FROM DATA_TRANSFER WHERE DES_NAME=NEW.DES_NAME
+      AND DAT_TARGET LIKE '%.index' LIMIT 1 FOR UPDATE;
+    IF conflict IS NOT NULL THEN
+      SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Destination has existing index targets';
+    END IF;
+  END IF;
+END//
+CREATE TRIGGER `grib_destination_insert` AFTER INSERT ON `DESTINATION` FOR EACH ROW
+INSERT INTO GRIB_DESTINATION VALUES (NEW.DES_NAME,0,REPLACE(UUID(),'-',''))//
+CREATE TRIGGER `grib_destination_delete` AFTER DELETE ON `DESTINATION` FOR EACH ROW
+DELETE FROM GRIB_DESTINATION WHERE DES_NAME=OLD.DES_NAME//
+DELIMITER ;
+
 --
 -- Table structure for table `DES_ECU`
 --
@@ -1084,10 +1206,10 @@ INSERT INTO `HOST` VALUES
 (15,'admin','genericHttp','everyone','everyone',32,15,15000,'Acquisition via the Global Broker CMA','gb.wis.cma.cn','cache/a/wis2/+/data/core/weather/surface-based-observations/synop','acquisition.dateformat = \"yyyyDDD\"\nacquisition.fileage = \"<3d\"\nacquisition.lifetime = \"PT48H\"\nacquisition.listSynchronous = \"no\"\nacquisition.maximumDuration = \"PT24H\"\nacquisition.metadata = \"targetdir=$destination/data\"\nacquisition.payloadExtension = \".json\"\nacquisition.requeueOnFailure = \"yes\"\nacquisition.requeueon = \"$time2 > $time1\"\nacquisition.target = \"$link\"\nacquisition.uniqueByTargetOnly = \"yes\"\nacquisition.useSymlink = \"yes\"\nectrans.closeTimeOut = \"PT1M30S\"\nectrans.connectTimeOut = \"PT10S\"\nectrans.debug = \"yes\"\nectrans.getTimeOut = \"PT0S\"\nectrans.lastupdate = \"1759158348790\"\nectrans.listTimeOut = \"PT2H30M\"\nectrans.putTimeOut = \"PT0S\"\nectrans.usednsname = \"yes\"\nhttp.authheader = \"no\"\nhttp.credentials = \"no\"\nhttp.dodir = \"no\"\nhttp.headers = \"no\"\nhttp.listMaxThreads = \"1\"\nhttp.mqttAddPayload = \"no\"\nhttp.mqttAwait = \"PT20M\"\nhttp.mqttCleanStart = \"yes\"\nhttp.mqttKeepAliveInterval = \"PT30S\"\nhttp.mqttMaxFiles = \"2000000\"\nhttp.mqttMode = \"yes\"\nhttp.urldir = \"no\"\nhttp.useHead = \"yes\"\n###### END-OF-PROPERTIES ######\n// Extract the first canonical link, if available\nconst link = mqttPayload.links.find(l => l.rel === \'canonical\') || null;\n\n// Extract the content object, if present\nconst content = (mqttPayload.properties && mqttPayload.properties.content) || null;\n\n// Split the MQTT topic into tokens\nconst topicElems = mqttTopic.split(/[/]+/);\n\n// Get the alternative name based on data_id in properties\nconst getAlternativeName = () => {\n  const dataIdFileName = mqttPayload.properties.data_id.split(/[/]+/).pop();\n  return topicElems[topicElems.length - 1] + \".\" + topicElems[3] + \".\" + dataIdFileName;\n}\n\n// Extract the Center ID\nfunction getCenterID() {\n  return topicElems[3];\n}\n\n// Get the body, if content exists and has value and encoding\nconst getBody = () => {\n  if (content && content.value && content.encoding) {\n    return content.encoding === \'base64\'\n    ? content.value: btoa(unescape(encodeURIComponent(content.value)));\n  }\n  return null;\n}\n\n// Only allow center IDs starting with specific codes followed by a dash\nconst allowedPrefixRegex = /^((ag|ai|bi|bf|bn|bg|br|bs|bz|cg|cm|cr|cu|de|dm|dz|gd|gn|gy|hk|id|ir|ke|kn|kg|ky|jm|lc|ly|ma|ml|ms|my|mw|na|ng|rw|sa|sc|ss|sx|sz|tc|td|tg|tt|tz|vc|vg|zm|zw)-|us-noaa)/;\nconst centerID = getCenterID();\n\n// Construct the http object if link is available\nlet http;\nif (link && allowedPrefixRegex.test(centerID)) {\n  return {\n    http: {\n      mqttHref: link.href,\n      mqttBody: getBody(),\n      mqttSize: link.length,\n      mqttTime: Date.parse(mqttPayload.properties.pubtime),\n      mqttAlternativeName: getAlternativeName() + \".PT:\" + mqttPayload.properties.pubtime\n    }\n  };\n}',0,600000,'',0,0,1,'admin@ecmwf.int',1,'Internet','I','sbo-synop-CMA-broker','none','internet',1,'Acquisition',600000,30,30,30),
 (16,'admin','genericHttp','','',1,15,15000,'Acquisition Host for Destination efas_iconeu_*','opendata.dwd.de','$(js:var root = \'/weather/nwp/icon-eu/grib\';\r\nvar steps_regex = \'(000|003|006|009|012|015|018|021|024|027|030|033|036|039|042|045|048|051|054|057|060|063|066|069|072|075|078|081|084|087|090|093|096|099|102|105|108|111|114|117|120)\';\r\nvar files_regex = \'{icon-eu_europe_regular-lat-lon_single-level_.........._\' + steps_regex + \'_.*}\';\r\nvar result = root + \'/00/t_2m/\' + files_regex + \"\\n\" +\r\nroot + \'/00/td_2m/\' + files_regex + \"\\n\" +\r\nroot + \'/00/alhfl_s/\' + files_regex + \"\\n\" +\r\nroot + \'/00/tot_prec/\' + files_regex + \"\\n\" +\r\nroot + \'/12/t_2m/\' + files_regex + \"\\n\" +\r\nroot + \'/12/td_2m/\' + files_regex + \"\\n\" +\r\nroot + \'/12/alhfl_s/\' + files_regex + \"\\n\" +\r\nroot + \'/12/tot_prec/\' + files_regex + \"\\n\";\r\nreturn result;)','acquisition.fileage = \"<10d\"\nacquisition.lifetime = \"PT168H\"\nacquisition.metadata = \"targetdir=iconeu/$date[datesource=$target[44..54],datepattern=yyyyMMddHH,dateformat=yyyyMM/dd]\"\nacquisition.requeueonsamesize = \"yes\"\nacquisition.requeueonupdate = \"yes\"\nectrans.closeTimeOut = \"PT1M30S\"\nectrans.connectTimeOut = \"PT3M\"\nectrans.getTimeOut = \"PT0S\"\nectrans.lastupdate = \"1759154197086\"\nectrans.putTimeOut = \"PT0S\"\nectrans.usednsname = \"yes\"\nhttp.attribute = \"href\"\nhttp.listMaxThreads = \"30\"\nhttp.listMaxWaiting = \"250\"\nhttp.maxSize = \"1MB\"\nhttp.port = \"443\"\nhttp.scheme = \"https\"\nhttp.useHead = \"yes\"\nretrieval.interruptSlow = \"yes\"\nretrieval.maximumDuration = \"PT1H40M\"\nretrieval.minimumRate = \"100B\"\n###### END-OF-PROPERTIES ######\n',0,600000,'',0,0,0,'',1,'Internet','I','efas_iconeu_from_opendata.dwd.de','none','internet',1,'Acquisition',600000,31,31,31),
 (17,'admin','genericFtp','anonymous','openecpds@ecmwf.int',3,15,15000,'Acquisition Host for Destination s2s_kwbc_enfo','ftp.cpc.ncep.noaa.gov','[dateformat=yyyyMMdd;datedelta=-0d]/S2S/S2SRT/$date/{NCEP.CFSv2(.*)tar}\r\n[dateformat=yyyyMMdd;datedelta=-1d]/S2S/S2SRT/$date/{NCEP.CFSv2(.*)tar}\r\n[dateformat=yyyyMMdd;datedelta=-2d]/S2S/S2SRT/$date/{NCEP.CFSv2(.*)tar}\r\n[dateformat=yyyyMMdd;datedelta=-3d]/S2S/S2SRT/$date/{NCEP.CFSv2(.*)tar}\r\n[dateformat=yyyyMMdd;datedelta=-4d]/S2S/S2SRT/$date/{NCEP.CFSv2(.*)tar}\r\n[dateformat=yyyyMMdd;datedelta=-5d]/S2S/S2SRT/$date/{NCEP.CFSv2(.*)tar}\r\n[dateformat=yyyyMMdd;datedelta=-6d]/S2S/S2SRT/$date/{NCEP.CFSv2(.*)tar}\r\n[dateformat=yyyyMMdd;datedelta=-7d]/S2S/S2SRT/$date/{NCEP.CFSv2(.*)tar}','acquisition.lifetime = \"PT360H\"\nacquisition.metadata = \"targetdir=/ec/ws4/tc/emos/work/s2s/incoming/kwbc/enfo/$target[11..19],sourceDestination=$destination\"\nacquisition.requeueon = \"$time2 > $time1 || $size2 != $size1\"\nectrans.closeTimeOut = \"PT1M30S\"\nectrans.connectTimeOut = \"PT3M\"\nectrans.getTimeOut = \"PT0S\"\nectrans.lastupdate = \"1759156271799\"\nectrans.putTimeOut = \"PT0S\"\nftp.keepAlive = \"PT1M\"\nftp.passive = \"yes\"\nftp.suffix = \".tmp\"\n###### END-OF-PROPERTIES ######\n',0,600000,'',0,0,0,'',1,'Internet','I','efas_iconeu_from_opendata.dwd.de','none','internet',1,'Acquisition',600000,32,32,32),
-(101,'admin','genericHttp','','',1,1,0,'Anonymous ECMWF IFS indexed 6-hour 2-metre temperature','data.ecmwf.int','$(js:var d = new Date(Date.now() - 86400000).toISOString().slice(0, 10).replace(/-/g, "");\nreturn "https://data.ecmwf.int/forecasts/" + d + "/00z/ifs/0p25/oper/" + d + "000000-6h-oper-fc.index";)','acquisition.action = "queue"\nacquisition.lifetime = "PT48H"\nacquisition.requeueOnUpdate = "no"\nacquisition.requeueOnSameSize = "no"\nacquisition.requeueOnFailure = "no"\nhttp.scheme = "https"\nhttp.port = "443"\nhttp.strict = "yes"\nhttp.sslValidation = "yes"\nhttp.credentials = "no"\nhttp.authheader = "no"\nhttp.listMaxThreads = "1"\nhttp.gribIndexMode = "yes"\nhttp.gribIndexSelect = "{"param":"2t","levtype":"sfc","stream":"oper","type":"fc","step":"6"}"\nectrans.connectTimeOut = "PT30S"\nectrans.getTimeOut = "PT5M"\n###### END-OF-PROPERTIES ######\n',0,0,NULL,0,0,0,NULL,1,'Internet','I','ecmwf_indexed_to_fdb','none','internet',0,'Acquisition',600000,101,101,101),
-(102,'admin','genericHttp','','',1,1,0,'Anonymous ECMWF IFS complete 0-hour GRIB2 product','data.ecmwf.int','$(js:var d = new Date(Date.now() - 86400000).toISOString().slice(0, 10).replace(/-/g, "");\nreturn "/forecasts/" + d + "/00z/ifs/0p25/oper/" + d + "000000-0h-oper-fc.grib2";)','acquisition.action = "queue"\nacquisition.lifetime = "PT48H"\nacquisition.requeueOnUpdate = "no"\nacquisition.requeueOnSameSize = "no"\nacquisition.requeueOnFailure = "no"\nhttp.scheme = "https"\nhttp.port = "443"\nhttp.strict = "yes"\nhttp.sslValidation = "yes"\nhttp.credentials = "no"\nhttp.authheader = "no"\nhttp.dodir = "no"\nhttp.urldir = "no"\nhttp.useHead = "yes"\nhttp.listMaxThreads = "1"\nectrans.connectTimeOut = "PT30S"\nectrans.getTimeOut = "PT10M"\n###### END-OF-PROPERTIES ######\n',0,0,NULL,0,0,0,NULL,1,'Internet','I','ecmwf_whole_to_fdb','none','internet',0,'Acquisition',600000,102,102,102),
+(101,'admin','genericHttp','','',1,1,0,'Anonymous ECMWF IFS indexed 6-hour 2-metre temperature','data.ecmwf.int','$(js:var d = new Date(Date.now() - 86400000).toISOString().slice(0, 10).replace(/-/g, "");\nreturn "https://data.ecmwf.int/forecasts/" + d + "/00z/ifs/0p25/oper/" + d + "000000-6h-oper-fc.index";)','acquisition.action = "queue"\nacquisition.lifetime = "PT48H"\nacquisition.requeueonupdate = "no"\nacquisition.requeueonsamesize = "no"\nacquisition.requeueOnFailure = "no"\nhttp.scheme = "https"\nhttp.port = "443"\nhttp.strict = "no"\nhttp.sslValidation = "no"\nhttp.credentials = "no"\nhttp.authheader = "no"\nhttp.listMaxThreads = "1"\nhttp.gribIndexMode = "yes"\nhttp.gribIndexSelect = "{"param":"2t","levtype":"sfc","stream":"oper","type":"fc","step":"6"}"\nectrans.connectTimeOut = "PT30S"\nectrans.getTimeOut = "PT5M"\n###### END-OF-PROPERTIES ######\n',0,0,NULL,0,0,0,NULL,1,'Internet','I','ecmwf_indexed_to_fdb','none','internet',0,'Acquisition',600000,101,101,101),
+(102,'admin','genericHttp','','',1,1,0,'Anonymous ECMWF IFS complete 0-hour GRIB2 product','data.ecmwf.int','$(js:var d = new Date(Date.now() - 86400000).toISOString().slice(0, 10).replace(/-/g, "");\nreturn "/forecasts/" + d + "/00z/ifs/0p25/oper/" + d + "000000-0h-oper-fc.grib2";)','acquisition.action = "queue"\nacquisition.lifetime = "PT48H"\nacquisition.requeueonupdate = "no"\nacquisition.requeueonsamesize = "no"\nacquisition.requeueOnFailure = "no"\nhttp.scheme = "https"\nhttp.port = "443"\nhttp.strict = "no"\nhttp.sslValidation = "no"\nhttp.credentials = "no"\nhttp.authheader = "no"\nhttp.dodir = "no"\nhttp.urldir = "no"\nhttp.useHead = "yes"\nhttp.listMaxThreads = "1"\nectrans.connectTimeOut = "PT30S"\nectrans.getTimeOut = "PT10M"\n###### END-OF-PROPERTIES ######\n',0,0,NULL,0,0,0,NULL,1,'Internet','I','ecmwf_whole_to_fdb','none','internet',0,'Acquisition',600000,102,102,102),
 (103,'admin','genericFdb','','',1,1,0,'Embedded standalone FDB archive','127.0.0.1','/','fdb.port = "19100"\nfdb.connections = "1"\nfdb.timeout = "PT2M"\nfdb.maxStagingSize = "134217728"\nectrans.sharedConnectionLimit = "yes"\n###### END-OF-PROPERTIES ######\n',0,0,NULL,0,0,0,NULL,1,'Local','L','standalone_fdb_archive','none','internet',0,'Dissemination',600000,103,103,103),
-(104,'admin','genericFdb','','',1,1,0,'Retrieve each complete IFS 2-metre-temperature field into the Data Portal','127.0.0.1','$(js:var d = new Date(Date.now() - 86400000).toISOString().slice(0, 10).replace(/-/g, "");\nvar base = "class=od,expver=0001,stream=oper,date=" + d + ",time=0000,domain=g,type=fc,levtype=sfc,param=167,step=";\nreturn "[target=ifs_" + d + "_00z_2t_step0.grib2]" + base + "0\\n" + "[target=ifs_" + d + "_00z_2t_step6.grib2]" + base + "6";)','acquisition.action = "queue"\nacquisition.lifetime = "PT48H"\nacquisition.requeueOnUpdate = "no"\nacquisition.requeueOnSameSize = "no"\nacquisition.requeueOnFailure = "no"\nfdb.port = "19100"\nfdb.connections = "1"\nfdb.timeout = "PT30S"\nfdb.maxStagingSize = "134217728"\nfdb.maxFields = "1"\n###### END-OF-PROPERTIES ######\n',0,0,NULL,0,0,0,NULL,1,'Local','L','standalone_fdb_to_portal','none','internet',0,'Acquisition',600000,104,104,104);
+(104,'admin','genericFdb','','',1,1,0,'Retrieve each complete IFS 2-metre-temperature field into the Data Portal','127.0.0.1','$(js:var d = new Date(Date.now() - 86400000).toISOString().slice(0, 10).replace(/-/g, "");\nvar base = "class=od,expver=0001,stream=oper,date=" + d + ",time=0000,domain=g,type=fc,levtype=sfc,param=167,step=";\nreturn "[target=ifs_" + d + "_00z_2t_step0.grib2]" + base + "0\\n" + "[target=ifs_" + d + "_00z_2t_step6.grib2]" + base + "6";)','acquisition.action = "queue"\nacquisition.lifetime = "PT48H"\nacquisition.requeueonupdate = "no"\nacquisition.requeueonsamesize = "no"\nacquisition.requeueOnFailure = "no"\nfdb.port = "19100"\nfdb.connections = "1"\nfdb.timeout = "PT30S"\nfdb.maxStagingSize = "134217728"\nfdb.maxFields = "1"\n###### END-OF-PROPERTIES ######\n',0,0,NULL,0,0,0,NULL,1,'Local','L','standalone_fdb_to_portal','none','internet',0,'Acquisition',600000,104,104,104);
 /*!40000 ALTER TABLE `HOST` ENABLE KEYS */;
 UNLOCK TABLES;
 
@@ -2448,23 +2570,35 @@ INSERT INTO `URL` VALUES
 ('/do/transfer/destination/deletions/'),
 ('/do/transfer/destination/edit/'),
 ('/do/transfer/destination/aviso_demo'),
+('/do/transfer/destination/ecmwf_indexed_to_fdb'),
+('/do/transfer/destination/ecmwf_whole_to_fdb'),
 ('/do/transfer/destination/efas_iconeu_opendata'),
+('/do/transfer/destination/fdb_to_portal'),
 ('/do/transfer/destination/hourly_aq'),
 ('/do/transfer/destination/mqtt_demo'),
 ('/do/transfer/destination/hostsStatus/aviso_demo'),
+('/do/transfer/destination/hostsStatus/ecmwf_indexed_to_fdb'),
+('/do/transfer/destination/hostsStatus/ecmwf_whole_to_fdb'),
 ('/do/transfer/destination/hostsStatus/efas_iconeu_opendata'),
+('/do/transfer/destination/hostsStatus/fdb_to_portal'),
 ('/do/transfer/destination/hostsStatus/hourly_aq'),
 ('/do/transfer/destination/hostsStatus/mqtt_demo'),
 ('/do/transfer/destination/hostsStatus/s2s_kwbc_enfo'),
 ('/do/transfer/destination/hostsStatus/wis2_sbo'),
 ('/do/transfer/destination/metadata/aviso_demo'),
+('/do/transfer/destination/metadata/ecmwf_indexed_to_fdb'),
+('/do/transfer/destination/metadata/ecmwf_whole_to_fdb'),
 ('/do/transfer/destination/metadata/efas_iconeu_opendata'),
+('/do/transfer/destination/metadata/fdb_to_portal'),
 ('/do/transfer/destination/metadata/hourly_aq'),
 ('/do/transfer/destination/metadata/mqtt_demo'),
 ('/do/transfer/destination/metadata/s2s_kwbc_enfo'),
 ('/do/transfer/destination/metadata/wis2_sbo'),
 ('/do/transfer/destination/operations/aviso_demo/'),
+('/do/transfer/destination/operations/ecmwf_indexed_to_fdb/'),
+('/do/transfer/destination/operations/ecmwf_whole_to_fdb/'),
 ('/do/transfer/destination/operations/efas_iconeu_opendata/'),
+('/do/transfer/destination/operations/fdb_to_portal/'),
 ('/do/transfer/destination/operations/hourly_aq/'),
 ('/do/transfer/destination/operations/mqtt_demo/'),
 ('/do/transfer/destination/operations/s2s_kwbc_enfo/'),

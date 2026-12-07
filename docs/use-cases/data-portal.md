@@ -29,6 +29,153 @@ In a multi-mover setup:
 
 Thus, the User Data Mover and Target Data Mover may not be the same.
 
+## Inspecting GRIB files
+
+The browser portal offers an **Inspect GRIB metadata** icon beside files with
+GRIB extensions. It opens a scrollable window and
+checks GRIB1 and GRIB2 framing and displays message offsets, lengths, field
+counts, reference times and selected identification codes. Tables explain a
+limited set of common codes; unrecognized codes are shown without guessing
+their meanings. Interpretation can depend on the originating centre and table
+version. GRIB2 parameter codes are supported for product definition templates
+0 and 8; other templates are marked unsupported. It does not decode field
+values, validate all GRIB content or produce maps. The file is not changed
+and the ordinary download remains available.
+
+Inspection reads at most 1 MiB, checks up to 100 physical messages and supports
+up to 256 fields per GRIB2 message. It can be cancelled. Files that exceed these
+limits, contain unsupported framing or change during inspection can produce
+partial results or an error. File version checks do not guarantee an immutable
+snapshot; use the original file and appropriate scientific tools for authoritative
+analysis.
+
+Inspection uses the Data Portal's existing permissions and byte-range
+requests, with the same configured download accounting and quotas as ordinary
+downloads. See [Data User Options](data-portal-user-options.md#upload-download-quotas)
+for quota requirements.
+
+## Acquired GRIB index generations
+
+Set `scheduler.gribIndex="yes"` in the destination editor's **Options** to index
+acquired GRIB files. The default is `no`. This option reserves names ending in
+`.index`. Enabling it is rejected if the destination already contains such a
+target, including deleted transfers. The storage Mover attempts inline index
+construction with bounded streaming, and verifies the acquired SHA-256
+before publication. A background job on the Master stores metadata only and
+asks that Mover to prepare the artifact; the Mover can build it locally in the
+background for existing files or recovery. An indexing failure does not affect
+the ordinary GRIB.
+
+Inline parsing has a cumulative producer-wait budget of 50 milliseconds per
+acquisition, including final parser completion, and at most four parsers per
+Mover (fewer on systems with fewer processors). If capacity is busy or the
+budget is exhausted, acquisition continues without publishing a partial index.
+The Master job requests local recovery from the completed file; it does not
+refetch the remote source. Recovery requires that ordinary local source to
+remain available until its immutable artifact is prepared.
+The Mover configuration section `[GribIndex]` accepts `inlineWaitBudget`, for
+example `PT0.05S`; `PT0S` requests background-only construction. This budget
+limits parser backpressure, not operating-system file I/O latency or SHA-256
+work. Do not raise it without considering acquisition latency.
+
+Completion schedules index work only for destinations whose parsed Options
+enable it. Recovery discovery and job cleanup advance through bounded pages
+on a 30-second maintenance cadence rather than scanning the catalogue before
+every job. Recovery after a missed enqueue or restart can therefore take
+multiple maintenance cycles on a large catalogue.
+
+Index generation uses the independent pure-Java `ecmwf.common.grib` API;
+it requires neither the FDB module nor an FDB server.
+
+Acquisitions requesting index capture record an explicitly tagged SHA-256
+file-content checksum. Ordinary legacy checksums retain their Adler-32
+interpretation, and checksum verification recognizes the stored algorithm
+for both original and filtered copies.
+
+When a generation is available, the inspector window offers downloads for the
+immutable index and its paired GRIB, plus **Inspect indexed metadata**. This
+view reads the Java-generated index incrementally and displays at most 100
+messages; use the index download for the complete result. These records
+describe the immutable copy, not the current ordinary file. The ordinary
+framing inspector retains its separate byte and message limits.
+
+The portal API's `grib-pairs/<base64url-original-path>/latest` endpoint returns
+generation-qualified `source.index` and `source.grib2` URLs. Encode the decoded
+portal-relative path as UTF-8 using unpadded Base64URL. Browser and open-access
+portals can use `home/<user>/grib-pairs/<base64url-original-path>/latest`.
+Both URLs require
+permission to read the original path. They refer to the same immutable
+captured bytes, not necessarily the current ordinary GRIB. Earlier generations
+are retained until the source transfer's expiry as recorded at capture, even
+if the ordinary file is renamed or removed. Each request still requires an
+active account, access to the destination and current read permission for the
+generation's original path.
+The qualified `source.grib2` route is a transport name for either GRIB edition;
+it does not convert GRIB1 to GRIB2. Browser downloads retain the original
+GRIB filename and suggest its corresponding `.index` filename.
+The Mover retains the immutable source as a same-volume hardlink and the index
+as a sidecar in per-volume private `.grib-index` storage, with a registry in
+the repository's `.grib-index`. Both are retained until the generation's
+expiry; provision and monitor that storage. Local POSIX same-volume hardlink
+support is required: failure prevents index publication, not ordinary
+acquisition. Shared-volume usage counts the retained source inode once while
+accounting separately for each index sidecar; removing the ordinary file does
+not free blocks still retained by a generation. The database holds
+generation and ownership metadata, not source or index payloads. Portal
+downloads and ranges use a ticketed data-plane stream directly from the
+owning Mover, without passing payload through the Master. A replica or another
+Mover cannot substitute a different generation: if the owning Mover or the
+same immutable artifact is unavailable, the request fails closed.
+Snapshot connection slots require their matching release tokens; ordinary
+connection heartbeats and timeouts do not free them. A lost release request
+can leave a slot reserved until the Master restarts, without automatic orphan
+recovery. Heartbeat accounting can temporarily count a snapshot stream twice,
+reducing available connection capacity rather than bypassing its limit.
+Direct pushes and sources acquired before the option was enabled do not have
+the acquisition digest and are not indexed automatically.
+
+Index construction uses the pure-Java metadata parser and does not decode
+packed forecast values or require a native ecCodes runtime. GRIB1 support and
+GRIB2 product, local-definition, level and parameter interpretation are
+restricted to supported contexts. Unsupported or ambiguous metadata prevents
+publication of an index rather than guessing; complete IFS/AIFS coverage is
+not guaranteed. Index construction and downloads use bounded buffers without
+loading the entire file into memory.
+
+### GRIB definition overrides
+
+Java GRIB readers and index generation use packaged definitions by default.
+Administrators can replace individual files under the service's `conf/grib/`,
+relative to the directory containing its `ecmwf.properties` configuration:
+
+```text
+grib/
+  ecmwf-tables.properties
+  eccodes-2.50.2/
+    grib1/shortName.def
+    grib2/shortName.lte33.def
+    grib2/shortName.legacy.def
+    grib2/localConcepts/ecmf/shortName.lte33.def
+    grib2/localConcepts/ecmf/shortName.legacy.def
+```
+
+Alternatively, set the JVM property `-Decmwf.grib.definitions=/absolute/path`.
+Each supplied file replaces its complete packaged counterpart; absent files
+retain their packaged defaults. An explicitly configured directory must exist.
+Empty, unreadable, malformed or oversized files are rejected rather than ignored.
+
+GRIB1 short names use resource-backed `.def` rules for the supported ECMWF
+table-128 profile, not hardcoded parameter names. The concept evaluator accepts
+integer, integer-array and `missing()` predicates; unsupported expressions or
+unresolved competing predicates fail closed. Definitions do not add support
+for otherwise unsupported message layouts or products.
+
+Definitions are captured together in a bounded immutable snapshot on first Java
+GRIB use. Origins and SHA-256 fingerprints are logged. Apply changes by restarting
+the affected services, and use consistent definitions wherever GRIB metadata is
+interpreted. Already published immutable indexes are not rewritten. Keep override
+directories administrator-owned and readable by the service account.
+
 ## Synchronous Push
 
 ![Data Portal - Synchronous Push](../img/Figure10.svg){ width="450" }

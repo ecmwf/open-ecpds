@@ -88,6 +88,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import ecmwf.common.database.DataFile;
 import ecmwf.common.database.DataTransfer;
 import ecmwf.common.database.DataFileVersion;
+import ecmwf.common.database.GribSnapshotStore;
 import ecmwf.common.database.PortalTraffic;
 import ecmwf.common.database.ExistingStorageDirectory;
 import ecmwf.common.database.Host;
@@ -219,6 +220,325 @@ public final class RESTServer {
      *
      * @return the response
      */
+    @GET
+    @Path("grib-pairs/{encoded}/latest")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response gribPairLatest(@Context final UriInfo ui, @HeaderParam("authorization") final String authString,
+            @Context final HttpServletRequest request, @Context final HttpServletResponse response,
+            @PathParam("encoded") final String encoded) {
+        return gribPairLatest(ui, authString, request, response, encoded, null);
+    }
+
+    private Response gribPairLatest(final UriInfo ui, final String authString, final HttpServletRequest request,
+            final HttpServletResponse response, final String encoded, final String homeUser) {
+        checkIsControlChannel(ui);
+        final var session = getUserSession(authString, request, response);
+        try {
+            final var path = gribOriginalPath(encoded);
+            final var element = session.prepareDownload(getFilename(session, path)).element();
+            if (element.isDirectory() || element.getDestination() == null || element.getDataFileId() == null
+                    || element.getComment() == null) {
+                throw newException(404, "GRIB source not found");
+            }
+            final var instance = element.getSnapshotFileInstance() == null ? -1 : element.getSnapshotFileInstance();
+            final var id = mover.getDataFileAccessInterface().getLatestGribSnapshot(element.getDestination(),
+                    Long.parseLong(element.getComment()), element.getDataFileId(), instance);
+            if (id == null) {
+                throw newException(404, "GRIB snapshot not available");
+            }
+            final var snapshot = mover.getDataFileAccessInterface().getGribSnapshot(id);
+            if (snapshot == null || !java.util.Objects.equals(element.getTarget(), snapshot.target())
+                    || element.getTransferTimeBase() == null || element.getTransferTimeBase() != snapshot.timeBase()) {
+                throw newException(404, "GRIB snapshot not available for this path");
+            }
+            session.checkGribSnapshotPermission(getFilename(session, path), snapshot);
+            checkGribDownloadQuota(session);
+            final var route = ui.getBaseUriBuilder();
+            if (homeUser != null) {
+                route.path("home").path(homeUser);
+            }
+            final var base = route.path("grib-pairs").path(encoded).path(id).build().toString();
+            return Response.ok("{\"index\":\"" + base + "/source.index\",\"source\":\"" + base + "/source.grib2\"}")
+                    .header(CACHE_CONTROL, NO_CACHE).build();
+        } catch (final WebApplicationException e) {
+            throw _toBrowserError(request, e);
+        } catch (final EccmdException e) {
+            throw _toBrowserError(request, _mapEccmdException(e));
+        } catch (final ecmwf.ecpds.master.MasterException e) {
+            throw _toBrowserError(request, _mapEccmdException(new EccmdException(e.getMessage())));
+        } catch (final Exception e) {
+            _log.warn("GRIB snapshot discovery failed", e);
+            throw _toBrowserError(request, newException(e, 500, "GRIB snapshot discovery failed"));
+        } finally {
+            if (session != null) {
+                session.close(true);
+            }
+        }
+    }
+
+    @GET
+    @Path("home/{user}/grib-pairs/{encoded}/latest")
+    @Produces(MediaType.APPLICATION_JSON)
+    public Response homeGribPairLatest(@Context final UriInfo ui, @Context final HttpServletRequest request,
+            @Context final HttpServletResponse response, @PathParam("user") final String user,
+            @PathParam("encoded") final String encoded) {
+        return gribPairLatest(ui, getHomeAuthorization(user, request), request, response, encoded, user);
+    }
+
+    @GET
+    @Path("home/{user}/grib-pairs/{encoded}/{generation}/{name}")
+    @Produces(MediaType.APPLICATION_OCTET_STREAM)
+    public Response homeGribPairGet(@Context final UriInfo ui, @Context final HttpServletRequest request,
+            @Context final HttpServletResponse response, @PathParam("user") final String user,
+            @PathParam("encoded") final String encoded, @PathParam("generation") final String generation,
+            @PathParam("name") final String name) {
+        return gribPairGet(ui, getHomeAuthorization(user, request), request, response, encoded, generation, name);
+    }
+
+    @GET
+    @Path("grib-pairs/{encoded}/{generation}/{name}")
+    @Produces(MediaType.APPLICATION_OCTET_STREAM)
+    public Response gribPairGet(@Context final UriInfo ui, @HeaderParam("authorization") final String authString,
+            @Context final HttpServletRequest request, @Context final HttpServletResponse response,
+            @PathParam("encoded") final String encoded, @PathParam("generation") final String generation,
+            @PathParam("name") final String name) {
+        checkIsControlChannel(ui);
+        final var session = getUserSession(authString, request, response);
+        try {
+            if (!"source.index".equals(name) && !"source.grib2".equals(name)) {
+                throw newException(404, "GRIB snapshot not found");
+            }
+            final var service = mover.getDataFileAccessInterface();
+            final var snapshot = service.getGribSnapshot(generation);
+            if (snapshot == null) {
+                throw newException(404, "GRIB snapshot not found");
+            }
+            session.checkGribSnapshotPermission(getFilename(session, gribOriginalPath(encoded)), snapshot);
+            checkGribDownloadQuota(session);
+            final boolean index = "source.index".equals(name);
+            final long size = index ? snapshot.indexSize() : snapshot.sourceSize();
+            final String etag = "\"" + generation + (index ? "-index\"" : "-source\"");
+            final var ifMatch = request.getHeader("If-Match");
+            if (ifMatch != null && !ifMatch.trim().equals("*")
+                    && !java.util.Arrays.asList(ifMatch.split("\\s*,\\s*")).contains(etag)) {
+                throw newException(412, "GRIB snapshot version mismatch");
+            }
+            if (GribSnapshotHttpSupport.noneMatch(request.getHeader(IF_NONE_MATCH), etag)) {
+                return Response.notModified().header(ETAG, etag).header(CACHE_CONTROL, NO_CACHE).build();
+            }
+            final GribSnapshotHttpSupport.Range range;
+            try {
+                range = GribSnapshotHttpSupport.range(request.getHeader(RANGE), request.getHeader(IF_RANGE), etag,
+                        size);
+            } catch (final IllegalArgumentException invalid) {
+                return Response.status(416).header(CONTENT_RANGE, "bytes */" + size).header(CACHE_CONTROL, NO_CACHE)
+                        .type(MediaType.TEXT_PLAIN).entity("Range Not Satisfiable").build();
+            }
+            final long first = range.start();
+            final long last = range.end();
+            final var builder = range.partial() ? Response.status(206) : Response.ok();
+            builder.header(ETAG, etag).header(CACHE_CONTROL, NO_CACHE).header(ACCEPT_RANGES, "bytes")
+                    .header(CONTENT_LENGTH, size == 0 ? 0 : last - first + 1);
+            if (range.partial()) {
+                builder.header(CONTENT_RANGE, "bytes " + first + "-" + last + "/" + size);
+            }
+            final var streamUser = session.getUser();
+            final var streamToken = session.getToken();
+            final var openAccess = "open-access".equals(session.getPortalService());
+            final StreamingOutput output = stream -> {
+                final UserSession streamSession;
+                final String reservation;
+                if (openAccess) {
+                    streamSession = getUserSession(authString, request, response);
+                    reservation = null;
+                } else {
+                    String token = null;
+                    UserSession acquired = null;
+                    try {
+                        token = mover.getMasterInterface().reserveGribSnapshotConnection(streamUser);
+                        acquired = NativeAuthenticationProvider.getInstance().getUserSession(request.getRemoteAddr(),
+                                streamUser, MoverProvider.PORTAL_SESSION_PREFIX + streamToken, "https",
+                                (Closeable) () -> response.sendError(-1));
+                        streamSession = acquired;
+                        reservation = token;
+                    } catch (final Exception failure) {
+                        if (acquired != null) {
+                            try {
+                                acquired.close(true);
+                            } catch (final RuntimeException cleanup) {
+                                failure.addSuppressed(cleanup);
+                            }
+                        }
+                        if (token != null) {
+                            try {
+                                mover.getMasterInterface().releaseGribSnapshotConnection(streamUser, token);
+                            } catch (final Exception cleanup) {
+                                failure.addSuppressed(cleanup);
+                            }
+                        }
+                        throw new IOException("Cannot reauthorize GRIB snapshot stream", failure);
+                    }
+                }
+                final long started = System.currentTimeMillis();
+                final long startedNanos = System.nanoTime();
+                final long[] sent = { 0 };
+                boolean success = false;
+                boolean startedStream = false;
+                try {
+                    final var agent = request.getHeader("User-Agent");
+                    if (agent != null && !agent.isBlank()) {
+                        streamSession.setClientAgent(agent);
+                    }
+                    final var current = service.getGribSnapshot(generation);
+                    if (current == null || !current.equals(snapshot)) {
+                        throw new IOException("GRIB snapshot no longer available");
+                    }
+                    streamSession.checkGribSnapshotPermission(getFilename(streamSession, gribOriginalPath(encoded)),
+                            current);
+                    checkGribDownloadQuota(streamSession);
+                    final long rate = service.getGribSnapshotRate(current.owner().destination());
+                    streamSession.startStreamOut();
+                    startedStream = true;
+                    final var counted = new FilterOutputStream(stream) {
+                        @Override
+                        public void write(final byte[] bytes, final int offset, final int count) throws IOException {
+                            if (rate > 0) {
+                                final long due = (long) Math.min(Long.MAX_VALUE,
+                                        ((double) sent[0] + count) / rate * 1_000_000_000d);
+                                final long delay = due - (System.nanoTime() - startedNanos);
+                                if (delay > 0) {
+                                    try {
+                                        Thread.sleep(delay / 1_000_000, (int) (delay % 1_000_000));
+                                    } catch (final InterruptedException interrupted) {
+                                        Thread.currentThread().interrupt();
+                                        throw new IOException("GRIB snapshot download interrupted", interrupted);
+                                    }
+                                }
+                            }
+                            out.write(bytes, offset, count);
+                            sent[0] += count;
+                            streamSession.addBytesOut(count);
+                        }
+                    };
+                    final long length = size == 0 ? 0 : last - first + 1;
+                    if (length > 0) {
+                        final var dataProxy = service.openGribSnapshot(generation, index, first, length);
+                        boolean completed = false;
+                        try {
+                            try (var input = dataProxy.getDataInputStream()) {
+                                GribSnapshotHttpSupport.copy(input, counted, length);
+                            }
+                            service.check(dataProxy);
+                            completed = true;
+                        } finally {
+                            if (!completed) {
+                                try {
+                                    service.cancelDownloadProxies(java.util.List.of(dataProxy));
+                                } catch (final Exception failure) {
+                                    _log.warn("Could not cancel GRIB snapshot stream", failure);
+                                }
+                            }
+                            dataProxy.close();
+                        }
+                    }
+                    success = true;
+                } catch (final EccmdException | ecmwf.ecpds.master.MasterException failure) {
+                    throw new IOException("GRIB snapshot authorization failed", failure);
+                } finally {
+                    try {
+                        final var proxy = new ProxySocket("grib-snapshot", 0);
+                        final var event = new ProxyEvent(proxy);
+                        event.setProtocol(request.getScheme());
+                        event.setLocalHost(mover.getRoot());
+                        event.setRemoteHost(request.getRemoteAddr());
+                        event.setUserType(ProxyEvent.UserType.DATA_USER);
+                        event.setUserName(streamSession.getUser());
+                        event.setStartTime(started);
+                        event.setDuration(System.currentTimeMillis() - started);
+                        event.setSent(sent[0]);
+                        proxy.addObject(GribSnapshotStore.Generation.class.getName(), snapshot);
+                        try {
+                            service.recordGribSnapshotDownload(generation, proxy, success);
+                        } catch (final Exception failure) {
+                            _log.warn("Could not record GRIB snapshot download", failure);
+                        }
+                    } finally {
+                        try {
+                            if (startedStream) {
+                                streamSession.endStreamOut();
+                            }
+                        } finally {
+                            try {
+                                streamSession.close(true);
+                            } finally {
+                                if (reservation != null) {
+                                    try {
+                                        mover.getMasterInterface().releaseGribSnapshotConnection(streamUser,
+                                                reservation);
+                                    } catch (final Exception failure) {
+                                        _log.warn("Could not release GRIB snapshot connection reservation", failure);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            };
+            return builder.entity(output).build();
+        } catch (final WebApplicationException e) {
+            throw _toBrowserError(request, e);
+        } catch (final EccmdException e) {
+            throw _toBrowserError(request, _mapEccmdException(e));
+        } catch (final ecmwf.ecpds.master.MasterException e) {
+            throw _toBrowserError(request, _mapEccmdException(new EccmdException(e.getMessage())));
+        } catch (final Exception e) {
+            _log.warn("GRIB snapshot retrieval failed", e);
+            throw _toBrowserError(request, newException(e, 500, "GRIB snapshot retrieval failed"));
+        } finally {
+            if (session != null) {
+                session.close(true);
+            }
+        }
+    }
+
+    private static void checkGribDownloadQuota(final UserSession session) throws EccmdException, IOException {
+        final var setup = session.getECtransSetup();
+        if (setup == null) {
+            throw new EccmdException("Permission denied for GRIB snapshot");
+        }
+        final var limit = setup.getByteSize(ECtransOptions.USER_PORTAL_MAX_DOWNLOAD_BYTES).size();
+        final var period = setup.getOptionalDuration(ECtransOptions.USER_PORTAL_DOWNLOAD_PERIOD).map(Duration::toMillis)
+                .orElse(0L);
+        if (limit > 0 && period > 0) {
+            try {
+                if (mover.getMasterInterface().getPortalBytesUsed(session.getUser(), false, period) >= limit) {
+                    throw new EccmdException("Download quota exceeded");
+                }
+            } catch (final ecmwf.common.ecaccess.ConnectionException failure) {
+                throw new IOException("Cannot check GRIB snapshot download quota", failure);
+            }
+        }
+    }
+
+    private static String gribOriginalPath(final String encoded) {
+        try {
+            if (encoded == null || encoded.length() > 8192 || !encoded.matches("[A-Za-z0-9_-]+")) {
+                throw new IllegalArgumentException();
+            }
+            final var decoder = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT);
+            final var path = decoder.decode(java.nio.ByteBuffer.wrap(java.util.Base64.getUrlDecoder().decode(encoded)))
+                    .toString();
+            if (path.isEmpty() || path.contains("DataTransferId=")) {
+                throw new IllegalArgumentException();
+            }
+            return path;
+        } catch (final IllegalArgumentException | java.nio.charset.CharacterCodingException failure) {
+            throw newException(400, "Invalid GRIB source path");
+        }
+    }
+
     @GET
     @Produces(MediaType.APPLICATION_JSON)
     @Path("mover/getVersion")

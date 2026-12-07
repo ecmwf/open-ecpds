@@ -40,6 +40,7 @@ else
 endif
 
 COMPOSE += $(if $(wildcard ../../../run/etc/ecpds/development-secrets/compose.env),--env-file ../../../run/etc/ecpds/development-secrets/compose.env)
+COMPOSE_ALL = $(COMPOSE) -f $(DOCKER_HOST_OS)-ecpds/docker-compose.yml --profile fdb --profile openbao --profile otel
 
 # Set the docker or podman version
 DOCKER_VERSION = $(shell $(DOCKER) --version)
@@ -76,7 +77,7 @@ endif
 # Display help by default
 .DEFAULT_GOAL := help
 
-.PHONY: help up ps logs connect config down prune mariadb dump-full dump-conf import clean info dev-secrets
+.PHONY: help up ps logs connect config stop down prune mariadb dump-full dump-conf import clean .clean-data .clean-fdb .prepare-openbao info dev-secrets check-yaml check-db mariadb-exec .fix-perms
 
 # ─── Help ─────────────────────────────────────────────────────────────────────
 
@@ -96,14 +97,19 @@ check-yaml:
 
 # Warn (and optionally abort) if active master connections exist before a clean
 check-db:
-	@running=$$($(COMPOSE) -f $(DOCKER_HOST_OS)-ecpds/docker-compose.yml ps -q database); \
+	@set -e -o pipefail; \
+	running=$$($(COMPOSE_ALL) ps -q database); \
 	if [ -z "$$running" ]; then \
 		printf "$(YELLOW)Database container is not running — skipping connection check.$(RESET)\n"; \
 		exit 0; \
 	fi; \
 	printf "Database container is running. Checking active 'master' connections...\n"; \
 	active_count=$$(echo "SELECT COUNT(*) FROM INFORMATION_SCHEMA.PROCESSLIST WHERE USER='master';" | \
-		$(MAKE) mariadb-exec 2>/dev/null); \
+		$(COMPOSE_ALL) exec -T database sh -c 'env MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mariadb -N -s ecpds'); \
+	if ! [[ "$$active_count" =~ ^[0-9]+$$ ]]; then \
+		printf "$(RED)Cannot verify active database connections; aborting clean.$(RESET)\n"; \
+		exit 1; \
+	fi; \
 	if [ "$$active_count" -gt 0 ]; then \
 		printf "$(YELLOW)WARNING: There are $$active_count active connection(s) from user 'master'!$(RESET)\n"; \
 		read -p "Are you sure you want to clean the database? (y/N) " answer; \
@@ -122,28 +128,35 @@ mariadb-exec: dev-secrets
 	@$(COMPOSE) -f $(DOCKER_HOST_OS)-ecpds/docker-compose.yml exec -T \
 		database sh -c 'env MYSQL_PWD="$$MYSQL_ROOT_PASSWORD" mariadb -N -s ecpds' < /dev/stdin
 
+.prepare-openbao: check-yaml
+	@OPENBAO_CONTAINER_ENGINE="$(notdir $(DOCKER))" bash ../../../docker/ecpds/standalone/openbao/standalone-openbao-make-cert.sh \
+		--allow-missing-ca "$(LOCAL_ROOT_PATH)/etc/ecpds/openbao/tls" "$(LOCAL_ROOT_PATH)/etc/ecpds/openbao/operator"
+
 # ─── Containers ───────────────────────────────────────────────────────────────
 
-up: check-yaml $(if $(strip $(svc)),$(if $(filter database master monitor mover hawtio,$(svc)),dev-secrets),dev-secrets) ## Create and start containers (arg: svc, default: all)
-	@if [ -z "$(svc)" ] || [ "$(svc)" = database ] || [ "$(svc)" = master ]; then \
+up: check-yaml $(if $(strip $(svc)),$(if $(filter database master monitor mover hawtio,$(svc)),dev-secrets),dev-secrets) $(if $(strip $(svc)),$(if $(filter openbao,$(svc)),.prepare-openbao),.prepare-openbao) ## Start containers, including OpenBao, OTel and FDB (arg: svc, default: all)
+	@if [ -z "$(strip $(svc))" ] || [ -n "$(filter database master,$(svc))" ]; then \
 		bash ../../../scripts/dev-database-password.sh; \
 	fi
-	@$(COMPOSE) -f ${DOCKER_HOST_OS}-ecpds/docker-compose.yml up -d $(svc)
+	@$(COMPOSE_ALL) up -d $(svc)
 
 ps: check-yaml ## List running containers
-	@$(COMPOSE) -f ${DOCKER_HOST_OS}-ecpds/docker-compose.yml ps
+	@$(COMPOSE_ALL) ps
 
 logs: check-yaml ## View output from a container (arg: svc)
-	@TERM=dumb NO_COLOR=1 $(COMPOSE) -f ${DOCKER_HOST_OS}-ecpds/docker-compose.yml logs --no-color --no-log-prefix $(svc)
+	@TERM=dumb NO_COLOR=1 $(COMPOSE_ALL) logs --no-color --no-log-prefix $(svc)
 
 connect: check-yaml ## Open a bash session in a running container (arg: svc)
-	@$(COMPOSE) -f ${DOCKER_HOST_OS}-ecpds/docker-compose.yml exec $(svc) bash
+	@$(COMPOSE_ALL) exec $(svc) bash
 
 config: check-yaml dev-secrets ## Validate and view the Compose file
-	@$(COMPOSE) -f ${DOCKER_HOST_OS}-ecpds/docker-compose.yml config
+	@$(COMPOSE_ALL) config
 
-down: check-yaml ## Stop and remove containers, networks, images, and volumes (arg: svc, default: all)
-	@$(COMPOSE) -f ${DOCKER_HOST_OS}-ecpds/docker-compose.yml down $(svc)
+stop: check-yaml ## Stop containers without removing persistent data (arg: svc, default: all)
+	@$(COMPOSE_ALL) stop --timeout 60 $(svc)
+
+down: check-yaml ## Stop and remove containers and networks, preserving named volumes (arg: svc, default: all)
+	@$(COMPOSE_ALL) down --timeout 60 $(svc)
 
 prune: ## Remove unused data (stopped containers, unused networks, and volumes)
 	@$(DOCKER) system prune -f
@@ -195,16 +208,19 @@ import: check-yaml ## Import a SQL file into the running database (arg: file=pat
 
 # ─── Maintenance ──────────────────────────────────────────────────────────────
 
-clean: check-db down .clean-log .clean-lib .clean-tmp .fix-perms ## Remove all logs, persistent data, and fix database permissions
+clean: check-yaml ## Reset all service data, including FDB archives and OpenBao vault secrets
+	@$(MAKE) check-db
+	@$(MAKE) down svc=
+	@$(MAKE) .clean-data
+	@$(MAKE) .fix-perms
 
-.clean-log: # Remove all logs (master, monitor and mover)
-	cd ${LOCAL_ROOT_PATH}/var/log/ecpds ; rm -f master/* monitor/* mover/*
+.clean-data: check-yaml
+	@python3 ../../../scripts/dev-service-clean.py --engine "$(DOCKER)" --compose "$(COMPOSE)" \
+		--file "$(DOCKER_HOST_OS)-ecpds/docker-compose.yml"
 
-.clean-lib: # Reset all persistent data (database, data files, output)
-	cd ${LOCAL_ROOT_PATH}/var/lib/ecpds ; rm -fr database/* master/*/* mover/volume*/*
-
-.clean-tmp: # Remove all temporary files
-	cd ${LOCAL_ROOT_PATH}/var/tmp/ecpds ; rm -fr master/* monitor/* mover/*
+.clean-fdb: check-yaml
+	@python3 ../../../scripts/dev-service-clean.py --engine "$(DOCKER)" --compose "$(COMPOSE)" \
+		--file "$(DOCKER_HOST_OS)-ecpds/docker-compose.yml" --volume fdb-data --service fdb
 
 .fix-perms: # Fix permissions for the database directories
 	cd ${LOCAL_ROOT_PATH}/var/lib/ecpds ; chown -R $(shell id -u):$(shell id -g) database/ ; chmod -R 755 database/
@@ -230,8 +246,8 @@ info: ## Output the configuration
 	@if [ ! -f "$(DOCKER_HOST_OS)-ecpds/docker-compose.yml" ]; then \
 		printf "  $(YELLOW)No docker-compose.yml found for OS '$(DOCKER_HOST_OS)'$(RESET)\n"; \
 	else \
-		for svc in $$($(COMPOSE) -f $(DOCKER_HOST_OS)-ecpds/docker-compose.yml config --services 2>/dev/null); do \
-			if [ -n "$$($(COMPOSE) -f $(DOCKER_HOST_OS)-ecpds/docker-compose.yml ps -q $$svc 2>/dev/null)" ]; then \
+		for svc in $$($(COMPOSE_ALL) config --services 2>/dev/null); do \
+			if [ -n "$$($(COMPOSE_ALL) ps -q $$svc 2>/dev/null)" ]; then \
 				printf "  %-24s $(CYAN)%s$(RESET)\n" "$$svc:" "running"; \
 			else \
 				printf "  %-24s %s\n" "$$svc:" "stopped"; \

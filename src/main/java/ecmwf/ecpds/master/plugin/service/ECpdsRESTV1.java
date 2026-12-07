@@ -59,6 +59,7 @@ import ecmwf.common.database.DestinationBackup;
 import ecmwf.common.text.BASE64Coder;
 import ecmwf.common.version.Version;
 import ecmwf.ecpds.master.MasterManager;
+import ecmwf.ecpds.master.plugin.http.controller.monitoring.MonitoringRequest;
 import ecmwf.ecpds.master.plugin.http.home.monitoring.ProductStatusHome;
 import ecmwf.ecpds.master.plugin.http.home.monitoring.ProductStepStatusHome;
 import ecmwf.ecpds.master.plugin.http.model.monitoring.ProductStepStatus;
@@ -80,6 +81,8 @@ public final class ECpdsRESTV1 {
      * ({@code /do/user/api/{clientId}}).
      */
     private static final String MONITORING_SUMMARY_SERVICE = "monitoringSummaryList";
+
+    private static final String MONITORING_CONTACTS_SERVICE = "monitoringContactsList";
 
     /**
      * The service name used to gate whether sensitive fields (e.g. {@code Host}/{@code IncomingUser} passwords, and
@@ -1165,6 +1168,57 @@ public final class ECpdsRESTV1 {
             throw w;
         } catch (final Throwable t) {
             _log.warn("destinationCountryList", t);
+            return RESTMessage.getErrorMessage(t).getResponse();
+        }
+    }
+
+    /** Lists current contact addresses for retained receiving destinations, grouped by product and cycle. */
+    @GET
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("monitoring/contacts")
+    public Response monitoringContacts(@HeaderParam("authorization") final String authString,
+            @Context final HttpServletRequest request, @QueryParam("product") final String product,
+            @QueryParam("time") final String time, @QueryParam("monitoredOnly") final String monitoredOnly) {
+        try {
+            final var user = _getUserNameAndPassword(authString, request);
+            MasterManager.getDB().checkApiPermission(user, MONITORING_CONTACTS_SERVICE);
+            if (monitoredOnly != null && !"true".equalsIgnoreCase(monitoredOnly)
+                    && !"false".equalsIgnoreCase(monitoredOnly)) {
+                throw _newException(Status.BAD_REQUEST, "Invalid monitoredOnly: use true or false");
+            }
+            final var grouped = new java.util.TreeMap<String, Map<String, Object>>();
+            for (final var entry : MonitoringRequest.productContacts(true, !Boolean.parseBoolean(monitoredOnly))
+                    .entrySet()) {
+                final var at = entry.getKey().lastIndexOf('@');
+                final var productName = entry.getKey().substring(0, at);
+                final var cycle = entry.getKey().substring(at + 1);
+                if (product != null && !product.isBlank() && !product.equalsIgnoreCase(productName)
+                        || time != null && !time.isBlank() && !time.equalsIgnoreCase(cycle)) {
+                    continue;
+                }
+                final var group = grouped.computeIfAbsent(productName, _ -> {
+                    final Map<String, Object> value = new java.util.LinkedHashMap<>();
+                    value.put("product", productName);
+                    value.put("emails", new java.util.TreeSet<String>(String.CASE_INSENSITIVE_ORDER));
+                    value.put("cycles", new ArrayList<Map<String, Object>>());
+                    return value;
+                });
+                @SuppressWarnings("unchecked")
+                final var emails = (java.util.Set<String>) group.get("emails");
+                emails.addAll(entry.getValue().emails());
+                @SuppressWarnings("unchecked")
+                final var cycles = (List<Map<String, Object>>) group.get("cycles");
+                cycles.add(Map.of("time", cycle, "emails", entry.getValue().emails(), "destinations",
+                        entry.getValue().destinations().keySet()));
+            }
+            final var message = RESTMessage.getSuccessMessage();
+            message.put("productContacts", new ArrayList<>(grouped.values()));
+            message.put("exportedAt", java.time.Instant.now().toString());
+            return Response.fromResponse(message.getResponse()).header("Cache-Control", "no-store").build();
+        } catch (final WebApplicationException e) {
+            throw e;
+        } catch (final Throwable t) {
+            _log.warn("monitoringContacts", t);
             return RESTMessage.getErrorMessage(t).getResponse();
         }
     }

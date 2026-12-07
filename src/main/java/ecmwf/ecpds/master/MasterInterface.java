@@ -372,6 +372,12 @@ public interface MasterInterface extends ProviderInterface {
      */
     void releaseConnectionSlot(String incomingUser) throws RemoteException;
 
+    /** Reserve a connection slot for a previously authenticated GRIB snapshot stream. */
+    String reserveGribSnapshotConnection(String incomingUser) throws RemoteException;
+
+    /** Release only the reservation identified by the returned token. */
+    void releaseGribSnapshotConnection(String incomingUser, String token) throws RemoteException;
+
     /**
      * Gets the ETag for a given dataTransferId.
      *

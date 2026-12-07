@@ -48,6 +48,10 @@ import ecmwf.common.technical.ProxySocket;
  * The Interface MoverInterface.
  */
 public interface MoverInterface extends ClientInterface {
+    ecmwf.common.database.GribSnapshotStore.Artifact prepareGribSnapshot(DataFile file, String expectedSha256,
+            long expiry) throws RemoteException;
+
+    ProxySocket openGribSnapshot(String artifactId, boolean index, long offset, long length) throws RemoteException;
 
     MoverPasswordDrain.Challenge beginLegacyPasswordFence(long host) throws RemoteException;
 

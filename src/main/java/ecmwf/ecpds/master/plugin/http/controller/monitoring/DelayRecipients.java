@@ -28,10 +28,8 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import ecmwf.ecpds.master.MasterManager;
-import ecmwf.ecpds.master.plugin.http.home.monitoring.DestinationProductStatusHome;
 import ecmwf.ecpds.master.plugin.http.home.monitoring.ProductStatusHome;
 import ecmwf.ecpds.master.plugin.http.home.monitoring.ProductStepStatusHome;
-import ecmwf.ecpds.master.plugin.http.home.transfer.DestinationHome;
 import ecmwf.ecpds.master.plugin.http.model.monitoring.GenerationMonitoringStatus;
 import ecmwf.ecpds.master.plugin.http.model.monitoring.ProductStatus;
 import ecmwf.ecpds.master.plugin.http.model.monitoring.ProductStepStatus;
@@ -252,29 +250,11 @@ public final class DelayRecipients {
         if (!includeMonitored && !includeNonMonitored) {
             return new Result(destinations, emails);
         }
-        final var monitored = new TreeSet<String>();
-        for (final var d : DestinationHome.findAllShowingInMonitor()) {
-            monitored.add(d.getName());
-        }
-        final var contacts = MasterManager.getMI().getContacts();
         final var wanted = new TreeSet<>(cells);
-        for (final var dps : DestinationProductStatusHome.findFromMemory().values()) {
-            if (dps == null || !dps.isPresent() || !wanted.contains(dps.getProduct() + "@" + dps.getTime())) {
-                continue;
-            }
-            final var name = dps.getDestinationName();
-            if (!(monitored.contains(name) ? includeMonitored : includeNonMonitored)
-                    || destinations.containsKey(name)) {
-                continue;
-            }
-            final var found = contacts == null ? null : contacts.get(name);
-            destinations.put(name, found == null ? "" : found);
-            if (found != null) {
-                for (final var email : found.split("[,;]")) {
-                    if (!email.isBlank()) {
-                        emails.add(email.trim());
-                    }
-                }
+        for (final var entry : MonitoringRequest.productContacts(includeMonitored, includeNonMonitored).entrySet()) {
+            if (wanted.contains(entry.getKey())) {
+                destinations.putAll(entry.getValue().destinations());
+                emails.addAll(entry.getValue().emails());
             }
         }
         return new Result(destinations, emails);

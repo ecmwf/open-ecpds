@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-package ecmwf.fdb.internal;
+package ecmwf.common.grib.internal;
 
-import ecmwf.fdb.FdbException;
-import ecmwf.fdb.Key;
+import ecmwf.common.grib.GribException;
+import ecmwf.common.grib.GribReader;
+import ecmwf.common.grib.GribDefinitions;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,35 +21,40 @@ import java.util.Set;
 
 /** Fail-closed ECMWF subset, characterized against the pinned ecCodes/metkit definitions. */
 public final class GribMetadata {
-    private static final Properties LABELS = labels();
+    private static volatile Properties labels;
     private final Map<String, String> values = new LinkedHashMap<>();
 
     private GribMetadata() {
     }
 
-    public static Key read(byte[] bytes) throws IOException {
+    public static Map<String, String> read(byte[] bytes) throws IOException {
         GribMetadata decoder = new GribMetadata();
         if (u(bytes, 7) == 1)
             decoder.grib1(bytes);
         else
             decoder.grib2(bytes);
-        return new Key(decoder.values);
+        return Collections.unmodifiableMap(new LinkedHashMap<>(decoder.values));
     }
 
-    private static Properties labels() {
-        Properties result = new Properties();
-        try (var input = GribMetadata.class.getResourceAsStream("/ecmwf/fdb/ecmwf-tables.properties")) {
-            if (input == null)
-                throw new IOException("Missing ECMWF label tables");
-            result.load(input);
-            return result;
-        } catch (IOException ex) {
-            throw new ExceptionInInitializerError(ex);
+    private static Properties labels() throws IOException {
+        Properties result = labels;
+        if (result == null) {
+            synchronized (GribMetadata.class) {
+                result = labels;
+                if (result == null) {
+                    result = new Properties();
+                    try (var input = GribDefinitions.open("ecmwf-tables.properties")) {
+                        result.load(input);
+                    }
+                    labels = result;
+                }
+            }
         }
+        return result;
     }
 
     private void label(String name, long code) throws IOException {
-        String label = LABELS.getProperty(name + "." + code);
+        String label = labels().getProperty(name + "." + code);
         if (label == null)
             throw unsupported("Unknown ECMWF " + name + " code");
         put(name, label);
@@ -219,11 +226,11 @@ public final class GribMetadata {
         List<Field> fields = splitGrib2(bytes);
         if (fields.size() != 1)
             throw unsupported("GRIB2 message contains multiple archive keys");
-        values.putAll(fields.get(0).key().values());
+        values.putAll(fields.get(0).key());
     }
 
     /** A validated physical message or an ecCodes-compatible standalone field. */
-    public record Field(Key key, byte[] bytes) {
+    public record Field(Map<String, String> key, byte[] bytes) {
     }
 
     /**
@@ -231,12 +238,12 @@ public final class GribMetadata {
      * original bytes; otherwise each distinct key gets a standalone message.
      */
     public static List<Field> splitGrib2(byte[] bytes) throws IOException {
-        if (bytes.length > Frame.MAX_PAYLOAD)
+        if (bytes.length > GribReader.MAX_MESSAGE_SIZE)
             throw invalid("GRIB message length is outside the bounded archive limit");
         var fields = grib2Sections(bytes);
-        var keys = new ArrayList<Key>();
+        var keys = new ArrayList<Map<String, String>>();
         var effectiveSections = new ArrayList<byte[][]>();
-        var uniqueKeys = new HashSet<Key>();
+        var uniqueKeys = new HashSet<Map<String, String>>();
         byte[] bitmap = null;
         byte[] bitmapGrid = null;
         long bitmapCount = 0;
@@ -281,7 +288,7 @@ public final class GribMetadata {
             }
             GribMetadata decoder = new GribMetadata();
             decoder.grib2Field(bytes, sections);
-            Key key = new Key(decoder.values);
+            Map<String, String> key = Collections.unmodifiableMap(new LinkedHashMap<>(decoder.values));
             keys.add(key);
             uniqueKeys.add(key);
             effectiveSections.add(sections);
@@ -296,7 +303,7 @@ public final class GribMetadata {
             for (int i = 1; i <= 7; i++)
                 if (sections[i] != null)
                     length += sections[i].length;
-            if (length > Frame.MAX_PAYLOAD || (total += length) > Frame.MAX_PAYLOAD)
+            if (length > GribReader.MAX_MESSAGE_SIZE || (total += length) > GribReader.MAX_MESSAGE_SIZE)
                 throw unsupported("Expanded GRIB2 fields exceed the bounded archive limit");
         }
         var result = new ArrayList<Field>();
@@ -534,14 +541,14 @@ public final class GribMetadata {
             // ecCodes G2Level truncates hPa; its Pa-mode alias rounds Pa before dividing.
             double pressure = level < 100 ? layer ? (long) level : (long) (level + 0.5) / 100. : (long) (level / 100.);
             put("levtype", "pl");
-            put("levelist", NativeTypes.number(pressure));
+            put("levelist", GribNumber.format(pressure));
         }
         case 105 -> {
             if (level < 0 || level > 9999) {
                 throw unsupported("Uncharacterized GRIB2 model-level representation");
             }
             put("levtype", "ml");
-            put("levelist", NativeTypes.number(level));
+            put("levelist", GribNumber.format(level));
         }
         case 106, 160 -> {
             if (!characterizedVertical)
@@ -552,7 +559,7 @@ public final class GribMetadata {
             if (!characterizedVertical || level > 9999)
                 throw unsupported("Uncharacterized GRIB2 isentropic level");
             put("levtype", "pt");
-            put("levelist", NativeTypes.number(level));
+            put("levelist", GribNumber.format(level));
         }
         default -> throw unsupported("Unsupported GRIB2 fixed surface");
         }
@@ -935,11 +942,11 @@ public final class GribMetadata {
         return value;
     }
 
-    private static FdbException invalid(String message) {
-        return new FdbException(FdbException.Kind.VALIDATION, message);
+    private static GribException invalid(String message) {
+        return new GribException(GribException.Kind.VALIDATION, message);
     }
 
-    private static FdbException unsupported(String message) {
-        return new FdbException(FdbException.Kind.UNSUPPORTED, message);
+    private static GribException unsupported(String message) {
+        return new GribException(GribException.Kind.UNSUPPORTED, message);
     }
 }
