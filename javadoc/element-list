@@ -10,6 +10,8 @@ ecmwf.common.ectrans.notification
 ecmwf.common.ectrans.notification.wis2
 ecmwf.common.ftp
 ecmwf.common.ftpd
+ecmwf.common.grib
+ecmwf.common.grib.internal
 ecmwf.common.mbean
 ecmwf.common.monitor
 ecmwf.common.monitor.module

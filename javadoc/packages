@@ -109,6 +109,8 @@ ecmwf.common.callback
 ecmwf.common.checksum
 ecmwf.common.rmi
 ecmwf.common.rmi.interruptible
+ecmwf.common.grib
+ecmwf.common.grib.internal
 ecmwf.common.technical
 ecmwf.common.telnet
 ecmwf.fdb
