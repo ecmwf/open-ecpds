@@ -269,6 +269,17 @@ final class InspectionService {
                                     summary.put("identity", field.identity());
                                     summary.put("status", field.status());
                                     summary.put("count", 1);
+                                    if (field.fieldNumber() != null) {
+                                        final var example = new LinkedHashMap<String, Object>();
+                                        example.put("message", index);
+                                        example.put("field", field.fieldNumber());
+                                        if (field.diagnosticKind() != null)
+                                            example.put("kind", field.diagnosticKind());
+                                        final var detail = safeDetail(field.diagnostic());
+                                        if (detail != null)
+                                            example.put("diagnostic", detail);
+                                        summary.put("example", example);
+                                    }
                                     emit(queue, control, summary);
                                 }
                                 if (maxMessages > 0 && index >= maxMessages) {

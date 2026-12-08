@@ -55,8 +55,11 @@ final class HdfInspectionScanner {
         }
         final String configured = System.getProperty("ecpds.inspection.netcdfWorkerDir");
         final String mover = System.getProperty("mover.dir");
+        final String monitorHtdocs = System.getProperty("monitor.htdocs");
         final Path directory = configured != null ? Path.of(configured)
-                : mover != null ? Path.of(mover, "netcdf-inspector") : Path.of("ecpds-netcdf-inspector/target/runtime");
+                : mover != null ? Path.of(mover, "netcdf-inspector")
+                        : monitorHtdocs != null ? Path.of(monitorHtdocs).resolveSibling("netcdf-inspector")
+                                : Path.of("ecpds-netcdf-inspector/target/runtime");
         if (!Files.isDirectory(directory)) {
             throw new InspectionScanner.UnsupportedFormat("HDF5 inspection worker is not available");
         }

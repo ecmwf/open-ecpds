@@ -38,6 +38,9 @@ view. Before a bulk action starts, every selected transfer is checked. If any
 selected transfer is missing or belongs to another destination, the action is
 rejected before execution.
 
+Use the eye action beside an eligible transfer to open the
+[File Inspector](data-files.md#file-inspector).
+
 ### Filtering the queue
 
 This silent recording enters `target=forecast*`, presses Enter to show the

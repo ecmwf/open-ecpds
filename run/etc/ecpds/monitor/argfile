@@ -26,6 +26,8 @@
 -Dport.master='2600'
 -Dmonitor.etc='run/etc/ecpds/monitor'
 -Dmonitor.htdocs='etc/monitor/htdocs'
+-Decpds.inspection.netcdfWorkerDir='ecpds-netcdf-inspector/target/runtime'
+-Decpds.monitor.inspectorAssets='etc/mover/htdocs/resources/js'
 -Dmonitor.conf='etc/monitor/conf'
 -Dmonitor.lib='etc/monitor/lib'
 -Dmonitor.sh='etc/monitor/sh'

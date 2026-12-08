@@ -22,6 +22,7 @@
 <c:if test="${not empty destinationOperationError}"><div class="alert alert-warning" role="alert"><c:out value="${destinationOperationError}"/></div></c:if>
 <div id="destination-base" data-context="<c:out value="${pageContext.request.contextPath}"/>" data-id="<c:out value="${destination.name}"/>" data-status="<c:out value="${destination.formattedStatus}"/>" data-csrf="<c:out value="${csrf}"/>"></div>
 <jsp:include page="main-js.jsp" />
+<jsp:include page="/WEB-INF/jsp/transfer/file-inspector.jsp" />
 <form name="destinationDetailActionForm" method="get" onsubmit="event.preventDefault(); submitDestinationForm(this)" action="<c:out value="${pageContext.request.contextPath}"/>/do/transfer/destination/<monitor:pathSegment value="${destination.name}"/>">
   <input type="hidden" name="status" value="<c:out value="${destinationDetailActionForm.status}"/>">
   <input type="hidden" name="dataStream" value="<c:out value="${destinationDetailActionForm.dataStream}"/>">

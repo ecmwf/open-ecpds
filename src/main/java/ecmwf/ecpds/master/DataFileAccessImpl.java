@@ -1359,7 +1359,7 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
             final var event = (ProxyEvent) proxy.getObject(ProxyEvent.class.getName());
             if (event != null) {
                 final var inspection = Boolean.TRUE.equals(proxy.getObject(ProxyEvent.INSPECTION));
-                final var base = master.getECpdsBase();
+                final var base = event.getUserType() == ProxyEvent.UserType.DATA_USER ? master.getECpdsBase() : null;
                 final IncomingUser incomingUser;
                 final ECtransSetup setup;
                 if (event.getUserType() == ProxyEvent.UserType.DATA_USER) {
@@ -1369,6 +1369,15 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
                 } else {
                     incomingUser = null;
                     setup = null;
+                }
+                if (inspection && event.getUserType() == ProxyEvent.UserType.WEB_USER && !event.getUpload()
+                        && event.getSent() > 0) {
+                    final var destinations = new java.util.HashSet<String>();
+                    for (final DataTransfer transfer : transfers) {
+                        if (transfer.getDestinationName() != null && destinations.add(transfer.getDestinationName())) {
+                            MasterServer.recordDestinationBytes(transfer.getDestinationName(), false, event.getSent());
+                        }
+                    }
                 }
                 if (incomingUser != null) {
                     final var portalContext = transfers.isEmpty() ? null

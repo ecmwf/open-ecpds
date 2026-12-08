@@ -218,7 +218,9 @@ public class DestinationTransferListController {
         row.add(DestinationTransferRows.buildScheduledTimeHtml(transfer));
         row.add(DestinationTransferRows.buildStartTimeHtml(transfer));
         row.add(DestinationTransferRows.buildFinishTimeHtml(transfer));
-        row.add(DestinationTransferRows.buildTargetHtml(transfer, contextPath, canTransfer));
+        row.add(DestinationTransferRows.buildTargetHtml(transfer, contextPath, canTransfer)
+                + (DestinationTransferRows.canInspect(transfer, user, host, memberState)
+                        ? DestinationTransferRows.buildInspectorButton(transfer, contextPath) : ""));
         row.add(DestinationTransferRows.buildTimeStepHtml(transfer));
         row.add(DestinationTransferRows.buildProgressHtml(transfer));
         row.add(DestinationTransferRows.buildRateHtml(transfer));

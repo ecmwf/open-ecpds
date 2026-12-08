@@ -17,6 +17,7 @@
  */
 package ecmwf.ecpds.master.plugin.http.spring;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Date;
@@ -96,7 +97,7 @@ public class TransferDetailController {
 
     @GetMapping("/transfer/data/{id:[0-9]+}")
     public ModelAndView detail(@PathVariable("id") final String id, final HttpServletRequest request,
-            final HttpServletResponse response) throws ECMWFException {
+            final HttpServletResponse response) throws ECMWFException, IOException {
         final var auth = MonitorAuthorization.check(request, response, request.getPathInfo());
         if (auth != MonitorAuthorization.Result.ALLOWED)
             return switch (auth) {
@@ -106,7 +107,22 @@ public class TransferDetailController {
             };
         response.setHeader("Cache-Control", "no-store");
         final var user = (User) request.getSession().getAttribute(User.SESSION_KEY);
-        final var transfer = backend.transfer(id);
+        final long recordId;
+        try {
+            recordId = Long.parseLong(id);
+        } catch (final NumberFormatException e) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return null;
+        }
+        final DataTransfer transfer;
+        try {
+            transfer = backend.transfer(id);
+        } catch (final ECMWFException e) {
+            if (!MonitorErrorController.isMissingRecord(e, "DataTransfer", recordId))
+                throw e;
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return null;
+        }
         final var privileged = TransferHistoryRowsController.canListTransfers(user, request, messages);
         if (!(privileged && user.hasAccess("/do/transfer/history/")
                 && TransferHistoryRowsController.unrestricted(user, request, messages))

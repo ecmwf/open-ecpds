@@ -151,6 +151,8 @@ The Eclipse Monitor launch sets `ecpds.monitor.webResources` to
 `ecpds-monitor/src/main/webapp` in the checkout so JSPs are read directly from
 source, without relying on Eclipse resource copying. Packaged deployments leave
 this property unset and use the web resources embedded in the Monitor JAR.
+The development Monitor argfile also points inspector assets to the shared Mover
+source directory; packaged deployments use the assets embedded in the Monitor JAR.
 It also sets `ecaccess.hostName=ecpds-monitor` so the generated registration
 credential matches the local Monitor service identity. If you override
 `[Login] hostName` or `root`, keep the registered identity consistent with

@@ -21,11 +21,14 @@ package ecmwf.ecpds.master.plugin.http.spring;
 import java.util.Date;
 import java.nio.charset.StandardCharsets;
 import org.springframework.web.util.UriUtils;
+import org.springframework.context.MessageSource;
+import jakarta.servlet.http.HttpServletRequest;
 import ecmwf.common.text.Format;
 import ecmwf.ecpds.master.plugin.http.model.transfer.DataTransfer;
 import ecmwf.ecpds.master.plugin.http.model.transfer.Status;
+import ecmwf.ecpds.master.plugin.http.model.users.User;
 
-final class DestinationTransferRows {
+public final class DestinationTransferRows {
     private static final String HOST_BASE_PATH = "/do/transfer/host";
     private static final String DATATRANSFER_BASE_PATH = "/do/transfer/data";
 
@@ -87,6 +90,78 @@ final class DestinationTransferRows {
             // Fail closed: if we can't determine the schedule, don't expose the download.
             return true;
         }
+    }
+
+    public static boolean canInspect(final DataTransfer dt, final HttpServletRequest request,
+            final MessageSource messages) {
+        try {
+            final var user = (User) request.getSession().getAttribute(User.SESSION_KEY);
+            final var nonmember = messages.getMessage("nonmemberstate.basepath", null, "", request.getLocale());
+            final var member = nonmember.isEmpty()
+                    || !MonitorNavigation.canAccess(user, request.getServerName(), nonmember);
+            return DestinationSelectionController.canRead(dt.getDestinationName(), request, messages)
+                    && canInspect(dt, user, request.getServerName(), member);
+        } catch (final Exception e) {
+            return false;
+        }
+    }
+
+    public static boolean canShowInspector(final DataTransfer dt, final HttpServletRequest request,
+            final MessageSource messages) {
+        try {
+            final var user = (User) request.getSession().getAttribute(User.SESSION_KEY);
+            return DestinationSelectionController.canRead(dt.getDestinationName(), request, messages)
+                    && canAccessInspector(dt, user, request.getServerName());
+        } catch (final Exception e) {
+            return false;
+        }
+    }
+
+    static boolean canInspect(final DataTransfer dt, final User user, final String host, final boolean memberState) {
+        try {
+            if (dt.getExpired() || dt.getDeleted() || !dt.getCanBeDownloaded())
+                return false;
+            return !isEmbargoedForRestrictedUser(dt, memberState) && canAccessInspector(dt, user, host);
+        } catch (final Exception e) {
+            return false;
+        }
+    }
+
+    private static boolean canAccessInspector(final DataTransfer dt, final User user, final String host) {
+        try {
+            final var destination = dt.getDestinationName();
+            final var id = dt.getId();
+            return destination != null && !destination.isBlank() && !destination.contains("/")
+                    && !destination.contains("\\") && !destination.contains("?") && !destination.contains("#")
+                    && id != null && id.matches("[0-9]+")
+                    && MonitorNavigation.canAccess(user, host, "/do/transfer/destination/" + destination)
+                    && MonitorNavigation.canAccess(user, host,
+                            "/do/transfer/destination/operations/" + destination + "/download/" + id);
+        } catch (final Exception e) {
+            return false;
+        }
+    }
+
+    public static String buildInspectorButton(final DataTransfer dt, final String contextPath) {
+        return "<button type=\"button\" hidden class=\"btn btn-sm btn-link text-secondary p-1 ms-1 ecpds-inspect\""
+                + " data-context=\"" + escapeHtml(contextPath) + "\" data-destination=\""
+                + escapeHtml(dt.getDestinationName()) + "\" data-transfer=\"" + escapeHtml(dt.getId())
+                + "\" data-name=\"" + escapeHtml(dt.getTarget()) + "\"><i class=\"bi bi-eye\""
+                + " aria-hidden=\"true\"></i></button>";
+    }
+
+    public static String buildInspectorAction(final DataTransfer dt, final String contextPath, final boolean available,
+            final boolean sidebar) {
+        final var classes = sidebar ? "sidebar-action" : "btn btn-sm btn-outline-primary";
+        final var iconClass = sidebar ? "bi bi-eye sidebar-icon" : "bi bi-eye";
+        final var data = available ? " data-context=\"" + escapeHtml(contextPath) + "\" data-destination=\""
+                + escapeHtml(dt.getDestinationName()) + "\" data-transfer=\"" + escapeHtml(dt.getId())
+                + "\" data-name=\"" + escapeHtml(dt.getTarget()) + "\" data-inspect-available=\"true\"" : "";
+        final var button = "<button type=\"button\" class=\"" + classes
+                + " ecpds-inspect ecpds-inspect-action\" disabled title=\"Inspector unavailable\""
+                + " data-label=\"Inspect\" aria-label=\"Inspect\" " + data + "><i class=\"" + iconClass
+                + "\" aria-hidden=\"true\"></i>" + (sidebar ? " Inspect" : "") + "</button>";
+        return sidebar ? "<tr><td>" + button + "</td></tr>" : button;
     }
 
     static String buildStartTimeHtml(final DataTransfer dt) {

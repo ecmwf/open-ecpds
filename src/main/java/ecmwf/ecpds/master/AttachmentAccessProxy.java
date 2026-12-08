@@ -27,8 +27,10 @@ package ecmwf.ecpds.master;
  */
 
 import java.io.IOException;
+import java.util.List;
 
 import ecmwf.common.ecaccess.FileListElement;
+import ecmwf.common.ecaccess.UserSession.DownloadRange;
 import ecmwf.common.technical.ProxySocket;
 
 /**
@@ -126,6 +128,23 @@ final class AttachmentAccessProxy implements DataAccessInterface {
     public ProxySocket getProxySocketInput(final String destinationName, final String source, final long offset,
             final long length) throws MasterException, IOException {
         throw new MasterException("Range not supported");
+    }
+
+    @Override
+    public List<ProxySocket> getDownloadProxies(final String destination, final String transfer, final String etag,
+            final List<DownloadRange> ranges, final boolean storedOnly) throws MasterException, IOException {
+        return _attachmentInterface.getDownloadProxies(destination, transfer, etag, ranges, storedOnly);
+    }
+
+    @Override
+    public void cancelDownloadProxies(final List<ProxySocket> proxies) throws MasterException, IOException {
+        _attachmentInterface.cancelDownloadProxies(proxies);
+    }
+
+    @Override
+    public void recordDownloadEvent(final ProxySocket proxy, final boolean success)
+            throws MasterException, IOException {
+        _attachmentInterface.recordDownloadEvent(proxy, success);
     }
 
     /**

@@ -26,8 +26,20 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.servlet.ModelAndView;
 
+import ecmwf.common.database.DataBaseException;
+import ecmwf.ecpds.master.plugin.http.ECMWFException;
+import ecmwf.ecpds.master.plugin.http.services.persistence.DAOException;
+
 @Controller
 public class MonitorErrorController {
+    static boolean isMissingRecord(final ECMWFException error, final String entity, final long id) {
+        if (!(error.getCause() instanceof DAOException dao) || !(dao.getCause() instanceof DataBaseException database))
+            return false;
+        // DataBase.get documents this exact, cause-free exception as its missing-record contract.
+        return database.getClass() == DataBaseException.class && database.getCause() == null
+                && (entity + " not found: {" + id + "}").equals(database.getOriginalMessage());
+    }
+
     @RequestMapping("/handleError")
     public ModelAndView error(final HttpServletRequest request, final HttpServletResponse response) {
         if (request.getDispatcherType() != DispatcherType.ERROR) {

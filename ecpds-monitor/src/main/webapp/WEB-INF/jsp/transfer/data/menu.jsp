@@ -11,6 +11,7 @@
   <c:if test="${datatransfer.canBeDownloaded}">
     <nav:authorizedLink basePathKey="destination.basepath" href="/operations/${transferDestination}/download/${transferId}" wrappingTags="tr,td"><i class="bi bi-download sidebar-icon"></i> Download</nav:authorizedLink>
   </c:if>
+  <nav:inspectTransfer transfer="${datatransfer}" placement="sidebar"/>
   <tr><td style="padding:1px 32px 1px 22px;"><hr style="margin:1px 0;opacity:0.15;border-top:1px solid currentColor;"/></td></tr>
   <c:forEach var="operation" items="${transferActions}">
     <nav:authorized basePathKey="destination.basepath" paths="${operation.path}">

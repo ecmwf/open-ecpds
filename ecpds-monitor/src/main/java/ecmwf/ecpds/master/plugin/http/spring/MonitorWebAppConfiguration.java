@@ -17,10 +17,15 @@
  */
 package ecmwf.ecpds.master.plugin.http.spring;
 
+import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Objects;
+
+import jakarta.servlet.http.HttpServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 
 import org.eclipse.jetty.ee11.apache.jsp.JettyJasperInitializer;
 import org.eclipse.jetty.ee11.jsp.JettyJspServlet;
@@ -37,6 +42,36 @@ import ecmwf.ecpds.master.plugin.http.spring.monitoring.MonitorWebSocketConfigur
 /** Builds an opt-in Jakarta Monitor web application without altering the legacy deployment. */
 public final class MonitorWebAppConfiguration {
     public static final String INSTALLED_DOCS_ATTRIBUTE = "ecpds.installedDocumentation";
+
+    private static final class InspectorAssets extends HttpServlet {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected void doGet(final HttpServletRequest request, final HttpServletResponse response) throws IOException {
+            final var path = request.getPathInfo();
+            if (!"/file-inspection-formats.js".equals(path) && !"/grib-inspector.js".equals(path)) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return;
+            }
+            final var directory = System.getProperty("ecpds.monitor.inspectorAssets");
+            final var local = directory == null || directory.isBlank() ? null
+                    : Path.of(directory).resolve(path.substring(1));
+            if (local != null && !Files.isRegularFile(local)) {
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return;
+            }
+            try (var asset = local != null ? Files.newInputStream(local)
+                    : MonitorWebAppConfiguration.class.getResourceAsStream("/META-INF/resources/resources/js" + path)) {
+                if (asset == null) {
+                    response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                    return;
+                }
+                response.setContentType("application/javascript");
+                response.setCharacterEncoding("UTF-8");
+                asset.transferTo(response.getOutputStream());
+            }
+        }
+    }
 
     private MonitorWebAppConfiguration() {
     }
@@ -73,6 +108,7 @@ public final class MonitorWebAppConfiguration {
         Objects.requireNonNull(cookieName);
         final var web = new WebAppContext();
         web.setContextPath(contextPath);
+        web.addServlet(new ServletHolder(new InspectorAssets()), "/inspector-assets/*");
         web.addEventListener(new LifeCycle.Listener() {
             private ResourceFactory.Closeable factory;
 
