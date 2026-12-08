@@ -212,6 +212,129 @@ public final class RESTServer {
     private static final java.util.concurrent.Semaphore notificationStreams = new java.util.concurrent.Semaphore(
             Math.max(1, Cnf.at("NotificationHistorySSE", "maxStreams", 16)));
 
+    @GET
+    @Path("inspect/{scanner}/{encoded}")
+    @Produces("application/x-ndjson")
+    public Response inspectFile(@Context final UriInfo ui, @HeaderParam("authorization") final String authorization,
+            @Context final HttpServletRequest request, @Context final HttpServletResponse response,
+            @PathParam("scanner") final String scanner, @PathParam("encoded") final String encoded,
+            @QueryParam("from") final String from, @QueryParam("count") final String count) {
+        return inspectFile(ui, authorization, request, response, scanner, encoded, from, count, null);
+    }
+
+    @GET
+    @Path("home/{user}/inspect/{scanner}/{encoded}")
+    @Produces("application/x-ndjson")
+    public Response inspectHomeFile(@Context final UriInfo ui, @Context final HttpServletRequest request,
+            @Context final HttpServletResponse response, @PathParam("user") final String user,
+            @PathParam("scanner") final String scanner, @PathParam("encoded") final String encoded,
+            @QueryParam("from") final String from, @QueryParam("count") final String count) {
+        return inspectFile(ui, null, request, response, scanner, encoded, from, count, user);
+    }
+
+    private Response inspectFile(final UriInfo ui, final String authorization, final HttpServletRequest request,
+            final HttpServletResponse response, final String scanner, final String encoded, final String from,
+            final String count, final String homeUser) {
+        checkIsControlChannel(ui);
+        if (!InspectionService.supports(scanner)) {
+            throw newException(404, "Inspection scanner not found");
+        }
+        final var path = gribOriginalPath(encoded);
+        final long first;
+        final int pageSize;
+        try {
+            first = from == null ? 1 : Long.parseLong(from);
+            pageSize = count == null ? 25 : Integer.parseInt(count);
+            if (first < 1 || pageSize < 1 || pageSize > 1000) {
+                throw new NumberFormatException();
+            }
+        } catch (final NumberFormatException failure) {
+            throw newException(400, "Invalid inspection page");
+        }
+        final var ifMatch = request.getHeader("If-Match");
+        final var scheme = request.getScheme();
+        final var remote = request.getRemoteAddr();
+        if (!InspectionService.reserve()) {
+            throw newException(429, "Inspection capacity reached");
+        }
+        UserSession session = null;
+        InspectionService.PendingResponse pending = null;
+        var transferred = false;
+        try {
+            final var auth = homeUser == null ? authorization : getHomeAuthorization(homeUser, request);
+            session = getUserSession(auth, request, response);
+            final var activeSession = session;
+            final var setup = session.getECtransSetup();
+            if (setup == null) {
+                throw newException(403, "Inspection is not available for this user");
+            }
+            final var maxMessages = setup.getInteger(ECtransOptions.USER_PORTAL_INSPECTION_MAX_MESSAGES);
+            final Duration duration;
+            try {
+                duration = InspectionService
+                        .duration(setup.get(ECtransOptions.USER_PORTAL_INSPECTION_MAX_DURATION, (String) null));
+            } catch (final IllegalArgumentException failure) {
+                throw newException(500, "Invalid inspection limits");
+            }
+            if (maxMessages < 0) {
+                throw newException(500, "Invalid inspection limits");
+            }
+            final var lease = new InspectionService.PendingResponse(() -> activeSession.close(true));
+            pending = lease;
+            final StreamingOutput output = stream -> {
+                if (!lease.claim()) {
+                    stream.write("{\"type\":\"error\",\"message\":\"Inspection response expired\"}\n"
+                            .getBytes(StandardCharsets.UTF_8));
+                    stream.flush();
+                    return;
+                }
+                InspectionService.stream(stream, scanner, first, pageSize, maxMessages, duration, control -> {
+                    control.check();
+                    final var name = getFilename(activeSession, path);
+                    final var download = activeSession.prepareDownload(name);
+                    final var element = download.element();
+                    if (element.isDirectory() || element.getSize() == null || element.getComment() == null
+                            || element.getETag() == null || download.opener() == null) {
+                        throw new IOException("Not a regular versioned file");
+                    }
+                    final var etag = element.getETag();
+                    if (ifMatch != null && !"*".equals(ifMatch)
+                            && !java.util.Arrays.stream(ifMatch.split(",")).anyMatch(
+                                    value -> etag.equals(value.trim()) || ("\"" + etag + "\"").equals(value.trim()))) {
+                        throw new InspectionService.VersionChanged();
+                    }
+                    final long size = Long.parseLong(element.getSize());
+                    if (size < 0) {
+                        throw new IOException("Invalid file size");
+                    }
+                    control.check();
+                    return new InspectionService.Source(new InspectionInput(activeSession, download, etag, size,
+                            control, scheme, mover.getRoot(), remote), etag, () -> {
+                                final var current = activeSession.prepareDownload(name).element();
+                                if (current.isDirectory() || !etag.equals(current.getETag())
+                                        || !element.getSize().equals(current.getSize())) {
+                                    throw new InspectionService.VersionChanged();
+                                }
+                            });
+                }, () -> activeSession.close(true));
+            };
+            final var result = Response.ok(output, "application/x-ndjson").header(CACHE_CONTROL, "no-store")
+                    .header("X-Content-Type-Options", "nosniff").build();
+            transferred = true;
+            return result;
+        } finally {
+            if (!transferred && (pending == null || pending.claim())) {
+                try {
+                    if (session != null) {
+                        session.close(true);
+                    }
+                } finally {
+                    InspectionService.release();
+                }
+            }
+        }
+    }
+
     /**
      * Get version.
      *
@@ -501,7 +624,7 @@ public final class RESTServer {
         }
     }
 
-    private static void checkGribDownloadQuota(final UserSession session) throws EccmdException, IOException {
+    static void checkGribDownloadQuota(final UserSession session) throws EccmdException, IOException {
         final var setup = session.getECtransSetup();
         if (setup == null) {
             throw new EccmdException("Permission denied for GRIB snapshot");

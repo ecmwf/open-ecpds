@@ -1798,6 +1798,12 @@ public enum ECtransOptions implements ECtransOptionDefinition {
     /** The user portal download period (rolling window size). Empty means disabled. */
     USER_PORTAL_DOWNLOAD_PERIOD("downloadPeriod", Duration.class, DURATION_NONE),
 
+    /** Maximum physical messages inspected per request; zero means unlimited. */
+    USER_PORTAL_INSPECTION_MAX_MESSAGES("inspectionMaxMessages", Integer.class, 0),
+
+    /** Maximum inspection duration; empty means unlimited. */
+    USER_PORTAL_INSPECTION_MAX_DURATION("inspectionMaxDuration", Duration.class, DURATION_NONE),
+
     /** The user portal update last login information. */
     USER_PORTAL_UPDATE_LAST_LOGIN_INFORMATION("updateLastLoginInformation", Boolean.class, true),
 

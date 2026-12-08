@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 (function() {
   'use strict';
-  var worker = null, timer = null, sequence = 0, stopping = Promise.resolve();
   var status = document.getElementById('gribInspectorStatus');
   var results = document.getElementById('gribInspectorResults');
   var cancel = document.getElementById('gribInspectorCancel');
-
-  var disciplines = { 0: 'Meteorological products', 1: 'Hydrological products',
-    2: 'Land surface products', 3: 'Satellite remote sensing products',
-    4: 'Space weather products', 10: 'Oceanographic products' };
-  var categories = { 0: 'Temperature', 1: 'Moisture', 2: 'Momentum', 3: 'Mass',
-    4: 'Short-wave radiation', 5: 'Long-wave radiation', 6: 'Cloud' };
-  var parameters = {
-    '0:0': 'Temperature', '0:4': 'Maximum temperature', '0:5': 'Minimum temperature',
-    '0:6': 'Dew point temperature', '1:0': 'Specific humidity', '1:1': 'Relative humidity',
-    '1:7': 'Precipitation rate', '1:8': 'Total precipitation',
-    '2:0': 'Wind direction', '2:1': 'Wind speed', '2:2': 'U-component of wind',
-    '2:3': 'V-component of wind', '3:0': 'Pressure', '3:1': 'Pressure reduced to mean sea level',
-    '3:4': 'Geopotential', '3:5': 'Geopotential height'
-  };
-  var templates = { 0: 'Instantaneous analysis or forecast', 8: 'Statistically processed value' };
+  var summary = document.getElementById('gribInspectorSummary');
+  var navigation = document.getElementById('gribInspectorNavigation');
+  var jump = document.getElementById('gribInspectorJump');
+  var input = document.getElementById('gribInspectorMessage');
+  var previous = document.getElementById('gribInspectorPrevious');
+  var next = document.getElementById('gribInspectorNext');
+  var page = document.getElementById('gribInspectorPage');
+  var sequence = 0, controller = null, activeReader = null;
+  var source = null, first = 1, current = 1, total = null, finishPartial = null;
+  var messages = new Map(), messageSizes = new Map(), cachedBytes = 0, scanFinished = false;
+  var scanners = Object.create(null), pageSize = 25, recordLimit = 16 * 1024 * 1024;
+  var summaryIdentityLimit = 4096, cacheLimit = 16 * 1024 * 1024;
 
   function text(tag, value, className) {
     var element = document.createElement(tag);
@@ -27,145 +23,636 @@
     element.textContent = String(value);
     return element;
   }
-  function lookup(table, value) {
-    return Object.prototype.hasOwnProperty.call(table, value) ? table[value] : 'Not interpreted';
+  function display(value) {
+    if (value === null || value === undefined) return 'Unavailable or unsupported';
+    return typeof value === 'object' ? JSON.stringify(value) : String(value);
   }
-  function code(value) {
-    return value === null || value === undefined ? 'Missing or unavailable' : String(value);
+  function number(value) { return value.toLocaleString('en-US'); }
+  function isGrib() { return !source || !source.format || source.format.id === 'grib'; }
+  function unit() { return source && source.format ? source.format.unit : 'message'; }
+  function unitTitle() { var value = unit(); return value.charAt(0).toUpperCase() + value.slice(1); }
+  function observations(count) {
+    return (isGrib() ? 'field' : 'observation') + (count === 1 ? '' : 's');
   }
-  function number(value) {
-    return typeof value === 'number' && Number.isSafeInteger(value) ? value.toLocaleString('en-US') : String(value);
+  function fieldTitle() {
+    if (source && source.format && source.format.id === 'csv') return 'Column';
+    if (source && source.format && source.format.id === 'netcdf') return 'Variable';
+    if (source && source.format && source.format.id === 'video') return 'Track';
+    if (source && source.format && source.format.id === 'image') return 'Image';
+    return 'Field';
   }
-  function renderMessage(message, index) {
-    var item = document.createElement('li');
-    item.className = 'mb-3';
-    item.appendChild(text('h3', 'Message ' + (index + 1), 'h6'));
-    item.appendChild(text('p', number(message.length) + ' bytes', 'mb-1'));
-    var end = message.offset + message.length - 1;
-    item.appendChild(text('p', number(message.offset) + ' – ' + number(end) +
-      ' — byte offsets, inclusive', 'small text-muted'));
-    var container = document.createElement('div');
-    container.className = 'table-responsive';
-    var table = document.createElement('table');
-    table.className = 'table table-sm table-bordered align-middle mb-0';
+  function safeURL(value) {
+    var url = new URL(value, location.href);
+    if (url.origin !== location.origin || !/^https?:$/.test(url.protocol) || url.username || url.password)
+      throw new Error('Only same-origin inspection is allowed');
+    return url.href;
+  }
+  function stop() {
+    sequence++;
+    if (controller) controller.abort();
+    controller = null;
+    if (activeReader) activeReader.cancel().catch(function() {});
+    activeReader = null;
+    cancel.hidden = true;
+    results.setAttribute('aria-busy', 'false');
+  }
+  function cancelInspection() {
+    stop();
+    status.textContent = 'CANCELLED: Inspection is incomplete. Downloads remain available.';
+    if (finishPartial) finishPartial();
+    finishPartial = null;
+  }
+  function updateNavigation(shown) {
+    previous.disabled = current <= 1;
+    next.disabled = !messages.has(current + 1) && (!scanFinished || total === null || current >= total);
+    input.value = String(current);
+    page.textContent = messages.has(current) ? unitTitle() + ' ' + number(current) +
+      (total === null ? '' : ' of ' + number(total)) + '.' :
+      shown ? 'Waiting for ' + unit() + ' ' + number(current) + '.' : 'No ' + unit() + ' available yet.';
+  }
+  function showMessage(index, focus) {
+    var record = messages.get(index);
+    if (!record) return false;
+    current = index;
+    results.replaceChildren();
+    var heading = renderMessage(record, index);
+    updateNavigation(messages.size);
+    if (focus) heading.focus();
+    return true;
+  }
+  function rememberMessage(record, index, size) {
+    for (var key of messages.keys()) {
+      if (cachedBytes + size <= cacheLimit) break;
+      if (key !== current) {
+        cachedBytes -= messageSizes.get(key);
+        messages.delete(key);
+        messageSizes.delete(key);
+      }
+    }
+    if (cachedBytes + size > cacheLimit && index !== current) return;
+    messages.set(index, record);
+    messageSizes.set(index, size);
+    cachedBytes += size;
+  }
+  function renderMessage(record, index) {
+    var item = text('li', '', 'card border-0 shadow-sm mb-3');
+    var content = text('div', '', 'card-body');
+    var heading = text('h3', unitTitle() + ' ' + number(index), 'h6 fw-semibold');
+    heading.tabIndex = -1;
+    heading.id = 'gribInspectorMessageHeading' + index;
+    content.appendChild(heading);
+    var metadata = record.metadata || record;
+    var offset = metadata._offset === undefined ? (record.offset === undefined ? metadata.offset : record.offset) : metadata._offset;
+    var length = metadata._length === undefined ? (record.length === undefined ? metadata.length : record.length) : metadata._length;
+    if (Number.isSafeInteger(offset) && Number.isSafeInteger(length) && offset >= 0 &&
+        length > 0 && Number.isSafeInteger(offset + length)) {
+      content.appendChild(text('p', number(length) + ' bytes · ' + number(offset) + '–' +
+        number(offset + length - 1) + ' (inclusive byte offsets)', 'small text-muted'));
+    }
+    if (record.diagnosticKind || record.diagnostic)
+      content.appendChild(text('p', display(record.diagnosticKind || 'Incomplete metadata') +
+        ': ' + display(record.diagnostic), 'small text-warning-emphasis'));
+    if (record.status && record.status !== 'supported')
+      content.appendChild(text('p', String(record.status).toUpperCase() + ': ' +
+        display(record.reason || 'Metadata is not fully supported.'), 'small text-warning-emphasis'));
+    if (record.incomplete)
+      content.appendChild(text('p', 'This item is incomplete.', 'small text-warning-emphasis'));
+    if (Array.isArray(record.limitations))
+      record.limitations.forEach(function(value) {
+        content.appendChild(text('p', display(value), 'small text-muted'));
+      });
+    function table(values, caption) {
+      var wrapper = text('div', '', 'table-responsive');
+      var table = text('table', '', 'table table-sm align-middle mb-0');
+      table.appendChild(text('caption', caption, 'visually-hidden'));
+      var body = document.createElement('tbody');
+      Object.keys(values).forEach(function(key) {
+        if (key === '_offset' || key === '_length' || key === 'fields' ||
+            key === 'type' || key === 'index' || key === 'raw') return;
+        var row = document.createElement('tr');
+        var label = text('th', key);
+        label.setAttribute('scope', 'row');
+        row.appendChild(label);
+        row.appendChild(text('td', display(values[key]), 'text-break'));
+        body.appendChild(row);
+      });
+      table.appendChild(body);
+      wrapper.appendChild(table);
+      content.appendChild(wrapper);
+    }
+    table(metadata, 'Metadata for ' + unit() + ' ' + number(index));
+    if (Array.isArray(record.fields)) {
+      var fieldContainer = document.createElement('div'), fieldStart = 0, fieldSize = 10;
+      var fieldPrevious, fieldNext, fieldRange;
+      function renderFields(focus) {
+        fieldContainer.replaceChildren();
+        var saved = content;
+        content = fieldContainer;
+        record.fields.slice(fieldStart, fieldStart + fieldSize).forEach(function(field, localIndex) {
+          var fieldIndex = fieldStart + localIndex;
+          var title = text('h4', fieldTitle() + ' ' + (field.index || fieldIndex + 1), 'h6 mt-3');
+          title.tabIndex = -1;
+          content.appendChild(title);
+          if (focus && localIndex === 0) title.focus();
+          if (field.diagnosticKind || field.diagnostic)
+            content.appendChild(text('p', display(field.diagnosticKind || 'Incomplete metadata') +
+              ': ' + display(field.diagnostic), 'small text-warning-emphasis mb-2'));
+          table(field.metadata || {}, fieldTitle() + ' ' + (fieldIndex + 1) + ' metadata');
+          if (field.raw !== undefined) {
+            var details = document.createElement('details');
+            details.appendChild(text('summary', 'Raw field metadata', 'small'));
+            details.appendChild(text('pre', display(field.raw), 'small text-break'));
+            content.appendChild(details);
+          }
+        });
+        content = saved;
+        if (fieldRange) {
+          fieldRange.textContent = fieldTitle() + 's ' + (fieldStart + 1) + '–' +
+            Math.min(fieldStart + fieldSize, record.fields.length) + ' of ' + record.fields.length;
+          fieldPrevious.disabled = fieldStart === 0;
+          fieldNext.disabled = fieldStart + fieldSize >= record.fields.length;
+        }
+      }
+      if (record.fields.length > fieldSize) {
+        var controls = text('div', '', 'd-flex flex-wrap gap-2 align-items-center mt-3');
+        fieldPrevious = text('button', 'Previous ' + fieldTitle().toLowerCase() + 's', 'btn btn-sm btn-outline-secondary');
+        fieldNext = text('button', 'Next ' + fieldTitle().toLowerCase() + 's', 'btn btn-sm btn-outline-secondary');
+        fieldPrevious.type = fieldNext.type = 'button';
+        fieldPrevious.setAttribute('aria-label', 'Previous ' + fieldTitle().toLowerCase() + 's in ' + unit() + ' ' + index);
+        fieldNext.setAttribute('aria-label', 'Next ' + fieldTitle().toLowerCase() + 's in ' + unit() + ' ' + index);
+        fieldRange = text('span', '', 'small text-muted');
+        fieldRange.setAttribute('role', 'status');
+        fieldPrevious.addEventListener('click', function() {
+          fieldStart = Math.max(0, fieldStart - fieldSize); renderFields(true);
+        });
+        fieldNext.addEventListener('click', function() {
+          fieldStart += fieldSize; renderFields(true);
+        });
+        controls.appendChild(fieldPrevious);
+        controls.appendChild(fieldNext);
+        controls.appendChild(fieldRange);
+        content.appendChild(controls);
+      }
+      content.appendChild(fieldContainer);
+      renderFields(false);
+    }
+    item.appendChild(content);
+    results.appendChild(item);
+    return heading;
+  }
+  function renderSummary(messages, fields, unsupported, complete, detail, aggregate, coverage) {
+    summary.replaceChildren();
+    summary.appendChild(text('h3', complete ? 'Scan summary' : 'Summary so far', 'h6'));
+    summary.appendChild(text('p', number(messages) + (isGrib() ? ' physical messages' : ' ' + unit() + (messages === 1 ? '' : 's')) + ' · ' +
+      (fields === null ? observations() + ' count unavailable' : number(fields) + ' ' + observations(fields) + ' reported') + ' · ' +
+      (unsupported === null ? 'support coverage unavailable' : number(unsupported) +
+      ' page ' + unit() + (unsupported === 1 ? '' : 's') + ' with metadata diagnostics'), 'mb-1 fw-semibold'));
+    summary.appendChild(text('p', detail || 'Counts cover all consumed records, not only the display window.',
+      'small text-muted mb-0'));
+    var title = text('h4', isGrib() ? 'Field identities' : 'Observation identities', 'h6 mt-3');
+    summary.appendChild(title);
+    if (!aggregate || !coverage) {
+      summary.appendChild(text('p', isGrib() ? 'Coverage: pending; field identities are not yet available.' :
+        'Coverage: pending; identities are not yet available.',
+        'small text-muted mb-0'));
+      return;
+    }
+    var effectiveCoverage = coverage === 'complete' && complete && !aggregate.omitted &&
+      aggregate.seen === fields ? 'complete' : 'partial';
+    var coverageText = effectiveCoverage === 'complete'
+      ? (isGrib() ? 'COMPLETE: Field identities cover the entire scan.' : 'COMPLETE: Identities cover the entire scan.')
+      : (isGrib() ? 'PARTIAL: Field identities cover only the reported portion of the scan.' :
+        'PARTIAL: Identities cover only the reported portion of the scan.');
+    if (!aggregate.seen && fields)
+      coverageText = isGrib() ? 'UNAVAILABLE: The server did not provide field identity summaries.' :
+        'UNAVAILABLE: The server did not provide identity summaries.';
+    if (aggregate.omitted)
+      coverageText += ' Identity limit reached; ' + number(aggregate.omitted) +
+        (isGrib() ? ' field occurrences' : ' observations') + ' are omitted from this breakdown.';
+    if (aggregate.seen !== fields)
+      coverageText += ' Received identities for ' + number(aggregate.seen) +
+        ' of ' + number(fields) + ' reported ' + observations() + '.';
+    summary.appendChild(text('p', 'Coverage: ' + coverageText +
+      (isGrib() ? ' “Supported” identifies interpreted metadata, not full GRIB validity.' :
+        ' “Supported” identifies interpreted metadata, not full file validity.'), 'small mb-2'));
+    if (!aggregate.rows.length) {
+      summary.appendChild(text('p', isGrib() ? 'No field identities were reported.' : 'No identities were reported.', 'small text-muted mb-0'));
+      return;
+    }
+    var rowStart = 0, rowSize = pageSize, groupStart = 0, groupSize = 10, selectedGroup = null;
+    var filters = text('div', '', 'd-flex flex-wrap gap-2 align-items-center mb-2');
+    var groupLabel = text('label', 'Group by', 'small fw-semibold');
+    groupLabel.htmlFor = 'gribInspectorGroup';
+    var groupSelect = text('select', '', 'form-select form-select-sm w-auto');
+    groupSelect.id = 'gribInspectorGroup';
+    var options = isGrib() ? [['param', 'Parameter'], ['level', 'Level'], ['step', 'Forecast step']] : [];
+    if (!isGrib()) {
+      var keys = new Set();
+      aggregate.rows.forEach(function(entry) {
+        Object.keys(entry.identity).forEach(function(key) { if (keys.size < 128) keys.add(key); });
+      });
+      options = Array.from(keys).sort().map(function(key) { return [key, key]; });
+      if (!options.length) options = [['', 'Identity']];
+    }
+    options.forEach(function(option) {
+      var item = text('option', option[1]);
+      item.value = option[0];
+      groupSelect.appendChild(item);
+    });
+    groupSelect.value = options[0][0];
+    var clearGroup = text('button', 'Show all groups', 'btn btn-sm btn-outline-secondary');
+    clearGroup.type = 'button';
+    filters.appendChild(groupLabel);
+    filters.appendChild(groupSelect);
+    filters.appendChild(clearGroup);
+    summary.appendChild(filters);
+    var graph = text('div', '', 'd-grid gap-1 mb-2');
+    graph.setAttribute('aria-label', isGrib() ? 'Field occurrence groups' : 'Observation groups');
+    summary.appendChild(graph);
+    var groupControls = text('div', '', 'd-flex flex-wrap gap-2 align-items-center mb-3');
+    var groupBack = text('button', 'Previous groups', 'btn btn-sm btn-outline-secondary');
+    var groupNext = text('button', 'Next groups', 'btn btn-sm btn-outline-secondary');
+    groupBack.type = groupNext.type = 'button';
+    var groupRange = text('span', '', 'small text-body-secondary');
+    groupRange.setAttribute('role', 'status');
+    groupControls.appendChild(groupBack);
+    groupControls.appendChild(groupNext);
+    groupControls.appendChild(groupRange);
+    summary.appendChild(groupControls);
+    var details = document.createElement('details');
+    details.appendChild(text('summary', isGrib() ? 'Search field identities' : 'Search observation identities', 'fw-semibold'));
+    var searchLabel = text('label', 'Search identities', 'small fw-semibold mt-2');
+    searchLabel.htmlFor = 'gribInspectorSearch';
+    var search = text('input', '', 'form-control form-control-sm mb-2');
+    search.id = 'gribInspectorSearch';
+    search.type = 'search';
+    details.appendChild(searchLabel);
+    details.appendChild(search);
+    var controls = text('div', '', 'd-flex flex-wrap gap-2 align-items-center mb-2');
+    var back = text('button', 'Previous identities', 'btn btn-sm btn-outline-secondary');
+    var forward = text('button', 'Next identities', 'btn btn-sm btn-outline-secondary');
+    back.type = forward.type = 'button';
+    var range = text('span', '', 'small text-muted');
+    range.setAttribute('role', 'status');
+    var wrapper = text('div', '', 'table-responsive');
+    var table = text('table', '', 'table table-sm align-middle mb-0');
+    table.appendChild(text('caption', 'Identities and occurrence counts', 'visually-hidden'));
     var head = document.createElement('thead'), headings = document.createElement('tr');
-    [message.edition === 2 ? 'GRIB2 attribute' : 'GRIB1 attribute', 'Value', 'Meaning'].forEach(function(value) {
-      var cell = text('th', value);
-      cell.setAttribute('scope', 'col');
-      headings.appendChild(cell);
+    [isGrib() ? 'Field identity' : 'Observation identity', 'Support', 'Occurrences'].forEach(function(label) {
+      var th = text('th', label);
+      th.setAttribute('scope', 'col');
+      headings.appendChild(th);
     });
     head.appendChild(headings);
     table.appendChild(head);
     var body = document.createElement('tbody');
-    function row(name, value, meaning) {
-      var tr = document.createElement('tr'), label = text('th', name);
-      label.setAttribute('scope', 'row');
-      tr.appendChild(label);
-      tr.appendChild(text('td', code(value)));
-      tr.appendChild(text('td', meaning));
-      body.appendChild(tr);
-    }
-    row('Centre', message.centre, message.centre === 98 ? 'ECMWF' : 'Not interpreted');
-    row('Reference time', message.referenceTime, message.referenceTime === null ? 'Missing or unsupported' : 'UTC');
-    if (message.edition === 1) {
-      row('Parameter table', message.parameterTable, 'Not interpreted');
-      row('Parameter', message.parameter, 'Not interpreted');
-    } else {
-      row('Subcentre', message.subcentre,
-        message.centre === 98 && message.subcentre === 0 ? 'No specific subcentre' : 'Centre-specific; not interpreted');
-      row('Discipline', message.discipline, lookup(disciplines, message.discipline));
-      message.products.forEach(function(product, field) {
-        var suffix = message.products.length > 1 ? ' (field ' + (field + 1) + ')' : '';
-        var supported = product.parameterStatus === 'supported';
-        var categoryMeaning = supported && message.discipline === 0
-          ? lookup(categories, product.category) : 'Not interpreted';
-        var parameterMeaning = !supported ? 'Unsupported product template' :
-          product.parameter === null ? 'Missing' :
-          typeof product.parameter === 'number' && product.parameter >= 192 && product.parameter <= 254
-            ? 'Centre-specific/local parameter' :
-          message.discipline === 0 ? lookup(parameters, product.category + ':' + product.parameter) : 'Not interpreted';
-        row('Category' + suffix, product.category, categoryMeaning);
-        row('Parameter' + suffix, product.parameter, parameterMeaning);
-        row('Product template' + suffix, product.productTemplate, lookup(templates, product.productTemplate));
-      });
-    }
-    row('Fields', message.fields, message.fields === 1 ? 'One field' : number(message.fields) + ' fields');
     table.appendChild(body);
-    container.appendChild(table);
-    item.appendChild(container);
-    results.appendChild(item);
-  }
-
-  function stop() {
-    clearTimeout(timer);
-    if (worker) {
-      var previous = worker;
-      worker = null;
-      stopping = new Promise(function(resolve) {
-        var fallback = setTimeout(finish, 100);
-        function finish() {
-          clearTimeout(fallback);
-          previous.terminate();
-          resolve();
-        }
-        previous.onmessage = finish;
-        previous.onerror = finish;
-        try { previous.postMessage({ type: 'cancel' }); } catch (error) { finish(); }
-      });
+    wrapper.appendChild(table);
+    function groupOf(entry) {
+      var identity = entry.identity, value;
+      if (isGrib() && groupSelect.value === 'level') {
+        var type = identity.levtype, level = identity.levelist;
+        value = type === undefined && level === undefined ? null :
+          [type, level].filter(function(part) { return part !== undefined && part !== null && part !== ''; }).join(' ');
+      } else {
+        value = identity[groupSelect.value];
+      }
+      var missing = value === undefined || value === null || value === '';
+      return { key: JSON.stringify([missing, missing ? '' : String(value)]),
+        label: missing ? 'Unavailable or unsupported' : String(value) };
     }
-    cancel.hidden = true;
-    return stopping;
+    function showGroups(focusKey) {
+      var grouped = new Map();
+      aggregate.rows.forEach(function(entry) {
+        var group = groupOf(entry), existing = grouped.get(group.key);
+        if (existing) existing.count += entry.count;
+        else grouped.set(group.key, { key: group.key, label: group.label, count: entry.count });
+      });
+      var groups = Array.from(grouped.values()).sort(function(a, b) {
+        return b.count - a.count || a.label.localeCompare(b.label);
+      });
+      var maximum = groups.length ? groups[0].count : 1;
+      graph.replaceChildren();
+      groups.slice(groupStart, groupStart + groupSize).forEach(function(group) {
+        var button = text('button', '', 'btn btn-sm btn-outline-secondary text-start position-relative overflow-hidden');
+        button.type = 'button';
+        button.setAttribute('aria-pressed', String(group.key === selectedGroup));
+        if (group.key === selectedGroup) button.className += ' active';
+        button.setAttribute('aria-label', group.label + ': ' + number(group.count) + ' ' + observations(group.count));
+        var bar = text('span', '', 'position-absolute top-0 start-0 h-100 bg-primary opacity-25');
+        bar.style.width = (group.count / maximum * 100) + '%';
+        bar.setAttribute('aria-hidden', 'true');
+        var label = text('span', group.label + ' · ' + number(group.count), 'position-relative text-break');
+        button.appendChild(bar);
+        button.appendChild(label);
+        button.addEventListener('click', function() {
+          selectedGroup = group.key;
+          rowStart = 0;
+          details.open = true;
+          showGroups(group.key);
+          showRows();
+        });
+        graph.appendChild(button);
+        if (group.key === focusKey) button.focus();
+      });
+      groupBack.disabled = groupStart === 0;
+      groupNext.disabled = groupStart + groupSize >= groups.length;
+      groupControls.classList.toggle('d-none', groups.length <= groupSize);
+      groupRange.textContent = 'Groups ' + number(groupStart + 1) + '–' +
+        number(Math.min(groupStart + groupSize, groups.length)) + ' of ' + number(groups.length);
+      clearGroup.disabled = selectedGroup === null;
+    }
+    function showRows() {
+      var query = search.value.toLocaleLowerCase();
+      var rows = aggregate.rows.filter(function(entry) {
+        return (selectedGroup === null || groupOf(entry).key === selectedGroup) &&
+          (entry.label.toLocaleLowerCase().includes(query) || entry.status.includes(query));
+      });
+      body.replaceChildren();
+      rows.slice(rowStart, rowStart + rowSize).forEach(function(entry) {
+        var row = document.createElement('tr');
+        var name = text('th', entry.label, 'text-break');
+        name.setAttribute('scope', 'row');
+        row.appendChild(name);
+        row.appendChild(text('td', entry.status.toUpperCase()));
+        row.appendChild(text('td', number(entry.count)));
+        body.appendChild(row);
+      });
+      back.disabled = rowStart === 0;
+      forward.disabled = rowStart + rowSize >= rows.length;
+      range.textContent = rows.length ? 'Identities ' + number(rowStart + 1) + '–' +
+        number(Math.min(rowStart + rowSize, rows.length)) + ' of ' + number(rows.length) : 'No matching identities.';
+      controls.classList.toggle('d-none', rows.length > 0 && rows.length <= rowSize);
+    }
+    groupSelect.addEventListener('change', function() {
+      selectedGroup = null; groupStart = 0; rowStart = 0; showGroups(); showRows();
+    });
+    clearGroup.addEventListener('click', function() {
+      selectedGroup = null; rowStart = 0; showGroups(); showRows();
+    });
+    groupBack.addEventListener('click', function() {
+      groupStart = Math.max(0, groupStart - groupSize); showGroups();
+    });
+    groupNext.addEventListener('click', function() { groupStart += groupSize; showGroups(); });
+    search.addEventListener('input', function() { rowStart = 0; showRows(); });
+    back.addEventListener('click', function() { rowStart = Math.max(0, rowStart - rowSize); showRows(); });
+    forward.addEventListener('click', function() { rowStart += rowSize; showRows(); });
+    controls.appendChild(back);
+    controls.appendChild(forward);
+    controls.appendChild(range);
+    details.appendChild(controls);
+    details.appendChild(wrapper);
+    summary.appendChild(details);
+    showGroups();
+    showRows();
   }
-  function cancelInspection() {
-    sequence++;
+  async function inspect(selected, from, focus, requested) {
     stop();
-    status.textContent = 'Inspection cancelled. Download remains available.';
+    if (window.ecpdsGribPairs && window.ecpdsGribPairs.clearIndexNavigation)
+      window.ecpdsGribPairs.clearIndexNavigation();
+    source = selected;
+    first = from;
+    current = requested || from;
+    total = null;
+    messages = new Map();
+    messageSizes = new Map();
+    cachedBytes = 0;
+    scanFinished = false;
+    var active = sequence, local = new AbortController();
+    controller = local;
+    var reader, shown = 0, count = 0, fields = 0, unsupported = 0;
+    var terminal = false, lastSummary = 0;
+    var aggregate = { rows: [], keys: Object.create(null), seen: 0, omitted: 0 };
+    finishPartial = function() {
+      renderSummary(count, Math.max(fields, aggregate.seen), unsupported, false,
+        'The inspection was cancelled; counts and identities may be incomplete.', aggregate, 'partial');
+    };
+    results.replaceChildren();
+    results.setAttribute('aria-busy', 'true');
+    navigation.hidden = false;
+    cancel.hidden = false;
+    status.textContent = 'SCANNING: ' + selected.label;
+    renderSummary(0, fields, unsupported, false);
+    updateNavigation(0);
+    function consume(line) {
+      if (!line.trim()) return;
+      if (line.length > recordLimit) throw new Error('Metadata record exceeds the safe display size');
+      var event = JSON.parse(line);
+      if (!event || typeof event !== 'object' || Array.isArray(event))
+        throw new Error('Invalid inspection record');
+      if (terminal) throw new Error('Records after final scan status');
+      if (event.type === 'start') {
+        if (typeof event.etag === 'string') {
+          if (selected.etag && selected.etag !== event.etag)
+            throw new Error('File changed. Reopen the inspector to inspect its new version.');
+          selected.etag = event.etag;
+        }
+        return;
+      }
+      if (event.type === 'progress' || event.type === 'heartbeat') return;
+      if (event.type === 'field-summary') {
+        if (!event.identity || typeof event.identity !== 'object' || Array.isArray(event.identity) ||
+            !Number.isSafeInteger(event.count) || event.count < 1 ||
+            !Number.isSafeInteger(aggregate.seen + event.count))
+          throw new Error('Invalid field summary');
+        var keys = Object.keys(event.identity).sort();
+        if (keys.length > 128 || keys.some(function(key) {
+          var value = event.identity[key];
+          return key.length > 128 || (typeof value !== 'string' && typeof value !== 'number' &&
+            typeof value !== 'boolean' && value !== null) ||
+            (typeof value === 'string' && value.length > 4096);
+        })) throw new Error('Invalid field identity');
+        var support = ['supported', 'unsupported', 'unknown'].includes(event.status) ? event.status : 'unknown';
+        var identity = keys.map(function(key) { return [key, event.identity[key]]; });
+        var key = JSON.stringify([support, identity]);
+        aggregate.seen += event.count;
+        if (key.length > 8192) {
+          aggregate.omitted += event.count;
+          return;
+        }
+        var entry = aggregate.keys[key];
+        if (entry) {
+          if (!Number.isSafeInteger(entry.count + event.count)) throw new Error('Field count exceeds safe range');
+          entry.count += event.count;
+        } else if (aggregate.rows.length >= summaryIdentityLimit) {
+          aggregate.omitted += event.count;
+        } else {
+          entry = { identity: event.identity, label: identity.length ? identity.map(function(pair) {
+            return pair[0] + ': ' + display(pair[1]);
+          }).join(' · ') : 'Unknown identity', status: support, count: event.count };
+          aggregate.keys[key] = entry;
+          aggregate.rows.push(entry);
+        }
+        return;
+      }
+      if (event.type === 'complete' || event.type === 'error') {
+        terminal = true;
+        finishPartial = null;
+        var complete = event.type === 'complete' && event.status === 'complete';
+        if (Number.isSafeInteger(event.count) && event.count >= 0) count = event.count;
+        if (Number.isSafeInteger(event.fields) && event.fields >= 0) fields = event.fields;
+        total = count;
+        scanFinished = true;
+        var reasons = { 'message-limit': isGrib() ? 'Configured server message limit reached; remaining messages were not inspected.' :
+          'Configured server inspection record limit reached; remaining records were not inspected.',
+          'time-limit': 'Configured server time limit reached; the scan is incomplete.',
+          'scanner-partial': 'The scanner could not inspect all supported metadata; the scan is incomplete.' };
+        var reason = display((event.reason === 'scanner-partial' && event.message) || reasons[event.reason] || event.reason || event.message ||
+          (complete ? 'All scanner results consumed.' : 'The scanner did not complete.'));
+        if (event.code === 'unsupported') reason = 'UNSUPPORTED: ' + reason;
+        if (event.code === 'version-changed')
+          reason = 'File changed. Reopen the inspector to inspect its new version. ' + reason;
+        status.textContent = (complete ? 'COMPLETE: ' : 'INCOMPLETE: ') + reason;
+        renderSummary(count, fields, unsupported, complete,
+          reason + (complete ? (isGrib() ? ' Field counts cover the full scan.' : ' Observation counts cover the full scan.') :
+            ' Counts cover only the scanned portion, not the whole file.') +
+          ' Unsupported observations below describe this page only.', aggregate,
+          event.summaryCoverage === 'complete' ? 'complete' : 'partial');
+        return;
+      }
+      if (event.type !== 'message' || !Number.isSafeInteger(event.index) || event.index < 1)
+        throw new Error('Invalid message number');
+      var message = event, index = event.index;
+      count = Math.max(count, index);
+      if (Array.isArray(event.fields)) fields += event.fields.length;
+      if (event.incomplete || event.diagnosticKind || event.diagnostic || (event.status && event.status !== 'supported') ||
+          (Array.isArray(event.fields) && event.fields.some(function(field) {
+          return !!field.diagnosticKind || !!field.diagnostic;
+        }))) unsupported++;
+      if (index >= first && shown < pageSize) {
+        rememberMessage(message, index, line.length * 2);
+        shown++;
+        if (index === current) showMessage(index, focus);
+        else updateNavigation(shown);
+      }
+      if (count - lastSummary >= pageSize) {
+        lastSummary = count;
+        renderSummary(count, fields, unsupported, false, 'Counts so far reflect this page until the server supplies full scan totals.');
+      }
+    }
+    try {
+      var response = await selected.open(local.signal, from, pageSize);
+      if (active !== sequence) {
+        if (response.body && response.body.cancel) await response.body.cancel().catch(function() {});
+        return;
+      }
+      if (response.status === 404 || response.status === 501)
+        throw new Error('The file or server scanner is unavailable.');
+      if (response.status === 412)
+        throw new Error('File changed. Reopen the inspector to inspect its new version.');
+      if (response.status === 429)
+        throw new Error('The server inspector is busy. Try again later.');
+      if (response.status === 401 || response.status === 403)
+        throw new Error('Inspection is not authorized for this session.');
+      if (!response.ok || !response.body || !response.body.getReader)
+        throw new Error('Inspection response unavailable');
+      if (response.headers && !String(response.headers.get('Content-Type')).toLowerCase().includes('application/x-ndjson'))
+        throw new Error('Unexpected inspection response format');
+      if (response.url) safeURL(response.url);
+      reader = response.body.getReader();
+      activeReader = reader;
+      var decoder = new TextDecoder('utf-8', { fatal: true }), pending = '';
+      for (;;) {
+        var chunk = await reader.read();
+        if (active !== sequence) return;
+        pending += chunk.done ? decoder.decode() : decoder.decode(chunk.value, { stream: true });
+        var newline;
+        while (!terminal && (newline = pending.indexOf('\n')) !== -1) {
+          var line = pending.slice(0, newline);
+          pending = pending.slice(newline + 1);
+          consume(line);
+        }
+        if (terminal) break;
+        if (pending.length > recordLimit) throw new Error('Metadata record exceeds the safe display size');
+        if (chunk.done) { if (pending.trim()) consume(pending); break; }
+      }
+      if (!terminal) throw new Error('Stream ended without final scan status');
+      updateNavigation(shown);
+    } catch (error) {
+      if (active !== sequence) return;
+      status.textContent = 'INCOMPLETE: ' + (error.message || 'Inspection failed.') +
+        ' Downloads remain available.';
+      renderSummary(count, Math.max(fields, aggregate.seen), unsupported, false,
+        'The inspection ended before full coverage could be established.', aggregate, 'partial');
+    } finally {
+      if (reader) await reader.cancel().catch(function() {});
+      else if (response && response.body && response.body.cancel)
+        await response.body.cancel().catch(function() {});
+      if (active === sequence) {
+        scanFinished = true;
+        updateNavigation(shown);
+        controller = null;
+        activeReader = null;
+        finishPartial = null;
+        cancel.hidden = true;
+        results.setAttribute('aria-busy', 'false');
+      }
+    }
   }
+  function endpoint(url, scanner) {
+    var target = new URL(url);
+    var match = target.pathname.match(/^(.*\/home\/[^/]+\/)(.+)$/) ||
+      target.pathname.match(/^(.*\/ecpds\/)data\/file\/(.+)$/);
+    if (!match) throw new Error('Unsupported download path');
+    var path = decodeURIComponent(match[2]), bytes = new TextEncoder().encode(path), binary = '';
+    for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    var token = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return new URL(match[1] + 'inspect/' + encodeURIComponent(scanner) + '/' + token, target);
+  }
+  function navigate(from) {
+    if (!source || !Number.isSafeInteger(from) || from < 1) {
+      input.setCustomValidity('Enter a whole ' + unit() + ' number greater than zero.');
+      input.reportValidity();
+      return;
+    }
+    input.setCustomValidity('');
+    if (total !== null && from > total) {
+      input.setCustomValidity('Choose an inspected ' + unit() + ' number.');
+      input.reportValidity();
+      return;
+    }
+    if (!showMessage(from, true)) inspect(source, from < first ? Math.max(1, from - pageSize + 1) : from, true, from);
+  }
+  jump.addEventListener('submit', function(event) { event.preventDefault(); navigate(Number(input.value)); });
+  input.addEventListener('input', function() { input.setCustomValidity(''); });
+  previous.addEventListener('click', function() { navigate(current - 1); });
+  next.addEventListener('click', function() { navigate(current + 1); });
   cancel.addEventListener('click', cancelInspection);
   window.ecpdsGribInspector = {
     cancel: cancelInspection,
-    start: function(url, name) {
-      sequence++;
-      var current = sequence;
-      var ready = stop();
+    register: function(scanner, factory) { scanners[scanner] = factory; },
+    startSource: function(options) { return inspect(options, 1, false); },
+    start: function(url, name, scanner) {
+      stop();
+      source = null;
+      navigation.hidden = true;
       results.replaceChildren();
-      status.textContent = 'Inspecting ' + name + '…';
-      ready.then(function() {
-        if (current !== sequence) return;
-        try {
-          var target = new URL(url, location.href);
-          if (target.origin !== location.origin || !/^https?:$/.test(target.protocol))
-            throw new Error('Invalid origin');
-          worker = new Worker('/js/grib-inspector-worker.js?v=2');
-          cancel.hidden = false;
-          timer = setTimeout(function() {
-            if (current !== sequence) return;
-            sequence++;
-            stop();
-            status.textContent = 'Inspection timed out. Download remains available.';
-          }, 21000);
-          worker.onmessage = function(event) {
-            if (current !== sequence || !event.data || event.data.type !== 'result') return;
-            var data = event.data;
-            stop();
-            var detail = data.message === 'Inspection byte limit reached.'
-              ? 'Reached the 1 MiB inspection limit; remaining bytes were not inspected.' : data.message;
-            status.textContent = data.status.toUpperCase() + ': ' + detail +
-              ' Physical messages inspected: ' + data.count + '.';
-            data.messages.forEach(renderMessage);
-          };
-          worker.onerror = function() {
-            if (current !== sequence) return;
-            sequence++;
-            stop();
-            status.textContent = 'Inspector could not run. Download remains available.';
-          };
-          worker.postMessage({ type: 'start', url: target.href });
-        } catch (error) {
-          stop();
-          status.textContent = 'Inspector could not run. Download remains available.';
-        }
-      });
+      summary.replaceChildren();
+      scanner = scanner || 'grib';
+      try {
+        var target = safeURL(url);
+        summary.hidden = false;
+        if (Object.prototype.hasOwnProperty.call(scanners, scanner))
+          return inspect(scanners[scanner](target, name), 1, false);
+        var route = endpoint(target, scanner);
+        var format = window.ecpdsInspectionFormats && window.ecpdsInspectionFormats.get(scanner);
+        var selected = {
+          format: format || { id: scanner, label: scanner.toUpperCase(), unit: scanner === 'grib' ? 'message' : 'record' },
+          label: name + ' · ' + (format ? format.label : scanner.toUpperCase()) + ' server scanner',
+          open: function(signal, from, count) {
+            var request = new URL(route.href);
+            request.searchParams.set('from', String(from));
+            request.searchParams.set('count', String(count));
+            var headers = { Accept: 'application/x-ndjson' };
+            if (selected.etag) headers['If-Match'] = selected.etag;
+            return fetch(request.href, { credentials: 'same-origin', cache: 'no-store',
+              redirect: 'error', signal: signal, headers: headers });
+          }
+        };
+        return inspect(selected, 1, false);
+      } catch (error) {
+        status.textContent = 'UNAVAILABLE: Inspection could not start. Download remains available.';
+      }
     }
   };
 }());

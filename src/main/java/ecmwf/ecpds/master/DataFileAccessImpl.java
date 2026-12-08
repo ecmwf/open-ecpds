@@ -1358,6 +1358,7 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
         } finally {
             final var event = (ProxyEvent) proxy.getObject(ProxyEvent.class.getName());
             if (event != null) {
+                final var inspection = Boolean.TRUE.equals(proxy.getObject(ProxyEvent.INSPECTION));
                 final var base = master.getECpdsBase();
                 final IncomingUser incomingUser;
                 final ECtransSetup setup;
@@ -1376,7 +1377,8 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
                             portalContext);
                     final var transferRate = Format.getMBitsPerSeconds(event.getSent(), event.getDuration());
                     final var mover = master.getDataBase(ECpdsBase.class).getTransferServerObject(event.getLocalHost());
-                    final var message = event.getSent() + " byte(s) " + (event.getUpload() ? "uploaded" : "downloaded")
+                    final var message = event.getSent() + " byte(s) "
+                            + (inspection ? "inspected" : event.getUpload() ? "uploaded" : "downloaded")
                             + " by DataUser=" + event.getUserName() + " from " + event.getRemoteHost() + " using "
                             + event.getProtocol()
                             + (mover != null ? " on DataMover=" + mover.getName() : " through " + event.getLocalHost())
@@ -1392,7 +1394,8 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
                         }
                         // If this is a download and the DataTransfer is in Standby
                         // mode then we should set it to Done!
-                        if (success && !event.getUpload() && StatusFactory.HOLD.equals(transfer.getStatusCode())) {
+                        if (success && !inspection && !event.getUpload()
+                                && StatusFactory.HOLD.equals(transfer.getStatusCode())) {
                             final var strictCapture = transfer.getNotify()
                                     && master.isStrictNotificationCapture(transfer);
                             final var strictEventId = strictCapture ? master.strictNotificationEventId(transfer) : null;

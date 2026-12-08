@@ -50,6 +50,30 @@ portal.downloadPeriod = "24h"
 portal.maxRangesAllowed = "16"
 ```
 
+## File Inspection
+
+These settings limit each server-side inspection request. Reaching a limit
+produces a partial result; it does not affect ordinary downloads.
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `portal.inspectionMaxMessages` | Integer | `0` | Maximum scanner records inspected per request, including physical GRIB or BUFR messages; `0` means no record limit |
+| `portal.inspectionMaxDuration` | Duration | *none* | Maximum duration per inspection request; unset means no time limit |
+
+Configured durations must be positive; invalid settings cause inspection to fail.
+The record limit counts physical messages for GRIB and BUFR, rows for CSV,
+and one dataset or container record for NetCDF, image and video inspection.
+It does not limit the number of variables or tracks within a record, or stop
+parsing before that record is emitted; individual scanner bounds still apply.
+The duration applies to the scan after authentication, not to authentication or
+blocked response writes. A stalled remote ticket operation can retain an
+inspection slot until it returns.
+
+```properties
+portal.inspectionMaxMessages = "1000"
+portal.inspectionMaxDuration = "PT30S"
+```
+
 ## Appearance & Branding
 
 | Option | Type | Default | Description |

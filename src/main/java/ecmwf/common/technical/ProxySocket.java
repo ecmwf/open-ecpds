@@ -264,6 +264,11 @@ public final class ProxySocket implements Serializable, Closeable {
         _maxBytesPerSec = maxBytesPerSec;
     }
 
+    /** Returns the download rate limit in bytes per second, or zero when unlimited. */
+    public long getMaxBytesPerSec() {
+        return _maxBytesPerSec;
+    }
+
     /**
      * Gets the socket config.
      *
@@ -334,40 +339,54 @@ public final class ProxySocket implements Serializable, Closeable {
      */
     private static Socket _getDataSocket(final SocketConfig socketConfig, final long ticket, final String dataHost,
             final int dataPort, final boolean isDirect) throws IOException {
+        return _getDataSocket(socketConfig, ticket, dataHost, dataPort, isDirect, null);
+    }
+
+    private static Socket _getDataSocket(final SocketConfig socketConfig, final long ticket, final String dataHost,
+            final int dataPort, final boolean isDirect, final java.util.function.Consumer<Socket> onConnect)
+            throws IOException {
         _log.debug("getDataSocket (DataHost: " + dataHost + ":" + dataPort + " Ticket: " + ticket + " Direct: "
                 + isDirect + ")");
         final var socket = _getCustomizedSocket(socketConfig, dataHost, dataPort);
-        final var soTimeOut = socket.getSoTimeout();
-        socket.setSoTimeout(180000);
-        _handleChallenge(socket);
-        final var ps = new PrintStream(socket.getOutputStream());
-        final var in = socket.getInputStream();
-        if (!isDirect) {
-            ps.print("P" + Format.formatLong(ticket, 10, true));
-            ps.flush();
-            final var result = (char) in.read();
-            if (result != '0') {
-                StreamPlugThread.closeQuietly(socket);
-                final var message = result == (char) -1 ? "Connection to data channel closed"
-                        : "Data ticket " + ticket + "@" + dataHost + ":" + dataPort + " not found (" + result + ")";
-                _log.warn(message);
-                throw new IOException(message);
+        try {
+            if (onConnect != null) {
+                onConnect.accept(socket);
             }
-        } else {
-            ps.print("T" + Format.formatLong(ticket, 10, true));
-            ps.flush();
-            final var result = (char) in.read();
-            if (result != '0' && result != '1') {
-                StreamPlugThread.closeQuietly(socket);
-                final var message = result == (char) -1
-                        ? "Connection to data channel closed (" + dataHost + ":" + dataPort + ")"
-                        : "Data ticket " + ticket + "@" + dataHost + ":" + dataPort + " not found (" + result + ")";
-                _log.warn(message);
-                throw new IOException(message);
+            final var soTimeOut = socket.getSoTimeout();
+            socket.setSoTimeout(180000);
+            _handleChallenge(socket);
+            final var ps = new PrintStream(socket.getOutputStream());
+            final var in = socket.getInputStream();
+            if (!isDirect) {
+                ps.print("P" + Format.formatLong(ticket, 10, true));
+                ps.flush();
+                final var result = (char) in.read();
+                if (result != '0') {
+                    StreamPlugThread.closeQuietly(socket);
+                    final var message = result == (char) -1 ? "Connection to data channel closed"
+                            : "Data ticket " + ticket + "@" + dataHost + ":" + dataPort + " not found (" + result + ")";
+                    _log.warn(message);
+                    throw new IOException(message);
+                }
+            } else {
+                ps.print("T" + Format.formatLong(ticket, 10, true));
+                ps.flush();
+                final var result = (char) in.read();
+                if (result != '0' && result != '1') {
+                    StreamPlugThread.closeQuietly(socket);
+                    final var message = result == (char) -1
+                            ? "Connection to data channel closed (" + dataHost + ":" + dataPort + ")"
+                            : "Data ticket " + ticket + "@" + dataHost + ":" + dataPort + " not found (" + result + ")";
+                    _log.warn(message);
+                    throw new IOException(message);
+                }
             }
+            socket.setSoTimeout(soTimeOut);
+            return socket;
+        } catch (final IOException | RuntimeException e) {
+            StreamPlugThread.closeQuietly(socket);
+            throw e;
         }
-        socket.setSoTimeout(soTimeOut);
-        return socket;
     }
 
     /**
@@ -530,6 +549,16 @@ public final class ProxySocket implements Serializable, Closeable {
     public InputStream getDataInputStream() throws IOException {
         final var in = _getDataInputStream(getSocketConfig());
         // Check if the input stream should be throttled or not?
+        return _maxBytesPerSec <= 0 ? in : new ThrottledInputStream(in, _maxBytesPerSec);
+    }
+
+    /** Opens a download stream while exposing the connected socket before the ticket handshake. */
+    public InputStream getDataInputStream(final java.util.function.Consumer<Socket> onConnect) throws IOException {
+        final var config = getSocketConfig();
+        final var socket = _getDataSocket(config, _ticket,
+                _isDirect ? _dataHost : Cnf.at("ProxySocket", "host", config.getPublicAddress()),
+                _isDirect ? _dataPort : Cnf.at("ProxySocket", "port", 646), _isDirect, onConnect);
+        final var in = socket.getInputStream();
         return _maxBytesPerSec <= 0 ? in : new ThrottledInputStream(in, _maxBytesPerSec);
     }
 
