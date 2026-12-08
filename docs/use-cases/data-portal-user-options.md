@@ -2,8 +2,8 @@
 
 !!! info
     These options configure the behaviour of the **Data Portal** for a specific Data User
-    (IncomingUser). They are set in the user's **Properties** field in the monitoring
-    interface (`/do/user/incoming/<login>`) using the `portal.` prefix.
+    (IncomingUser). Administrators configure them in that user's **Properties** field in
+    the monitoring interface (`/do/user/incoming/<login>`) using the `portal.` prefix.
 
 ## Authentication & Access
 
@@ -15,6 +15,8 @@
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `portal.accessGuide` | Boolean | `true` | Show the Access Guide button (connection instructions) in the portal UI. Set to `false` to hide it |
+| `portal.inspectorGuide` | Boolean | `true` | Show the Inspector Guide button. This is independent of whether the Inspector feature is enabled |
+| `portal.inspectorButton` | Boolean | `true` | Enable the file Inspector buttons and requests. Set to `false` to disable inspection for this Data User |
 | `portal.loginButton` | Boolean | `true` | Show the Login button in the portal UI. Set to `false` to hide it |
 | `portal.disabledProtocols` | String | *none* | Disable comma-separated protocols: `https`, `s3`, `ftp` (FTP and FTPS), `ftps` (TLS FTP only), `sftp` (SFTP/SCP), or `dav`. Also hides their Access Guide instructions |
 | `portal.excludeProtocols` | String | *none* | Reject sessions whose protocol exactly matches a comma-separated entry. Excluding `ftp` also rejects `ftps`; this backend check is separate from `portal.disabledProtocols` |

@@ -616,7 +616,7 @@
           <i class="bi bi-book me-1"></i>Access Guide
         </button>
         <script>if('${accessGuide}'==='false'){var _agb=document.getElementById('accessGuideBtn');if(_agb)_agb.style.display='none';}</script>
-        <button type="button" class="btn btn-sm btn-outline-primary ms-1" data-bs-toggle="modal" data-bs-target="#inspectorGuide">
+        <button type="button" class="btn btn-sm btn-outline-primary ms-1 ${inspectorGuideHidden}" data-bs-toggle="modal" data-bs-target="#inspectorGuide">
           <i class="bi bi-eye me-1" aria-hidden="true"></i>Inspector Guide
         </button>
         <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
@@ -1073,7 +1073,7 @@
     document.getElementById('listingPageLen').value = _savedLen;
 
     // Install only lightweight controls here; the inspector loads on demand.
-    (function() {
+    if ('${inspectorButton}' === 'true') (function() {
       var loading, activation = 0, trigger;
       var panel = document.getElementById('gribInspector');
       panel.addEventListener('hide.bs.modal', function() {
