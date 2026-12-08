@@ -615,6 +615,9 @@
           <i class="bi bi-book me-1"></i>Access Guide
         </button>
         <script>if('${accessGuide}'==='false'){var _agb=document.getElementById('accessGuideBtn');if(_agb)_agb.style.display='none';}</script>
+        <button type="button" class="btn btn-sm btn-outline-primary ms-1" data-bs-toggle="modal" data-bs-target="#inspectorGuide">
+          <i class="bi bi-eye me-1" aria-hidden="true"></i>Inspector Guide
+        </button>
         <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
           <div class="input-group input-group-sm" style="width:auto">
             <span class="input-group-text"><i class="bi bi-search"></i></span>
@@ -680,22 +683,161 @@
   </div>
 
 
+  <div class="modal fade" id="inspectorGuide" tabindex="-1" aria-labelledby="inspectorGuideTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 id="inspectorGuideTitle" class="modal-title fs-5"><i class="bi bi-eye me-2 text-primary" aria-hidden="true"></i>Inspector Guide</h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body px-4 pb-4">
+          <div class="mb-3">
+            <p class="mb-2">Use the eye beside a supported file to inspect it on the server. The page receives inspection results rather than the whole file; CSV results include a bounded preview of cell values.</p>
+            <div class="d-flex flex-wrap gap-2" role="group" aria-label="Inspector guide highlights">
+              <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 fw-normal"><i class="bi bi-hdd-network me-1" aria-hidden="true"></i>Server-side inspection</span>
+              <span class="badge bg-secondary bg-opacity-10 text-body border fw-normal"><i class="bi bi-card-list me-1" aria-hidden="true"></i>Bounded results</span>
+              <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 fw-normal"><i class="bi bi-download me-1" aria-hidden="true"></i>Downloads remain available</span>
+            </div>
+          </div>
+          <div class="alert alert-warning d-flex align-items-start gap-2 py-2 px-3 mb-3 small" role="note">
+            <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
+            <span><strong>Best-effort overview:</strong> Results may be incomplete or inaccurate and do not validate or decode all content. This inspector does not replace authoritative format-specific tools such as ecCodes for GRIB.</span>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6 col-lg-4">
+              <div class="card h-100 border-primary border-opacity-25">
+                <div class="card-header py-2 bg-primary bg-opacity-10 d-flex align-items-center gap-2">
+                  <i class="bi bi-grid-3x3-gap-fill text-primary" aria-hidden="true"></i><strong class="small">GRIB</strong>
+                  <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">GRIB1 / GRIB2</span>
+                </div>
+                <div class="card-body small"><p class="mb-0">Framing and selected field metadata.</p></div>
+              </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+              <div class="card h-100 border-info border-opacity-25">
+                <div class="card-header py-2 bg-info bg-opacity-10 d-flex align-items-center gap-2">
+                  <i class="bi bi-database-fill text-info" aria-hidden="true"></i><strong class="small">NetCDF</strong>
+                  <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Classic / HDF5</span>
+                </div>
+                <div class="card-body small">
+                  <p class="mb-2">Classic headers and NetCDF-4/HDF5 groups, dimensions, attributes and variables.</p>
+                  <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Some metadata may be partial</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+              <div class="card h-100 border-warning border-opacity-25">
+                <div class="card-header py-2 bg-warning bg-opacity-10 d-flex align-items-center gap-2">
+                  <i class="bi bi-list-ol text-warning" aria-hidden="true"></i><strong class="small">BUFR</strong>
+                  <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Editions 3 / 4</span>
+                </div>
+                <div class="card-body small">
+                  <p class="mb-2">Framing and identification.</p>
+                  <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Partial: no descriptor or observation decoding</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+              <div class="card h-100 border-success border-opacity-25">
+                <div class="card-header py-2 bg-success bg-opacity-10 d-flex align-items-center gap-2">
+                  <i class="bi bi-file-earmark-spreadsheet-fill text-success" aria-hidden="true"></i><strong class="small">CSV</strong>
+                  <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">UTF-8</span>
+                </div>
+                <div class="card-body small">
+                  <p class="mb-2">Delimited rows with bounded cell previews and sample-based delimiter detection.</p>
+                  <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Ambiguous delimiters yield partial results</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+              <div class="card h-100 border-danger border-opacity-25">
+                <div class="card-header py-2 bg-danger bg-opacity-10 d-flex align-items-center gap-2">
+                  <i class="bi bi-image-fill text-danger" aria-hidden="true"></i><strong class="small">Images</strong>
+                  <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">PNG / JPEG</span>
+                </div>
+                <div class="card-body small">
+                  <p class="mb-2">Structure and dimensions; pixels and EXIF are not decoded.</p>
+                  <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Animated PNG is partial</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+              <div class="card h-100 border-secondary border-opacity-25">
+                <div class="card-header py-2 bg-secondary bg-opacity-10 d-flex align-items-center gap-2">
+                  <i class="bi bi-film text-secondary" aria-hidden="true"></i><strong class="small">Video</strong>
+                  <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">MP4 family</span>
+                </div>
+                <div class="card-body small">
+                  <p class="mb-2">Compatible container and track metadata; samples are not decoded and frame rate is an estimate.</p>
+                  <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Fragmented files are partial</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="card h-100">
+                <div class="card-header py-2 bg-body-tertiary"><strong class="small"><i class="bi bi-search me-1 text-primary" aria-hidden="true"></i>Navigate results</strong></div>
+                <div class="card-body small">
+                  <p class="mb-2">Select a record or message with the number control. The summary groups reported identities; choose a group to filter the searchable table.</p>
+                  <span class="badge bg-body-tertiary text-body border fw-normal text-wrap text-start">Beyond cached items, another scan starts</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="card h-100">
+                <div class="card-header py-2 bg-body-tertiary"><strong class="small"><i class="bi bi-info-circle me-1 text-primary" aria-hidden="true"></i>Understand status</strong></div>
+                <div class="card-body small">
+                  <p class="mb-0">Complete means the scanner finished its supported inspection, not that the whole file or every data value is valid. Partial, unsupported and invalid results are reported explicitly.</p>
+                </div>
+              </div>
+            </div>
+            <div class="col-12">
+              <div class="alert alert-secondary d-flex align-items-start gap-2 py-2 px-3 mb-0 small" role="note">
+                <i class="bi bi-shield-exclamation flex-shrink-0 mt-1" aria-hidden="true"></i>
+                <span>Inspection requires normal file access and counts towards your download traffic. Metadata may contain sensitive information, including location or device details. Ordinary files can change; GRIB immutable index actions, when available, describe their paired snapshot.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal fade" id="gribInspector" tabindex="-1" aria-labelledby="gribInspectorTitle" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable">
       <div class="modal-content">
         <div class="modal-header">
-          <h2 id="gribInspectorTitle" class="modal-title fs-5">GRIB metadata inspector</h2>
+          <h2 id="gribInspectorTitle" class="modal-title fs-5"><i class="bi bi-eye me-2 text-primary" aria-hidden="true"></i>File inspector <span id="gribInspectorFormat" class="badge bg-body-tertiary text-body border ms-1">GRIB</span></h2>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
         <div class="modal-body">
           <p id="gribInspectorName" class="fw-semibold text-break"></p>
-          <p class="small text-muted">Inspection uses your normal access and download quota. It checks framing, reference time and selected codes, not values or full GRIB validity. Meanings cover a limited set of common codes and may depend on the originating centre and table version. GRIB2 parameter codes are supported only for product templates 0 and 8. Version checks are not immutable snapshots.</p>
+          <div class="alert alert-warning d-flex align-items-start gap-2 py-2 px-3 mb-3 small" role="note">
+            <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
+            <span><strong>Best-effort overview:</strong> Results may be incomplete or inaccurate and do not validate or decode all content. This inspector does not replace authoritative format-specific tools such as ecCodes for GRIB.</span>
+          </div>
+          <p class="small text-muted">Server-side inspection uses your normal access and download quota.<span id="gribInspectorCsvNotice" hidden> CSV may show cell values.</span> Unsupported metadata and incomplete scans are identified explicitly. Ordinary files are not immutable snapshots.</p>
           <p id="gribInspectorStatus" role="status" aria-live="polite"></p>
+          <div id="gribInspectorSummary" class="border rounded-3 bg-body-tertiary p-3 mb-3" aria-label="Scan summary"></div>
           <button id="gribInspectorCancel" type="button" class="btn btn-sm btn-outline-secondary mb-3" hidden>Cancel inspection</button>
           <div id="gribPairActions" class="mb-3" hidden>
             <a id="gribPairIndex" class="btn btn-sm btn-outline-primary" download="source.index">Download immutable index</a>
             <a id="gribPairSource" class="btn btn-sm btn-outline-primary" download="source.grib2">Download paired GRIB</a>
             <button id="gribPairInspect" type="button" class="btn btn-sm btn-outline-secondary">Inspect indexed metadata</button>
+          </div>
+          <div id="gribInspectorNavigation" class="border rounded-3 p-3 mb-3" hidden>
+            <form id="gribInspectorJump" class="d-flex flex-wrap gap-2 align-items-center">
+              <label id="gribInspectorNumberLabel" for="gribInspectorMessage" class="small fw-semibold">Message number</label>
+              <input id="gribInspectorMessage" class="form-control form-control-sm" style="width:9rem" type="number" min="1" step="1" value="1" required>
+              <button type="submit" class="btn btn-sm btn-primary">Go</button>
+              <button id="gribInspectorPrevious" type="button" class="btn btn-sm btn-outline-secondary">Previous</button>
+              <button id="gribInspectorNext" type="button" class="btn btn-sm btn-outline-secondary">Next</button>
+            </form>
+            <p id="gribInspectorPage" class="small text-muted mt-2 mb-0" role="status"></p>
+            <p class="small text-muted mt-1 mb-0">One item is shown at a time. Up to 25 are cached; navigating beyond them starts a new scan. Ordinary files may change.</p>
           </div>
           <ol id="gribInspectorResults" class="list-unstyled"></ol>
         </div>
@@ -815,7 +957,8 @@
   <script src="/datatables/js/dataTables.min.js"></script>
   <script src="/datatables/js/dataTables.bootstrap5.min.js"></script>
   <script src="/js/chart.umd.min.js"></script>
-  <script src="/js/grib-pairs.js?v=1"></script>
+  <script src="/js/file-inspection-formats.js?v=1"></script>
+  <script src="/js/grib-pairs.js?v=5"></script>
   <script>
     $.fn.dataTable.ext.errMode = 'none';
     $(document).on('error.dt', function(e, settings, techNote, message) {
@@ -928,7 +1071,7 @@
     })();
     document.getElementById('listingPageLen').value = _savedLen;
 
-    // Install only lightweight controls here; the inspector and worker load on demand.
+    // Install only lightweight controls here; the inspector loads on demand.
     (function() {
       var loading, activation = 0, trigger;
       var panel = document.getElementById('gribInspector');
@@ -942,29 +1085,37 @@
       });
       document.querySelectorAll('#listingTable tbody tr').forEach(function(row) {
         var link = row.querySelector('td:first-child > a');
-        if (!link || !link.querySelector('.bi-file-earmark') ||
-            !/\.(grib|grib1|grib2|grb|grb1|grb2)$/i.test(link.textContent.trim())) return;
+        if (!link || !link.querySelector('.bi-file-earmark')) return;
+        var format = window.ecpdsInspectionFormats.forName(link.textContent.trim());
+        if (!format) return;
         var button = document.createElement('button');
         button.type = 'button';
-        button.className = 'btn btn-sm btn-outline-secondary ms-2';
+        button.className = 'btn btn-sm btn-link text-secondary p-1 ms-1';
         var icon = document.createElement('i');
-        icon.className = 'bi bi-search';
+        icon.className = 'bi bi-eye';
         icon.setAttribute('aria-hidden', 'true');
         button.appendChild(icon);
-        button.title = 'Inspect GRIB metadata';
-        button.setAttribute('aria-label', 'Inspect GRIB metadata: ' + link.textContent.trim());
+        button.title = 'Inspect ' + format.label + ' metadata';
+        button.setAttribute('aria-label', button.title + ': ' + link.textContent.trim());
         button.addEventListener('click', function() {
           var current = ++activation;
           var status = document.getElementById('gribInspectorStatus');
           trigger = button;
           document.getElementById('gribInspectorName').textContent = link.textContent.trim();
+          document.getElementById('gribInspectorFormat').textContent = format.label;
+          document.getElementById('gribInspectorCsvNotice').hidden = format.id !== 'csv';
+          document.getElementById('gribInspectorNumberLabel').textContent =
+            format.unit.charAt(0).toUpperCase() + format.unit.slice(1) + ' number';
           document.getElementById('gribInspectorResults').replaceChildren();
-          if (window.ecpdsGribPairs) window.ecpdsGribPairs.start(link.href);
+          if (window.ecpdsGribPairs) {
+            if (format.id === 'grib') window.ecpdsGribPairs.start(link.href);
+            else window.ecpdsGribPairs.reset();
+          }
           status.textContent = 'Loading inspector…';
           bootstrap.Modal.getOrCreateInstance(panel).show(button);
           if (!loading) loading = new Promise(function(resolve, reject) {
             var script = document.createElement('script');
-            script.src = '/js/grib-inspector.js?v=4';
+            script.src = '/js/grib-inspector.js?v=9';
             var timeout = setTimeout(function() {
               script.remove();
               reject(new Error('Inspector loading timed out'));
@@ -975,7 +1126,7 @@
           }).catch(function(error) { loading = null; throw error; });
           loading.then(function() {
             if (current === activation && !(window.ecpdsGribPairs && window.ecpdsGribPairs.isIndexView()))
-              window.ecpdsGribInspector.start(link.href, link.textContent.trim());
+              window.ecpdsGribInspector.start(link.href, link.textContent.trim(), format.id);
           }).catch(function() {
             if (current === activation && !(window.ecpdsGribPairs && window.ecpdsGribPairs.isIndexView()))
               status.textContent = 'Inspector could not be loaded. Download remains available.';

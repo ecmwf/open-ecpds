@@ -32,6 +32,8 @@ import java.io.Serializable;
  * The Class ProxyEvent.
  */
 public final class ProxyEvent implements Serializable {
+    /** Proxy metadata marker for a partial metadata inspection rather than a completed file transfer. */
+    public static final String INSPECTION = ProxyEvent.class.getName() + ".inspection";
     /** The Constant serialVersionUID. */
     private static final long serialVersionUID = -3116484995788964990L;
 

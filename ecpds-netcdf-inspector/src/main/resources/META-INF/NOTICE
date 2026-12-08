@@ -1,0 +1,13 @@
+OpenECPDS NetCDF Inspector
+
+This component includes the Unidata netCDF-Java Common Data Model (CDM) Core,
+version 5.11.1.
+
+Copyright (c) 1998-2025, University Corporation for Atmospheric Research/Unidata
+
+Licensed under the BSD 3-Clause License. The complete license text is included
+at META-INF/LICENSES/BSD-3-Clause.txt.
+
+Third-party runtime dependency license inventory and license texts are staged
+alongside the runtime JARs in the distribution's licenses.xml and licenses/
+directory.

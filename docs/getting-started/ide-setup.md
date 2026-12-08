@@ -178,6 +178,11 @@ To build the application from the source:
 - Select the `pom.xml` file in the **Project Explorer** view.
 - In the contextual menu, choose **Run As → OpenECPDS Clean Compile**.
 
+For NetCDF-4/HDF5 inspection in the IDE Mover, also run
+`mvn -pl ecpds-netcdf-inspector -am package` from the checkout. The Mover
+launch uses the isolated worker in `ecpds-netcdf-inspector/target/runtime`;
+rebuild that module after cleaning its output.
+
 The application can be started within Eclipse using the preconfigured Debug and Run
 options available: **OpenECPDS Master Server**, **OpenECPDS Mover Server**, and
 **OpenECPDS Monitor Server**. These configurations are accessible under

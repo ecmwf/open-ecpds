@@ -16,6 +16,7 @@
 		<module>ecpds-common</module>
 		<module>ecpds-master</module>
 		<module>ecpds-monitor</module>
+		<module>ecpds-netcdf-inspector</module>
 		<module>ecpds-mover</module>
 		<module>ecpds-tools</module>
 	</modules>
@@ -335,11 +336,6 @@
 					<groupId>jakarta.servlet</groupId>
 					<artifactId>jakarta.servlet-api</artifactId>
 					<version>6.1.0</version>
-				</dependency>
-				<dependency>
-					<groupId>jakarta.annotation</groupId>
-					<artifactId>jakarta.annotation-api</artifactId>
-					<version>3.0.0</version>
 				</dependency>
 				<dependency>
 					<groupId>org.glassfish.web</groupId>

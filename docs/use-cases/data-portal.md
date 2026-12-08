@@ -29,30 +29,64 @@ In a multi-mover setup:
 
 Thus, the User Data Mover and Target Data Mover may not be the same.
 
-## Inspecting GRIB files
+## Inspecting files
 
-The browser portal offers an **Inspect GRIB metadata** icon beside files with
-GRIB extensions. It opens a scrollable window and
-checks GRIB1 and GRIB2 framing and displays message offsets, lengths, field
-counts, reference times and selected identification codes. Tables explain a
-limited set of common codes; unrecognized codes are shown without guessing
-their meanings. Interpretation can depend on the originating centre and table
-version. GRIB2 parameter codes are supported for product definition templates
-0 and 8; other templates are marked unsupported. It does not decode field
-values, validate all GRIB content or produce maps. The file is not changed
-and the ordinary download remains available.
+The eye icon beside a recognized filename opens a server-side inspector. The
+**Inspector Guide** explains the controls and is available independently of the
+Access Guide. The extension selects an inspector; the server checks the file
+format. Unsupported variants and incomplete scans are identified, and ordinary
+downloads remain available.
 
-Inspection reads at most 1 MiB, checks up to 100 physical messages and supports
-up to 256 fields per GRIB2 message. It can be cancelled. Files that exceed these
-limits, contain unsupported framing or change during inspection can produce
-partial results or an error. File version checks do not guarantee an immutable
-snapshot; use the original file and appropriate scientific tools for authoritative
-analysis.
+- **GRIB:** GRIB1/2 framing and selected field metadata. Browse one physical
+  message at a time; group field identities by parameter, level or forecast step.
+  Common-code meanings are limited and may depend on the originating centre and
+  table version. Packed values are not decoded, and maps are not produced.
+- **NetCDF / HDF5:** classic CDF-1, CDF-2 and CDF-5 headers, and NetCDF-4/HDF5
+  structural metadata, including groups, dimensions, attributes and variables.
+  HDF-EOS interpretation and some complex types are partial. The inspector does
+  not request ordinary variable data, although the HDF5 reader may read metadata
+  stored in datasets while opening a file.
+- **BUFR:** editions 3 and 4 framing and identification headers. Descriptor tables
+  and observations are not decoded, so results are partial.
+- **CSV:** UTF-8 comma, semicolon, tab or pipe delimited records, with a bounded
+  preview of cell values. Delimiters are inferred from a sample; ambiguous
+  detection and truncated previews are marked partial. Headers and types are not
+  inferred.
+- **Images:** PNG and JPEG structure and dimensions. Pixel data and EXIF are not
+  decoded, and PNG checksums other than the header and end marker are not checked.
+  Animated PNG is partial.
+- **Video:** compatible MP4-family container and track metadata, including
+  duration, dimensions and an estimated average frame rate when available.
+  Media samples are not decoded, and fragmented files are partial.
 
-Inspection uses the Data Portal's existing permissions and byte-range
-requests, with the same configured download accounting and quotas as ordinary
-downloads. See [Data User Options](data-portal-user-options.md#upload-download-quotas)
-for quota requirements.
+The summary groups reported identities in a chart and searchable table. Choose
+a group to filter the table and use the selector to navigate records or messages.
+The number of retained identities and cached records is bounded; omitted identities
+are marked partial. Selecting outside the cached window starts a new scan.
+Inspection can be cancelled. There is no configured record-count or time limit
+by default; Data User properties can set limits. Individual scanners may impose
+additional parsing and preview bounds. A complete inspection means its supported
+scan finished, not that every file byte or data value is valid.
+
+NetCDF-4/HDF5 inspection uses a separate Java worker with a 96 MiB heap, an
+8 MiB range-read budget, a 30-second elapsed-time limit and one concurrent
+worker per Mover. Oversized or unsupported metadata can therefore produce
+partial results. The worker shares the Mover's operating-system resource limits;
+its heap limit is not a limit on total process memory or CPU usage.
+
+Inspection does not change the file. Metadata and CSV previews may contain
+sensitive information, such as location or device details. Version checks do
+not guarantee an immutable snapshot; use the original file and appropriate
+tools for authoritative analysis.
+
+Inspection uses the Data Portal's existing permissions and ticketed data
+channel. Bytes fetched for inspection are included in configured download
+accounting and quotas. See
+[Data User Options](data-portal-user-options.md#upload-download-quotas) for quota
+requirements and [File Inspection](data-portal-user-options.md#file-inspection)
+for inspection limits. Quotas are checked against previously recorded traffic;
+bytes fetched by an active inspection are recorded when it closes, so that
+inspection can exceed the remaining quota.
 
 ## Acquired GRIB index generations
 
@@ -96,8 +130,7 @@ When a generation is available, the inspector window offers downloads for the
 immutable index and its paired GRIB, plus **Inspect indexed metadata**. This
 view reads the Java-generated index incrementally and displays at most 100
 messages; use the index download for the complete result. These records
-describe the immutable copy, not the current ordinary file. The ordinary
-framing inspector retains its separate byte and message limits.
+describe the immutable copy, not the current ordinary file.
 
 The portal API's `grib-pairs/<base64url-original-path>/latest` endpoint returns
 generation-qualified `source.index` and `source.grib2` URLs. Encode the decoded

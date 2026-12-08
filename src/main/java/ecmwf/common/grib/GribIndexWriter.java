@@ -7,7 +7,6 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.SequenceInputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
@@ -67,7 +66,7 @@ public final class GribIndexWriter {
      * Best-effort raw framing inspection. An indexable message has a non-null indexed record and no diagnostic;
      * otherwise the diagnostic is the strict scanner's categorized failure and indexed is null. Raw values are encoded
      * octets, not canonical concepts. The compatibility raw map describes the first product. The raw map includes
-     * {@code _prefixTruncated=true} when the physical message exceeds the inspection prefix bound.
+     * {@code _prefixTruncated=true} when the prefix bound is exceeded or packed bytes are skipped.
      */
     public record Inspection(long offset, long length, int edition, Map<String, String> raw, Message indexed,
             GribException.Kind diagnosticKind, String diagnostic, List<InspectedField> fields) {
@@ -143,7 +142,7 @@ public final class GribIndexWriter {
             if (length < 20 || length < header.length || length > Long.MAX_VALUE - offset)
                 throw invalid("Invalid GRIB message length");
             var body = new InspectionBody(source, length - header.length, header);
-            var physical = new SequenceInputStream(new ByteArrayInputStream(header), body);
+            var physical = new InspectionStream(header, body);
             Message[] indexed = new Message[1];
             GribException failure = null;
             try {
@@ -156,10 +155,7 @@ public final class GribIndexWriter {
                 failure = invalid("Truncated GRIB sections within physical frame");
             }
             if (failure != null) {
-                byte[] buffer = new byte[8192];
-                while (body.read(buffer) != -1) {
-                    // Finish the physical frame before reporting it.
-                }
+                body.drain();
             }
             if (body.remaining != 0)
                 throw invalid("Incomplete GRIB message");
@@ -168,7 +164,7 @@ public final class GribIndexWriter {
             List<InspectedField> fields = body.fields();
             Message record = indexed[0] == null ? null : new Message(indexed[0].metadata(), offset, length);
             Map<String, String> raw = rawFields(body.prefix.toByteArray(), edition);
-            if (length > InspectionBody.PREFIX_LIMIT)
+            if (length > InspectionBody.PREFIX_LIMIT || body.prefixTruncated)
                 raw.put("_prefixTruncated", "true");
             if (edition == 1)
                 fields = List.of(new InspectedField(0, raw, record == null ? null : record.metadata(),
@@ -1020,6 +1016,23 @@ public final class GribIndexWriter {
             if (bytesRemaining != 0 || headerBytes != 0 || sectionRemaining != 0 || expected != 5)
                 throw invalid("Incomplete GRIB1 section framing");
         }
+
+        private long payloadRemaining() {
+            return failure == null && (expected == 3 || expected == 4) ? sectionRemaining : 0;
+        }
+
+        private void skipPayload(long count) {
+            sectionRemaining -= count;
+            bytesRemaining -= count;
+            if (sectionRemaining == 0)
+                expected++;
+        }
+
+        private int readBoundary() throws IOException {
+            if (failure != null)
+                throw failure;
+            return sectionRemaining == 0 ? 3 - headerBytes : (int) Math.min(sectionRemaining, 8192);
+        }
     }
 
     private static final class Grib2InspectionSections {
@@ -1206,6 +1219,54 @@ public final class GribIndexWriter {
                 throw invalid("Incomplete GRIB2 section framing");
             return List.copyOf(fields);
         }
+
+        private long payloadRemaining() {
+            return failure == null && current == 7 ? sectionRemaining : 0;
+        }
+
+        private void skipPayload(long count) throws IOException {
+            sectionRemaining -= count;
+            bytesRemaining -= count;
+            if (sectionRemaining == 0)
+                endSection();
+        }
+
+        private int readBoundary() throws IOException {
+            if (failure != null)
+                throw failure;
+            return sectionRemaining == 0 ? 5 - headerBytes : (int) Math.min(sectionRemaining, 8192);
+        }
+    }
+
+    private static final class InspectionStream extends InputStream implements PayloadSkipper {
+        private final ByteArrayInputStream header;
+        private final InspectionBody body;
+
+        private InspectionStream(byte[] header, InspectionBody body) {
+            this.header = new ByteArrayInputStream(header);
+            this.body = body;
+        }
+
+        @Override
+        public int read() throws IOException {
+            int value = header.read();
+            return value < 0 ? body.read() : value;
+        }
+
+        @Override
+        public int read(byte[] bytes, int offset, int length) throws IOException {
+            if (length == 0)
+                return 0;
+            int count = header.read(bytes, offset, length);
+            return count < 0 ? body.read(bytes, offset, length) : count;
+        }
+
+        @Override
+        public long skipPayload(long length) throws IOException {
+            if (header.available() != 0)
+                return header.skip(length);
+            return body.skipPayload(length);
+        }
     }
 
     private static final class InspectionBody extends InputStream {
@@ -1217,6 +1278,7 @@ public final class GribIndexWriter {
         private long sectionBytesRemaining;
         private long remaining;
         private int tail;
+        private boolean prefixTruncated;
 
         private InspectionBody(Source source, long remaining, byte[] header) {
             this.source = source;
@@ -1262,8 +1324,41 @@ public final class GribIndexWriter {
             return List.of();
         }
 
+        private long skipPayload(long requested) throws IOException {
+            long available = grib2 != null ? grib2.payloadRemaining() : grib1.payloadRemaining();
+            if (available > 0 && source.input instanceof PayloadSkipper) {
+                long count = Math.min(requested, available);
+                source.skipFully(count);
+                remaining -= count;
+                sectionBytesRemaining -= count;
+                if (grib2 != null)
+                    grib2.skipPayload(count);
+                else
+                    grib1.skipPayload(count);
+                prefixTruncated = true;
+                return count;
+            }
+            byte[] buffer = new byte[(int) Math.min(8192, requested)];
+            int count = read(buffer);
+            return count < 0 ? 0 : count;
+        }
+
+        private void drain() throws IOException {
+            byte[] buffer = new byte[8192];
+            while (remaining > 0) {
+                long available = grib2 != null ? grib2.payloadRemaining() : grib1.payloadRemaining();
+                if (available > 0 && source.input instanceof PayloadSkipper) {
+                    skipPayload(available);
+                } else {
+                    int count = sectionBytesRemaining == 0 ? (int) Math.min(remaining, buffer.length)
+                            : grib2 != null ? grib2.readBoundary() : grib1.readBoundary();
+                    read(buffer, 0, count);
+                }
+            }
+        }
+
         private void capture(byte[] bytes, int offset, int length) {
-            int count = Math.min(length, PREFIX_LIMIT - prefix.size());
+            int count = prefixTruncated ? 0 : Math.min(length, PREFIX_LIMIT - prefix.size());
             if (count > 0)
                 prefix.write(bytes, offset, count);
             for (int i = Math.max(0, length - 4); i < length; i++)
