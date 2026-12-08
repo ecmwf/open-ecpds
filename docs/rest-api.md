@@ -39,17 +39,9 @@ Authorization: Basic <base64(username:password)>
     curl -u apiuser:secret https://<host>/ecpds/v1/version
     ```
 
-    !!! tip "Pretty-print the JSON response"
-        Responses are returned as a single line of compact JSON. Pipe `curl`'s output through
-        [`jq`](https://jqlang.github.io/jq/) (or `python3 -m json.tool` if `jq` is not installed) to format it:
-
-        ```bash
-        curl -sk -u apiuser:secret https://<host>/ecpds/v1/monitoring/summary | jq .
-        # or, without jq:
-        curl -sk -u apiuser:secret https://<host>/ecpds/v1/monitoring/summary | python3 -m json.tool
-        ```
-
-        `jq` can also filter/reshape the output directly, e.g. to list only the product and status of each entry:
+    !!! tip "Filter JSON responses"
+        API JSON responses are indented by default. Use [`jq`](https://jqlang.github.io/jq/)
+        to filter or reshape the output, for example to select fields from each entry:
 
         ```bash
         curl -sk -u apiuser:secret https://<host>/ecpds/v1/monitoring/summary \
@@ -99,19 +91,21 @@ imported secrets through the Monitor UI.
 
 ## Response Format
 
-All responses are JSON objects. Successful responses include `"status": "ok"`:
+API responses normally use JSON objects. Successful responses include `"success": "yes"`:
 
 ```json
-{ "status": "ok", "fieldName": ... }
+{ "success": "yes" }
 ```
 
-Error responses include `"status": "error"` and a `"message"` field:
+Application errors include `"success": "no"` and an `"error"` field:
 
 ```json
-{ "status": "error", "message": "User not authorized" }
+{ "success": "no", "error": "User not authorized" }
 ```
 
-HTTP-level errors (auth failures, missing parameters) return standard HTTP status codes (`400`, `401`, `403`, `412`) with a plain-text body.
+Application errors can have HTTP status `200`, so check `success` as well as the
+HTTP status. Some HTTP-level errors, such as malformed authentication headers or
+missing parameters, return a non-2xx status with a plain-text body.
 
 ---
 
@@ -142,7 +136,7 @@ Returns the current OpenECPDS version. No authentication required.
 
 **Response:**
 ```json
-{ "status": "ok", "version": "<version>-<build>" }
+{ "success": "yes", "version": "<version>-<build>" }
 ```
 
 **Service name:** *(none — open to all)*
@@ -178,7 +172,7 @@ Creates a new incoming user with a password.
 
 **Response:**
 ```json
-{ "status": "ok" }
+{ "success": "yes" }
 ```
 
 ---
@@ -222,12 +216,13 @@ Lists all incoming users, optionally filtered by destination.
 **Service name:** `incomingUserList`
 
 Passwords are never returned, even with the `showSensitiveInfo` permission.
+`userList` contains user objects; the example shows an empty list.
 
 **Response:**
 ```json
 {
-  "status": "ok",
-  "incomingUserList": ["user1", "user2"]
+  "success": "yes",
+  "userList": []
 }
 ```
 
@@ -247,7 +242,7 @@ Deactivates (soft-deletes) an incoming user.
 
 **Response:**
 ```json
-{ "status": "ok" }
+{ "success": "yes" }
 ```
 
 ---
@@ -272,7 +267,7 @@ Assigns one or more categories to an incoming user. The request body is a JSON a
 
 **Response:**
 ```json
-{ "status": "ok" }
+{ "success": "yes" }
 ```
 
 !!! warning "Activation required before associating a destination"
@@ -306,7 +301,7 @@ Associates an incoming user with a destination.
 
 **Response:**
 ```json
-{ "status": "ok" }
+{ "success": "yes" }
 ```
 
 ---
@@ -326,7 +321,7 @@ Removes the association between an incoming user and a destination.
 
 **Response:**
 ```json
-{ "status": "ok" }
+{ "success": "yes" }
 ```
 
 ---
@@ -346,7 +341,7 @@ Lists all destination associations for an incoming user.
 **Response:**
 ```json
 {
-  "status": "ok",
+  "success": "yes",
   "associationList": ["destination_a", "destination_b"]
 }
 ```
@@ -379,7 +374,7 @@ Creates a new web user with a password, or updates an existing one.
 
 **Response:**
 ```json
-{ "status": "ok" }
+{ "success": "yes" }
 ```
 
 ---
@@ -400,7 +395,7 @@ Creates a new web user with a generated password. Fails if the id already exists
 
 **Response:**
 ```json
-{ "status": "ok", "pass": "aB3xQ9zK" }
+{ "success": "yes", "pass": "aB3xQ9zK" }
 ```
 
 ---
@@ -418,12 +413,13 @@ Lists all active web users, optionally filtered by ACL category.
 **Service name:** `webUserList`
 
 Passwords are never returned, even with the `showSensitiveInfo` permission.
+`userList` contains user objects; the example shows an empty list.
 
 **Response:**
 ```json
 {
-  "status": "ok",
-  "userList": ["user1", "user2"]
+  "success": "yes",
+  "userList": []
 }
 ```
 
@@ -443,7 +439,7 @@ Deletes a web user account.
 
 **Response:**
 ```json
-{ "status": "ok" }
+{ "success": "yes" }
 ```
 
 ---
@@ -467,9 +463,9 @@ Returns a list of destinations, optionally filtered.
 **Response:**
 ```json
 {
-  "status": "ok",
+  "success": "yes",
   "destinationList": [
-    { "name": "dest_a", "type": 0, "country": "DE", ... },
+    { "name": "dest_a", "type": 0, "countryIso": "DE", ... },
     ...
   ]
 }
@@ -492,7 +488,7 @@ Returns details for a single destination.
 **Response:**
 ```json
 {
-  "status": "ok",
+  "success": "yes",
   "destination": { "name": "dest_a", "type": 0, ... }
 }
 ```
@@ -501,7 +497,8 @@ Returns details for a single destination.
 
 #### `GET /v1/destination/type/list`
 
-Returns all available destination types.
+Returns all available destination types as ID-to-label entries. The example
+shows an empty list.
 
 **Parameters:** none
 
@@ -510,8 +507,8 @@ Returns all available destination types.
 **Response:**
 ```json
 {
-  "status": "ok",
-  "typeList": ["dissemination", "acquisition", ...]
+  "success": "yes",
+  "typeList": []
 }
 ```
 
@@ -519,7 +516,8 @@ Returns all available destination types.
 
 #### `GET /v1/destination/country/list`
 
-Returns all countries that have at least one destination associated.
+Returns country objects for countries that have at least one destination
+associated. The example shows an empty list.
 
 **Parameters:** none
 
@@ -528,8 +526,8 @@ Returns all countries that have at least one destination associated.
 **Response:**
 ```json
 {
-  "status": "ok",
-  "countryList": ["DE", "FR", "GB", ...]
+  "success": "yes",
+  "countryList": []
 }
 ```
 
@@ -815,7 +813,7 @@ Restores one or more destinations from a backup JSON structure.
 **Response:**
 ```json
 {
-  "status": "ok",
+  "success": "yes",
   "message": "Number of Destination(s) created: 3"
 }
 ```
@@ -845,7 +843,7 @@ Sets a configuration option on a host. The `name` parameter uses dot-notation `<
 
 **Response:**
 ```json
-{ "status": "ok" }
+{ "success": "yes" }
 ```
 
 ---
@@ -919,7 +917,7 @@ query filters below.
 **Response:**
 ```json
 {
-  "status": "ok",
+  "success": "yes",
   "stepStatusList": [
     {
       "product": "DisseminationProducts", "time": "00", "buffer": 0, "step": 0, "type": "FC",
@@ -986,7 +984,7 @@ down with the query filters below.
 **Response:**
 ```json
 {
-  "status": "ok",
+  "success": "yes",
   "stepStatusList": [
     { "step": 0, "type": "FC", "status": "done", ... },
     ...
@@ -1014,7 +1012,7 @@ Returns the historical status list for a specific product step.
 **Response:**
 ```json
 {
-  "status": "ok",
+  "success": "yes",
   "stepStatusHistoryList": [ ... ]
 }
 ```
@@ -1047,7 +1045,7 @@ Registers a new data file for dissemination to a destination. The file must alre
 **Response:**
 ```json
 {
-  "status": "ok",
+  "success": "yes",
   "id": 123456
 }
 ```
@@ -1071,7 +1069,7 @@ Returns the size (in bytes) of a data file by its internal ID.
 **Response:**
 ```json
 {
-  "status": "ok",
+  "success": "yes",
   "size": 1048576
 }
 ```
@@ -1092,7 +1090,7 @@ Deletes a data file from the system by its internal ID.
 
 **Response:**
 ```json
-{ "status": "ok" }
+{ "success": "yes" }
 ```
 
 ---
@@ -1101,12 +1099,12 @@ Deletes a data file from the system by its internal ID.
 
 | HTTP Status | Meaning |
 |---|---|
-| `200 OK` | Request succeeded |
+| `200 OK` | Check `success`: the application reports either success or an error in the JSON body |
 | `400 Bad Request` | Malformed request |
-| `401 Unauthorized` | Missing or invalid `Authorization` header |
+| `401 Unauthorized` | Missing or malformed `Authorization` header |
 | `403 Forbidden` | Request made over plain HTTP (HTTPS required) |
 | `412 Precondition Failed` | A required parameter is missing or null |
-| `500` (JSON `"status": "error"`) | Server-side error; see `"message"` for details including `User not authorized` |
+| `500 Internal Server Error` | An HTTP-level server error; the response may not use the API JSON envelope |
 
 ---
 

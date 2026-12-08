@@ -413,7 +413,7 @@ curl -k https://localhost:8443/ecpds/v1/version
 ```
 
 ```json
-{ "status": "ok", "version": "<version>-<build>" }
+{ "success": "yes", "version": "<version>-<build>" }
 ```
 
 ```bash
@@ -471,9 +471,8 @@ curl -k -u api -X DELETE \
   https://localhost:8443/ecpds/v1/incoming/user/del/newuser
 ```
 
-!!! tip "Pretty-print JSON responses"
-    Pipe any `curl` output through `| python3 -m json.tool` or `| jq .` for
-    readable formatting.
+API JSON responses are indented by default. The [REST API Reference](../rest-api.md)
+also shows how to filter responses with `jq`.
 
 !!! note "Permission configuration"
     The `api` user is pre-configured in the standalone container with the `.*` permission
