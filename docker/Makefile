@@ -133,7 +133,12 @@ get-hawtio: ## Copy resolved Hawtio jars into the image build context
 build-hawtio: .https-access get-hawtio ## Build the Hawtio JMX web console image (same arch as open-ecpds/java:graalvm)
 	@java_arch=$$($(DOCKER) image inspect open-ecpds/java:graalvm --format '{{.Architecture}}' 2>/dev/null); \
 	if [ -z "$$java_arch" ]; then \
-		printf "$(RED)** open-ecpds/java:graalvm not found — run 'make build-java' first **$(RESET)\n" && exit 1; \
+		echo "Building missing open-ecpds/java:graalvm base image..."; \
+		$(MAKE) get-licenses && $(MAKE) build-java || exit $$?; \
+		java_arch=$$($(DOCKER) image inspect open-ecpds/java:graalvm --format '{{.Architecture}}' 2>/dev/null); \
+		if [ -z "$$java_arch" ]; then \
+			echo "Error: Java base image is unavailable after building." >&2; exit 1; \
+		fi; \
 	fi; \
 	$(MAKE) .build app=hawtio tag=$(TAG) ARCH=$$java_arch
 
