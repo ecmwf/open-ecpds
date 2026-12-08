@@ -1768,6 +1768,12 @@ public enum ECtransOptions implements ECtransOptionDefinition {
     /** The user portal access guide. */
     USER_PORTAL_ACCESS_GUIDE("accessGuide", Boolean.class, true),
 
+    /** The user portal Inspector Guide. */
+    USER_PORTAL_INSPECTOR_GUIDE("inspectorGuide", Boolean.class, true),
+
+    /** The user portal file inspector feature. */
+    USER_PORTAL_INSPECTOR_BUTTON("inspectorButton", Boolean.class, true),
+
     /** The user portal disabled protocols. */
     USER_PORTAL_DISABLED_PROTOCOLS("disabledProtocols", String.class, STRING_NONE),
 

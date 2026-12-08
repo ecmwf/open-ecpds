@@ -268,6 +268,9 @@ public final class RESTServer {
             if (setup == null) {
                 throw newException(403, "Inspection is not available for this user");
             }
+            if (!setup.getBoolean(ECtransOptions.USER_PORTAL_INSPECTOR_BUTTON)) {
+                throw newException(403, "Inspection is disabled for this user");
+            }
             final var maxMessages = setup.getInteger(ECtransOptions.USER_PORTAL_INSPECTION_MAX_MESSAGES);
             final Duration duration;
             try {
@@ -2543,6 +2546,10 @@ public final class RESTServer {
             }
             final var accessGuide = setup == null || setup.getBoolean(ECtransOptions.USER_PORTAL_ACCESS_GUIDE);
             Format.replaceAll(sb, "${accessGuide}", String.valueOf(accessGuide));
+            final var inspectorGuide = setup == null || setup.getBoolean(ECtransOptions.USER_PORTAL_INSPECTOR_GUIDE);
+            Format.replaceAll(sb, "${inspectorGuideHidden}", inspectorGuide ? "" : "d-none");
+            final var inspectorButton = setup == null || setup.getBoolean(ECtransOptions.USER_PORTAL_INSPECTOR_BUTTON);
+            Format.replaceAll(sb, "${inspectorButton}", String.valueOf(inspectorButton));
             final var disabledProtocols = setup != null ? setup.getString(ECtransOptions.USER_PORTAL_DISABLED_PROTOCOLS)
                     : "";
             Format.replaceAll(sb, "${disabledProtocols}", disabledProtocols != null ? disabledProtocols : "");
