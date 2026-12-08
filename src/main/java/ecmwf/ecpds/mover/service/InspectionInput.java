@@ -15,7 +15,7 @@ import ecmwf.common.technical.ProxyEvent;
 import ecmwf.common.technical.ProxySocket;
 
 /** Range-backed input: every ticket is version checked and never refetches an unversioned original. */
-final class InspectionInput extends InputStream implements PayloadSkipper {
+final class InspectionInput extends InputStream implements PayloadSkipper, InspectionSeekable {
     private static final int BUFFER_SIZE = 64 * 1024;
     private final UserSession session;
     private final DownloadFile download;
@@ -97,6 +97,35 @@ final class InspectionInput extends InputStream implements PayloadSkipper {
         final long count = Math.min(length, size - position);
         position += count;
         return count;
+    }
+
+    @Override
+    public long length() {
+        return size;
+    }
+
+    @Override
+    public long fetched() {
+        return fetched;
+    }
+
+    @Override
+    public void seek(final long offset) throws IOException {
+        control.check();
+        if (offset < 0 || offset > size) {
+            throw new IOException("Invalid inspection offset");
+        }
+        position = offset;
+    }
+
+    @Override
+    public void attach(final Process process) throws IOException {
+        control.attach(process);
+    }
+
+    @Override
+    public void detach(final Process process) {
+        control.detach(process);
     }
 
     private void fill() throws IOException {

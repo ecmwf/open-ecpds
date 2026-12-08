@@ -3,7 +3,7 @@
   'use strict';
   var formats = [
     { id: 'grib', label: 'GRIB', unit: 'message', extensions: ['grib', 'grib1', 'grib2', 'grb', 'grb1', 'grb2'] },
-    { id: 'netcdf', label: 'NetCDF', unit: 'record', extensions: ['nc', 'nc4', 'cdf'] },
+    { id: 'netcdf', label: 'NetCDF', unit: 'record', extensions: ['nc', 'nc4', 'cdf', 'h5', 'hdf5'] },
     { id: 'bufr', label: 'BUFR', unit: 'message', extensions: ['bufr'] },
     { id: 'csv', label: 'CSV', unit: 'record', extensions: ['csv', 'tsv'] },
     { id: 'image', label: 'Image', unit: 'record', extensions: ['png', 'jpg', 'jpeg'] },

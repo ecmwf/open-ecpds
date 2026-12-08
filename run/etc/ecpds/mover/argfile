@@ -27,6 +27,7 @@
 -Dport.callback='4600'
 -Dmover.etc='run/etc/ecpds/mover'
 -Dmover.dir='etc/mover'
+-Decpds.inspection.netcdfWorkerDir='ecpds-netcdf-inspector/target/runtime'
 -Dmover.htdocs='etc/mover/htdocs'
 -Dmover.conf='etc/mover/conf'
 -Dmover.lib='etc/mover/lib'

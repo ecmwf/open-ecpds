@@ -14,7 +14,7 @@ import java.util.Map;
 
 import ecmwf.common.grib.GribIndexWriter.PayloadSkipper;
 
-/** Reads classic NetCDF headers only; variable data are never inspected. */
+/** Reads classic NetCDF headers or delegates HDF5 metadata to the isolated worker. */
 final class NetcdfInspectionScanner implements InspectionScanner {
     private static final int MAX_ITEMS = 4096;
     private static final int MAX_NAME_BYTES = 4096;
@@ -30,11 +30,16 @@ final class NetcdfInspectionScanner implements InspectionScanner {
         if (magic[0] == (byte) 0x89 && magic[1] == 'H' && magic[2] == 'D' && magic[3] == 'F') {
             final byte[] rest = reader.bytes(4);
             if (rest[0] == 13 && rest[1] == 10 && rest[2] == 26 && rest[3] == 10) {
-                throw new UnsupportedFormat("HDF5, including NetCDF-4, requires an HDF5/NetCDF library");
+                HdfInspectionScanner.scan(input, consumer);
+                return;
             }
         }
         if (magic[0] != 'C' || magic[1] != 'D' || magic[2] != 'F') {
-            throw new UnsupportedFormat("Unrecognized NetCDF format; HDF5 user blocks are not detected");
+            if (input instanceof InspectionSeekable seekable && HdfInspectionScanner.hasUserBlock(input, seekable)) {
+                HdfInspectionScanner.scan(input, consumer);
+                return;
+            }
+            throw new UnsupportedFormat("Unrecognized NetCDF or HDF5 format");
         }
         final int version = Byte.toUnsignedInt(magic[3]);
         if (version != 1 && version != 2 && version != 5) {

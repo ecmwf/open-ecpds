@@ -75,6 +75,7 @@ final class InspectionService {
     static final class Control {
         private volatile String stopped;
         private Socket socket;
+        private Process process;
 
         synchronized void attach(final Socket value) {
             socket = value;
@@ -84,14 +85,33 @@ final class InspectionService {
             }
         }
 
+        synchronized void attach(final Process value) throws IOException {
+            if (stopped != null) {
+                value.destroyForcibly();
+                throw new IOException("Inspection stopped");
+            }
+            process = value;
+        }
+
+        synchronized void detach(final Process value) {
+            if (process == value) {
+                process = null;
+            }
+        }
+
         void stop(final String reason) {
             final Socket toClose;
+            final Process toStop;
             synchronized (this) {
                 if (stopped != null) {
                     return;
                 }
                 stopped = reason;
                 toClose = socket;
+                toStop = process;
+            }
+            if (toStop != null) {
+                toStop.destroyForcibly();
             }
             if (toClose != null) {
                 try {

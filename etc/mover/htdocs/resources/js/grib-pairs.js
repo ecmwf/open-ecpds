@@ -106,23 +106,25 @@
   }
   function appendRecord(record, count) {
     var item = document.createElement('li'), title = document.createElement('h3');
-    item.className = 'mb-3';
-    title.className = 'h6';
+    item.className = 'card p-3 mb-3';
+    title.className = 'h6 fw-semibold';
+    title.tabIndex = -1;
     title.textContent = 'Message ' + count;
     item.appendChild(title);
     var range = document.createElement('p');
-    range.className = 'small text-muted';
+    range.className = 'badge bg-body-tertiary text-body border fw-normal text-wrap text-start align-self-start mb-3';
     range.textContent = record._length.toLocaleString('en-US') + ' bytes; ' +
       record._offset.toLocaleString('en-US') + ' – ' +
       (record._offset + record._length - 1).toLocaleString('en-US') + ' (inclusive)';
     item.appendChild(range);
     var table = document.createElement('table'), body = document.createElement('tbody');
-    table.className = 'table table-sm table-bordered';
+    table.className = 'table table-sm align-middle mb-0';
     Object.keys(record).forEach(function(key) {
       if (key === '_offset' || key === '_length') return;
       var row = document.createElement('tr'), label = document.createElement('th');
       var value = document.createElement('td');
       label.setAttribute('scope', 'row');
+      label.className = value.className = 'text-break';
       label.textContent = key;
       value.textContent = record[key];
       row.appendChild(label);

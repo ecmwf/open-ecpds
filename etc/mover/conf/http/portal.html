@@ -690,19 +690,117 @@
           <h2 id="inspectorGuideTitle" class="modal-title fs-5"><i class="bi bi-eye me-2 text-primary" aria-hidden="true"></i>Inspector Guide</h2>
           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
-        <div class="modal-body">
-          <p>Use the eye beside a supported file to inspect it on the server. The page receives inspection results rather than the whole file; CSV results include a bounded preview of cell values.</p>
-          <ul>
-            <li><strong>GRIB:</strong> GRIB1/2 framing and selected field metadata.</li>
-            <li><strong>NetCDF:</strong> classic CDF-1, CDF-2 and CDF-5 headers. NetCDF-4/HDF5 is unsupported.</li>
-            <li><strong>BUFR:</strong> editions 3 and 4 framing and identification; descriptors and observations are not decoded, so results are partial.</li>
-            <li><strong>CSV:</strong> UTF-8 delimited rows with bounded cell previews and sample-based delimiter detection; ambiguous delimiters yield partial results.</li>
-            <li><strong>Images:</strong> PNG and JPEG structure and dimensions; pixels and EXIF are not decoded. Animated PNG is partial.</li>
-            <li><strong>Video:</strong> compatible MP4-family container and track metadata; samples are not decoded, frame rate is an estimate, and fragmented files are partial.</li>
-          </ul>
-          <p>Select a record or message with the number control. The summary groups reported identities; choose a group to filter the searchable table. Moving beyond the cached items starts another scan.</p>
-          <p>Complete means the scanner finished its supported inspection, not that the whole file or every data value is valid. Partial, unsupported and invalid results are reported explicitly. Downloads remain available.</p>
-          <p>Inspection requires normal file access and counts towards your download traffic. Metadata may contain sensitive information, including location or device details. Ordinary files can change; GRIB immutable index actions, when available, describe their paired snapshot.</p>
+        <div class="modal-body px-4 pb-4">
+          <div class="mb-3">
+            <p class="mb-2">Use the eye beside a supported file to inspect it on the server. The page receives inspection results rather than the whole file; CSV results include a bounded preview of cell values.</p>
+            <div class="d-flex flex-wrap gap-2" role="group" aria-label="Inspector guide highlights">
+              <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 fw-normal"><i class="bi bi-hdd-network me-1" aria-hidden="true"></i>Server-side inspection</span>
+              <span class="badge bg-secondary bg-opacity-10 text-body border fw-normal"><i class="bi bi-card-list me-1" aria-hidden="true"></i>Bounded results</span>
+              <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 fw-normal"><i class="bi bi-download me-1" aria-hidden="true"></i>Downloads remain available</span>
+            </div>
+          </div>
+          <div class="alert alert-warning d-flex align-items-start gap-2 py-2 px-3 mb-3 small" role="note">
+            <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
+            <span><strong>Best-effort overview:</strong> Results may be incomplete or inaccurate and do not validate or decode all content. This inspector does not replace authoritative format-specific tools such as ecCodes for GRIB.</span>
+          </div>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-6 col-lg-4">
+              <div class="card h-100 border-primary border-opacity-25">
+                <div class="card-header py-2 bg-primary bg-opacity-10 d-flex align-items-center gap-2">
+                  <i class="bi bi-grid-3x3-gap-fill text-primary" aria-hidden="true"></i><strong class="small">GRIB</strong>
+                  <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">GRIB1 / GRIB2</span>
+                </div>
+                <div class="card-body small"><p class="mb-0">Framing and selected field metadata.</p></div>
+              </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+              <div class="card h-100 border-info border-opacity-25">
+                <div class="card-header py-2 bg-info bg-opacity-10 d-flex align-items-center gap-2">
+                  <i class="bi bi-database-fill text-info" aria-hidden="true"></i><strong class="small">NetCDF</strong>
+                  <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Classic / HDF5</span>
+                </div>
+                <div class="card-body small">
+                  <p class="mb-2">Classic headers and NetCDF-4/HDF5 groups, dimensions, attributes and variables.</p>
+                  <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Some metadata may be partial</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+              <div class="card h-100 border-warning border-opacity-25">
+                <div class="card-header py-2 bg-warning bg-opacity-10 d-flex align-items-center gap-2">
+                  <i class="bi bi-list-ol text-warning" aria-hidden="true"></i><strong class="small">BUFR</strong>
+                  <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Editions 3 / 4</span>
+                </div>
+                <div class="card-body small">
+                  <p class="mb-2">Framing and identification.</p>
+                  <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Partial: no descriptor or observation decoding</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+              <div class="card h-100 border-success border-opacity-25">
+                <div class="card-header py-2 bg-success bg-opacity-10 d-flex align-items-center gap-2">
+                  <i class="bi bi-file-earmark-spreadsheet-fill text-success" aria-hidden="true"></i><strong class="small">CSV</strong>
+                  <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">UTF-8</span>
+                </div>
+                <div class="card-body small">
+                  <p class="mb-2">Delimited rows with bounded cell previews and sample-based delimiter detection.</p>
+                  <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Ambiguous delimiters yield partial results</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+              <div class="card h-100 border-danger border-opacity-25">
+                <div class="card-header py-2 bg-danger bg-opacity-10 d-flex align-items-center gap-2">
+                  <i class="bi bi-image-fill text-danger" aria-hidden="true"></i><strong class="small">Images</strong>
+                  <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">PNG / JPEG</span>
+                </div>
+                <div class="card-body small">
+                  <p class="mb-2">Structure and dimensions; pixels and EXIF are not decoded.</p>
+                  <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Animated PNG is partial</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6 col-lg-4">
+              <div class="card h-100 border-secondary border-opacity-25">
+                <div class="card-header py-2 bg-secondary bg-opacity-10 d-flex align-items-center gap-2">
+                  <i class="bi bi-film text-secondary" aria-hidden="true"></i><strong class="small">Video</strong>
+                  <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">MP4 family</span>
+                </div>
+                <div class="card-body small">
+                  <p class="mb-2">Compatible container and track metadata; samples are not decoded and frame rate is an estimate.</p>
+                  <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Fragmented files are partial</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <div class="card h-100">
+                <div class="card-header py-2 bg-body-tertiary"><strong class="small"><i class="bi bi-search me-1 text-primary" aria-hidden="true"></i>Navigate results</strong></div>
+                <div class="card-body small">
+                  <p class="mb-2">Select a record or message with the number control. The summary groups reported identities; choose a group to filter the searchable table.</p>
+                  <span class="badge bg-body-tertiary text-body border fw-normal text-wrap text-start">Beyond cached items, another scan starts</span>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-6">
+              <div class="card h-100">
+                <div class="card-header py-2 bg-body-tertiary"><strong class="small"><i class="bi bi-info-circle me-1 text-primary" aria-hidden="true"></i>Understand status</strong></div>
+                <div class="card-body small">
+                  <p class="mb-0">Complete means the scanner finished its supported inspection, not that the whole file or every data value is valid. Partial, unsupported and invalid results are reported explicitly.</p>
+                </div>
+              </div>
+            </div>
+            <div class="col-12">
+              <div class="alert alert-secondary d-flex align-items-start gap-2 py-2 px-3 mb-0 small" role="note">
+                <i class="bi bi-shield-exclamation flex-shrink-0 mt-1" aria-hidden="true"></i>
+                <span>Inspection requires normal file access and counts towards your download traffic. Metadata may contain sensitive information, including location or device details. Ordinary files can change; GRIB immutable index actions, when available, describe their paired snapshot.</span>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -717,7 +815,11 @@
         </div>
         <div class="modal-body">
           <p id="gribInspectorName" class="fw-semibold text-break"></p>
-          <p class="small text-muted">Server-side inspection uses your normal access and download quota. Results are not a full validity check; CSV may show cell values. Unsupported metadata and incomplete scans are identified explicitly. Ordinary files are not immutable snapshots.</p>
+          <div class="alert alert-warning d-flex align-items-start gap-2 py-2 px-3 mb-3 small" role="note">
+            <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
+            <span><strong>Best-effort overview:</strong> Results may be incomplete or inaccurate and do not validate or decode all content. This inspector does not replace authoritative format-specific tools such as ecCodes for GRIB.</span>
+          </div>
+          <p class="small text-muted">Server-side inspection uses your normal access and download quota.<span id="gribInspectorCsvNotice" hidden> CSV may show cell values.</span> Unsupported metadata and incomplete scans are identified explicitly. Ordinary files are not immutable snapshots.</p>
           <p id="gribInspectorStatus" role="status" aria-live="polite"></p>
           <div id="gribInspectorSummary" class="border rounded-3 bg-body-tertiary p-3 mb-3" aria-label="Scan summary"></div>
           <button id="gribInspectorCancel" type="button" class="btn btn-sm btn-outline-secondary mb-3" hidden>Cancel inspection</button>
@@ -856,7 +958,7 @@
   <script src="/datatables/js/dataTables.bootstrap5.min.js"></script>
   <script src="/js/chart.umd.min.js"></script>
   <script src="/js/file-inspection-formats.js?v=1"></script>
-  <script src="/js/grib-pairs.js?v=4"></script>
+  <script src="/js/grib-pairs.js?v=5"></script>
   <script>
     $.fn.dataTable.ext.errMode = 'none';
     $(document).on('error.dt', function(e, settings, techNote, message) {
@@ -1001,6 +1103,7 @@
           trigger = button;
           document.getElementById('gribInspectorName').textContent = link.textContent.trim();
           document.getElementById('gribInspectorFormat').textContent = format.label;
+          document.getElementById('gribInspectorCsvNotice').hidden = format.id !== 'csv';
           document.getElementById('gribInspectorNumberLabel').textContent =
             format.unit.charAt(0).toUpperCase() + format.unit.slice(1) + ' number';
           document.getElementById('gribInspectorResults').replaceChildren();
@@ -1012,7 +1115,7 @@
           bootstrap.Modal.getOrCreateInstance(panel).show(button);
           if (!loading) loading = new Promise(function(resolve, reject) {
             var script = document.createElement('script');
-            script.src = '/js/grib-inspector.js?v=8';
+            script.src = '/js/grib-inspector.js?v=9';
             var timeout = setTimeout(function() {
               script.remove();
               reject(new Error('Inspector loading timed out'));

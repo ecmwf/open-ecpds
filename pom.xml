@@ -16,6 +16,7 @@
 		<module>ecpds-common</module>
 		<module>ecpds-master</module>
 		<module>ecpds-monitor</module>
+		<module>ecpds-netcdf-inspector</module>
 		<module>ecpds-mover</module>
 		<module>ecpds-tools</module>
 	</modules>

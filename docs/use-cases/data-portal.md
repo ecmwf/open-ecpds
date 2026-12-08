@@ -41,8 +41,11 @@ downloads remain available.
   message at a time; group field identities by parameter, level or forecast step.
   Common-code meanings are limited and may depend on the originating centre and
   table version. Packed values are not decoded, and maps are not produced.
-- **NetCDF:** classic CDF-1, CDF-2 and CDF-5 header dimensions, attributes and
-  variable descriptions. NetCDF-4/HDF5 is unsupported. Variable data are not read.
+- **NetCDF / HDF5:** classic CDF-1, CDF-2 and CDF-5 headers, and NetCDF-4/HDF5
+  structural metadata, including groups, dimensions, attributes and variables.
+  HDF-EOS interpretation and some complex types are partial. The inspector does
+  not request ordinary variable data, although the HDF5 reader may read metadata
+  stored in datasets while opening a file.
 - **BUFR:** editions 3 and 4 framing and identification headers. Descriptor tables
   and observations are not decoded, so results are partial.
 - **CSV:** UTF-8 comma, semicolon, tab or pipe delimited records, with a bounded
@@ -64,6 +67,12 @@ Inspection can be cancelled. There is no configured record-count or time limit
 by default; Data User properties can set limits. Individual scanners may impose
 additional parsing and preview bounds. A complete inspection means its supported
 scan finished, not that every file byte or data value is valid.
+
+NetCDF-4/HDF5 inspection uses a separate Java worker with a 96 MiB heap, an
+8 MiB range-read budget, a 30-second elapsed-time limit and one concurrent
+worker per Mover. Oversized or unsupported metadata can therefore produce
+partial results. The worker shares the Mover's operating-system resource limits;
+its heap limit is not a limit on total process memory or CPU usage.
 
 Inspection does not change the file. Metadata and CSV previews may contain
 sensitive information, such as location or device details. Version checks do

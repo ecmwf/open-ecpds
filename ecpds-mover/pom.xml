@@ -20,6 +20,12 @@
 			<artifactId>jackrabbit-webdav</artifactId>
 			<!-- version managed by parent -->
 		</dependency>
+		<dependency>
+			<groupId>ecmwf</groupId>
+			<artifactId>ecpds-netcdf-inspector</artifactId>
+			<version>${revision}</version>
+			<scope>provided</scope>
+		</dependency>
 	</dependencies>
 
 	<profiles>
@@ -91,6 +97,17 @@
 											<sources>
 												<source>
 													<location>${project.basedir}/../etc/mover/sh</location>
+												</source>
+											</sources>
+										</mapping>
+										<!-- Isolated NetCDF inspector runtime; do not merge into the Mover classpath. -->
+										<mapping>
+											<directory>/usr/local/ecpds/mover/netcdf-inspector</directory>
+											<directoryIncluded>true</directoryIncluded>
+											<dirmode>0755</dirmode>
+											<sources>
+												<source>
+													<location>${project.basedir}/../ecpds-netcdf-inspector/target/runtime</location>
 												</source>
 											</sources>
 										</mapping>

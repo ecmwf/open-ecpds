@@ -95,13 +95,23 @@
     cachedBytes += size;
   }
   function renderMessage(record, index) {
-    var item = text('li', '', 'card border-0 shadow-sm mb-3');
+    var item = text('li', '', isGrib() ? 'card mb-3' : 'card border-0 shadow-sm mb-3');
     var content = text('div', '', 'card-body');
-    var heading = text('h3', unitTitle() + ' ' + number(index), 'h6 fw-semibold');
+    var heading = text('h3', unitTitle() + ' ' + number(index), isGrib() ? 'h6 fw-semibold mb-0' : 'h6 fw-semibold');
     heading.tabIndex = -1;
     heading.id = 'gribInspectorMessageHeading' + index;
-    content.appendChild(heading);
     var metadata = record.metadata || record;
+    if (isGrib()) {
+      var header = text('div', '', 'card-header bg-body-tertiary d-flex flex-wrap gap-2 align-items-center');
+      header.appendChild(heading);
+      var edition = record.edition === undefined ? metadata.edition : record.edition;
+      if (edition !== undefined && edition !== null)
+        header.appendChild(text('span', 'GRIB edition ' + display(edition),
+          'badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 fw-normal text-wrap text-start'));
+      item.appendChild(header);
+    } else {
+      content.appendChild(heading);
+    }
     var offset = metadata._offset === undefined ? (record.offset === undefined ? metadata.offset : record.offset) : metadata._offset;
     var length = metadata._length === undefined ? (record.length === undefined ? metadata.length : record.length) : metadata._length;
     if (Number.isSafeInteger(offset) && Number.isSafeInteger(length) && offset >= 0 &&
@@ -150,9 +160,23 @@
         content = fieldContainer;
         record.fields.slice(fieldStart, fieldStart + fieldSize).forEach(function(field, localIndex) {
           var fieldIndex = fieldStart + localIndex;
-          var title = text('h4', fieldTitle() + ' ' + (field.index || fieldIndex + 1), 'h6 mt-3');
+          var title = text('h4', fieldTitle() + ' ' + (field.index || fieldIndex + 1), isGrib() ? 'h6 mb-0' : 'h6 mt-3');
           title.tabIndex = -1;
-          content.appendChild(title);
+          if (isGrib()) {
+            var card = text('div', '', 'card mt-3');
+            var fieldHeader = text('div', '', 'card-header bg-body-tertiary d-flex flex-wrap gap-2 align-items-center');
+            fieldHeader.appendChild(title);
+            if (field.diagnosticKind || field.diagnostic)
+              fieldHeader.appendChild(text('span', display(field.diagnosticKind || 'Incomplete metadata'),
+                'badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start'));
+            card.appendChild(fieldHeader);
+            var fieldBody = text('div', '', 'card-body');
+            card.appendChild(fieldBody);
+            content.appendChild(card);
+            content = fieldBody;
+          } else {
+            content.appendChild(title);
+          }
           if (focus && localIndex === 0) title.focus();
           if (field.diagnosticKind || field.diagnostic)
             content.appendChild(text('p', display(field.diagnosticKind || 'Incomplete metadata') +
@@ -164,6 +188,7 @@
             details.appendChild(text('pre', display(field.raw), 'small text-break'));
             content.appendChild(details);
           }
+          content = fieldContainer;
         });
         content = saved;
         if (fieldRange) {
@@ -203,10 +228,21 @@
   function renderSummary(messages, fields, unsupported, complete, detail, aggregate, coverage) {
     summary.replaceChildren();
     summary.appendChild(text('h3', complete ? 'Scan summary' : 'Summary so far', 'h6'));
-    summary.appendChild(text('p', number(messages) + (isGrib() ? ' physical messages' : ' ' + unit() + (messages === 1 ? '' : 's')) + ' · ' +
-      (fields === null ? observations() + ' count unavailable' : number(fields) + ' ' + observations(fields) + ' reported') + ' · ' +
-      (unsupported === null ? 'support coverage unavailable' : number(unsupported) +
-      ' page ' + unit() + (unsupported === 1 ? '' : 's') + ' with metadata diagnostics'), 'mb-1 fw-semibold'));
+    var counts = [
+      number(messages) + (isGrib() ? ' physical messages' : ' ' + unit() + (messages === 1 ? '' : 's')),
+      fields === null ? observations() + ' count unavailable' : number(fields) + ' ' + observations(fields) + ' reported',
+      unsupported === null ? 'support coverage unavailable' : number(unsupported) +
+        ' page ' + unit() + (unsupported === 1 ? '' : 's') + ' with metadata diagnostics'
+    ];
+    if (isGrib()) {
+      var chips = text('div', '', 'd-flex flex-wrap gap-2 mb-2');
+      counts.forEach(function(count) {
+        chips.appendChild(text('span', count, 'badge bg-body text-body border fw-normal text-wrap text-start'));
+      });
+      summary.appendChild(chips);
+    } else {
+      summary.appendChild(text('p', counts.join(' · '), 'mb-1 fw-semibold'));
+    }
     summary.appendChild(text('p', detail || 'Counts cover all consumed records, not only the display window.',
       'small text-muted mb-0'));
     var title = text('h4', isGrib() ? 'Field identities' : 'Observation identities', 'h6 mt-3');
@@ -374,7 +410,14 @@
         var name = text('th', entry.label, 'text-break');
         name.setAttribute('scope', 'row');
         row.appendChild(name);
-        row.appendChild(text('td', entry.status.toUpperCase()));
+        var support = text('td', '');
+        if (isGrib()) {
+          support.appendChild(text('span', entry.status.toUpperCase(),
+            'badge bg-body text-body border fw-normal text-wrap text-start'));
+        } else {
+          support.textContent = entry.status.toUpperCase();
+        }
+        row.appendChild(support);
         row.appendChild(text('td', number(entry.count)));
         body.appendChild(row);
       });
