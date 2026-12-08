@@ -169,6 +169,67 @@
             if (field.diagnosticKind || field.diagnostic)
               fieldHeader.appendChild(text('span', display(field.diagnosticKind || 'Incomplete metadata'),
                 'badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start'));
+            if (field.raw !== undefined) {
+              var rawPanel = text('div', '', 'w-100 pt-2');
+              rawPanel.id = 'gribInspectorRaw' + index + '-' + fieldIndex;
+              rawPanel.hidden = true;
+              var actions = text('div', '', 'd-inline-flex flex-wrap justify-content-end align-items-center gap-2 ms-auto');
+              var buttons = text('div', '', 'btn-group btn-group-sm');
+              var rawToggle = text('button', 'Raw field metadata', 'btn btn-outline-secondary');
+              rawToggle.type = 'button';
+              rawToggle.setAttribute('aria-expanded', 'false');
+              rawToggle.setAttribute('aria-controls', rawPanel.id);
+              rawToggle.addEventListener('click', function() {
+                rawPanel.hidden = !rawPanel.hidden;
+                rawToggle.setAttribute('aria-expanded', String(!rawPanel.hidden));
+              });
+              var copy = text('button', 'Copy', 'btn btn-outline-secondary');
+              copy.type = 'button';
+              copy.style.minWidth = '5.5rem';
+              copy.setAttribute('aria-label', 'Copy raw metadata for Field ' + (field.index || fieldIndex + 1));
+              var feedback = text('span', '', 'visually-hidden');
+              feedback.setAttribute('role', 'status');
+              var rawText = display(field.raw), copyTimer = null, copyAttempt = 0;
+              copy.addEventListener('click', function() {
+                var attempt = ++copyAttempt;
+                if (copyTimer !== null) clearTimeout(copyTimer);
+                copyTimer = null;
+                copy.textContent = 'Copy';
+                feedback.className = 'visually-hidden';
+                feedback.textContent = '';
+                function failed() {
+                  if (attempt !== copyAttempt) return;
+                  feedback.className = 'small text-muted';
+                  feedback.textContent = 'Copy unavailable. Expand the metadata to select and copy it.';
+                }
+                if (typeof navigator === 'undefined' || !navigator.clipboard || !navigator.clipboard.writeText) {
+                  failed();
+                  return;
+                }
+                Promise.resolve().then(function() {
+                  return navigator.clipboard.writeText(rawText);
+                }).then(function() {
+                  if (attempt !== copyAttempt) return;
+                  copy.textContent = '✓ Copied';
+                  feedback.textContent = 'Copied.';
+                  copyTimer = setTimeout(function() {
+                    copy.textContent = 'Copy';
+                    feedback.textContent = '';
+                    copyTimer = null;
+                  }, 2000);
+                }, failed);
+              });
+              buttons.appendChild(rawToggle);
+              buttons.appendChild(copy);
+              actions.appendChild(feedback);
+              actions.appendChild(buttons);
+              fieldHeader.appendChild(actions);
+              var rawContent = text('pre', rawText, 'small bg-body border rounded p-2 mb-0');
+              rawContent.style.whiteSpace = 'pre-wrap';
+              rawContent.style.overflowWrap = 'anywhere';
+              rawPanel.appendChild(rawContent);
+              fieldHeader.appendChild(rawPanel);
+            }
             card.appendChild(fieldHeader);
             var fieldBody = text('div', '', 'card-body');
             card.appendChild(fieldBody);
@@ -182,7 +243,7 @@
             content.appendChild(text('p', display(field.diagnosticKind || 'Incomplete metadata') +
               ': ' + display(field.diagnostic), 'small text-warning-emphasis mb-2'));
           table(field.metadata || {}, fieldTitle() + ' ' + (fieldIndex + 1) + ' metadata');
-          if (field.raw !== undefined) {
+          if (!isGrib() && field.raw !== undefined) {
             var details = document.createElement('details');
             details.appendChild(text('summary', 'Raw field metadata', 'small'));
             details.appendChild(text('pre', display(field.raw), 'small text-break'));
