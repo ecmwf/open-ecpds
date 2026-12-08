@@ -33,9 +33,12 @@ final class GribInspectionScanner implements InspectionScanner {
                 fields.add(values);
                 final Map<String, String> identity = new LinkedHashMap<>();
                 identity.put("edition", Integer.toString(item.edition()));
+                final var fieldNumber = identities.size() + 1;
+                final var diagnosticKind = field.diagnosticKind() == null ? null : field.diagnosticKind().name();
                 if (field.metadata() != null) {
                     identity.putAll(field.metadata());
-                    identities.add(new Observation(identity, "supported"));
+                    identities.add(
+                            new Observation(identity, "supported", fieldNumber, diagnosticKind, field.diagnostic()));
                 } else {
                     field.raw().forEach((key, value) -> {
                         if (!key.startsWith("_")) {
@@ -43,7 +46,8 @@ final class GribInspectionScanner implements InspectionScanner {
                         }
                     });
                     identities.add(new Observation(identity,
-                            field.diagnosticKind() == GribException.Kind.UNSUPPORTED ? "unsupported" : "unknown"));
+                            field.diagnosticKind() == GribException.Kind.UNSUPPORTED ? "unsupported" : "unknown",
+                            fieldNumber, diagnosticKind, field.diagnostic()));
                 }
             }
             message.put("fields", fields);

@@ -7,7 +7,11 @@ import java.util.List;
 import java.util.Map;
 
 interface InspectionScanner {
-    record Observation(Map<String, String> identity, String status) {
+    record Observation(Map<String, String> identity, String status, Integer fieldNumber, String diagnosticKind,
+            String diagnostic) {
+        Observation(Map<String, String> identity, String status) {
+            this(identity, status, null, null, null);
+        }
     }
 
     // Exception messages are sent to the client and must not contain input values.

@@ -17,6 +17,7 @@
  */
 package ecmwf.ecpds.master.plugin.http.spring;
 
+import java.io.IOException;
 import java.util.Map;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -64,12 +65,27 @@ public class DataFileDetailController {
 
     @GetMapping("/datafile/datafile/{id}")
     public ModelAndView detail(@PathVariable("id") final String id, final HttpServletRequest request,
-            final HttpServletResponse response) throws ECMWFException {
+            final HttpServletResponse response) throws ECMWFException, IOException {
         final var auth = MonitorAuthorization.check(request, response, request.getPathInfo());
         if (auth != MonitorAuthorization.Result.ALLOWED)
             return denial(auth);
         response.setHeader("Cache-Control", "no-store");
-        final var file = backend.find(id);
+        final long recordId;
+        try {
+            recordId = Long.parseLong(id);
+        } catch (final NumberFormatException e) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return null;
+        }
+        final DataFile file;
+        try {
+            file = backend.find(id);
+        } catch (final ECMWFException e) {
+            if (!MonitorErrorController.isMissingRecord(e, "DataFile", recordId))
+                throw e;
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return null;
+        }
         file.setUser(user(request));
         final var view = new ModelAndView("datafile/datafile-detail");
         view.addObject("title", "Data File " + file.getId());

@@ -115,7 +115,9 @@ public class DataTransferHome extends ModelHomeBase {
             return (DataTransfer) DAOService.findByPrimaryKey(INTERFACE, key, false);
         } catch (final DAOException e) {
             log.error("Error retrieving object by key", e);
-            throw new TransferException("Error retrieving object by key", e);
+            final var failure = new TransferException("Error retrieving object by key", e);
+            failure.initCause(e);
+            throw failure;
         }
     }
 

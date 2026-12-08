@@ -18,6 +18,27 @@ The list shows original names and sizes, while the
 [destination page](destinations.md#destination-detail) shows the corresponding
 transfer status. A stored file and its transfer requests are separate objects.
 
+### File Inspector
+
+Use the eye action beside an eligible transfer on a destination, Data Transfer
+or Data File detail page to inspect its file. On a Data File page, choose the
+specific transfer in the transfers table. Access follows the transfer's
+destination permissions and download restrictions.
+
+The inspector supports GRIB, NetCDF, BUFR, CSV, PNG/JPEG and MP4-family files.
+It reads metadata on the server rather than downloading the whole file to the
+browser. Results are a best-effort overview, not a complete validity check;
+unsupported or incomplete scans are identified. CSV previews may include cell
+values. See the [Data Portal inspector](../use-cases/data-portal.md#inspecting-files)
+for format coverage and limitations.
+
+The Monitor scans the file using version-checked ranges routed by the Master to
+the Data Movers. Inspection does not complete the transfer. By default, each
+request is limited to 60 seconds or 100,000 scanner records; reaching a limit
+reports a partial result. NetCDF-4/HDF5 inspection uses a separate worker on the
+Monitor with the same per-worker limits described in the Data Portal guide.
+Administrators can configure [Monitor inspection limits](../configuration/monitor.md#inspection).
+
 
 ## Transfer Groups
 

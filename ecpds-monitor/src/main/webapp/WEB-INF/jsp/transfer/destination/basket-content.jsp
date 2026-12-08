@@ -4,6 +4,7 @@
 <c:if test="${not empty destinationOperationSuccess}"><div class="alert alert-success" role="status"><c:out value="${destinationOperationSuccess}"/></div></c:if>
 <c:if test="${not empty destinationOperationError}"><div class="alert alert-warning" role="alert"><c:out value="${destinationOperationError}"/></div></c:if>
 <div id="destination-basket" data-context="<c:out value="${pageContext.request.contextPath}"/>" data-id="<c:out value="${destination.name}"/>" data-csrf="<c:out value="${csrf}"/>"></div>
+<jsp:include page="/WEB-INF/jsp/transfer/file-inspector.jsp" />
 <div id="basket-message" role="status" class="mb-2"></div>
 <div style="overflow-x:auto">
 <table id="basket-table" class="table table-striped table-sm table-hover">

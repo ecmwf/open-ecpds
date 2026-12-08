@@ -17,6 +17,7 @@
     <monitor:authorized basePathKey="destination.basepath" paths="${downloadPath}">
       <c:choose><c:when test="${datatransfer.canBeDownloaded}"><a class="btn btn-sm btn-outline-primary" title="Download" href="<c:out value='${pageContext.request.contextPath}'/>/do/transfer/destination/operations/<monitor:pathSegment value='${datatransfer.destinationName}'/>/download/<monitor:pathSegment value='${datatransfer.id}'/>"><i class="bi bi-cloud-download"></i></a></c:when><c:otherwise><button class="btn btn-sm btn-outline-primary" disabled title="Not available for download" data-label="Download"><i class="bi bi-cloud-download"></i></button></c:otherwise></c:choose>
     </monitor:authorized>
+    <monitor:inspectTransfer transfer="${datatransfer}" placement="toolbar"/>
     </div>
     <div class="transfer-action-group d-flex gap-1 align-items-center">
     <c:forEach var="operation" items="${transferActions}">
@@ -47,7 +48,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!action || (action.tagName !== 'A' && action.tagName !== 'BUTTON')) return;
         var icon = action.querySelector('i');
         var label = action.dataset.label || action.getAttribute('title') || action.textContent.trim();
-        action.className = 'dropdown-item';
+        action.className = 'dropdown-item' + (action.classList.contains('ecpds-inspect-action') ? ' ecpds-inspect ecpds-inspect-action' : '');
         action.replaceChildren();
         if (icon) {
             icon.classList.add('me-2');

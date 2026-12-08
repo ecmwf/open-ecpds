@@ -70,14 +70,17 @@
       (total === null ? '' : ' of ' + number(total)) + '.' :
       shown ? 'Waiting for ' + unit() + ' ' + number(current) + '.' : 'No ' + unit() + ' available yet.';
   }
-  function showMessage(index, focus) {
+  function showMessage(index, focus, exampleField) {
     var record = messages.get(index);
     if (!record) return false;
     current = index;
     results.replaceChildren();
-    var heading = renderMessage(record, index);
+    var validField = Number.isSafeInteger(exampleField) && Array.isArray(record.fields) &&
+      exampleField > 0 && exampleField <= record.fields.length;
+    var heading = renderMessage(record, index, validField ? exampleField : null);
     updateNavigation(messages.size);
-    if (focus) heading.focus();
+    if (focus && !validField) heading.focus();
+    if (exampleField && !validField) status.textContent = 'Example field is unavailable in this message.';
     return true;
   }
   function rememberMessage(record, index, size) {
@@ -94,9 +97,10 @@
     messageSizes.set(index, size);
     cachedBytes += size;
   }
-  function renderMessage(record, index) {
+  function renderMessage(record, index, exampleField) {
     var item = text('li', '', isGrib() ? 'card mb-3' : 'card border-0 shadow-sm mb-3');
     var content = text('div', '', 'card-body');
+    var exampleHeading;
     var heading = text('h3', unitTitle() + ' ' + number(index), isGrib() ? 'h6 fw-semibold mb-0' : 'h6 fw-semibold');
     heading.tabIndex = -1;
     heading.id = 'gribInspectorMessageHeading' + index;
@@ -152,15 +156,18 @@
     }
     table(metadata, 'Metadata for ' + unit() + ' ' + number(index));
     if (Array.isArray(record.fields)) {
-      var fieldContainer = document.createElement('div'), fieldStart = 0, fieldSize = 10;
+      var fieldContainer = document.createElement('div'), fieldSize = 10;
+      var fieldStart = exampleField ? Math.floor((exampleField - 1) / fieldSize) * fieldSize : 0;
       var fieldPrevious, fieldNext, fieldRange;
-      function renderFields(focus) {
+      function renderFields(focusIndex) {
         fieldContainer.replaceChildren();
+        exampleHeading = null;
         var saved = content;
         content = fieldContainer;
         record.fields.slice(fieldStart, fieldStart + fieldSize).forEach(function(field, localIndex) {
           var fieldIndex = fieldStart + localIndex;
-          var title = text('h4', fieldTitle() + ' ' + (field.index || fieldIndex + 1), isGrib() ? 'h6 mb-0' : 'h6 mt-3');
+          var fieldNumber = isGrib() ? fieldIndex + 1 : (field.index || fieldIndex + 1);
+          var title = text('h4', fieldTitle() + ' ' + fieldNumber, isGrib() ? 'h6 mb-0' : 'h6 mt-3');
           title.tabIndex = -1;
           if (isGrib()) {
             var card = text('div', '', 'card mt-3');
@@ -186,7 +193,7 @@
               var copy = text('button', 'Copy', 'btn btn-outline-secondary');
               copy.type = 'button';
               copy.style.minWidth = '5.5rem';
-              copy.setAttribute('aria-label', 'Copy raw metadata for Field ' + (field.index || fieldIndex + 1));
+              copy.setAttribute('aria-label', 'Copy raw metadata for Field ' + fieldNumber);
               var feedback = text('span', '', 'visually-hidden');
               feedback.setAttribute('role', 'status');
               var rawText = display(field.raw), copyTimer = null, copyAttempt = 0;
@@ -238,7 +245,7 @@
           } else {
             content.appendChild(title);
           }
-          if (focus && localIndex === 0) title.focus();
+          if (fieldIndex === focusIndex) exampleHeading = title;
           if (field.diagnosticKind || field.diagnostic)
             content.appendChild(text('p', display(field.diagnosticKind || 'Incomplete metadata') +
               ': ' + display(field.diagnostic), 'small text-warning-emphasis mb-2'));
@@ -258,6 +265,7 @@
           fieldPrevious.disabled = fieldStart === 0;
           fieldNext.disabled = fieldStart + fieldSize >= record.fields.length;
         }
+        if (exampleHeading) exampleHeading.focus();
       }
       if (record.fields.length > fieldSize) {
         var controls = text('div', '', 'd-flex flex-wrap gap-2 align-items-center mt-3');
@@ -269,10 +277,10 @@
         fieldRange = text('span', '', 'small text-muted');
         fieldRange.setAttribute('role', 'status');
         fieldPrevious.addEventListener('click', function() {
-          fieldStart = Math.max(0, fieldStart - fieldSize); renderFields(true);
+          fieldStart = Math.max(0, fieldStart - fieldSize); renderFields(fieldStart);
         });
         fieldNext.addEventListener('click', function() {
-          fieldStart += fieldSize; renderFields(true);
+          fieldStart += fieldSize; renderFields(fieldStart);
         });
         controls.appendChild(fieldPrevious);
         controls.appendChild(fieldNext);
@@ -280,10 +288,11 @@
         content.appendChild(controls);
       }
       content.appendChild(fieldContainer);
-      renderFields(false);
+      renderFields(exampleField ? exampleField - 1 : null);
     }
     item.appendChild(content);
     results.appendChild(item);
+    if (exampleHeading) exampleHeading.focus();
     return heading;
   }
   function renderSummary(messages, fields, unsupported, complete, detail, aggregate, coverage) {
@@ -336,7 +345,7 @@
       summary.appendChild(text('p', isGrib() ? 'No field identities were reported.' : 'No identities were reported.', 'small text-muted mb-0'));
       return;
     }
-    var rowStart = 0, rowSize = pageSize, groupStart = 0, groupSize = 10, selectedGroup = null;
+    var rowStart = 0, rowSize = isGrib() ? 10 : pageSize, groupStart = 0, groupSize = 10, selectedGroup = null;
     var filters = text('div', '', 'd-flex flex-wrap gap-2 align-items-center mb-2');
     var groupLabel = text('label', 'Group by', 'small fw-semibold');
     groupLabel.htmlFor = 'gribInspectorGroup';
@@ -395,9 +404,10 @@
     var table = text('table', '', 'table table-sm align-middle mb-0');
     table.appendChild(text('caption', 'Identities and occurrence counts', 'visually-hidden'));
     var head = document.createElement('thead'), headings = document.createElement('tr');
-    [isGrib() ? 'Field identity' : 'Observation identity', 'Support', 'Occurrences'].forEach(function(label) {
-      var th = text('th', label);
+    [isGrib() ? 'Field identity' : 'Observation identity', 'Support', isGrib() ? 'Count' : 'Occurrences'].forEach(function(label, index) {
+      var th = text('th', label, isGrib() && index > 0 ? 'text-center' : '');
       th.setAttribute('scope', 'col');
+      if (isGrib() && label === 'Count') th.title = 'Number of fields with this identity and support status.';
       headings.appendChild(th);
     });
     head.appendChild(headings);
@@ -468,18 +478,52 @@
       body.replaceChildren();
       rows.slice(rowStart, rowStart + rowSize).forEach(function(entry) {
         var row = document.createElement('tr');
-        var name = text('th', entry.label, 'text-break');
+        var name = text('th', isGrib() && entry.example ? '' : entry.label, 'text-break');
         name.setAttribute('scope', 'row');
+        if (isGrib() && entry.example) {
+          var example = entry.example;
+          var identityLine = text('div', '', 'd-flex flex-wrap align-items-center gap-2');
+          var identityLabel = text('span', entry.label, 'flex-grow-1 text-break');
+          identityLabel.style.flex = '1 1 12rem';
+          identityLabel.style.minWidth = '0';
+          identityLine.appendChild(identityLabel);
+          var showExample = text('button', 'Message ' + number(example.message) + ' \u00b7 Field ' +
+            number(example.field) + ' \u2197', 'btn btn-sm btn-outline-secondary rounded-pill py-0 px-2 fw-normal text-decoration-none flex-shrink-0');
+          showExample.style.fontSize = '0.75rem';
+          showExample.type = 'button';
+          showExample.disabled = !!(source && source.versionChanged);
+          showExample.title = 'Show example field';
+          showExample.setAttribute('aria-label', 'Show example: message ' + number(example.message) +
+            ', field ' + number(example.field));
+          showExample.addEventListener('click', function() { navigate(example.message, example.field); });
+          identityLine.appendChild(showExample);
+          name.appendChild(identityLine);
+          if (example.diagnostic) {
+            name.appendChild(text('div', 'Example diagnostic: ' +
+              (example.kind ? example.kind + ': ' : '') + example.diagnostic +
+              ' (other occurrences may differ)', 'small text-body-secondary fw-normal mt-1'));
+          }
+        }
         row.appendChild(name);
-        var support = text('td', '');
+        var support = text('td', '', isGrib() ? 'text-center' : '');
         if (isGrib()) {
-          support.appendChild(text('span', entry.status.toUpperCase(),
-            'badge bg-body text-body border fw-normal text-wrap text-start'));
+          var indicator = text('span', '');
+          var title = entry.status === 'supported' ? 'Supported: metadata interpreted; this is not a validity check.' :
+            entry.status === 'unsupported' ? 'Unsupported: this metadata cannot be interpreted; the file may still be valid.' :
+              'Unknown: metadata support could not be determined.';
+          indicator.title = title;
+          var icon = entry.status === 'supported' ? text('i', '', 'bi bi-check-circle-fill text-success') :
+            entry.status === 'unsupported' ? text('i', '', 'bi bi-exclamation-triangle-fill text-warning-emphasis') :
+              text('span', '–', 'text-body-secondary');
+          icon.setAttribute('aria-hidden', 'true');
+          indicator.appendChild(icon);
+          indicator.appendChild(text('span', title, 'visually-hidden'));
+          support.appendChild(indicator);
         } else {
           support.textContent = entry.status.toUpperCase();
         }
         row.appendChild(support);
-        row.appendChild(text('td', number(entry.count)));
+        row.appendChild(text('td', number(entry.count), isGrib() ? 'text-center' : ''));
         body.appendChild(row);
       });
       back.disabled = rowStart === 0;
@@ -510,7 +554,7 @@
     showGroups();
     showRows();
   }
-  async function inspect(selected, from, focus, requested) {
+  async function inspect(selected, from, focus, requested, exampleField) {
     stop();
     if (window.ecpdsGribPairs && window.ecpdsGribPairs.clearIndexNavigation)
       window.ecpdsGribPairs.clearIndexNavigation();
@@ -584,6 +628,13 @@
           entry = { identity: event.identity, label: identity.length ? identity.map(function(pair) {
             return pair[0] + ': ' + display(pair[1]);
           }).join(' · ') : 'Unknown identity', status: support, count: event.count };
+          var sample = event.example;
+          if (isGrib() && sample && typeof sample === 'object' && !Array.isArray(sample) &&
+              Number.isSafeInteger(sample.message) && sample.message > 0 &&
+              Number.isSafeInteger(sample.field) && sample.field > 0 && sample.field <= 4096 &&
+              (sample.kind === undefined || (typeof sample.kind === 'string' && sample.kind.length <= 32)) &&
+              (sample.diagnostic === undefined || (typeof sample.diagnostic === 'string' && sample.diagnostic.length <= 256)))
+            entry.example = sample;
           aggregate.keys[key] = entry;
           aggregate.rows.push(entry);
         }
@@ -604,8 +655,10 @@
         var reason = display((event.reason === 'scanner-partial' && event.message) || reasons[event.reason] || event.reason || event.message ||
           (complete ? 'All scanner results consumed.' : 'The scanner did not complete.'));
         if (event.code === 'unsupported') reason = 'UNSUPPORTED: ' + reason;
-        if (event.code === 'version-changed')
+        if (event.code === 'version-changed') {
+          selected.versionChanged = true;
           reason = 'File changed. Reopen the inspector to inspect its new version. ' + reason;
+        }
         status.textContent = (complete ? 'COMPLETE: ' : 'INCOMPLETE: ') + reason;
         renderSummary(count, fields, unsupported, complete,
           reason + (complete ? (isGrib() ? ' Field counts cover the full scan.' : ' Observation counts cover the full scan.') :
@@ -626,7 +679,7 @@
       if (index >= first && shown < pageSize) {
         rememberMessage(message, index, line.length * 2);
         shown++;
-        if (index === current) showMessage(index, focus);
+        if (index === current) showMessage(index, focus, exampleField);
         else updateNavigation(shown);
       }
       if (count - lastSummary >= pageSize) {
@@ -642,8 +695,10 @@
       }
       if (response.status === 404 || response.status === 501)
         throw new Error('The file or server scanner is unavailable.');
-      if (response.status === 412)
+      if (response.status === 412) {
+        selected.versionChanged = true;
         throw new Error('File changed. Reopen the inspector to inspect its new version.');
+      }
       if (response.status === 429)
         throw new Error('The server inspector is busy. Try again later.');
       if (response.status === 401 || response.status === 403)
@@ -703,7 +758,7 @@
     var token = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     return new URL(match[1] + 'inspect/' + encodeURIComponent(scanner) + '/' + token, target);
   }
-  function navigate(from) {
+  function navigate(from, exampleField) {
     if (!source || !Number.isSafeInteger(from) || from < 1) {
       input.setCustomValidity('Enter a whole ' + unit() + ' number greater than zero.');
       input.reportValidity();
@@ -715,7 +770,16 @@
       input.reportValidity();
       return;
     }
-    if (!showMessage(from, true)) inspect(source, from < first ? Math.max(1, from - pageSize + 1) : from, true, from);
+    if (exampleField && source.versionChanged) {
+      status.textContent = 'File changed. Reopen the inspector to inspect its new version.';
+      return;
+    }
+    if (exampleField && !messages.has(from) && !source.etag) {
+      status.textContent = 'Cannot open the example without a file version. Reopen the inspector.';
+      return;
+    }
+    if (!showMessage(from, true, exampleField))
+      inspect(source, from < first ? Math.max(1, from - pageSize + 1) : from, true, from, exampleField);
   }
   jump.addEventListener('submit', function(event) { event.preventDefault(); navigate(Number(input.value)); });
   input.addEventListener('input', function() { input.setCustomValidity(''); });

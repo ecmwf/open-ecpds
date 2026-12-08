@@ -26,6 +26,12 @@
 			<version>${project.version}</version>
 		</dependency>
 		<dependency>
+			<groupId>ecmwf</groupId>
+			<artifactId>ecpds-netcdf-inspector</artifactId>
+			<version>${project.version}</version>
+			<scope>provided</scope>
+		</dependency>
+		<dependency>
 			<groupId>org.springframework</groupId>
 			<artifactId>spring-webmvc</artifactId>
 			<version>7.1.0</version>
@@ -106,6 +112,15 @@
 			<resource>
 				<directory>../etc/monitor/htdocs/js</directory>
 				<targetPath>META-INF/resources/js</targetPath>
+			</resource>
+			<resource>
+				<directory>../etc/mover/htdocs/resources/js</directory>
+				<targetPath>META-INF/resources/resources/js</targetPath>
+				<includes>
+					<include>grib-inspector.js</include>
+					<include>grib-inspector-worker.js</include>
+					<include>file-inspection-formats.js</include>
+				</includes>
 			</resource>
 		</resources>
 	</build>
@@ -371,6 +386,16 @@
 											<sources>
 												<source>
 													<location>${project.basedir}/../etc/monitor/htdocs</location>
+												</source>
+											</sources>
+										</mapping>
+										<mapping>
+											<directory>/usr/local/ecpds/monitor/netcdf-inspector</directory>
+											<directoryIncluded>true</directoryIncluded>
+											<dirmode>0755</dirmode>
+											<sources>
+												<source>
+													<location>${project.basedir}/../ecpds-netcdf-inspector/target/runtime</location>
 												</source>
 											</sources>
 										</mapping>

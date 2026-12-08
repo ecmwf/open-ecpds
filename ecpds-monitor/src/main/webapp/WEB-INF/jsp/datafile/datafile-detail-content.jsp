@@ -341,7 +341,7 @@ $('#dfMetaPageLen').on('change', function() {
 <td><a title="<c:out value="${transfer.destination.comment}"/>" href="<c:out value="${pageContext.request.contextPath}"/>/do/transfer/destination/<monitor:pathSegment value="${transfer.destinationName}"/>"><c:out value="${transfer.destinationName}"/></a></td>
 <td><c:choose><c:when test="${empty transfer.hostNickName}"><span class="text-muted">&ndash;</span></c:when><c:otherwise><a title="Transmitted through <c:out value="${transfer.transferServerName}"/>" href="<c:out value="${pageContext.request.contextPath}"/>/do/transfer/host/<monitor:pathSegment value="${transfer.hostName}"/>"><c:out value="${transfer.hostNickName}"/></a></c:otherwise></c:choose></td>
 <td data-order="<c:out value="${transfer.scheduledTime.time}"/>"><fmt:formatDate value="${transfer.scheduledTime}" pattern="dd MMM HH:mm:ss" timeZone="UTC"/></td>
-<td><a title="Size: <c:out value="${transfer.formattedSize}"/>" href="<c:out value="${pageContext.request.contextPath}"/>/do/transfer/data/<monitor:pathSegment value="${transfer.id}"/>"><span class="<c:if test="${transfer.deleted}">text-danger</c:if>"><c:out value="${transfer.target}"/></span></a></td>
+<td><a title="Size: <c:out value="${transfer.formattedSize}"/>" href="<c:out value="${pageContext.request.contextPath}"/>/do/transfer/data/<monitor:pathSegment value="${transfer.id}"/>"><span class="<c:if test="${transfer.deleted}">text-danger</c:if>"><c:out value="${transfer.target}"/></span></a><monitor:inspectTransfer transfer="${transfer}"/></td>
 <td><c:choose><c:when test="${not empty transfer.progress}"><c:out value="${transfer.progress}"/></c:when><c:otherwise><span class="text-muted">&ndash;</span></c:otherwise></c:choose></td>
 <td><c:choose><c:when test="${transfer.transferRate != 0}"><a style="text-decoration:none" title="Rate: <c:out value="${transfer.formattedTransferRate}"/>"><c:out value="${transfer.formattedTransferRateInMBitsPerSeconds}"/></a></c:when><c:otherwise><span class="text-muted">&ndash;</span></c:otherwise></c:choose></td>
 <td><c:out value="${transfer.priority}"/></td>
@@ -352,6 +352,7 @@ $('#dfMetaPageLen').on('change', function() {
 </div>
 </div>
 </div>
+<jsp:include page="/WEB-INF/jsp/transfer/file-inspector.jsp"/>
 <script>
 $(document).ready(function() {
 var _dftLen = (function() { try { var v = parseInt(localStorage.getItem('dfTransPageLen'), 10); return [10,25,50,100,250].indexOf(v) >= 0 ? v : 25; } catch(e) { return 25; } })();
