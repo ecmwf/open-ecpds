@@ -65,7 +65,7 @@
         </button>
       </div>
       </c:if>
-      <c:if test="${hasMarkdownField}">
+      <c:if test="${canEditMeta && hasMarkdownField}">
       <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="offcanvas"
               data-bs-target="#dmfMarkdownGuideOffcanvas" title="Open Markdown Guide" aria-label="Open Markdown Guide">
         <i class="bi bi-book"></i><span class="d-none d-sm-inline ms-1">Markdown Guide</span>

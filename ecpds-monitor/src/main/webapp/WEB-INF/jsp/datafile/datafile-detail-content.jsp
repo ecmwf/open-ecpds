@@ -22,7 +22,7 @@
    class="btn btn-sm btn-outline-danger" title="Delete this Data File"><i class="bi bi-trash"></i></a>
 </c:when>
 <c:otherwise>
-<button class="btn btn-sm btn-outline-danger" disabled title="Already deleted"><i class="bi bi-trash"></i></button>
+<button class="btn btn-sm btn-outline-danger" disabled title="Already deleted" data-label="Delete"><i class="bi bi-trash"></i></button>
 </c:otherwise>
 </c:choose>
 </div>
@@ -48,16 +48,22 @@
         if (!bar || !menu) return;
         function addItem(a) {
             var li   = document.createElement('li');
-            var item = document.createElement('a');
+            var item = document.createElement(a.disabled ? 'button' : 'a');
             item.className = 'dropdown-item';
-            item.href = a.getAttribute('href');
+            if (a.disabled) {
+                item.type = 'button';
+                item.disabled = true;
+                item.title = a.title;
+            } else {
+                item.href = a.getAttribute('href');
+            }
             var ic = a.querySelector('i[class]');
             if (ic) {
                 var icon = document.createElement('i');
                 icon.className = ic.className + ' me-2';
                 item.appendChild(icon);
             }
-            item.appendChild(document.createTextNode(a.title || a.textContent.trim()));
+            item.appendChild(document.createTextNode(a.dataset.label || a.title || a.textContent.trim()));
             li.appendChild(item);
             menu.appendChild(li);
         }
@@ -70,9 +76,9 @@
         Array.from(bar.children).forEach(function(child) {
             if (child.tagName === 'A') {
                 addItem(child);
-            } else if (child.tagName === 'DIV' && child.querySelector('a')) {
+            } else if (child.tagName === 'DIV' && child.querySelector('a, button')) {
                 addDivider();
-                Array.from(child.querySelectorAll('a')).forEach(addItem);
+                Array.from(child.querySelectorAll('a, button')).forEach(addItem);
             }
         });
     });

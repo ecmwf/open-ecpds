@@ -49,6 +49,7 @@ import javax.net.ssl.SSLEngine;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.X509ExtendedTrustManager;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -92,7 +93,12 @@ public final class RESTClient implements RESTInterface {
     private static final Logger _log = LogManager.getLogger(RESTClient.class);
 
     /** Shared JSON mapper. */
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper().addMixIn(DataFile.class, DataFileMixIn.class);
+
+    private abstract static class DataFileMixIn {
+        @JsonInclude(JsonInclude.Include.NON_DEFAULT)
+        abstract boolean isGribDigestRequested();
+    }
 
     /** The Constant debug. */
     private static final boolean debug = Cnf.at("RESTClient", "debug", false);
