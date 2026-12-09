@@ -29,6 +29,9 @@ package ecmwf.common.ssh;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.FilterInputStream;
+import java.io.FilterOutputStream;
+import java.io.FileNotFoundException;
 import java.nio.file.DirectoryStream;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
@@ -44,10 +47,12 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.Hashtable;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.sshd.common.session.Session;
 import org.apache.sshd.scp.common.ScpFileOpener;
@@ -58,6 +63,10 @@ import org.apache.sshd.scp.common.helpers.ScpTimestampCommandDetails;
 import ecmwf.common.ecaccess.EccmdException;
 import ecmwf.common.ecaccess.FileListElement;
 import ecmwf.common.ecaccess.UserSession;
+import ecmwf.common.ectrans.ECtransOptions;
+import ecmwf.common.technical.Cnf;
+import ecmwf.common.technical.ProxyEvent;
+import ecmwf.common.technical.ProxySocket;
 
 /**
  * SCP file-opener that routes all I/O through the virtual ECPDS user session. This enables SCP downloads and uploads
@@ -84,16 +93,25 @@ public final class MinaScpFileOpener implements ScpFileOpener {
     @Override
     public Path resolveLocalPath(final Session session, final FileSystem fileSystem, final String path)
             throws IOException {
-        // Use the default filesystem as a path carrier; the string value is our virtual path
-        final var fs = fileSystem != null ? fileSystem : FileSystems.getDefault();
-        return path.startsWith("/") ? fs.getPath(path) : fs.getPath("/" + path);
+        return new VirtualEcpdsPath(path.startsWith("/") ? path : "/" + path);
+    }
+
+    @Override
+    public Path resolveOutgoingFilePath(final Session session, final Path path, final LinkOption... options)
+            throws IOException {
+        try {
+            element(session, path);
+            return path;
+        } catch (final EccmdException e) {
+            throw new IOException(e.getMessage(), e);
+        }
     }
 
     @Override
     public boolean sendAsDirectory(final Session session, final Path path, final LinkOption... options)
             throws IOException {
         try {
-            return userSession(session).getFileListElement(virtualPath(path)).isDirectory();
+            return element(session, path).isDirectory();
         } catch (final EccmdException e) {
             return false;
         }
@@ -103,7 +121,7 @@ public final class MinaScpFileOpener implements ScpFileOpener {
     public boolean sendAsRegularFile(final Session session, final Path path, final LinkOption... options)
             throws IOException {
         try {
-            return !userSession(session).getFileListElement(virtualPath(path)).isDirectory();
+            return !element(session, path).isDirectory();
         } catch (final EccmdException e) {
             return false;
         }
@@ -113,7 +131,7 @@ public final class MinaScpFileOpener implements ScpFileOpener {
     public BasicFileAttributes getLocalBasicFileAttributes(final Session session, final Path path,
             final LinkOption... options) throws IOException {
         try {
-            return new VirtualFileAttributes(userSession(session).getFileListElement(virtualPath(path)));
+            return new VirtualFileAttributes(element(session, path));
         } catch (final EccmdException e) {
             throw new NoSuchFileException(virtualPath(path), null, e.getMessage());
         }
@@ -123,8 +141,7 @@ public final class MinaScpFileOpener implements ScpFileOpener {
     public Set<PosixFilePermission> getLocalFilePermissions(final Session session, final Path path,
             final LinkOption... options) throws IOException {
         try {
-            return userSession(session).getFileListElement(virtualPath(path)).isDirectory() ? DEFAULT_DIR_PERMS
-                    : DEFAULT_FILE_PERMS;
+            return element(session, path).isDirectory() ? DEFAULT_DIR_PERMS : DEFAULT_FILE_PERMS;
         } catch (final EccmdException e) {
             return DEFAULT_FILE_PERMS;
         }
@@ -137,11 +154,25 @@ public final class MinaScpFileOpener implements ScpFileOpener {
     @Override
     public DirectoryStream<Path> getLocalFolderChildren(final Session session, final Path path) throws IOException {
         try {
-            final FileListElement[] elements = userSession(session).getFileList(virtualPath(path));
+            final var user = userSession(session);
+            final FileListElement[] elements;
+            if (MinaFileSystemAccessor.isVirtualRoot(user, virtualPath(path))) {
+                final var domains = new ArrayList<FileListElement>();
+                final var hidden = Cnf.listAt("SshPlugin", "hidden");
+                for (final var domain : Cnf.at("FtpDomainList", new Hashtable<>()).keySet()) {
+                    if (!"*".equals(domain) && !hidden.contains(domain)) {
+                        final var entry = directory(user, domain.toUpperCase());
+                        domains.add(entry);
+                    }
+                }
+                elements = domains.toArray(FileListElement[]::new);
+            } else {
+                elements = user.getFileList(backendPath(session, path));
+            }
             final List<Path> children = new ArrayList<>();
             if (elements != null) {
                 for (final var e : elements) {
-                    children.add(path.resolve(e.getName()));
+                    children.add(path.resolve(checkedName(path, e.getName())));
                 }
             }
             return new ListDirectoryStream(children);
@@ -162,7 +193,7 @@ public final class MinaScpFileOpener implements ScpFileOpener {
         }
         // Resolve through the virtual filesystem first
         try {
-            final var element = userSession(session).getFileListElement(virtualPath(path));
+            final var element = element(session, path);
             if (!element.isDirectory()) {
                 return Collections.singletonList(path);
             }
@@ -171,11 +202,11 @@ public final class MinaScpFileOpener implements ScpFileOpener {
             return Collections.emptyList();
         }
         // Directory: list children and apply glob pattern
-        final PathMatcher matcher = path.getFileSystem().getPathMatcher("glob:" + pattern);
+        final PathMatcher matcher = FileSystems.getDefault().getPathMatcher("glob:" + pattern);
         final List<Path> result = new ArrayList<>();
         try (final var children = getLocalFolderChildren(session, path)) {
             for (final var child : children) {
-                if (matcher.matches(child.getFileName())) {
+                if (matcher.matches(FileSystems.getDefault().getPath(child.getFileName().toString()))) {
                     result.add(child);
                 }
             }
@@ -191,14 +222,31 @@ public final class MinaScpFileOpener implements ScpFileOpener {
     public Path resolveIncomingFilePath(final Session session, final Path path, final String name,
             final boolean recursive, final Set<PosixFilePermission> perms, final ScpTimestampCommandDetails time)
             throws IOException {
+        final var checkedName = checkedName(path, name);
+        Path target = path;
         try {
-            if (userSession(session).getFileListElement(virtualPath(path)).isDirectory()) {
-                return path.resolve(name);
+            if (elementUnchecked(session, path).isDirectory()) {
+                target = path.resolve(checkedName);
             }
-        } catch (final EccmdException ignored) {
-            // Target path does not exist — use it as the destination filename
+        } catch (final FileNotFoundException | NoSuchFileException ignored) {
+            // A new directory may be the requested target.
+        } catch (final EccmdException e) {
+            throw new IOException(e.getMessage(), e);
         }
-        return path;
+        try {
+            if (!elementUnchecked(session, target).isDirectory()) {
+                throw new IOException("Target is not a directory: " + target);
+            }
+        } catch (final FileNotFoundException | NoSuchFileException e) {
+            try {
+                userSession(session).mkdir(backendPath(session, target));
+            } catch (final EccmdException failure) {
+                throw new IOException(failure.getMessage(), failure);
+            }
+        } catch (final EccmdException e) {
+            throw new IOException(e.getMessage(), e);
+        }
+        return target;
     }
 
     /**
@@ -208,6 +256,15 @@ public final class MinaScpFileOpener implements ScpFileOpener {
     @Override
     public Path resolveIncomingReceiveLocation(final Session session, final Path path, final boolean recursive,
             final boolean shouldBeDir, final boolean preserve) throws IOException {
+        if (shouldBeDir) {
+            try {
+                if (!elementUnchecked(session, path).isDirectory()) {
+                    throw new IOException("Target is not a directory: " + path);
+                }
+            } catch (final EccmdException e) {
+                throw new IOException(e.getMessage(), e);
+            }
+        }
         return path;
     }
 
@@ -217,7 +274,33 @@ public final class MinaScpFileOpener implements ScpFileOpener {
     public InputStream openRead(final Session session, final Path file, final long size,
             final Set<PosixFilePermission> permissions, final OpenOption... options) throws IOException {
         try {
-            return userSession(session).getProxySocketInput(virtualPath(file), 0).getDataInputStream();
+            final var user = userSession(session);
+            final var proxy = user.getProxySocketInput(backendPath(session, file), 0);
+            final var transfer = new Transfer(session, proxy, false, size);
+            return new FilterInputStream(transfer.input()) {
+                @Override
+                public int read() throws IOException {
+                    final var value = in.read();
+                    if (value >= 0) {
+                        transfer.count(1);
+                    }
+                    return value;
+                }
+
+                @Override
+                public int read(final byte[] bytes, final int offset, final int length) throws IOException {
+                    final var count = in.read(bytes, offset, length);
+                    if (count > 0) {
+                        transfer.count(count);
+                    }
+                    return count;
+                }
+
+                @Override
+                public void close() throws IOException {
+                    transfer.close();
+                }
+            };
         } catch (final EccmdException e) {
             throw new IOException("Cannot open " + virtualPath(file) + " for reading: " + e.getMessage(), e);
         }
@@ -227,7 +310,27 @@ public final class MinaScpFileOpener implements ScpFileOpener {
     public OutputStream openWrite(final Session session, final Path file, final long size,
             final Set<PosixFilePermission> permissions, final OpenOption... options) throws IOException {
         try {
-            return userSession(session).getProxySocketOutput(virtualPath(file), 0, 0640).getDataOutputStream();
+            final var user = userSession(session);
+            final var proxy = user.getProxySocketOutput(backendPath(session, file), 0, 0640);
+            final var transfer = new Transfer(session, proxy, true, size);
+            return new FilterOutputStream(transfer.output()) {
+                @Override
+                public void write(final int value) throws IOException {
+                    out.write(value);
+                    transfer.count(1);
+                }
+
+                @Override
+                public void write(final byte[] bytes, final int offset, final int length) throws IOException {
+                    out.write(bytes, offset, length);
+                    transfer.count(length);
+                }
+
+                @Override
+                public void close() throws IOException {
+                    transfer.close();
+                }
+            };
         } catch (final EccmdException e) {
             throw new IOException("Cannot open " + virtualPath(file) + " for writing: " + e.getMessage(), e);
         }
@@ -240,7 +343,7 @@ public final class MinaScpFileOpener implements ScpFileOpener {
             throws IOException {
         final FileListElement element;
         try {
-            element = userSession(session).getFileListElement(virtualPath(path));
+            element = element(session, path);
         } catch (final EccmdException e) {
             throw new NoSuchFileException(virtualPath(path), null, e.getMessage());
         }
@@ -275,6 +378,160 @@ public final class MinaScpFileOpener implements ScpFileOpener {
     static String virtualPath(final Path path) {
         final var s = path.toString();
         return s.startsWith("/") ? s : "/" + s;
+    }
+
+    private static String backendPath(final Session session, final Path path) throws IOException {
+        return MinaFileSystemAccessor.getBackendPath(userSession(session), virtualPath(path));
+    }
+
+    private String checkedName(final Path parent, final String name) throws IOException {
+        if (name == null || name.indexOf('\\') >= 0) {
+            throw new IOException("Invalid SCP file name");
+        }
+        return checkRemoteFileName(parent.getFileSystem(), name);
+    }
+
+    private static FileListElement directory(final UserSession user, final String name) {
+        final var element = new FileListElement();
+        element.setName(name);
+        element.setRight("drwxr-x---");
+        element.setUser(user.getUser());
+        element.setGroup("ecpds");
+        element.setSize("2048");
+        element.setTime(System.currentTimeMillis());
+        return element;
+    }
+
+    private static FileListElement element(final Session session, final Path path) throws EccmdException, IOException {
+        final var user = userSession(session);
+        if (MinaFileSystemAccessor.isVirtualRoot(user, virtualPath(path))) {
+            return directory(user, virtualPath(path));
+        }
+        final var backend = backendPath(session, path);
+        final var element = user.getFileListElement(backend);
+        user.checkFileMetadataPermission(backend, element);
+        return element;
+    }
+
+    private static FileListElement elementUnchecked(final Session session, final Path path)
+            throws EccmdException, IOException {
+        final var user = userSession(session);
+        return MinaFileSystemAccessor.isVirtualRoot(user, virtualPath(path)) ? directory(user, virtualPath(path))
+                : user.getFileListElement(backendPath(session, path));
+    }
+
+    private static final class Transfer {
+        private final Session session;
+        private final UserSession user;
+        private final ProxySocket proxy;
+        private final boolean upload;
+        private final long expected;
+        private final long start = System.currentTimeMillis();
+        private final InputStream input;
+        private final OutputStream output;
+        private final AtomicBoolean closed = new AtomicBoolean();
+        private long bytes;
+
+        Transfer(final Session session, final ProxySocket proxy, final boolean upload, final long expected)
+                throws IOException {
+            this.session = session;
+            this.user = userSession(session);
+            this.proxy = proxy;
+            this.upload = upload;
+            this.expected = expected;
+            try {
+                input = upload ? null : proxy.getDataInputStream();
+                output = upload ? proxy.getDataOutputStream() : null;
+            } catch (final IOException | RuntimeException e) {
+                proxy.close();
+                throw e;
+            }
+            if (upload) {
+                user.startStreamIn();
+            } else {
+                user.startStreamOut();
+            }
+        }
+
+        InputStream input() {
+            return input;
+        }
+
+        OutputStream output() {
+            return output;
+        }
+
+        void count(final int n) {
+            bytes += n;
+            if (upload) {
+                user.addBytesIn(n);
+            } else {
+                user.addBytesOut(n);
+            }
+        }
+
+        void close() throws IOException {
+            if (!closed.compareAndSet(false, true)) {
+                return;
+            }
+            IOException failure = null;
+            try {
+                try {
+                    if (upload) {
+                        output.close();
+                    } else {
+                        input.close();
+                    }
+                } catch (final IOException e) {
+                    failure = e;
+                }
+                proxy.close();
+                final var info = session.getAttribute(AuthenticationInfo.AUTHENTICATION_INFO);
+                final var setup = user.getECtransSetup();
+                ProxyEvent event = null;
+                if (setup == null || setup.getBoolean(ECtransOptions.USER_PORTAL_TRIGGER_EVENT)) {
+                    event = new ProxyEvent(proxy);
+                    event.setProtocol("scp");
+                    event.setLocalHost(MinaFileSystemAccessor.localHost());
+                    event.setRemoteHost(info.host());
+                    event.setUserType(ProxyEvent.UserType.DATA_USER);
+                    event.setUserName(info.user());
+                    event.setStartTime(start);
+                    event.setDuration(System.currentTimeMillis() - start);
+                    event.setSent(bytes);
+                    event.setUpload(upload);
+                }
+                try {
+                    if (!upload && (failure != null || expected >= 0 && bytes != expected)) {
+                        user.cancelDownloads(List.of(proxy));
+                        if (event != null) {
+                            user.recordDownloadEvent(proxy, event, false);
+                        }
+                    } else {
+                        user.check(proxy);
+                    }
+                } catch (final EccmdException | IOException e) {
+                    if (failure == null) {
+                        failure = new IOException("SCP transfer failed", e);
+                    } else {
+                        failure.addSuppressed(e);
+                    }
+                }
+                if (expected >= 0 && bytes != expected && failure == null) {
+                    failure = new IOException("Incomplete SCP transfer");
+                }
+                if (failure != null) {
+                    throw failure;
+                }
+            } finally {
+                proxy.close();
+                if (upload) {
+                    user.endStreamIn();
+                } else {
+                    user.endStreamOut();
+                }
+            }
+        }
     }
 
     // ---- Inner types ---------------------------------------------------------------------
@@ -401,11 +658,13 @@ public final class MinaScpFileOpener implements ScpFileOpener {
             // If target is an existing virtual directory, place the file inside it
             Path target = path;
             try {
-                if (userSession(session).getFileListElement(virtualPath(path)).isDirectory()) {
-                    target = path.resolve(name);
+                if (elementUnchecked(session, path).isDirectory()) {
+                    target = path.resolve(opener.checkedName(path, name));
                 }
-            } catch (final EccmdException ignored) {
+            } catch (final FileNotFoundException | NoSuchFileException ignored) {
                 // Target does not exist — use it as the destination filename directly
+            } catch (final EccmdException e) {
+                throw new IOException(e.getMessage(), e);
             }
             return opener.openWrite(session, target, length, perms, options);
         }

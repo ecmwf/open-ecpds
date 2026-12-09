@@ -289,7 +289,9 @@ active FTP/FTPS sessions; clients must reconnect. A separately configured FTP
 keystore must be updated independently before requesting reload.
 
 Publish the control port and the configured passive TCP port range through
-the firewall/load balancer. Set `passiveExternalAddress` for PASV behind NAT;
+the firewall/load balancer. By default, passive sockets bind to the control
+connection's local address; `passiveAddress` overrides the bind address.
+Set `passiveExternalAddress` for PASV behind NAT;
 EPSV advertises only the port. Encrypted control traffic cannot rely on an
 FTP-aware firewall rewriting commands. Active mode is controlled by
 `activeEnabled` (default `yes`); data connections are restricted to the

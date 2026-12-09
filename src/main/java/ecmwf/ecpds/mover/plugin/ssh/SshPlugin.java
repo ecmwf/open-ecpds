@@ -52,6 +52,7 @@ import javax.management.MBeanOperationInfo;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.sshd.client.config.keys.ClientIdentity;
+import org.apache.sshd.common.AttributeRepository.AttributeKey;
 import org.apache.sshd.common.SshConstants;
 import org.apache.sshd.common.SshException;
 import org.apache.sshd.common.config.keys.AuthorizedKeyEntry;
@@ -62,6 +63,8 @@ import org.apache.sshd.server.SshServer;
 import org.apache.sshd.server.auth.keyboard.DefaultKeyboardInteractiveAuthenticator;
 import org.apache.sshd.server.session.ServerSession;
 import org.apache.sshd.scp.server.ScpCommandFactory;
+import org.apache.sshd.sftp.SftpModuleProperties;
+import org.apache.sshd.sftp.server.AbstractSftpSubsystemHelper;
 import org.apache.sshd.sftp.server.SftpSubsystemFactory;
 import org.apache.sshd.common.session.Session;
 import org.apache.sshd.common.session.SessionHeartbeatController;
@@ -94,6 +97,9 @@ public final class SshPlugin extends PluginThread {
 
     /** The Constant _NAME. */
     private static final String NAME = SshPlugin.class.getSimpleName();
+
+    // Public-key authentication can verify the same key in both probe and signed requests.
+    private static final AttributeKey<String> WELCOME_SENT_FOR = new AttributeKey<>();
 
     /** The Constant _VERSION. */
     private static final String VERSION = Version.getFullVersion();
@@ -183,6 +189,10 @@ public final class SshPlugin extends PluginThread {
                 server.setPublickeyAuthenticator(this::verifyKey);
                 server.setPasswordAuthenticator(this::verifyPassword);
                 server.setKeyboardInteractiveAuthenticator(new DefaultKeyboardInteractiveAuthenticator());
+                SftpModuleProperties.CLIENT_EXTENSIONS.set(server,
+                        AbstractSftpSubsystemHelper.DEFAULT_SUPPORTED_CLIENT_EXTENSIONS.entrySet().stream()
+                                .filter(entry -> entry.getValue().isSupported() && !"copy-file".equals(entry.getKey()))
+                                .map(java.util.Map.Entry::getKey).collect(java.util.stream.Collectors.joining(",")));
                 server.setSubsystemFactories(Collections.singletonList(new SftpSubsystemFactory.Builder()
                         .withFileSystemAccessor(new MinaFileSystemAccessor()).build()));
                 // server.setSessionHeartbeat(SessionHeartbeatController.HeartbeatType.IGNORE,
@@ -283,6 +293,7 @@ public final class SshPlugin extends PluginThread {
                 for (final var e : AuthorizedKeyEntry.readAuthorizedKeys(
                         new StringReader(info.profile().getIncomingUser().getAuthorizedSSHKeys()), true)) {
                     if (KeyUtils.compareKeys(key, e.resolvePublicKey(session, e.getLoginOptions(), null))) {
+                        sendWelcome(info, session);
                         return true;
                     }
                 }
@@ -297,9 +308,26 @@ public final class SshPlugin extends PluginThread {
         final var info = getAuthenticationInfo(username, password, session);
         if (info != null) {
             _log.debug("Password logon for {} ({})", username, session.getClientVersion());
+            sendWelcome(info, session);
             return true;
         }
         return false;
+    }
+
+    private static void sendWelcome(final AuthenticationInfo info, final ServerSession session) {
+        final var welcome = info.profile().getECtransSetup().get(USER_PORTAL_WELCOME, (String) null);
+        if (welcome == null || welcome.isBlank() || info.user().equals(session.getAttribute(WELCOME_SENT_FOR))) {
+            return;
+        }
+        try {
+            final var buf = session.createBuffer(SshConstants.SSH_MSG_USERAUTH_BANNER, welcome.length() + 16);
+            buf.putString(welcome);
+            buf.putString("en");
+            session.writePacket(buf).verify();
+            session.setAttribute(WELCOME_SENT_FOR, info.user());
+        } catch (final IOException e) {
+            _log.warn("Failed to send per-user welcome banner to {}@{}", info.user(), info.host(), e);
+        }
     }
 
     private static AuthenticationInfo getAuthenticationInfo(final String username, final String password,
@@ -328,24 +356,6 @@ public final class SshPlugin extends PluginThread {
                         existing.session().close(true);
                     }
                     session.setAttribute(AuthenticationInfo.AUTHENTICATION_INFO, info);
-                    // Send per-user welcome banner if configured in portal.welcome.
-                    // Sent as SSH_MSG_USERAUTH_BANNER (RFC 4252 §5.4) while still inside
-                    // verifyPassword — i.e. before SSH_MSG_USERAUTH_SUCCESS is written —
-                    // so it is RFC-compliant and appears right after successful auth.
-                    // The global SshPlugin.banner file is shown earlier at FIRST_AUTHCMD
-                    // (when the password prompt is displayed) via the server-level setting.
-                    final var welcome = info.profile().getECtransSetup().get(USER_PORTAL_WELCOME, (String) null);
-                    if (welcome != null && !welcome.isBlank()) {
-                        try {
-                            final var buf = session.createBuffer(SshConstants.SSH_MSG_USERAUTH_BANNER,
-                                    welcome.length() + 16);
-                            buf.putString(welcome);
-                            buf.putString("en");
-                            session.writePacket(buf).verify();
-                        } catch (final IOException e) {
-                            _log.warn("Failed to send per-user welcome banner to {}@{}", username, remoteIP, e);
-                        }
-                    }
                     // Check if SFTP protocol is disabled for this user via portal.disabledProtocols
                     final var sftpSetup = info.profile().getECtransSetup();
                     if (sftpSetup != null) {

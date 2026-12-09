@@ -345,7 +345,7 @@ public final class FtpPlugin extends PluginThread {
         final var data = new DataConnectionConfigurationFactory();
         data.setIdleTime(seconds(Cnf.at(NAME, "dataTimeOut", 600000)));
         data.setPassivePorts(Cnf.at(NAME, "passivePorts", "0"));
-        data.setPassiveAddress(Cnf.at(NAME, "passiveAddress", Cnf.at(NAME, "listenAddress", "0.0.0.0")));
+        data.setPassiveAddress(Cnf.at(NAME, "passiveAddress"));
         data.setPassiveExternalAddress(
                 Cnf.at(NAME, "passiveExternalAddress", Cnf.at("FTPPassiveSocket", "boundAddress")));
         data.setActiveEnabled(Cnf.at(NAME, "activeEnabled", true));

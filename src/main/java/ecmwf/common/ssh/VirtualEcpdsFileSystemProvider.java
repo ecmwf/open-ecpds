@@ -27,6 +27,7 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.FileStore;
 import java.nio.file.FileSystem;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.OpenOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -39,10 +40,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * A virtual NIO {@link FileSystemProvider} that backs all SFTP path operations. Every path is treated as accessible and
- * directory-like so that Mina SSHD's internal NIO checks ({@code Files.exists()}, {@code Files.isDirectory()}, etc.)
- * succeed before control reaches the real {@code SftpFileSystemAccessor} overrides in {@link MinaFileSystemAccessor},
- * which query the actual OpenECPDS data portal API for attributes.
+ * A virtual NIO {@link FileSystemProvider} for SFTP paths. The accessor supplies known existence and type information
+ * for SSHD's NIO preconditions; authorization and operations remain in the data portal backend.
  */
 final class VirtualEcpdsFileSystemProvider extends FileSystemProvider {
 
@@ -121,12 +120,13 @@ final class VirtualEcpdsFileSystemProvider extends FileSystemProvider {
     }
 
     /**
-     * All virtual paths are considered accessible; real authorization is enforced by {@link MinaFileSystemAccessor}
-     * through the OpenECPDS {@code UserSession}.
+     * Rejects paths known not to exist. Real authorization remains in the {@code UserSession}.
      */
     @Override
     public void checkAccess(Path path, AccessMode... modes) throws IOException {
-        // Always succeed — let UserSession handle the real authorization.
+        if (path instanceof VirtualEcpdsPath virtual && Boolean.FALSE.equals(virtual.knownExists())) {
+            throw new NoSuchFileException(path.toString());
+        }
     }
 
     @Override
@@ -135,14 +135,11 @@ final class VirtualEcpdsFileSystemProvider extends FileSystemProvider {
     }
 
     /**
-     * Returns a map where every path looks like an accessible directory by default. When the path is a
-     * {@link VirtualEcpdsPath} with an explicit {@link VirtualEcpdsPath#knownIsDirectory()} value (populated from the
-     * per-session cache in {@link MinaFileSystemAccessor#resolveLocalFilePath}), the correct {@code isDirectory} /
-     * {@code isRegularFile} flags are returned so that Mina SSHD's internal {@code Files.isDirectory()} check in
-     * {@code doRemoveFile} does not reject a file as "is a folder".
+     * Uses the known file type, or a directory-like fallback for paths without a session lookup.
      */
     @Override
     public Map<String, Object> readAttributes(Path path, String attributes, LinkOption... options) throws IOException {
+        checkAccess(path);
         final Boolean knownDir = (path instanceof VirtualEcpdsPath vp) ? vp.knownIsDirectory() : null;
         // null = unknown → treat as directory so openDirectory proceeds.
         final boolean isDir = knownDir == null || knownDir;
@@ -161,6 +158,7 @@ final class VirtualEcpdsFileSystemProvider extends FileSystemProvider {
     @Override
     public <A extends BasicFileAttributes> A readAttributes(Path path, Class<A> type, LinkOption... options)
             throws IOException {
+        checkAccess(path);
         if (type.isAssignableFrom(BasicFileAttributes.class)) {
             final Boolean knownDir = (path instanceof VirtualEcpdsPath vp) ? vp.knownIsDirectory() : null;
             final boolean isDir = knownDir == null || knownDir;

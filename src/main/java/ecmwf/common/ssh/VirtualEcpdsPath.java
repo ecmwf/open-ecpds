@@ -54,26 +54,33 @@ final class VirtualEcpdsPath implements Path {
     /**
      * Known directory status: {@code TRUE} = directory, {@code FALSE} = regular file, {@code null} = unknown.
      * <p>
-     * When null, {@link VirtualEcpdsFileSystemProvider} defaults to {@code isDirectory=true} so that Mina SSHD's
-     * internal {@code Files.isDirectory()} check allows {@code openDirectory} to proceed. When explicitly set to
-     * {@code false} (populated from the per-session cache in {@link MinaFileSystemAccessor#resolveLocalFilePath}), the
-     * provider returns {@code isDirectory=false} so that Mina's pre-condition check in {@code doRemoveFile} does not
-     * reject a file as "is a folder".
+     * Unknown types default to directory-like attributes for paths constructed without a session lookup. The accessor
+     * supplies the actual type and existence when resolving a client path.
      */
     private final Boolean isDirectory;
+    private final Boolean exists;
 
     VirtualEcpdsPath(String path) {
-        this(path, null);
+        this(path, null, null);
     }
 
     VirtualEcpdsPath(String path, Boolean isDirectory) {
+        this(path, isDirectory, null);
+    }
+
+    VirtualEcpdsPath(String path, Boolean isDirectory, Boolean exists) {
         this.pathStr = normalize(path);
         this.isDirectory = isDirectory;
+        this.exists = exists;
     }
 
     /** Returns the known directory status, or {@code null} if not yet determined. */
     Boolean knownIsDirectory() {
         return isDirectory;
+    }
+
+    Boolean knownExists() {
+        return exists;
     }
 
     // -----------------------------------------------------------------------
