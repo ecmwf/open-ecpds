@@ -1230,6 +1230,12 @@ Allow the configuration of a regular expression (regex) to control whether the "
 ### portal.headerRegistry
 Files served through the data portal can have specific headers based on their file extension. For example, MIME types defined through the Content-Type header are standard, but in some situations, one might want to define a custom MIME type for a specific extension. This option allows overwriting a default MIME type or creating a new one for a file extension. Accepts a value spanning multiple lines, with each line following this format: ({operator} {value}) {header-name1=value1;header-name2=value2 ...}. The {operator} can be '==', '!=', '.=', or '=.'. For example, a line might be: (== {*.grib}) Content-Type=application/grib. Please note the headers Accept-Ranges, Content-Disposition, ETag and Last-Modified cannot be modified.
 
+### portal.inspectionMaxDuration
+Maximum inspection duration. Empty means no time limit.
+
+### portal.inspectionMaxMessages
+Maximum scanner records inspected per request (physical messages for GRIB and BUFR). Zero means no record limit.
+
 ### portal.inspectorButton
 Enable the file Inspector for this Data User (yes by default). Set to no to hide Inspector buttons and deny direct inspection requests.
 

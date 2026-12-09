@@ -1526,6 +1526,7 @@ table.spareBox2 td, table.spareBox td {
 /* Disabled (non-clickable) sidebar items */
 #sidebarMenu table.spareBox2 td span.sidebar-disabled-item,
 #sidebarMenu table.spareBox2 td button.sidebar-action:disabled,
+#sidebarMenu table.editSpareBox td span.sidebar-disabled-item,
 #sidebarMenu table.spareBox td span.sidebar-disabled-item {
     display: flex;
     align-items: center;
@@ -1539,6 +1540,7 @@ table.spareBox2 td, table.spareBox td {
     cursor: not-allowed;
 }
 #sidebarMenu table.spareBox2 td span.sidebar-disabled-item > i,
+#sidebarMenu table.editSpareBox td span.sidebar-disabled-item > i,
 #sidebarMenu table.spareBox td span.sidebar-disabled-item > i {
     flex-shrink: 0;
     width: 1em;

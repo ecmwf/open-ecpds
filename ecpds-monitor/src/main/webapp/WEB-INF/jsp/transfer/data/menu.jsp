@@ -5,12 +5,26 @@
 <table class="spareBox2">
   <tr><th>Data Transfer</th></tr>
   <tr><td style="padding:1px 32px 1px 22px;"><hr style="margin:1px 0;opacity:0.15;border-top:1px solid currentColor;"/></td></tr>
-  <c:if test="${not datatransfer.deleted}">
-    <nav:authorizedLink basePathKey="destination.basepath" href="/deletions/${transferDestination}/deleteTransferForm/${transferId}" wrappingTags="tr,td"><i class="bi bi-trash sidebar-icon"></i> Delete</nav:authorizedLink>
-  </c:if>
-  <c:if test="${datatransfer.canBeDownloaded}">
-    <nav:authorizedLink basePathKey="destination.basepath" href="/operations/${transferDestination}/download/${transferId}" wrappingTags="tr,td"><i class="bi bi-download sidebar-icon"></i> Download</nav:authorizedLink>
-  </c:if>
+  <c:choose>
+    <c:when test="${not datatransfer.deleted}">
+      <nav:authorizedLink basePathKey="destination.basepath" href="/deletions/${transferDestination}/deleteTransferForm/${transferId}" wrappingTags="tr,td"><i class="bi bi-trash sidebar-icon"></i> Delete</nav:authorizedLink>
+    </c:when>
+    <c:otherwise>
+      <nav:authorized basePathKey="destination.basepath" paths="/deletions/${transferDestination}/deleteTransferForm/${transferId}">
+        <tr><td><button type="button" class="sidebar-action" disabled title="Already deleted"><i class="bi bi-trash sidebar-icon"></i> Delete</button></td></tr>
+      </nav:authorized>
+    </c:otherwise>
+  </c:choose>
+  <c:choose>
+    <c:when test="${datatransfer.canBeDownloaded}">
+      <nav:authorizedLink basePathKey="destination.basepath" href="/operations/${transferDestination}/download/${transferId}" wrappingTags="tr,td"><i class="bi bi-download sidebar-icon"></i> Download</nav:authorizedLink>
+    </c:when>
+    <c:otherwise>
+      <nav:authorized basePathKey="destination.basepath" paths="/operations/${transferDestination}/download/${transferId}">
+        <tr><td><button type="button" class="sidebar-action" disabled title="Not available for download"><i class="bi bi-download sidebar-icon"></i> Download</button></td></tr>
+      </nav:authorized>
+    </c:otherwise>
+  </c:choose>
   <nav:inspectTransfer transfer="${datatransfer}" placement="sidebar"/>
   <tr><td style="padding:1px 32px 1px 22px;"><hr style="margin:1px 0;opacity:0.15;border-top:1px solid currentColor;"/></td></tr>
   <c:forEach var="operation" items="${transferActions}">
