@@ -96,10 +96,9 @@ final class DOMAIN {
      */
     public static String getDomainsList() {
         final var result = new StringBuilder();
-        for (String key : _domainsList.keySet()) {
-            key = key.toUpperCase();
-            if (!"*".equals(key) && !_hiddenDomainsList.contains(key)) {
-                result.append("   ").append(key);
+        for (final String key : _domainsList.keySet()) {
+            if (!"*".equals(key) && !isHidden(key)) {
+                result.append("   ").append(key.toUpperCase(java.util.Locale.ROOT));
             }
         }
         return result.toString();
@@ -116,12 +115,16 @@ final class DOMAIN {
     public static String getDomainValue(final String domain) {
         if (!"*".equals(domain)) {
             for (final String key : _domainsList.keySet()) {
-                if (!"*".equals(key) && !_hiddenDomainsList.contains(key) && key.equalsIgnoreCase(domain)) {
+                if (!"*".equals(key) && !isHidden(key) && key.equalsIgnoreCase(domain)) {
                     return _domainsList.get(key);
                 }
             }
         }
         return null;
+    }
+
+    private static boolean isHidden(final String domain) {
+        return _hiddenDomainsList.stream().anyMatch(domain::equalsIgnoreCase);
     }
 
     /**

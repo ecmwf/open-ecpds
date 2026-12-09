@@ -301,8 +301,8 @@ port ranges do not configure this listener. See
 | `maxLoginFailures` | `3` | - | [FtpPlugin:213](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L213) |
 | `maxThreads` | `64` | - | [FtpPlugin:212](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L212) |
 | `passive` | `true` | `yes` | [FtpPlugin:325](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L325) |
-| `passiveAddress` | Effective listener address | - | [FtpPlugin:347](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L347) |
-| `passiveExternalAddress` | `[FTPPassiveSocket] boundAddress`, otherwise listener-selected address | - | [FtpPlugin:349](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L349) |
+| `passiveAddress` | Control connection's local address | - | [FtpPlugin:348](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L348) |
+| `passiveExternalAddress` | `[FTPPassiveSocket] boundAddress`, otherwise passive bind address | - | [FtpPlugin:349](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L349) |
 | `passivePorts` | `0` (automatic) | `0` | [FtpPlugin:346](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L346) |
 | `port` | `21` | `${Ports[ftp]}` | [FtpPlugin:96](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L96) |
 | `requirePrivateData` | `true` | `yes` | [FtpPlugin:315](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L315) |

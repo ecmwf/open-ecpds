@@ -101,6 +101,10 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
     /** The local host. */
     private static final String localHost = mover.getRoot();
 
+    static String localHost() {
+        return localHost;
+    }
+
     /**
      * The Class RemoteFile.
      */
@@ -763,7 +767,7 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
      * @throws IOException
      *             Signals that an I/O exception has occurred.
      */
-    private final URL getURL(SftpSubsystemProxy subsystem, String path) throws IOException {
+    private static URL getURL(final UserSession session, String path) throws IOException {
         // Paths are clean POSIX strings like "/", "/DATA", "/DATA/file.txt" — no prefix to strip.
         path = path.length() == 0 ? "." : path;
         final var url = new URL();
@@ -775,7 +779,7 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
             }
         }
         // First we check if the user profile required a specific domain?
-        var defaultDomain = getAuthenticationInfo(subsystem).session().getDefaultDomain();
+        var defaultDomain = session.getDefaultDomain();
         // Then if no specific domain is requested in the profile we check the
         // default domain in the configuration file!
         defaultDomain = defaultDomain == null ? Cnf.at("FtpDomainList", "*") : defaultDomain;
@@ -787,12 +791,15 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
                     if (domainValue == null) {
                         continue;
                     }
-                    if (result.toString().toLowerCase().startsWith("./" + domainName.toLowerCase())) {
+                    if (result.regionMatches(true, 2, domainName, 0, domainName.length())
+                            && (result.length() == 2 + domainName.length() || result.length() > 2 + domainName.length()
+                                    && result.charAt(2 + domainName.length()) == '/')) {
                         url.domain = domainValue.toUpperCase();
                         url.dir = result.substring(2 + domainName.length());
                         while (url.dir.startsWith("/")) {
                             url.dir = url.dir.substring(1);
                         }
+                        break;
                     }
                 }
             }
@@ -811,9 +818,24 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
         if (url.dir == null) {
             url.dir = result.toString();
         }
-        _log.debug("Get FileSystem: {} ({}) -> (dir: {}, domain: {})",
-                getAuthenticationInfo(subsystem).session().getUser(), path, url.dir, url.domain);
+        _log.debug("Get FileSystem: {} ({}) -> (dir: {}, domain: {})", session.getUser(), path, url.dir, url.domain);
         return url;
+    }
+
+    private URL getURL(final SftpSubsystemProxy subsystem, final String path) throws IOException {
+        return getURL(getAuthenticationInfo(subsystem).session(), path);
+    }
+
+    static String getBackendPath(final UserSession session, final String path) throws IOException {
+        final var url = getURL(session, path);
+        if (url.domain == null) {
+            throw new FileNotFoundException("Permission denied");
+        }
+        return "[" + session.getUser() + "]" + url.domain + Format.normalizePath(url.dir);
+    }
+
+    static boolean isVirtualRoot(final UserSession session, final String path) throws IOException {
+        return getURL(session, path).domain == null;
     }
 
     /**
@@ -1587,13 +1609,21 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
             if (!p.startsWith("/")) {
                 p = "/" + p;
             }
-            // Look up the per-session cache (populated by openDirectory) to determine whether
-            // this path is a file or directory. This allows Mina's internal Files.isDirectory()
-            // check in doRemoveFile (and similar) to return the correct answer without going
-            // through the accessor's readFileAttributes override.
-            final FileListElement cached = getSessionCache(subsystem).get(p);
+            p = new VirtualEcpdsPath(p).toString();
+            FileListElement cached = getSessionCache(subsystem).get(p);
+            boolean exists = true;
+            if (cached == null) {
+                try {
+                    final var url = getURL(subsystem, p);
+                    cached = getFileSystem(subsystem, url).getFileListElement(url.dir);
+                } catch (final FileNotFoundException | java.nio.file.NoSuchFileException e) {
+                    exists = false;
+                } catch (final EccmdException e) {
+                    throw new IOException(e);
+                }
+            }
             final Boolean knownDir = cached != null ? RemoteFile.getFileAttributes(cached).isDirectory() : null;
-            result = new VirtualEcpdsPath(p, knownDir);
+            result = new VirtualEcpdsPath(p, knownDir, exists);
         }
         _log.debug("resolveLocalFilePath >>> RESULT: '{}'", result);
         return result;
@@ -1717,6 +1747,9 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
         final AuthenticationInfo info = getAuthenticationInfo(subsystem);
         _log.debug("closeFile: '{}' '{}' '{}' '{}' '{}'  '{}'", info.session().getUser(), fileHandle, file, handle,
                 channel, options);
+        if (options.contains(StandardOpenOption.WRITE) || options.contains(StandardOpenOption.APPEND)) {
+            getSessionCache(subsystem).clear();
+        }
         // Close via our virtual file tracking map when available.
         final var remoteFile = openFiles.remove(handle);
         if (remoteFile instanceof final OpenFile openFile) {
@@ -1887,6 +1920,7 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
         try {
             final var url = getURL(subsystem, path.toString());
             getFileSystem(subsystem, url).mkdir(url.dir);
+            getSessionCache(subsystem).clear();
         } catch (final EccmdException e) {
             throw new IOException(e.getMessage());
         }
@@ -1905,7 +1939,8 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
         try {
             final var urlOld = getURL(subsystem, oldPath.toString());
             final var urlNew = getURL(subsystem, newPath.toString());
-            getFileSystem(subsystem, urlOld).moveFile(urlOld.dir, urlNew.dir);
+            getFileSystem(subsystem, urlOld).moveFile(urlOld.dir, getFileSystem(subsystem, urlNew).getPath(urlNew.dir));
+            getSessionCache(subsystem).clear();
         } catch (final EccmdException e) {
             throw new IOException(e.getMessage());
         }
@@ -1922,7 +1957,9 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
             // Delegate to the backend; erase destination if REPLACE_EXISTING was requested.
             final boolean erase = opts != null
                     && opts.stream().anyMatch(o -> o == java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            info.session().copyFile(urlSrc.dir, urlDst.dir, erase);
+            info.session().copyFile(getFileSystem(subsystem, urlSrc).getPath(urlSrc.dir),
+                    getFileSystem(subsystem, urlDst).getPath(urlDst.dir), erase);
+            getSessionCache(subsystem).clear();
         } catch (final EccmdException e) {
             throw new IOException(e.getMessage());
         }
@@ -1939,6 +1976,7 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
             } else {
                 getFileSystem(subsystem, url).deleteFile(url.dir, false);
             }
+            getSessionCache(subsystem).clear();
         } catch (final EccmdException e) {
             throw new IOException(e.getMessage());
         }
