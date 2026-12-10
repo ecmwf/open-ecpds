@@ -35,9 +35,11 @@ for format coverage and limitations.
 The Monitor scans the file using version-checked ranges routed by the Master to
 the Data Movers. Inspection does not complete the transfer. By default, each
 request is limited to 60 seconds or 100,000 scanner records; reaching a limit
-reports a partial result. NetCDF-4/HDF5 inspection uses a separate worker on the
-Monitor with the same per-worker limits described in the Data Portal guide.
-Administrators can configure [Monitor inspection limits](../configuration/monitor.md#inspection).
+reports a partial result. NetCDF-4/HDF5 inspection runs in a separate worker on
+the Data Mover serving the file and may return partial results when its limits
+are reached. See the [Data Portal guide](../use-cases/data-portal.md#inspecting-files)
+for format coverage and limitations. Administrators can configure
+[Monitor inspection limits](../configuration/monitor.md#inspection).
 
 
 ## Transfer Groups
@@ -53,16 +55,11 @@ Transfer groups pool Data Movers. When a transfer is scheduled, the master selec
 
 Lists all registered Data Mover servers with their host address, disk usage, active connections, and operational status. A mover shown as inactive will not receive new transfer assignments until it re-registers.
 
-Disk usage and device/mount details are served from background snapshots; opening
-or refreshing these pages does not contact the Movers. Polls are single-flight per
-Mover with at most 16 concurrent workers and no queued backlog. Device/mount
-details are refreshed every five minutes. Shared-filesystem volume sizes use
-recursive scans, reused for 30 seconds; dedicated filesystem usage still uses
-filesystem counters. These samples are approximate during concurrent transfers.
-Usage older than two minutes is marked **Stale** in the Monitor. Refresh requests
-time out after 12 seconds, do not overlap, and retry transient failures without
-discarding the last displayed snapshot. Disabled Movers and inactive transfer
-groups are not polled.
+Disk usage and device/mount details come from background snapshots, so opening
+or refreshing this page does not directly contact the Movers. Values are
+approximate and may change during transfers. The Monitor marks data older than
+two minutes **Stale**; if a refresh fails, it keeps the last snapshot.
+Disabled Movers and inactive transfer groups are not polled.
 
 
 ![Data Movers](img/transfer-servers.png)

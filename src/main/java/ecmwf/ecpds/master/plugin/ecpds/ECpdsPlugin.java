@@ -656,13 +656,24 @@ public final class ECpdsPlugin extends SimplePlugin implements ProgressInterface
                     _log.warn(exceptionMessage, t);
                 }
             } else if (genericTicket instanceof final MoverAccessTicket moverTicket) {
+                if (!moverTicket.claim()) {
+                    // Another connection owns this ticket (or it expired/closed): leave it untouched and drop us.
+                    _log.error("MoverAccessTicket already claimed, expired or closed ({})", ticket);
+                    setLoop(false);
+                    return;
+                }
                 final var name = "MoverAccessTicket-" + ticket;
                 _log.debug("Processing {}", name);
                 ThreadService.setCookieIfNotAlreadySet(name);
                 final var socket = getSocket();
                 setupSOTimeout(socket);
                 moverTicket.toClose(socket);
+                final var ownership = new ECpdsClient.RelayOwnership();
+                moverTicket.toClose(ownership);
                 try {
+                    if (moverTicket.isClosed()) {
+                        throw new IOException("Ticket closed before transfer");
+                    }
                     final var in = getInputStream();
                     final var out = getOutputStream();
                     out.write("0".getBytes());
@@ -670,7 +681,7 @@ public final class ECpdsPlugin extends SimplePlugin implements ProgressInterface
                     // socket.shutdownOutput();
                     final var datafileId = ECpdsClient.put("Via Data Portal on DataMover=" + moverTicket.getCaller(),
                             moverTicket.getDestination(), moverTicket.getTarget(), in, moverTicket.getTimeFile(),
-                            moverTicket.getTimeBase());
+                            moverTicket.getTimeBase(), ownership);
                     moverTicket.setDataFileId(datafileId);
                     moverTicket.completed();
                     setLoop(false);

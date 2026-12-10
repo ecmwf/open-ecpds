@@ -440,6 +440,37 @@ public abstract class GenericFile {
     public abstract long receiveFile(InputStream in, long size) throws IOException;
 
     /**
+     * Receives a full transfer, verifying its source before closing the input or publishing the destination. The
+     * completion handle is separate from the input so buffering and other decorators cannot hide it. The two-argument
+     * overload retains its bounded-prefix semantics.
+     */
+    public long receiveFile(final InputStream in, final long size, final ReceiveCompletion completion)
+            throws IOException {
+        if (completion == null)
+            return receiveFile(in, size);
+        completion.abort();
+        throw new IOException("Verified receiving is not supported by " + getClass().getName());
+    }
+
+    /** A transfer's verification and cancellation, not ordinary stream cleanup. */
+    public interface ReceiveCompletion {
+        /** Irrevocably permits publication after terminal source success; fails if abort wins or on timeout. */
+        void complete() throws IOException;
+
+        /** Cancels outstanding work unless complete has already succeeded. Must be idempotent. */
+        void abort();
+    }
+
+    /** A source stream failure, not a failure of the destination filesystem. */
+    public static class SourceStreamException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        SourceStreamException(final IOException cause) {
+            super(cause.getMessage(), cause);
+        }
+    }
+
+    /**
      * The Class UnexpectedFileSize.
      */
     public static class UnexpectedFileSize extends IOException {

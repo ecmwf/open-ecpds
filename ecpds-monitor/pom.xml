@@ -118,7 +118,6 @@
 				<targetPath>META-INF/resources/resources/js</targetPath>
 				<includes>
 					<include>grib-inspector.js</include>
-					<include>grib-inspector-worker.js</include>
 					<include>file-inspection-formats.js</include>
 				</includes>
 			</resource>

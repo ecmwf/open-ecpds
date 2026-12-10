@@ -1432,7 +1432,116 @@ public final class MasterServer extends ECaccessProvider
 
     private IncomingProfile getIncomingProfile(final String incomingUser, final String incomingPassword,
             final String from, final boolean signedS3) throws RemoteException {
+        return getIncomingProfile(incomingUser, incomingPassword, from, signedS3, null);
+    }
+
+    record DirectSubscriberIdentity(long id, String actor, String email, Long createdTime, String credentialBinding) {
+    }
+
+    record DirectPasswordAdmission(IncomingProfile profile, String reservationId, DirectSubscriberIdentity subscriber,
+            boolean externalAuthentication, boolean openAccountContext) {
+        DirectPasswordAdmission(final IncomingProfile profile, final String reservationId) {
+            this(profile, reservationId, null, false);
+        }
+
+        DirectPasswordAdmission(final IncomingProfile profile, final String reservationId,
+                final DirectSubscriberIdentity subscriber) {
+            this(profile, reservationId, subscriber, false);
+        }
+
+        DirectPasswordAdmission(final IncomingProfile profile, final String reservationId,
+                final DirectSubscriberIdentity subscriber, final boolean externalAuthentication) {
+            this(profile, reservationId, subscriber, externalAuthentication, false);
+        }
+    }
+
+    /** Unselected local-password admission; never accepts context-only or source-verifier authentication. */
+    DirectPasswordAdmission admitDirectPassword(final String user, final String password, final String from)
+            throws RemoteException {
+        final DirectPasswordAdmission[] admission = new DirectPasswordAdmission[1];
+        getIncomingProfile(user, password, from, false, value -> admission[0] = value);
+        return admission[0];
+    }
+
+    /** Captures the exact subscriber selected by actual completed Master password admission, never rediscovery. */
+    DirectPasswordAdmission admitDirectSubscriber(final String user, final String password, final String from,
+            final java.util.function.Function<ecmwf.common.database.PortalSubscriber, String> credentialBinding)
+            throws RemoteException {
+        final DirectPasswordAdmission[] admission = new DirectPasswordAdmission[1];
+        getIncomingProfile(user, password, from, false, value -> admission[0] = value, true,
+                java.util.Objects.requireNonNull(credentialBinding));
+        return admission[0];
+    }
+
+    /** Captures one actual successful provider check; never replays the credential during authorization. */
+    DirectPasswordAdmission admitDirectExternal(final String user, final String credentials, final String from)
+            throws RemoteException {
+        final DirectPasswordAdmission[] admission = new DirectPasswordAdmission[1];
+        getIncomingProfile(user, credentials, from, false, value -> admission[0] = value, false, null, true);
+        return admission[0];
+    }
+
+    /** Captures deliberate Master open-account admission, not authentication of an identified person. */
+    DirectPasswordAdmission admitDirectOpenAccount(final String user, final String from) throws RemoteException {
+        final DirectPasswordAdmission[] admission = new DirectPasswordAdmission[1];
+        getIncomingProfile(user, "", from, false, value -> admission[0] = value, false, null, false, true);
+        return admission[0];
+    }
+
+    IncomingProfile recheckDirectOpenAccount(final String actor, final String origin)
+            throws RemoteException, MasterException {
+        final var profile = getIncomingProfileNoAuth(actor);
+        if (!actor.equals(profile.getIncomingUser().getId())
+                || !"open-access".equals(profile.getIncomingUser().getPortalService())) {
+            throw new MasterException("Open account admission unavailable");
+        }
+        checkIncomingOrigin(actor, origin, profile.getECtransSetup());
+        return profile;
+    }
+
+    void releaseDirectPasswordAdmission(final String actor, final String reservationId) {
+        synchronized (_connLockFor(actor)) {
+            final var pending = _pendingConnections.get(actor);
+            if (pending != null) {
+                pending.removeIf(value -> !value.snapshot() && value.id().equals(reservationId));
+            }
+        }
+    }
+
+    private IncomingProfile getIncomingProfile(final String incomingUser, final String incomingPassword,
+            final String from, final boolean signedS3,
+            final java.util.function.Consumer<DirectPasswordAdmission> directAdmission) throws RemoteException {
+        return getIncomingProfile(incomingUser, incomingPassword, from, signedS3, directAdmission, false, null);
+    }
+
+    private IncomingProfile getIncomingProfile(final String incomingUser, final String incomingPassword,
+            final String from, final boolean signedS3,
+            final java.util.function.Consumer<DirectPasswordAdmission> directAdmission, final boolean subscriberOnly,
+            final java.util.function.Function<ecmwf.common.database.PortalSubscriber, String> credentialBinding)
+            throws RemoteException {
+        return getIncomingProfile(incomingUser, incomingPassword, from, signedS3, directAdmission, subscriberOnly,
+                credentialBinding, false);
+    }
+
+    private IncomingProfile getIncomingProfile(final String incomingUser, final String incomingPassword,
+            final String from, final boolean signedS3,
+            final java.util.function.Consumer<DirectPasswordAdmission> directAdmission, final boolean subscriberOnly,
+            final java.util.function.Function<ecmwf.common.database.PortalSubscriber, String> credentialBinding,
+            final boolean externalOnly) throws RemoteException {
+        return getIncomingProfile(incomingUser, incomingPassword, from, signedS3, directAdmission, subscriberOnly,
+                credentialBinding, externalOnly, false);
+    }
+
+    private IncomingProfile getIncomingProfile(final String incomingUser, final String incomingPassword,
+            final String from, final boolean signedS3,
+            final java.util.function.Consumer<DirectPasswordAdmission> directAdmission, final boolean subscriberOnly,
+            final java.util.function.Function<ecmwf.common.database.PortalSubscriber, String> credentialBinding,
+            final boolean externalOnly, final boolean openOnly) throws RemoteException {
         final var _t0 = System.currentTimeMillis();
+        String directReservation = null;
+        ecmwf.common.database.PortalSubscriber authenticatedSubscriber = null;
+        boolean authenticatedExternal = false;
+        boolean admittedOpenAccount = false;
         try {
             // Is it a valid user?
             final var base = getECpdsBase();
@@ -1441,37 +1550,17 @@ public final class MasterServer extends ECaccessProvider
                 recordPortalAccessDenial(incomingUser, "Not found", from);
                 throw new MasterException("Login failed");
             }
+            if (directAdmission != null && (openOnly
+                    ? !incomingUser.equals(user.getId()) || !"open-access".equals(user.getPortalService())
+                    : incomingPassword == null || incomingPassword.isEmpty() || (externalOnly
+                            ? !user.getSynchronized() || !"standard-login".equals(user.getPortalService())
+                            : subscriberOnly ? !"self-service".equals(user.getPortalService())
+                                    : user.getSynchronized() || !"standard-login".equals(user.getPortalService())))) {
+                throw new MasterException("Direct password admission unavailable");
+            }
             // Let's get the data from the user and the data policies!
             final var setup = USER_PORTAL.getECtransSetup(base.getDataFromUserPolicies(user));
-            final var geoblocking = setup.getStringList(USER_PORTAL_GEOBLOCLING);
-            var blocked = false;
-            if (!geoblocking.isEmpty()) {
-                blocked = true;
-                if (isNotEmpty(from)) {
-                    final var ipAddress = from.split("@")[1];
-                    // Local host is obviously not in the database!
-                    if (!"127.0.0.1".equals(ipAddress) && !"::1".equals(ipAddress)) {
-                        try {
-                            final var geo = DataBaseImpl.resolveGeoIp(ipAddress);
-                            final var continent = geo.continent();
-                            final var country = geo.country();
-                            final var city = geo.city();
-                            blocked = geoblocking.stream().anyMatch(str -> str.equalsIgnoreCase(continent)
-                                    || str.equalsIgnoreCase(country) || str.equalsIgnoreCase(city));
-                            if (blocked) {
-                                _log.warn("Geolocation restriction for incoming user {} ({}->{}->{})", incomingUser,
-                                        continent, country, city);
-                            }
-                        } catch (final Throwable t) {
-                            _log.warn("Getting location for {}", ipAddress, t);
-                        }
-                    }
-                }
-            }
-            if (blocked) {
-                recordPortalAccessDenial(incomingUser, "Geolocation restriction", from);
-                throw new MasterException("Login failed");
-            }
+            checkIncomingOrigin(incomingUser, from, setup);
             if (!user.getActive()) {
                 recordPortalAccessDenial(incomingUser, "Disabled", from);
                 throw new MasterException("Login failed");
@@ -1482,6 +1571,7 @@ public final class MasterServer extends ECaccessProvider
                 }
             } else if ("open-access".equals(user.getPortalService())) {
                 // This is an open-access user so no authentication required!
+                admittedOpenAccount = true;
             } else if (incomingPassword != null) {
                 final var selfService = "self-service".equals(user.getPortalService());
                 if (!selfService && user.getSynchronized()) {
@@ -1498,6 +1588,7 @@ public final class MasterServer extends ECaccessProvider
                         recordPortalAccessDenial(incomingUser, "External authentication failed", from);
                         throw new MasterException("Login failed");
                     }
+                    authenticatedExternal = true;
                 } else {
                     // User/password authentication against the database
                     if (selfService) {
@@ -1512,6 +1603,16 @@ public final class MasterServer extends ECaccessProvider
                         }
                         _log.debug("Subscriber {} authenticated as IncomingUser {}", subscriber.getPsbEmail(),
                                 incomingUser);
+                        if (subscriberOnly) {
+                            final var matches = base.getPortalSubscribersByUser(incomingUser).stream().filter(
+                                    value -> value.getPsbActive() && incomingPassword.equals(value.getPsbPassword()))
+                                    .toList();
+                            if (matches.size() != 1 || !java.util.Objects.equals(matches.getFirst().getPsbId(),
+                                    subscriber.getPsbId())) {
+                                throw new MasterException("Direct subscriber identity ambiguous");
+                            }
+                            authenticatedSubscriber = subscriber;
+                        }
                     } else {
                         // Standard login: check the IncomingUser's own password
                         final var legacy = user.legacyPassword();
@@ -1557,6 +1658,7 @@ public final class MasterServer extends ECaccessProvider
                 reservation = new PendingConnection(System.currentTimeMillis(), java.util.UUID.randomUUID().toString(),
                         false);
                 _pendingConnections.computeIfAbsent(incomingUser, _ -> new LinkedList<>()).addLast(reservation);
+                directReservation = reservation.id();
                 if (_log.isDebugEnabled())
                     _log.debug("getIncomingProfile slot reserved for {}: confirmed={} pending={} (now {})",
                             incomingUser, confirmed, pending + 1, count + 1);
@@ -1639,9 +1741,74 @@ public final class MasterServer extends ECaccessProvider
             if (elapsed > 100)
                 _log.warn("getIncomingProfile for {} took {}ms (confirmed={} from={})", incomingUser, elapsed,
                         _getIncomingConnectionCountFor(incomingUser), from);
-            return new IncomingProfile(user.withoutCredentials(), permissions, destinations);
+            final var profile = new IncomingProfile(user.withoutCredentials(), permissions, destinations);
+            if (directAdmission != null) {
+                if (externalOnly && !authenticatedExternal) {
+                    throw new MasterException("Completed external authentication unavailable");
+                }
+                if (openOnly && !admittedOpenAccount) {
+                    throw new MasterException("Completed open account admission unavailable");
+                }
+                final DirectSubscriberIdentity identity;
+                if (subscriberOnly) {
+                    if (authenticatedSubscriber == null || authenticatedSubscriber.getPsbId() == null
+                            || authenticatedSubscriber.getPsbId() <= 0
+                            || !incomingUser.equals(authenticatedSubscriber.getPsbInuId())
+                            || !authenticatedSubscriber.getPsbActive()) {
+                        throw new MasterException("Completed subscriber identity unavailable");
+                    }
+                    final var binding = credentialBinding.apply(authenticatedSubscriber);
+                    if (binding == null || !binding.matches("[0-9a-f]{64}")) {
+                        throw new MasterException("Completed subscriber binding unavailable");
+                    }
+                    identity = new DirectSubscriberIdentity(authenticatedSubscriber.getPsbId(), incomingUser,
+                            authenticatedSubscriber.getPsbEmail(), authenticatedSubscriber.getPsbCreatedTime(),
+                            binding);
+                } else {
+                    identity = null;
+                }
+                directAdmission.accept(new DirectPasswordAdmission(profile, reservation.id(), identity,
+                        authenticatedExternal, admittedOpenAccount));
+            }
+            return profile;
         } catch (final Throwable t) {
+            if (directAdmission != null && directReservation != null) {
+                releaseDirectPasswordAdmission(incomingUser, directReservation);
+            }
             throw Format.getRemoteException("MasterServer=" + getRoot(), t);
+        }
+    }
+
+    private void checkIncomingOrigin(final String incomingUser, final String from,
+            final ecmwf.common.ectrans.ECtransSetup setup) throws MasterException {
+        final var geoblocking = setup.getStringList(USER_PORTAL_GEOBLOCLING);
+        var blocked = false;
+        if (!geoblocking.isEmpty()) {
+            blocked = true;
+            if (isNotEmpty(from)) {
+                final var ipAddress = from.split("@")[1];
+                // Preserve the existing Master admission behavior, including unresolved/loopback origins.
+                if (!"127.0.0.1".equals(ipAddress) && !"::1".equals(ipAddress)) {
+                    try {
+                        final var geo = DataBaseImpl.resolveGeoIp(ipAddress);
+                        final var continent = geo.continent();
+                        final var country = geo.country();
+                        final var city = geo.city();
+                        blocked = geoblocking.stream().anyMatch(str -> str.equalsIgnoreCase(continent)
+                                || str.equalsIgnoreCase(country) || str.equalsIgnoreCase(city));
+                        if (blocked) {
+                            _log.warn("Geolocation restriction for incoming user {} ({}->{}->{})", incomingUser,
+                                    continent, country, city);
+                        }
+                    } catch (final Throwable t) {
+                        _log.warn("Getting location for {}", ipAddress, t);
+                    }
+                }
+            }
+        }
+        if (blocked) {
+            recordPortalAccessDenial(incomingUser, "Geolocation restriction", from);
+            throw new MasterException("Login failed");
         }
     }
 

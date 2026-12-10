@@ -107,6 +107,17 @@ Optional integrations do not become active merely because their options are
 listed. File-content settings take a path when configured; their fallback is
 content, not a path.
 
+### Feature-specific sections
+
+The optional MCP endpoint and assistant widget have separate build, identity
+and browser-security requirements; their complete Monitor settings and setup
+are documented in the [MCP guide](../mcp.md):
+
+| Section | Purpose | Detailed reference |
+|---------|---------|--------------------|
+| `[Mcp]` | Enables the optional Monitor MCP runtime and selects its configuration file. | [Optional build](../mcp.md#optional-build) |
+| `[AssistantEmbed]` | Enables the optional assistant iframe for approved HTTPS origins. | [Optional Monitor assistant widget](../mcp.md#optional-monitor-assistant-widget) |
+
 <!-- BEGIN PROPERTY CATALOGUE -->
 
 ### [CallBack]

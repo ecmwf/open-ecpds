@@ -42,15 +42,21 @@ import static ecmwf.common.text.Util.isNotEmpty;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.Closeable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.SocketException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -61,7 +67,9 @@ import org.apache.logging.log4j.Logger;
 import ecmwf.common.database.Destination;
 import ecmwf.common.technical.Cnf;
 import ecmwf.common.technical.Pair;
+import ecmwf.common.technical.ProxySocket.DirectUploadTransport;
 import ecmwf.common.technical.StreamPlugThread;
+import ecmwf.common.technical.VerifiedUpload;
 import ecmwf.common.text.Format;
 import ecmwf.common.version.Version;
 import ecmwf.ecpds.master.plugin.ecpds.request.ECpdsCompleted;
@@ -94,6 +102,8 @@ public final class ECpdsClient {
      */
     private static final int SO_TIMEOUT = Cnf.at("ECpdsClient", "soTimeOut", 60000);
 
+    private static final boolean VERIFIED_UPLOAD = Cnf.at("ECpdsClient", "verifiedUpload", false);
+
     /** The Constant SECRET. */
     private static final String SECRET = Cnf.at("Security", "cliSharedSecret", "");
 
@@ -112,6 +122,80 @@ public final class ECpdsClient {
      * Hide the default constructor!
      */
     private ECpdsClient() {
+    }
+
+    /**
+     * Single-use ownership of an ordinary relay's outgoing control and payload sockets. Closing fences final ACK
+     * acceptance and closes even sockets still connecting. ACK acceptance which wins before close is not undone; this
+     * is not durable accounting, target cancellation/recovery or proof that publication was aborted.
+     */
+    public static final class RelayOwnership implements Closeable {
+        private final List<Socket> sockets = new ArrayList<>(2);
+        private boolean started;
+        private boolean closed;
+        private boolean accepted;
+
+        private synchronized RelayOwnership start() throws IOException {
+            if (started || closed) {
+                throw new IOException("Relay ownership already used or closed");
+            }
+            started = true;
+            return this;
+        }
+
+        private synchronized void requireOpen() throws IOException {
+            if (closed) {
+                throw new IOException("Relay ownership closed");
+            }
+        }
+
+        private Socket connect(final String host, final int port) throws IOException {
+            final var socket = new Socket();
+            try {
+                synchronized (this) {
+                    requireOpen();
+                    sockets.add(socket);
+                }
+                socket.connect(new InetSocketAddress(host, port));
+                socket.setSoTimeout(SO_TIMEOUT);
+                requireOpen();
+                return socket;
+            } catch (final IOException | RuntimeException | Error failure) {
+                release(socket);
+                throw failure;
+            }
+        }
+
+        private void release(final Socket socket) {
+            StreamPlugThread.closeQuietly(socket);
+            synchronized (this) {
+                sockets.remove(socket);
+            }
+        }
+
+        private synchronized long accept(final long file) throws IOException {
+            requireOpen();
+            if (accepted) {
+                throw new IOException("Relay acknowledgment already accepted");
+            }
+            accepted = true;
+            return file;
+        }
+
+        @Override
+        public void close() {
+            final List<Socket> retained;
+            synchronized (this) {
+                closed = true;
+                retained = new ArrayList<>(sockets);
+            }
+            for (final var socket : retained) {
+                StreamPlugThread.closeQuietly(socket);
+            }
+            synchronized (this) {
+                sockets.removeAll(retained);
+            }
+        }
     }
 
     /**
@@ -281,6 +365,47 @@ public final class ECpdsClient {
         }
     }
 
+    private static boolean negotiateUpload(final PrintStream mover, final BufferedReader moverIn, final String target)
+            throws IOException {
+        return negotiateUpload(mover, moverIn, target, false);
+    }
+
+    private static boolean negotiateUpload(final PrintStream mover, final BufferedReader moverIn, final String target,
+            final boolean requireVerified) throws IOException {
+        if (VERIFIED_UPLOAD || requireVerified) {
+            write(mover, "OPTS ecproxy.verified1=yes");
+        }
+        write(mover, "TARGET", target);
+        if (mover.checkError()) {
+            throw new IOException("Unable to negotiate upload");
+        }
+        final var capability = read(moverIn, "CONNECT");
+        if ((VERIFIED_UPLOAD || requireVerified) && VerifiedUpload.CAPABILITY.equals(capability)) {
+            return true;
+        }
+        if ("1".equals(capability)) {
+            if (requireVerified) {
+                throw new IOException("Direct PUT requires verified upload support");
+            }
+            return false;
+        }
+        throw new IOException("Unexpected upload capability: " + capability);
+    }
+
+    private static long upload(final Socket socket, final PrintStream mover, final InputStream source,
+            final long expected, final boolean verified) throws IOException {
+        write(mover, verified ? "VSIZE " + expected : "SIZE " + expected);
+        if (mover.checkError()) {
+            throw new IOException("Unable to start upload");
+        }
+        final long size = verified ? VerifiedUpload.send(source, socket.getOutputStream(), expected)
+                : StreamPlugThread.copy(socket.getOutputStream(), source, StreamPlugThread.DEFAULT_BUFF_SIZE);
+        if (!verified && expected == -1) {
+            socket.shutdownOutput();
+        }
+        return size;
+    }
+
     /**
      * Gets the data file id.
      *
@@ -308,36 +433,91 @@ public final class ECpdsClient {
     }
 
     /**
-     * This method is used by the incoming ftp/sftp server through the DataFileAccessImpl class (mkdir and
-     * getProxySocketOutput). This is were the metadata is built. This upload does not trigger an incoming history in
-     * the ecpds plugin.
-     *
-     * @param from
-     *            the from
-     * @param destination
-     *            the destination
-     * @param filename
-     *            the filename
-     * @param in
-     *            the in
-     * @param timeFile
-     *            the time file
-     * @param timeBase
-     *            the time base
-     *
-     * @return the long
-     *
-     * @throws java.io.IOException
-     *             Signals that an I/O exception has occurred.
+     * The retained normal PUT control session, with no payload stream or retry. Its physical target and eligible mover
+     * order come only from the Master.
      */
-    public static long put(final String from, final Destination destination, final String filename,
-            final InputStream in, final long timeFile, final long timeBase) throws IOException {
-        Socket masterSocket = null;
+    public static final class PreparedPut implements AutoCloseable {
+        private final Socket socket;
+        private final PrintStream master;
+        private final BufferedReader masterIn;
+        private final String target;
+        private final String ecproxyList;
+        private final long started = System.currentTimeMillis();
+        private final AtomicInteger state = new AtomicInteger();
+
+        private PreparedPut(final Socket socket, final PrintStream master, final BufferedReader masterIn,
+                final String target, final String ecproxyList) {
+            this.socket = socket;
+            this.master = master;
+            this.masterIn = masterIn;
+            this.target = target;
+            this.ecproxyList = ecproxyList;
+        }
+
+        public String target() {
+            return target;
+        }
+
+        public List<String> eligibleMovers() {
+            final var parts = ecproxyList.split("\\|");
+            final var ordered = new ArrayList<String>(parts.length);
+            for (int i = parts.length - 1; i >= 0; i--) {
+                if (!parts[i].isBlank()) {
+                    ordered.add(parts[i]);
+                }
+            }
+            return List.copyOf(ordered);
+        }
+
+        /**
+         * Only call after independent authenticated target confirmation. The identity must be the configured identity
+         * for an eligible PUT mover.
+         */
+        public long completeSelected(final String selectedAddress, final String selectedMoverName, final long bytes)
+                throws IOException {
+            if (!eligibleMovers().contains(selectedAddress) || selectedMoverName == null || selectedMoverName.isBlank()
+                    || selectedMoverName.length() > 255 || selectedMoverName.chars().anyMatch(Character::isISOControl)
+                    || selectedMoverName.indexOf('|') >= 0 || selectedMoverName.indexOf('(') >= 0
+                    || selectedMoverName.indexOf(')') >= 0 || bytes < 0) {
+                throw new IOException("Invalid confirmed Master PUT outcome");
+            }
+            return complete("+Transfer successful (" + selectedMoverName + "|" + started + "|"
+                    + Math.max(0, System.currentTimeMillis() - started) + ")", bytes);
+        }
+
+        private long complete(final String stat, final long bytes) throws IOException {
+            if (!state.compareAndSet(0, 1)) {
+                throw new IOException("PUT completion already attempted or closed");
+            }
+            write(master, "HOST " + stat);
+            write(master, "SIZE " + bytes);
+            write(master, "BYE");
+            if (master.checkError()) {
+                throw new IOException("Master PUT completion write failed");
+            }
+            final long fileId = getDataFileId(read(masterIn, "MESSAGE"));
+            state.set(2);
+            return fileId;
+        }
+
+        @Override
+        public void close() {
+            state.set(3);
+            StreamPlugThread.closeQuietly(socket);
+        }
+    }
+
+    private static PreparedPut beginPut(final Socket masterSocket, final int timeout, final String from,
+            final Destination destination, final String filename, final long timeFile, final long timeBase)
+            throws IOException {
+        return beginPut(masterSocket, timeout, from, destination, filename, timeFile, timeBase, -1);
+    }
+
+    private static PreparedPut beginPut(final Socket masterSocket, final int timeout, final String from,
+            final Destination destination, final String filename, final long timeFile, final long timeBase,
+            final long expected) throws IOException {
         try {
-            long fileSize = -1;
-            masterSocket = new Socket(HOST, PORT);
-            masterSocket.setSoTimeout(SO_TIMEOUT);
-            _log.debug("Connected to master {}:{}", HOST, PORT);
+            masterSocket.setSoTimeout(timeout);
             final var masterInput = masterSocket.getInputStream();
             final var masterOutput = masterSocket.getOutputStream();
             handleChallenge(masterInput, masterOutput);
@@ -350,8 +530,8 @@ public final class ECpdsClient {
                     + (DestinationOption.isAcquisition(destination.getType()) ? "acquisition" : "other") + ")");
             write(master, "FROM " + from);
             write(master, "USER -");
-            read(masterIn, "MESSAGE"); // Welcome!
-            write(master, "REMOTEIP -"); // Not possible to retrieve directly with source host!
+            read(masterIn, "MESSAGE");
+            write(master, "REMOTEIP -");
             write(master, "DESTINATION " + destinationName);
             write(master, "TIMEFILE " + timeFile / 1000L);
             write(master, "ORIGINAL " + filename);
@@ -375,10 +555,7 @@ public final class ECpdsClient {
                             || setup.getBoolean(DESTINATION_INCOMING_STANDBY)));
             write(master, "PRIORITY " + setup.getInteger(DESTINATION_INCOMING_PRIORITY));
             write(master, "EVENT " + setup.getBoolean(DESTINATION_INCOMING_EVENT));
-            // Let's make sure the time base (product date) is set!
             write(master, "METADATA date=" + Format.formatTime("yyyyMMdd", timeBase) + "00");
-            // Now process the metadata provided (note the product date can still be
-            // overwritten here if required).
             final var currentTime = System.currentTimeMillis();
             final var metadata = setup.replace(
                     new Pair<>("$date",
@@ -406,15 +583,179 @@ public final class ECpdsClient {
                 write(master, "LIFETIME " + lifeTime);
             }
             write(master, "FORCE " + true);
+            if (expected >= 0) {
+                write(master, "SIZE " + expected);
+            }
             write(master, "PUT");
             final var target = read(masterIn, "TARGET");
             final var ecproxyList = read(masterIn, "ECPROXY");
-            String stat = null;
             if (!"Please continue".equals(read(masterIn, ""))) {
-                final var message = "Unexpected reply from master";
-                write(master, "-" + message);
-                throw new IOException(message);
+                write(master, "-Unexpected reply from master");
+                throw new IOException("Unexpected reply from master");
             }
+            return new PreparedPut(masterSocket, master, masterIn, target, ecproxyList);
+        } catch (final IOException | RuntimeException failure) {
+            StreamPlugThread.closeQuietly(masterSocket);
+            throw failure;
+        }
+    }
+
+    /**
+     * The ordinary Master PUT control path with a direct mover data stream. A size of -1 is allowed; VERIFIED1's
+     * terminal record is required in both cases so an aborted unknown-length producer cannot look like success. No
+     * mover or relay retry is safe once started.
+     */
+    public static DirectUploadTransport openDirectPut(final String host, final String from,
+            final Destination destination, final String filename, final long timeFile, final long timeBase,
+            final long expected) throws IOException {
+        return openDirectPut(host, PORT, from, destination, filename, timeFile, timeBase, expected);
+    }
+
+    static DirectUploadTransport openDirectPut(final String host, final int port, final String from,
+            final Destination destination, final String filename, final long timeFile, final long timeBase,
+            final long expected) throws IOException {
+        if (host == null || host.isBlank() || expected < -1) {
+            throw new IOException("Direct PUT requires a Master host and a valid length");
+        }
+        final var retained = new RelayOwnership().start();
+        try {
+            final var prepared = beginPut(retained.connect(host, port), SO_TIMEOUT, from, destination, filename,
+                    timeFile, timeBase, expected);
+            final var movers = prepared.eligibleMovers();
+            if (movers.isEmpty()) {
+                throw new IOException("No Data Mover for PUT");
+            }
+            final var address = movers.get(0);
+            final var index = address.lastIndexOf(':');
+            if (index <= 0) {
+                throw new IOException("Invalid Data Mover address");
+            }
+            final int moverPort;
+            try {
+                moverPort = Integer.parseInt(address.substring(index + 1));
+            } catch (final NumberFormatException e) {
+                throw new IOException("Invalid Data Mover port", e);
+            }
+            final var socket = retained.connect(address.substring(0, index), moverPort);
+            final var input = socket.getInputStream();
+            final var output = socket.getOutputStream();
+            handleChallenge(input, output);
+            final var mover = new PrintStream(output);
+            final var moverIn = new BufferedReader(new InputStreamReader(input));
+            write(mover, "ECPDS " + Version.getFullVersion());
+            if (!negotiateUpload(mover, moverIn, prepared.target, true)) {
+                throw new IOException("Direct PUT requires verified upload support");
+            }
+            write(mover, "VSIZE " + expected);
+            if (mover.checkError()) {
+                throw new IOException("Unable to start direct PUT");
+            }
+            final var sender = VerifiedUpload.sender(output, expected);
+            return new DirectUploadTransport() {
+                private boolean opened;
+                private boolean closed;
+                private boolean finished;
+                private long sent;
+                private final OutputStream bounded = new OutputStream() {
+                    @Override
+                    public void write(final int b) throws IOException {
+                        write(new byte[] { (byte) b }, 0, 1);
+                    }
+
+                    @Override
+                    public void write(final byte[] bytes, final int offset, final int length) throws IOException {
+                        if (closed || finished || length < 0 || sent > Long.MAX_VALUE - length
+                                || expected >= 0 && length > expected - sent) {
+                            throw new IOException("Invalid direct PUT length or state");
+                        }
+                        sender.write(bytes, offset, length);
+                        sent += length;
+                    }
+
+                    @Override
+                    public void flush() throws IOException {
+                        sender.flush();
+                    }
+                };
+
+                @Override
+                public synchronized OutputStream open() throws IOException {
+                    if (opened || closed) {
+                        throw new IOException("Direct PUT already opened or closed");
+                    }
+                    opened = true;
+                    return bounded;
+                }
+
+                @Override
+                public synchronized void finish() throws IOException {
+                    if (!opened || closed || finished || expected >= 0 && sent != expected) {
+                        throw new IOException("Incomplete direct PUT");
+                    }
+                    sender.finish();
+                    final var stat = read(moverIn, "STAT");
+                    read(moverIn, "BYE");
+                    write(mover, "BYE");
+                    retained.accept(prepared.complete(stat, sent));
+                    finished = true;
+                }
+
+                @Override
+                public synchronized void close() throws IOException {
+                    closed = true;
+                    try {
+                        sender.close();
+                    } finally {
+                        retained.close();
+                    }
+                }
+            };
+        } catch (final IOException | RuntimeException | Error failure) {
+            retained.close();
+            throw failure;
+        }
+    }
+
+    /**
+     * This method is used by the incoming ftp/sftp server through the DataFileAccessImpl class (mkdir and
+     * getProxySocketOutput). This is were the metadata is built. This upload does not trigger an incoming history in
+     * the ecpds plugin.
+     *
+     * @param from
+     *            the from
+     * @param destination
+     *            the destination
+     * @param filename
+     *            the filename
+     * @param in
+     *            the in
+     * @param timeFile
+     *            the time file
+     * @param timeBase
+     *            the time base
+     *
+     * @return the long
+     *
+     * @throws java.io.IOException
+     *             Signals that an I/O exception has occurred.
+     */
+    public static long put(final String from, final Destination destination, final String filename,
+            final InputStream in, final long timeFile, final long timeBase) throws IOException {
+        return put(from, destination, filename, in, timeFile, timeBase, new RelayOwnership());
+    }
+
+    /** Attach ownership to the ticket before calling; an earlier close prevents any connection. */
+    public static long put(final String from, final Destination destination, final String filename,
+            final InputStream in, final long timeFile, final long timeBase, final RelayOwnership ownership)
+            throws IOException {
+        try (final var retained = Objects.requireNonNull(ownership).start();
+                final var prepared = beginPut(retained.connect(HOST, PORT), SO_TIMEOUT, from, destination, filename,
+                        timeFile, timeBase)) {
+            long fileSize = -1;
+            final var master = prepared.master;
+            final var target = prepared.target;
+            final var ecproxyList = prepared.ecproxyList;
+            String stat = null;
             final var parts = ecproxyList.split("\\|");
             for (int i = parts.length - 1; i >= 0; i--) {
                 final var currentEcproxy = parts[i];
@@ -425,8 +766,7 @@ public final class ECpdsClient {
                     try {
                         final var ecproxyPort = Short.parseShort(ecproxyAddress.substring(index + 1));
                         ecproxyAddress = ecproxyAddress.substring(0, index);
-                        moverSocket = new Socket(ecproxyAddress, ecproxyPort);
-                        moverSocket.setSoTimeout(SO_TIMEOUT);
+                        moverSocket = retained.connect(ecproxyAddress, ecproxyPort);
                         _log.debug("Connected to mover {}:{}", ecproxyAddress, ecproxyPort);
                         final var moverInput = moverSocket.getInputStream();
                         final var moverOutput = moverSocket.getOutputStream();
@@ -434,24 +774,12 @@ public final class ECpdsClient {
                         final var mover = new PrintStream(moverOutput);
                         final var moverIn = new BufferedReader(new InputStreamReader(moverInput));
                         write(mover, "ECPDS " + Version.getFullVersion());
-                        write(mover, "TARGET " + target);
-                        read(moverIn, "CONNECT");
-                        write(mover, "SIZE -1");
+                        final var verified = negotiateUpload(mover, moverIn, target);
                         _log.debug("Sending file content");
-                        fileSize = StreamPlugThread.copy(moverSocket.getOutputStream(), in,
-                                StreamPlugThread.DEFAULT_BUFF_SIZE);
+                        fileSize = upload(moverSocket, mover, in, -1, verified);
                         if (_log.isDebugEnabled()) {
                             _log.debug("Sent {}", Format.formatSize(fileSize));
                         }
-                        // Close down the output stream of this socket for
-                        // the server to know there are no more data to be
-                        // retrieved!
-                        moverSocket.shutdownOutput();
-                        // TODO: there are some side effects on some
-                        // platforms and the all socket might be close as a
-                        // result. I should send a packet to inform about
-                        // the end of the data. This should be also
-                        // implemented on the ECproxyPlugin class!
                         stat = read(moverIn, "STAT");
                         read(moverIn, "BYE");
                         write(mover, "BYE");
@@ -463,22 +791,17 @@ public final class ECpdsClient {
                         _log.debug("Communicating with ecproxy: {}", currentEcproxy, t);
                         throw new IOException("Communicating with ecproxy: " + currentEcproxy + ": " + t.getMessage());
                     } finally {
-                        StreamPlugThread.closeQuietly(moverSocket);
+                        retained.release(moverSocket);
                     }
                 }
             }
             if (stat != null && fileSize != -1) {
-                write(master, "HOST " + stat);
-                write(master, "SIZE " + fileSize);
-                write(master, "BYE");
-                return getDataFileId(read(masterIn, "MESSAGE"));
+                return retained.accept(prepared.complete(stat, fileSize));
             } else {
                 final var message = "Transmission failed to each Data Mover";
                 write(master, "-" + message);
                 throw new IOException(message);
             }
-        } finally {
-            StreamPlugThread.closeQuietly(masterSocket);
         }
     }
 
@@ -614,24 +937,13 @@ public final class ECpdsClient {
                         final var mover = new PrintStream(moverOutput);
                         final var moverIn = new BufferedReader(new InputStreamReader(moverInput));
                         write(mover, "ECPDS " + Version.getFullVersion());
-                        write(mover, "TARGET " + targetOnProxy);
-                        read(moverIn, "CONNECT");
-                        write(mover, "SIZE -1");
+                        final var verified = negotiateUpload(mover, moverIn, targetOnProxy);
                         _log.debug("Sending file content");
-                        effectiveFileSize = StreamPlugThread.copy(moverSocket.getOutputStream(),
-                                new ByteArrayInputStream(body), StreamPlugThread.DEFAULT_BUFF_SIZE);
+                        effectiveFileSize = upload(moverSocket, mover, new ByteArrayInputStream(body),
+                                verified ? body.length : -1, verified);
                         if (_log.isDebugEnabled()) {
                             _log.debug("Sent {}", Format.formatSize(effectiveFileSize));
                         }
-                        // Close down the output stream of this socket for
-                        // the server to know there are no more data to be
-                        // retrieved!
-                        moverSocket.shutdownOutput();
-                        // TODO: there are some side effects on some
-                        // platforms and the all socket might be close as a
-                        // result. I should send a packet to inform about
-                        // the end of the data. This should be also
-                        // implemented on the ECproxyPlugin class!
                         stat = read(moverIn, "STAT");
                         read(moverIn, "BYE");
                         write(mover, "BYE");
@@ -1038,16 +1350,13 @@ public final class ECpdsClient {
                             if (fakeWrite) {
                                 write(mover, "OPTS", "ecproxy.fakeWrite=yes");
                             }
-                            write(mover, "TARGET", target);
-                            read(moverIn, "CONNECT");
-                            write(mover, "SIZE", req.getSIZE());
+                            final var verified = negotiateUpload(mover, moverIn, target);
                             _log.debug("Sending file content");
-                            fileSize = StreamPlugThread.copy(moverSocket.getOutputStream(), in,
-                                    StreamPlugThread.DEFAULT_BUFF_SIZE);
+                            final var expected = req.getSIZE() == null ? -1 : req.getSIZE().longValue();
+                            fileSize = upload(moverSocket, mover, in, expected, verified);
                             if (_log.isDebugEnabled()) {
                                 _log.debug("Sent {}", Format.formatSize(fileSize));
                             }
-                            // moverSocket.shutdownOutput();
                             stat = read(moverIn, "STAT");
                             read(moverIn, "BYE");
                             write(mover, "BYE");

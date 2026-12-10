@@ -36,10 +36,16 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.InterruptedIOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -49,6 +55,7 @@ import ecmwf.common.database.Host;
 import ecmwf.common.ecaccess.StarterServer;
 import ecmwf.common.ectrans.ECtransOptions;
 import ecmwf.common.technical.CleanableSupport;
+import ecmwf.common.technical.GenericFile.ReceiveCompletion;
 import ecmwf.common.technical.PipedInputStream;
 import ecmwf.common.technical.PipedOutputStream;
 import ecmwf.common.technical.StreamPlugThread;
@@ -66,6 +73,14 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
 
     /** The Constant mover. */
     private static final MoverServer MOVER = StarterServer.getInstance(MoverServer.class);
+    private static final AtomicLong FAILURE_ORDER = new AtomicLong();
+
+    private record ObservedFailure(IOException error, long order) {
+    }
+
+    private static ObservedFailure firstFailure(final ObservedFailure first, final ObservedFailure second) {
+        return first == null ? second : second == null || first.order() <= second.order() ? first : second;
+    }
 
     /** The Constant ECAUTH_USER. */
     private static final String ECAUTH_USER = "$dataFile[ecauthUser]";
@@ -75,6 +90,8 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
 
     /** Cleaner support for resource cleanup. */
     private final CleanableSupport cleaner;
+    private final AtomicReference<SourceInputStream> cleanupInput = new AtomicReference<>();
+    private boolean verificationRequested;
 
     /** The host for source. */
     private Host hostForSource = null;
@@ -163,7 +180,9 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
                             setup.set(ECtransOptions.HOST_ECTRANS_USEMGET, true);
                             copy.setData(setup.getData());
                             final var out = new PipedOutputStream();
-                            this.in = new SimpleInputStream(MOVER.get(out, copy, sourceFileName, posn, dataFile),
+                            this.in = new SimpleInputStream(
+                                    MOVER.get(out, copy, sourceFileName, posn, dataFile,
+                                            dataFile.getRetrievalWeatherContext()),
                                     new PipedInputStream(out, StreamPlugThread.DEFAULT_BUFF_SIZE), copy,
                                     sourceFileName);
                             _log.info("Files in {} will be retrieved from {} (index managed by transfer module {})",
@@ -215,7 +234,9 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
                                 copy.setData(setup.getData());
                             }
                             final var out = new PipedOutputStream();
-                            this.in = new SimpleInputStream(MOVER.get(out, copy, sourceFileName, posn, dataFile),
+                            this.in = new SimpleInputStream(
+                                    MOVER.get(out, copy, sourceFileName, posn, dataFile,
+                                            dataFile.getRetrievalWeatherContext()),
                                     new PipedInputStream(out, StreamPlugThread.DEFAULT_BUFF_SIZE), copy,
                                     sourceFileName);
                             sizeVerificationBypassed = skipRemoteSize;
@@ -246,8 +267,12 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
         } finally {
             final var inRef = this.in;
             if (inRef != null) {
-                this.cleaner = new CleanableSupport(inRef, () -> {
-                    inRef.close();
+                final var cleanupRef = cleanupInput;
+                cleanupRef.set(inRef);
+                this.cleaner = new CleanableSupport(this, () -> {
+                    final var source = cleanupRef.getAndSet(null);
+                    if (source != null)
+                        source.close();
                 });
             } else {
                 this.cleaner = null;
@@ -272,6 +297,48 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
      */
     public long getSourceFileSize() {
         return sourceFileSize;
+    }
+
+    /**
+     * Select full-object verification before any reads or decorators are installed. Ordinary close remains cancellation
+     * for cached/range consumers; only this handle may certify a successful full receive. A module/filter that
+     * suppresses its own errors can still report a false successful callback.
+     */
+    ReceiveCompletion receiveCompletion(final long expectedSize) throws IOException {
+        if (verificationRequested || cleaner.isCleaned())
+            throw new IOException("Source verification already selected or stream closed");
+        verificationRequested = true;
+        if (in instanceof final SimpleInputStream simple) {
+            in = new CachedInputStream(simple, StreamPlugThread.DEFAULT_BUFF_SIZE);
+            cleanupInput.set(in);
+        }
+        final var source = in;
+        try {
+            source.expect(expectedSize);
+        } catch (final IOException failure) {
+            source.abort();
+            throw failure;
+        }
+        final var outcome = new AtomicInteger();
+        return new ReceiveCompletion() {
+            @Override
+            public void complete() throws IOException {
+                try {
+                    source.awaitCompletion();
+                    if (!outcome.compareAndSet(0, 1) && outcome.get() == 2)
+                        throw new IOException("Source transfer cancelled");
+                } catch (final IOException failure) {
+                    abort();
+                    throw failure;
+                }
+            }
+
+            @Override
+            public void abort() {
+                if (outcome.compareAndSet(0, 2) || outcome.get() == 2)
+                    source.abort();
+            }
+        };
     }
 
     /**
@@ -376,9 +443,7 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
      */
     @Override
     public int read() throws IOException {
-        if (cleaner.isCleaned()) {
-            throw new IOException("Stream closed");
-        }
+        in.checkReadable(cleaner.isCleaned());
         return in.read();
     }
 
@@ -395,9 +460,7 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
      */
     @Override
     public int read(final byte[] b) throws IOException {
-        if (cleaner.isCleaned()) {
-            throw new IOException("Stream closed");
-        }
+        in.checkReadable(cleaner.isCleaned());
         return in.read(b);
     }
 
@@ -418,9 +481,7 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
      */
     @Override
     public int read(final byte[] b, final int off, final int len) throws IOException {
-        if (cleaner.isCleaned()) {
-            throw new IOException("Stream closed");
-        }
+        in.checkReadable(cleaner.isCleaned());
         return in.read(b, off, len);
     }
 
@@ -440,6 +501,130 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
      * by the various input streams.
      */
     private abstract static class SourceInputStream extends InputStream {
+        volatile IOException exception;
+        private long failureOrder;
+        private volatile ObservedFailure retainedFailure;
+        private int producers;
+        private long expected = -1;
+        private long produced;
+        private boolean cancelled;
+
+        SourceInputStream() {
+            this(1);
+        }
+
+        SourceInputStream(final int producers) {
+            this.producers = producers;
+        }
+
+        final synchronized void recordFailure(final Throwable failure) {
+            final var error = failure instanceof final IOException io ? io : new IOException(failure);
+            if (exception == null) {
+                failureOrder = FAILURE_ORDER.incrementAndGet();
+                exception = error;
+            } else if (exception != error && exception.getSuppressed().length < 8)
+                exception.addSuppressed(error);
+            notifyAll();
+        }
+
+        ObservedFailure observedFailure() {
+            final var failure = exception;
+            return firstFailure(failure == null ? null : new ObservedFailure(failure, failureOrder), retainedFailure);
+        }
+
+        final synchronized void rememberFailure(final ObservedFailure failure) {
+            retainedFailure = firstFailure(retainedFailure, failure);
+            notifyAll();
+        }
+
+        final synchronized void expect(final long size) throws IOException {
+            expected = size;
+            if (size >= 0 && produced > size)
+                recordFailure(new IOException("Source supplied more than " + size + " expected bytes"));
+            if (exception != null)
+                throw exception;
+        }
+
+        final synchronized void produced(final int count) throws IOException {
+            if (count > Long.MAX_VALUE - produced)
+                throw new IOException("Source byte count overflow");
+            produced += count;
+            if (expected >= 0 && produced > expected)
+                throw new IOException("Source supplied more than " + expected + " expected bytes");
+        }
+
+        final synchronized void producerDone() {
+            producers--;
+            notifyAll();
+        }
+
+        final synchronized boolean cancel() {
+            if (cancelled)
+                return false;
+            if (producers == 0 && exception == null && !cancelled)
+                return false;
+            cancelled = true;
+            notifyAll();
+            return true;
+        }
+
+        final synchronized void awaitCompletion() throws IOException {
+            final var deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            InterruptedException interruption = null;
+            try {
+                while (producers != 0 && exception == null && !cancelled) {
+                    final var remaining = deadline - System.nanoTime();
+                    if (remaining <= 0) {
+                        recordFailure(new IOException("Timed out waiting for source completion"));
+                        break;
+                    }
+                    TimeUnit.NANOSECONDS.timedWait(this, remaining);
+                }
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                interruption = interrupted;
+            }
+            final var failure = observedFailure();
+            if (failure != null)
+                throw failure.error();
+            if (Thread.currentThread().isInterrupted()) {
+                final var interrupted = new InterruptedIOException("Interrupted waiting for source completion");
+                interrupted.initCause(interruption);
+                throw interrupted;
+            }
+            if (cancelled)
+                throw new IOException("Source transfer cancelled");
+            if (expected >= 0 && produced != expected)
+                throw new IOException("Source supplied " + produced + " bytes instead of " + expected);
+        }
+
+        final int checkedRead(final int count) throws IOException {
+            checkReadable(false);
+            if (count < 0)
+                awaitCompletion();
+            return count;
+        }
+
+        final void checkReadable(final boolean closed) throws IOException {
+            final var failure = observedFailure();
+            if (failure != null)
+                throw failure.error();
+            if (closed)
+                throw new IOException("Stream closed");
+        }
+
+        final int readPipe(final PipedInputStream pipe, final byte[] bytes, final int offset, final int length)
+                throws IOException {
+            try {
+                return checkedRead(bytes == null ? pipe.read() : pipe.read(bytes, offset, length));
+            } catch (final IOException failure) {
+                final var observed = observedFailure();
+                throw observed != null ? observed.error() : failure;
+            }
+        }
+
+        abstract void abort();
+
         /** The _source. */
         private String source;
 
@@ -527,9 +712,7 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public int available() throws IOException {
-            if (closed.get()) {
-                throw new IOException("Stream closed");
-            }
+            checkReadable(closed.get());
             return sourceIn.available();
         }
 
@@ -543,10 +726,13 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public int read() throws IOException {
-            if (closed.get()) {
-                throw new IOException("Stream closed");
+            checkReadable(closed.get());
+            try {
+                return validateEof(sourceIn.read());
+            } catch (final IOException failure) {
+                recordFailure(failure);
+                throw failure;
             }
-            return sourceIn.read();
         }
 
         /**
@@ -562,10 +748,13 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public int read(final byte[] b) throws IOException {
-            if (closed.get()) {
-                throw new IOException("Stream closed");
+            checkReadable(closed.get());
+            try {
+                return validateEof(sourceIn.read(b));
+            } catch (final IOException failure) {
+                recordFailure(failure);
+                throw failure;
             }
-            return sourceIn.read(b);
         }
 
         /**
@@ -585,10 +774,32 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public int read(final byte[] b, final int off, final int len) throws IOException {
-            if (closed.get()) {
-                throw new IOException("Stream closed");
+            checkReadable(closed.get());
+            try {
+                return validateEof(sourceIn.read(b, off, len));
+            } catch (final IOException failure) {
+                recordFailure(failure);
+                throw failure;
             }
-            return sourceIn.read(b, off, len);
+        }
+
+        private int validateEof(final int count) throws IOException {
+            if (count < 0)
+                callback.check();
+            return count;
+        }
+
+        @Override
+        void abort() {
+            if (cancel()) {
+                closed.set(true);
+                try {
+                    sourceIn.close();
+                } catch (final Throwable failure) {
+                    recordFailure(failure);
+                }
+                callback.cancel();
+            }
         }
 
         /**
@@ -599,23 +810,24 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public void close() throws IOException {
-            if (!closed.compareAndSet(false, true)) {
-                // This stream was already closed!
-                _log.debug("Already closed");
-                return;
-            }
-            try {
-                sourceIn.close();
-            } finally {
+            if (closed.compareAndSet(false, true)) {
                 try {
-                    callback.check();
-                } catch (final Throwable t) {
-                    final var e = new IOException("Could not get source from Host=" + host.getName() + " ("
-                            + host.getNickname() + ") : " + t.getMessage());
-                    e.initCause(t);
-                    throw e;
+                    try {
+                        sourceIn.close();
+                    } catch (final Throwable failure) {
+                        recordFailure(failure);
+                    }
+                    try {
+                        callback.check();
+                    } catch (final Throwable failure) {
+                        recordFailure(new IOException("Could not get source from Host=" + host.getName() + " ("
+                                + host.getNickname() + ") : " + failure.getMessage(), failure));
+                    }
+                } finally {
+                    producerDone();
                 }
             }
+            awaitCompletion();
         }
     }
 
@@ -624,11 +836,8 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
      * input stream class to read data in advance and populate a cache.
      */
     private static final class CachedInputStream extends SourceInputStream {
-        /** The exception. */
-        private IOException exception;
-
         /** The input. */
-        private final InputStream input;
+        private final SimpleInputStream input;
 
         /** The pipeOutput. */
         private final PipedOutputStream pipeOutput;
@@ -638,6 +847,7 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
 
         /** The closed. */
         private final AtomicBoolean closed = new AtomicBoolean(false);
+        private final CopyManager manager;
 
         /**
          * Instantiates a new cached input stream.
@@ -655,7 +865,17 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
             this.input = in;
             this.pipeInput = new PipedInputStream(bufferSize);
             this.pipeOutput = new PipedOutputStream(pipeInput);
-            new CopyManager().execute();
+            (this.manager = new CopyManager()).execute();
+        }
+
+        @Override
+        String getRemoteHostName() {
+            return input.getRemoteHostName();
+        }
+
+        @Override
+        ObservedFailure observedFailure() {
+            return firstFailure(super.observedFailure(), input.observedFailure());
         }
 
         /**
@@ -668,12 +888,7 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public int available() throws IOException {
-            if (exception != null) {
-                throw exception;
-            }
-            if (closed.get()) {
-                throw new IOException("Stream closed");
-            }
+            checkReadable(closed.get());
             return pipeInput.available();
         }
 
@@ -687,13 +902,8 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public int read() throws IOException {
-            if (exception != null) {
-                throw exception;
-            }
-            if (closed.get()) {
-                throw new IOException("Stream closed");
-            }
-            return pipeInput.read();
+            checkReadable(closed.get());
+            return readPipe(pipeInput, null, 0, 0);
         }
 
         /**
@@ -709,13 +919,8 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public int read(final byte[] b) throws IOException {
-            if (exception != null) {
-                throw exception;
-            }
-            if (closed.get()) {
-                throw new IOException("Stream closed");
-            }
-            return pipeInput.read(b);
+            checkReadable(closed.get());
+            return readPipe(pipeInput, b, 0, b.length);
         }
 
         /**
@@ -735,13 +940,8 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public int read(final byte[] b, final int off, final int len) throws IOException {
-            if (exception != null) {
-                throw exception;
-            }
-            if (closed.get()) {
-                throw new IOException("Stream closed");
-            }
-            return pipeInput.read(b, off, len);
+            checkReadable(closed.get());
+            return readPipe(pipeInput, b, off, len);
         }
 
         /**
@@ -752,20 +952,23 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public void close() throws IOException {
+            final var failure = observedFailure();
+            abort();
+            if (failure != null)
+                throw failure.error();
+        }
+
+        @Override
+        void abort() {
             if (!closed.compareAndSet(false, true)) {
-                // This stream was already closed!
-                _log.debug("Already closed");
                 return;
             }
-            if (exception != null) {
-                StreamPlugThread.closeQuietly(pipeInput);
-                StreamPlugThread.closeQuietly(pipeOutput);
-                throw exception;
-            }
-            try {
-                pipeInput.close();
-            } finally {
-                pipeOutput.close();
+            final var cancelling = cancel();
+            StreamPlugThread.closeQuietly(pipeInput);
+            StreamPlugThread.closeQuietly(pipeOutput);
+            if (cancelling) {
+                input.abort();
+                manager.interrupt();
             }
         }
 
@@ -781,17 +984,26 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
             public void configurableRun() {
                 var success = false;
                 try {
-                    StreamPlugThread.copy(pipeOutput, input, StreamPlugThread.DEFAULT_BUFF_SIZE);
-                    pipeOutput.close();
-                    input.close();
-                    success = true;
-                } catch (final Throwable t) {
-                    exception = t instanceof final IOException ioException ? ioException : new IOException(t);
-                } finally {
-                    if (!success) {
-                        StreamPlugThread.closeQuietly(pipeOutput);
-                        StreamPlugThread.closeQuietly(input);
+                    final var buffer = new byte[StreamPlugThread.DEFAULT_BUFF_SIZE];
+                    while (!closed.get()) {
+                        final var count = input.read(buffer);
+                        if (count < 0) {
+                            input.close();
+                            success = true;
+                            break;
+                        }
+                        if (count == 0)
+                            throw new IOException("Source stream made no progress");
+                        produced(count);
+                        pipeOutput.write(buffer, 0, count);
                     }
+                } catch (final Throwable t) {
+                    recordFailure(t);
+                } finally {
+                    if (!success)
+                        input.abort();
+                    producerDone();
+                    StreamPlugThread.closeQuietly(pipeOutput);
                 }
             }
         }
@@ -805,11 +1017,25 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
         /** The inputs. */
         private final ArrayBlockingQueue<SourceInputStream> inputs;
 
-        /** The exception. */
-        private IOException exception;
-
         /** The closed. */
         private final AtomicBoolean closed = new AtomicBoolean(false);
+        private final AtomicReference<SourceInputStream> activeInput = new AtomicReference<>();
+        private final java.util.Set<SourceInputStream> ownedInputs = ConcurrentHashMap.newKeySet();
+        private volatile SourceInputStream failedInput;
+
+        @FunctionalInterface
+        private interface SourceOpener {
+            SimpleInputStream open(String source, int index) throws Exception;
+        }
+
+        private final SourceOpener opener;
+
+        @FunctionalInterface
+        private interface SourceDeleter {
+            void delete(String source) throws Exception;
+        }
+
+        private final SourceDeleter deleter;
 
         /** The host. */
         private final Host host;
@@ -869,6 +1095,7 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         MultipleInputStream(final Host host, final List<String> fileNames, final long posn, final DataFile dataFile)
                 throws IOException {
+            super(2);
             final var options = HOST_ECTRANS.getECtransSetup(host.getData())
                     .getOptions(ECtransOptions.HOST_ECTRANS_MULTIPLE_INPUT_STREAM);
             this.retryCount = options.get("retryCount", 1);
@@ -883,12 +1110,30 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
             this.fileNames = fileNames;
             this.nickName = host.getNickname();
             this.total = fileNames.size();
-            (this.pool = new ConnectionsPool()).execute();
-            (this.manager = new TransferManager()).execute();
-            if (posn > 0) {
-                // We need to skip the first part of the file (could be improved for better
-                // performances)
-                pipeInput.skip(posn);
+            this.deleter = source -> MOVER.del(host, source);
+            this.opener = (source, index) -> {
+                final var pout = new PipedOutputStream();
+                final var pin = new PipedInputStream(pout, StreamPlugThread.DEFAULT_BUFF_SIZE);
+                try {
+                    return new SimpleInputStream(MOVER.get(pout, host, source, 0,
+                            index == fileNames.size() ? dataFile : null, dataFile.getRetrievalWeatherContext()), pin,
+                            host, source);
+                } catch (final Exception failure) {
+                    StreamPlugThread.closeQuietly(pin);
+                    StreamPlugThread.closeQuietly(pout);
+                    throw failure;
+                }
+            };
+            this.pool = new ConnectionsPool();
+            this.manager = new TransferManager();
+            try {
+                pool.execute();
+                manager.execute();
+                if (posn > 0 && skip(posn) != posn)
+                    throw new IOException("Could not skip " + posn + " source bytes");
+            } catch (final Throwable failure) {
+                abort();
+                throw failure instanceof final IOException io ? io : new IOException(failure);
             }
         }
 
@@ -929,18 +1174,11 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
                             // Now we try to create the simple input stream!
                             _log.info("Create stream for file {} {} on {}", index, source, nickName);
                             try {
-                                final var pout = new PipedOutputStream();
-                                final var pin = new PipedInputStream(pout, StreamPlugThread.DEFAULT_BUFF_SIZE);
-                                // If this is the last filename then we have to provide the dataFile to the
-                                // SimpleInputStream to allow the ECtransGet to provide a notification if
-                                // required!
-                                in = new SimpleInputStream(
-                                        MOVER.get(pout, host, source, 0, index == fileNames.size() ? dataFile : null,
-                                                dataFile.getRetrievalWeatherContext()),
-                                        pin, host, source);
+                                in = opener.open(source, index);
+                                ownedInputs.add(in);
                                 break;
                             } catch (final Throwable t) {
-                                if (retry++ >= retryCount) {
+                                if (closed.get() || retry++ >= retryCount) {
                                     // We have done all the retry requested
                                     // without success!
                                     _log.warn("Every retry failed");
@@ -948,11 +1186,7 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
                                 }
                                 // Let's wait for some time and then retry!
                                 _log.warn("Retry in {}", Format.formatDuration(retryFrequency), t);
-                                try {
-                                    Thread.sleep(retryFrequency);
-                                } catch (final InterruptedException e) {
-                                    // We just continue!
-                                }
+                                Thread.sleep(retryFrequency);
                             }
                         }
                         if (_log.isInfoEnabled())
@@ -961,7 +1195,27 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
                                     Format.formatDuration(start, System.currentTimeMillis()));
                         // Push it into the queue!
                         start = System.currentTimeMillis();
-                        inputs.put(useCache ? new CachedInputStream(in, cacheSize) : in);
+                        SourceInputStream queued = in;
+                        try {
+                            if (useCache) {
+                                queued = new CachedInputStream(in, cacheSize);
+                                ownedInputs.add(queued);
+                                ownedInputs.remove(in);
+                            }
+                            inputs.put(queued);
+                            if (closed.get() && inputs.remove(queued)) {
+                                rememberFailure(queued.observedFailure());
+                                queued.abort();
+                                rememberFailure(queued.observedFailure());
+                                ownedInputs.remove(queued);
+                            }
+                        } catch (final Throwable failure) {
+                            rememberFailure(queued.observedFailure());
+                            queued.abort();
+                            rememberFailure(queued.observedFailure());
+                            ownedInputs.remove(queued);
+                            throw failure;
+                        }
                         if (_log.isDebugEnabled())
                             _log.debug("Queued (wait: {}, size: {})",
                                     Format.formatDuration(start, System.currentTimeMillis()), inputs.size());
@@ -970,20 +1224,10 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
                     success = true;
                 } catch (final Throwable t) {
                     _log.warn("Could not create all input streams using {}", nickName, t);
-                    if (exception == null) {
-                        // No previous exception was thrown in the other Thread
-                        // so we have to set the exception!
-                        exception = t instanceof final IOException ioException ? ioException : new IOException(t);
-                        // To be sure the other Thread which is waiting for the
-                        // data on the input stream will be notified of the
-                        // error!
-                        manager.interrupt();
-                    } else {
-                        // There was already an exception thrown in the
-                        // TransferManager Thread!
-                        _log.debug("Exception ignored (use original exception)");
-                    }
+                    recordFailure(t);
+                    abort();
                 } finally {
+                    producerDone();
                     if (success) {
                         _log.info("{} input stream(s) created using {}", index, nickName);
                     } else {
@@ -1009,6 +1253,7 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
                 var length = 0L;
                 try {
                     final var start = System.currentTimeMillis();
+                    final var buffer = new byte[StreamPlugThread.DEFAULT_BUFF_SIZE];
                     // Let's go through each input stream to retrieve the full
                     // content of the target file!
                     for (var index = 1; index <= total; index += 1) {
@@ -1026,82 +1271,90 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
                         // Let's take a new stream from the queue!
                         final var taketime = System.currentTimeMillis();
                         final var in = inputs.take();
+                        activeInput.set(in);
+                        if (closed.get()) {
+                            rememberFailure(in.observedFailure());
+                            in.abort();
+                            rememberFailure(in.observedFailure());
+                            ownedInputs.remove(in);
+                            return;
+                        }
                         if (_log.isInfoEnabled())
                             _log.info("Retrieve file {} {} from {} (wait: {})", index, in.getSource(), nickName,
                                     Format.formatDuration(taketime, System.currentTimeMillis()));
                         var completed = false;
                         try {
                             // Now we read all the data from this file!
-                            length += StreamPlugThread.copy(pipeOutput, in, StreamPlugThread.DEFAULT_BUFF_SIZE);
+                            int read;
+                            while ((read = in.read(buffer)) >= 0) {
+                                if (read == 0)
+                                    throw new IOException("Source stream made no progress");
+                                produced(read);
+                                pipeOutput.write(buffer, 0, read);
+                                length += read;
+                            }
                             in.close();
                             completed = true;
                             count++;
                         } finally {
                             if (!completed) {
+                                failedInput = in;
+                                rememberFailure(in.observedFailure());
                                 // Either the copy or the close have failed, but
                                 // by using the quiet close we make sure that we
                                 // keep the initial exception!
-                                StreamPlugThread.closeQuietly(in);
+                                in.abort();
+                                rememberFailure(in.observedFailure());
                             }
+                            activeInput.compareAndSet(in, null);
+                            ownedInputs.remove(in);
                         }
                         if (_log.isInfoEnabled())
                             _log.info("File {} {} retrieved from {} in {}", index, in.getSource(), nickName,
                                     Format.formatDuration(start, System.currentTimeMillis()));
                     }
-                    // Make sure the read will not wait unnecessarily!
-                    pipeOutput.close();
+                    // Release readers before best-effort deletion; full-object consumers still await producerDone.
+                    StreamPlugThread.closeQuietly(pipeOutput);
                     success = true;
                     if (dataFile.getDeleteOriginal()) {
-                        // We are requested to delete all the source files!
                         for (final String source : fileNames) {
+                            if (closed.get())
+                                break;
                             try {
-                                MOVER.del(host, source);
-                            } catch (final Throwable t) {
-                                // We don't want to fail the all process if the
-                                // deletion fail!
-                                _log.warn("Could not delete file {} from {}", source, nickName, t);
+                                deleter.delete(source);
+                            } catch (final Throwable failure) {
+                                if (failure instanceof InterruptedException)
+                                    Thread.currentThread().interrupt();
+                                _log.warn("Could not delete file {} from {}", source, nickName, failure);
                             }
                         }
                     }
                 } catch (final Throwable t) {
                     _log.warn("Could not read all files using {}", nickName, t);
-                    if (exception == null) {
-                        // This exception was thrown in this Thread so we have
-                        // to set the exception!
-                        exception = t instanceof final IOException ioException ? ioException : new IOException(t);
-                        // To be sure the other Thread which is waiting to add
-                        // more input streams will be notified of the error!
-                        pool.interrupt();
-                    } else {
-                        // There was already an exception thrown in the
-                        // ConnectionsPool Thread!
-                        _log.debug("Exception ignored (use original exception)");
-                    }
+                    recordFailure(t);
                 } finally {
                     if (success) {
                         _log.info("{} file(s) retrieved from {} ({} bytes)", total, nickName, length);
                     } else {
                         _log.warn("Only {}/{} file(s) retrieved from {} ({} bytes)", count, total, nickName, length);
-                        if (closed.compareAndSet(false, true)) {
-                            // Force the Thread using this input stream to fail!
-                            StreamPlugThread.closeQuietly(pipeOutput);
-                            StreamPlugThread.closeQuietly(pipeInput);
-                        } else {
-                            _log.debug("Already closed");
-                        }
-                        // We have to make sure there are no input streams
-                        // left open in the queue?
-                        SourceInputStream in;
-                        var index = 0;
-                        while ((in = inputs.poll()) != null) {
-                            StreamPlugThread.closeQuietly(in);
-                            index++;
-                        }
-                        // How many streams did we close?
-                        _log.debug("Closed {} stream(s)", index);
+                        abort();
                     }
+                    producerDone();
+                    StreamPlugThread.closeQuietly(pipeOutput);
                 }
             }
+        }
+
+        @Override
+        ObservedFailure observedFailure() {
+            var failure = super.observedFailure();
+            for (final var owned : ownedInputs)
+                failure = firstFailure(failure, owned.observedFailure());
+            final var active = activeInput.get();
+            if (active != null)
+                failure = firstFailure(failure, active.observedFailure());
+            final var failed = failedInput;
+            return failed == null ? failure : firstFailure(failure, failed.observedFailure());
         }
 
         /**
@@ -1114,12 +1367,7 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public int available() throws IOException {
-            if (exception != null) {
-                throw exception;
-            }
-            if (closed.get()) {
-                throw new IOException("Stream closed");
-            }
+            checkReadable(closed.get());
             return pipeInput.available();
         }
 
@@ -1133,13 +1381,8 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public int read() throws IOException {
-            if (exception != null) {
-                throw exception;
-            }
-            if (closed.get()) {
-                throw new IOException("Stream closed");
-            }
-            return pipeInput.read();
+            checkReadable(closed.get());
+            return readPipe(pipeInput, null, 0, 0);
         }
 
         /**
@@ -1155,13 +1398,8 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public int read(final byte[] b) throws IOException {
-            if (exception != null) {
-                throw exception;
-            }
-            if (closed.get()) {
-                throw new IOException("Stream closed");
-            }
-            return pipeInput.read(b);
+            checkReadable(closed.get());
+            return readPipe(pipeInput, b, 0, b.length);
         }
 
         /**
@@ -1181,13 +1419,8 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public int read(final byte[] b, final int off, final int len) throws IOException {
-            if (exception != null) {
-                throw exception;
-            }
-            if (closed.get()) {
-                throw new IOException("Stream closed");
-            }
-            return pipeInput.read(b, off, len);
+            checkReadable(closed.get());
+            return readPipe(pipeInput, b, off, len);
         }
 
         /**
@@ -1198,20 +1431,35 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
          */
         @Override
         public void close() throws IOException {
+            final var failure = observedFailure();
+            abort();
+            if (failure != null)
+                throw failure.error();
+        }
+
+        @Override
+        void abort() {
             if (!closed.compareAndSet(false, true)) {
-                // This stream was already closed!
-                _log.debug("Already closed");
                 return;
             }
-            if (exception != null) {
-                StreamPlugThread.closeQuietly(pipeOutput);
-                StreamPlugThread.closeQuietly(pipeInput);
-                throw exception;
-            }
-            try {
-                pipeOutput.close();
-            } finally {
-                pipeInput.close();
+            final var cancelling = cancel();
+            StreamPlugThread.closeQuietly(pipeOutput);
+            StreamPlugThread.closeQuietly(pipeInput);
+            if (cancelling) {
+                pool.interrupt();
+                manager.interrupt();
+                for (final var owned : ownedInputs) {
+                    rememberFailure(owned.observedFailure());
+                    owned.abort();
+                    rememberFailure(owned.observedFailure());
+                }
+                SourceInputStream queued;
+                while ((queued = inputs.poll()) != null) {
+                    rememberFailure(queued.observedFailure());
+                    queued.abort();
+                    rememberFailure(queued.observedFailure());
+                    ownedInputs.remove(queued);
+                }
             }
         }
     }

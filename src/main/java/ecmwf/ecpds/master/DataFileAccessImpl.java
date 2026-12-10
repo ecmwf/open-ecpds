@@ -616,39 +616,9 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
             throw new MasterException("Offset not supported");
         }
         final var destination = getDestination(destinationName);
-        final var tokenizer = new StringTokenizer(target, "/");
-        final var timeFile = System.currentTimeMillis();
-        long timeBase = -1;
-        if (destination.getGroupByDate()) {
-            // The files are grouped in directories named by date!
-            if (tokenizer.countTokens() == 1) {
-                // We are in the root directory of the Destination so we take
-                // the current date!
-                target = tokenizer.nextToken();
-                timeBase = timeFile;
-            } else if (tokenizer.countTokens() == 2) {
-                // We are in a date directory so let's scan the date from
-                // the directory name!
-                final var date = tokenizer.nextToken();
-                target = tokenizer.nextToken();
-                timeBase = DestinationOption.parseDate(destination, date);
-            } else {
-                // Where are we :-)
-                throw new MasterException("Permission denied");
-            }
-        } else {
-            // The files are grouped by names and sub-directories as defined in
-            // the path of the source!
-            timeBase = timeFile;
-        }
-        if (timeBase == -1) {
-            throw new MasterException("Invalid date specified");
-        }
-        if (_log.isDebugEnabled()) {
-            _log.debug("Time: {}", DestinationOption.formatDate(destination, timeBase));
-        }
         final var ticket = master.getTicketRepository()
-                .add(new MoverAccessTicket(caller, destination, target, timeFile, timeBase));
+                .add(UploadTicketFactory.create(caller, destination, target, offset, System.currentTimeMillis(),
+                        (name, period) -> MasterServer._sumDestinationBytes(name, true, period)));
         final var socketConfig = new SocketConfig("ECpdsPlugin");
         final var proxy = new ProxySocket(ticket.getId(), socketConfig.getPublicAddress(), socketConfig.getPort(),
                 true);
@@ -656,20 +626,31 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
         proxy.addObject(MoverAccessTicket.class.getName(), Boolean.TRUE);
         setup.getOptionalByteSize(DESTINATION_INCOMING_MAX_BYTES_PER_SEC_FOR_OUTPUT)
                 .ifPresent(maxBytesPerSec -> proxy.setMaxBytesPerSec(maxBytesPerSec.size()));
-        // Check destination upload quota
-        final var maxUploadBytes = setup.getByteSize(DESTINATION_INCOMING_MAX_UPLOAD_BYTES).size();
-        final var uploadPeriod = setup.getOptionalDuration(DESTINATION_INCOMING_UPLOAD_PERIOD);
-        final var uploadPeriodMs = uploadPeriod.map(Duration::toMillis).orElse(0L);
-        if (maxUploadBytes > 0 && uploadPeriodMs > 0) {
-            final var used = MasterServer._sumDestinationBytes(destinationName, true, uploadPeriodMs);
-            if (used >= maxUploadBytes) {
-                throw new MasterException("Upload quota exceeded for destination " + destinationName + " ("
-                        + ByteSize.of(used).toApproximateSize() + " of "
-                        + ByteSize.of(maxUploadBytes).toApproximateSize() + " in the last "
-                        + Format.formatDuration(uploadPeriodMs) + ")");
-            }
-        }
         return monitor.done(proxy);
+    }
+
+    @Override
+    public DirectUploadPreflight preflightRestUpload(final String destinationName, final String target,
+            final long offset) throws MasterException, IOException {
+        if (!hasStrictMutualTlsTransport()) {
+            throw new IOException("REST direct upload requires mutual TLS callbacks");
+        }
+        return UploadTicketFactory.normalize(getDestination(destinationName), target, offset,
+                System.currentTimeMillis(), (name, period) -> MasterServer._sumDestinationBytes(name, true, period));
+    }
+
+    @Override
+    public void recordRestUploadCompletion(final String user, final String destination, final long bytes,
+            final long startTime, final long duration) throws IOException {
+        if (!hasStrictMutualTlsTransport()) {
+            throw new IOException("REST direct upload accounting requires mutual TLS callbacks");
+        }
+        if (user == null || user.isBlank() || destination == null || destination.isBlank() || bytes < 0
+                || startTime <= 0 || duration < 0) {
+            throw new IOException("Invalid REST direct upload accounting");
+        }
+        recordPortalTraffic(user, true, bytes, startTime, duration);
+        MasterServer.recordDestinationBytes(destination, true, bytes);
     }
 
     /**
@@ -1529,23 +1510,8 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
                         }
                     }
                     if (success || !event.getUpload() && event.getSent() > 0) {
-                        final var minuteKey = event.getUserName() + "|"
-                                + new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm")
-                                        .format(new java.util.Date(event.getStartTime()));
-                        final var entry = PORTAL_TRAFFIC_BUFFER.computeIfAbsent(minuteKey, _ -> {
-                            final var pt = new PortalTraffic();
-                            pt.setUser(event.getUserName());
-                            final var truncated = (event.getStartTime() / 60000L) * 60000L;
-                            pt.setTime(new Timestamp(truncated));
-                            return pt;
-                        });
-                        if (event.getUpload()) {
-                            entry.accumulate(0, 0, event.getSent(), 0, event.getDuration(), 0);
-                            MasterServer.recordPortalBytes(event.getUserName(), true, event.getSent());
-                        } else {
-                            entry.accumulate(0, 0, 0, event.getSent(), 0, event.getDuration());
-                            MasterServer.recordPortalBytes(event.getUserName(), false, event.getSent());
-                        }
+                        recordPortalTraffic(event.getUserName(), event.getUpload(), event.getSent(),
+                                event.getStartTime(), event.getDuration());
                         final var recordedDestinations = new java.util.HashSet<String>();
                         for (final DataTransfer transfer : transfers) {
                             final var destinationName = transfer.getDestinationName();
@@ -1559,6 +1525,24 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
             }
         }
         monitor.done();
+    }
+
+    private static void recordPortalTraffic(final String user, final boolean upload, final long bytes,
+            final long startTime, final long duration) {
+        final var minuteKey = user + "|"
+                + new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm").format(new java.util.Date(startTime));
+        final var entry = PORTAL_TRAFFIC_BUFFER.computeIfAbsent(minuteKey, _ -> {
+            final var pt = new PortalTraffic();
+            pt.setUser(user);
+            pt.setTime(new Timestamp((startTime / 60000L) * 60000L));
+            return pt;
+        });
+        if (upload) {
+            entry.accumulate(0, 0, bytes, 0, duration, 0);
+        } else {
+            entry.accumulate(0, 0, 0, bytes, 0, duration);
+        }
+        MasterServer.recordPortalBytes(user, upload, bytes);
     }
 
     static void recordPortalAccessDenial(final String userId) {

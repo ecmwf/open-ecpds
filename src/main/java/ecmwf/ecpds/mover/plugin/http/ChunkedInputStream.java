@@ -19,6 +19,7 @@ package ecmwf.ecpds.mover.plugin.http;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Objects;
 
 import com.google.common.io.ByteStreams;
 
@@ -37,6 +38,13 @@ final class ChunkedInputStream extends FilterInputStream {
     /** The current length. */
     private int currentLength;
 
+    /** Whether the terminal chunk and its terminating blank line were received. */
+    private boolean complete;
+
+    private final long expectedLength;
+
+    private long decodedLength;
+
     /** The current signature. */
     @SuppressWarnings("unused")
     private String currentSignature;
@@ -48,7 +56,12 @@ final class ChunkedInputStream extends FilterInputStream {
      *            the is
      */
     ChunkedInputStream(final InputStream is) {
+        this(is, -1);
+    }
+
+    ChunkedInputStream(final InputStream is, final long expectedLength) {
         super(is);
+        this.expectedLength = expectedLength;
     }
 
     /**
@@ -58,13 +71,23 @@ final class ChunkedInputStream extends FilterInputStream {
      */
     @Override
     public int read() throws IOException {
+        if (complete) {
+            return -1;
+        }
         while (currentIndex == currentLength) {
             final var line = readLine(in);
             if ("".equals(line)) {
-                return -1;
+                throw new IOException("Missing AWS terminal chunk");
             }
             final var parts = line.split(";", 2);
-            currentLength = Integer.parseInt(parts[0].trim(), 16);
+            try {
+                currentLength = Integer.parseInt(parts[0].trim(), 16);
+            } catch (final NumberFormatException e) {
+                throw new IOException("Invalid AWS chunk length", e);
+            }
+            if (currentLength < 0) {
+                throw new IOException("Invalid AWS chunk length");
+            }
             // Signed format: "{hex};chunk-signature={sig}" — parts[1] has the signature.
             // Unsigned format: "{hex}" — no semicolon, parts.length == 1.
             currentSignature = parts.length > 1 ? parts[1] : null;
@@ -79,12 +102,25 @@ final class ChunkedInputStream extends FilterInputStream {
                     // discard trailer header line (checksum etc.) — not verified here
                     currentSignature = trailer;
                 }
+                if (in.read() != -1) {
+                    throw new IOException("Unexpected data after AWS terminal chunk");
+                }
+                if (expectedLength >= 0 && decodedLength != expectedLength) {
+                    throw new IOException("AWS decoded content length does not match");
+                }
+                complete = true;
                 return -1;
             }
             ByteStreams.readFully(in, chunk);
             // TODO: check currentSignature for signed payloads
-            readLine(in); // consume trailing \r\n after chunk data
+            if (!readLine(in).isEmpty()) {
+                throw new IOException("Invalid AWS chunk terminator");
+            }
         }
+        if (decodedLength == Long.MAX_VALUE || (expectedLength >= 0 && decodedLength >= expectedLength)) {
+            throw new IOException("AWS decoded content length exceeded");
+        }
+        decodedLength++;
         return chunk[currentIndex++] & 0xFF;
     }
 
@@ -95,6 +131,10 @@ final class ChunkedInputStream extends FilterInputStream {
      */
     @Override
     public int read(final byte[] b, final int off, final int len) throws IOException {
+        Objects.checkFromIndexSize(off, len, b.length);
+        if (len == 0) {
+            return 0;
+        }
         int i;
         for (i = 0; i < len; ++i) {
             final var ch = read();
@@ -115,7 +155,7 @@ final class ChunkedInputStream extends FilterInputStream {
      * @param is
      *            the is
      *
-     * @return line without the newline or empty String if InputStream is empty
+     * @return line without the newline
      *
      * @throws IOException
      *             Signals that an I/O exception has occurred.
@@ -133,10 +173,7 @@ final class ChunkedInputStream extends FilterInputStream {
                 }
             }
             if (ch == -1) {
-                if (builder.length() > 0) {
-                    throw new IOException("unexpected end of stream");
-                }
-                break;
+                throw new IOException("unexpected end of stream");
             }
             builder.append((char) ch);
         }

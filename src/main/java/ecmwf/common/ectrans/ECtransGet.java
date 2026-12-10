@@ -194,6 +194,7 @@ public final class ECtransGet extends ECtransAction {
                 out = new InterruptibleOutputStream(out);
             }
             InputStream in = null;
+            InputStream checkedInput = null;
             final var initialFilter = setup.getString(HOST_ECTRANS_INITIAL_INPUT_FILTER); // to hide?
             final var filter = setup.getString(HOST_ECTRANS_FILTER_INPUT_STREAM); // to hide?
             final var filters = initialFilter + "," + filter;
@@ -205,6 +206,7 @@ public final class ECtransGet extends ECtransAction {
             out = StreamManagerImp.getBuffered(monitor,
                     bufferedOutputSize != null ? (int) bufferedOutputSize.size() : 0);
             String message = null;
+            IOException sourceFailure = null;
             var success = false;
             var done = false;
             try {
@@ -216,32 +218,32 @@ public final class ECtransGet extends ECtransAction {
                                         getECtransCallback()::transferredBytes)
                                 : out, source, posn);
                     } catch (final Throwable t) {
-                        _log.warn("Optimized get failed, falling back to standard get", t);
-                        message = t.getMessage();
-                        done = true;
+                        _log.warn("Optimized get failed", t);
+                        throw t instanceof final IOException io ? io : new IOException("Optimized get failed", t);
                     }
                 }
                 if (!done) {
                     _log.debug("Performing standard get (getting input stream from transfer module)");
-                    in = module.get(source, posn);
+                    in = checkedInput = StreamPlugThread.checkedInput(module.get(source, posn));
                     if (getECtransCallback().isByteAccountingEnabled()) {
                         in = ecmwf.common.technical.AccountingStreams.input(in, getECtransCallback()::transferredBytes);
                     }
                     final var bufferedSize = setup.getByteSize(HOST_ECTRANS_BUFF_INPUT_SIZE);
                     in = StreamManagerImp.getFilters(in, filter, bufferedSize != null ? (int) bufferedSize.size() : 0);
-                    final var plug = new StreamPlugThread(in, out);
-                    plug.setBuffSize((int) setup.getByteSize(HOST_ECTRANS_PLUG_BUFF_SIZE).size());
-                    plug.setFlush(setup.getBoolean(HOST_ECTRANS_PLUG_DO_FLUSH));
-                    plug.setReadFully(setup.getBoolean(HOST_ECTRANS_PLUG_READ_FULLY));
-                    plug.configurableRun();
-                    message = plug.getMessage();
-                    plug.close();
+                    StreamPlugThread.copyChecked(in, out, (int) setup.getByteSize(HOST_ECTRANS_PLUG_BUFF_SIZE).size(),
+                            setup.getBoolean(HOST_ECTRANS_PLUG_DO_FLUSH),
+                            setup.getBoolean(HOST_ECTRANS_PLUG_READ_FULLY),
+                            ecmwf.common.technical.Cnf.at("ECtransGet", "readRetryTimeout", 30_000));
                     in.close();
+                    StreamPlugThread.checkInputFailure(checkedInput);
                 }
-                if (message == null) {
-                    out.close();
-                    success = true;
-                }
+                out.close();
+                success = true;
+            } catch (final Exception failure) {
+                sourceFailure = failure instanceof final IOException io ? io : new IOException(failure);
+                final var failureMessage = Format.getMessage(failure);
+                message = isNotEmpty(failureMessage) ? StreamPlugThread.getExceptionMessage(failureMessage)
+                        : failure.toString();
             } finally {
                 if (!success) {
                     StreamPlugThread.closeQuietly(in);
@@ -270,7 +272,7 @@ public final class ECtransGet extends ECtransAction {
                         message = eMessage + " -> " + message;
                     }
                 }
-                throw new IOException(message);
+                throw new IOException(message, sourceFailure);
             }
             _log.info(infoOrWarnMessage);
             // We had no error on this side, let's check if it also looked good from the

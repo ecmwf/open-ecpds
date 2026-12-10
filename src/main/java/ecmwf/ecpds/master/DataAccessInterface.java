@@ -189,6 +189,19 @@ public interface DataAccessInterface extends Remote {
     ProxySocket getProxySocketOutput(String caller, String destinationNameOrType, String target, long offset, int umask)
             throws MasterException, IOException;
 
+    default DirectUploadPreflight preflightRestUpload(final String destination, final String target, final long offset)
+            throws MasterException, IOException {
+        throw new IOException("REST direct upload not supported");
+    }
+
+    /**
+     * Best-effort accounting after confirmed completion; the mutually authenticated Mover supplies the session user.
+     */
+    default void recordRestUploadCompletion(final String user, final String destination, final long bytes,
+            final long startTime, final long duration) throws MasterException, IOException {
+        throw new IOException("REST direct upload accounting not supported");
+    }
+
     /**
      * Delete.
      *

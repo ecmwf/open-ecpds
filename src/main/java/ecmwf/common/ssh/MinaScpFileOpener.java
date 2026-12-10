@@ -311,6 +311,8 @@ public final class MinaScpFileOpener implements ScpFileOpener {
             final Set<PosixFilePermission> permissions, final OpenOption... options) throws IOException {
         try {
             final var user = userSession(session);
+            // MINA closes the target stream and sends its reply before reading the
+            // sender's final SCP status. Retain the relay until that ordering is fixed.
             final var proxy = user.getProxySocketOutput(backendPath(session, file), 0, 0640);
             final var transfer = new Transfer(session, proxy, true, size);
             return new FilterOutputStream(transfer.output()) {

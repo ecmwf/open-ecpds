@@ -30,6 +30,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -39,18 +40,22 @@ import java.nio.channels.FileChannel;
 import java.nio.channels.ReadableByteChannel;
 import java.nio.channels.WritableByteChannel;
 import java.nio.file.DirectoryNotEmptyException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
-import ecmwf.common.security.RandomString;
 import ecmwf.common.text.Format;
 
 /**
@@ -59,6 +64,8 @@ import ecmwf.common.text.Format;
 public final class RegularFile extends GenericFile {
     /** The Constant _log. */
     private static final Logger _log = LogManager.getLogger(RegularFile.class);
+
+    private static final SecureRandom STAGING_RANDOM = new SecureRandom();
 
     /** The Constant FD_SYNC. */
     private static final boolean FD_SYNC = Cnf.at("IO", "fdSync", true);
@@ -660,8 +667,9 @@ public final class RegularFile extends GenericFile {
                 final var outChannel = Channels.newChannel(out)) {
             var position = offset;
             final var start = System.currentTimeMillis();
-            while (position < count) {
+            while (position - offset < count) {
                 buffer.clear(); // Prepare buffer for writing
+                buffer.limit((int) Math.min(buffer.capacity(), count - (position - offset)));
                 final var bytesRead = inChannel.read(buffer, position);
                 if (bytesRead == -1)
                     break; // End of file
@@ -697,8 +705,136 @@ public final class RegularFile extends GenericFile {
      */
     @Override
     public long receiveFile(final InputStream in, final long expectedBytesCount) throws IOException {
-        return BYTE_BUFFER_USE ? receiveFileWithByteBuffer(in, expectedBytesCount)
-                : receiveFileStandard(in, expectedBytesCount);
+        return receiveFile(in, expectedBytesCount, null);
+    }
+
+    @Override
+    public long receiveFile(final InputStream in, final long expectedBytesCount, final ReceiveCompletion completion)
+            throws IOException {
+        final var source = new ReceiveSource(in, completion);
+        try {
+            return BYTE_BUFFER_USE ? receiveFileWithByteBuffer(source, expectedBytesCount)
+                    : receiveFileStandard(source, expectedBytesCount);
+        } finally {
+            source.abort();
+        }
+    }
+
+    private static final class ReceiveSource extends FilterInputStream {
+        private static final ClassValue<Boolean> DEFAULT_BULK_READ = new ClassValue<>() {
+            @Override
+            protected Boolean computeValue(final Class<?> type) {
+                try {
+                    return type.getMethod("read", byte[].class, int.class, int.class)
+                            .getDeclaringClass() == InputStream.class;
+                } catch (final NoSuchMethodException impossible) {
+                    throw new AssertionError(impossible);
+                }
+            }
+        };
+
+        private final ReceiveCompletion completion;
+        private final boolean scalarReads;
+        private boolean completed;
+
+        ReceiveSource(final InputStream input, final ReceiveCompletion completion) {
+            super(input);
+            this.completion = completion;
+            this.scalarReads = DEFAULT_BULK_READ.get(input.getClass());
+        }
+
+        void complete() throws IOException {
+            try {
+                if (completion != null)
+                    completion.complete();
+                completed = true;
+            } catch (final IOException e) {
+                throw e instanceof SourceStreamException source ? source : new SourceStreamException(e);
+            }
+        }
+
+        void abort() {
+            if (!completed && completion != null)
+                completion.abort();
+        }
+
+        @Override
+        public int read() throws IOException {
+            try {
+                return in.read();
+            } catch (final IOException e) {
+                throw e instanceof SourceStreamException source ? source : new SourceStreamException(e);
+            }
+        }
+
+        @Override
+        public int read(final byte[] bytes, final int offset, final int length) throws IOException {
+            try {
+                final int count;
+                if (scalarReads) {
+                    // InputStream's default bulk read suppresses an IOException after its first byte.
+                    java.util.Objects.checkFromIndexSize(offset, length, bytes.length);
+                    var received = 0;
+                    while (received < length) {
+                        final var next = in.read();
+                        if (next < 0)
+                            break;
+                        bytes[offset + received++] = (byte) next;
+                    }
+                    count = received == 0 && length > 0 ? -1 : received;
+                } else {
+                    count = in.read(bytes, offset, length);
+                }
+                if (length > 0 && count == 0)
+                    throw new IOException("Source stream made no progress");
+                return count;
+            } catch (final IOException e) {
+                throw e instanceof SourceStreamException source ? source : new SourceStreamException(e);
+            }
+        }
+
+        @Override
+        public int available() throws IOException {
+            try {
+                return in.available();
+            } catch (final IOException e) {
+                throw e instanceof SourceStreamException source ? source : new SourceStreamException(e);
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            try {
+                if (!completed)
+                    abort();
+                super.close();
+            } catch (final IOException e) {
+                throw e instanceof SourceStreamException source ? source : new SourceStreamException(e);
+            }
+        }
+    }
+
+    private static long receiveBytes(final ReadableByteChannel input, final WritableByteChannel output, final long size,
+            final ByteBuffer buffer) throws IOException {
+        final long limit = size < 0 ? Long.MAX_VALUE : size;
+        long count = 0;
+        while (count < limit) {
+            buffer.clear();
+            buffer.limit((int) Math.min(buffer.capacity(), limit - count));
+            final int read = input.read(buffer);
+            if (read < 0)
+                break;
+            if (read == 0)
+                throw new SourceStreamException(new IOException("Source stream made no progress"));
+            buffer.flip();
+            while (buffer.hasRemaining()) {
+                final int written = output.write(buffer);
+                if (written == 0)
+                    throw new IOException("Destination stream made no progress");
+                count += written;
+            }
+        }
+        return count;
     }
 
     /**
@@ -714,13 +850,12 @@ public final class RegularFile extends GenericFile {
      * @throws IOException
      *             Signals that an I/O exception has occurred.
      */
-    private long receiveFileStandard(final InputStream in, final long expectedBytesCount) throws IOException {
+    private long receiveFileStandard(final ReceiveSource in, final long expectedBytesCount) throws IOException {
         var closeCompleted = false;
         var fileAvailable = false;
         var synchronised = false;
         ReadableByteChannel inChannel = null;
         FileChannel outChannel = null;
-        FileOutputStream outFile = null;
         File tmpFile = null;
         try {
             inChannel = Channels.newChannel(in);
@@ -728,56 +863,31 @@ public final class RegularFile extends GenericFile {
             if ((parent != null && !parent.exists() && !parent.mkdirs()) && !parent.exists()) {
                 throw new IOException("Couldn't mkdirs: " + parent.getAbsolutePath());
             }
-            final var suffix = "." + new RandomString(3).next();
-            tmpFile = new File(parent, underlyingFile.getName() + suffix);
+            final var stage = createReceiveStage(parent, underlyingFile.getName(), true);
+            tmpFile = stage.file();
+            outChannel = stage.channel();
             if (expectedBytesCount >= 0) {
                 _log.info("Waiting for {} byte(s) for file {}", expectedBytesCount, tmpFile.getAbsolutePath());
             } else {
                 _log.info("Waiting byte(s) for file {}", tmpFile.getAbsolutePath());
             }
-            deleteIfExists(tmpFile);
-            for (var i = 0; i < 3; i++) {
-                try {
-                    outFile = new FileOutputStream(tmpFile);
-                    outChannel = outFile.getChannel();
-                    if (CHANNEL_FORCE) {
-                        outChannel.force(CHANNEL_FORCE_METADATA);
-                        synchronised = true;
-                    }
-                    break;
-                } catch (final FileNotFoundException e1) {
-                    StreamPlugThread.closeQuietly(outFile);
-                    StreamPlugThread.closeQuietly(outChannel);
-                    if (i == 2) {
-                        _log.warn("Could not create file", e1);
-                    } else {
-                        try {
-                            Thread.sleep(1000);
-                        } catch (final InterruptedException e2) {
-                            Thread.currentThread().interrupt();
-                        }
-                    }
-                }
-            }
-            if (outChannel == null) {
-                throw new IOException("Could not create file (no space left on device?)");
+            if (CHANNEL_FORCE) {
+                outChannel.force(CHANNEL_FORCE_METADATA);
+                synchronised = true;
             }
             final var start = System.currentTimeMillis();
-            final var receivedBytesCount = outChannel.transferFrom(inChannel, 0,
-                    expectedBytesCount >= 0 ? expectedBytesCount : Long.MAX_VALUE);
+            // transferFrom can suppress either read or write errors after partial progress.
+            final var receivedBytesCount = receiveBytes(inChannel, outChannel, expectedBytesCount,
+                    ByteBuffer.allocate(64 * 1024));
             if (_log.isInfoEnabled())
                 _log.debug("Transfer duration: {}", Format.formatDuration(start, System.currentTimeMillis()));
             final var fdstart = System.currentTimeMillis();
-            if (!synchronised && outFile != null && FD_SYNC) {
-                outFile.getFD().sync();
+            if (!synchronised && FD_SYNC) {
+                outChannel.force(true);
                 if (_log.isInfoEnabled())
                     _log.debug("Sync: {}", Format.formatDuration(fdstart, System.currentTimeMillis()));
             }
             outChannel.close();
-            inChannel.close();
-            if (outFile != null)
-                outFile.close();
-            closeCompleted = true;
             final var duration = System.currentTimeMillis() - start;
             if (_log.isInfoEnabled())
                 _log.info("File {} downloaded: {}", underlyingFile, Format.formatRate(receivedBytesCount, duration));
@@ -790,11 +900,10 @@ public final class RegularFile extends GenericFile {
                 throw new UnexpectedFileSize("Unexpected file size: " + length + " byte(s) (instead of "
                         + expectedBytesCount + " expected byte(s))");
             } else {
-                deleteIfExists(underlyingFile);
-                if (!tmpFile.renameTo(underlyingFile)) {
-                    throw new IOException("Rename operation unsuccessful for " + tmpFile.getAbsolutePath() + " ("
-                            + underlyingFile.getAbsolutePath() + ")");
-                }
+                in.complete();
+                inChannel.close();
+                closeCompleted = true;
+                publish(tmpFile);
             }
             fileAvailable = true;
             return duration;
@@ -802,7 +911,6 @@ public final class RegularFile extends GenericFile {
             if (!closeCompleted) {
                 StreamPlugThread.closeQuietly(outChannel);
                 StreamPlugThread.closeQuietly(inChannel);
-                StreamPlugThread.closeQuietly(outFile);
             }
             if (!fileAvailable)
                 deleteIfExists(tmpFile);
@@ -822,42 +930,37 @@ public final class RegularFile extends GenericFile {
      * @throws IOException
      *             Signals that an I/O exception has occurred.
      */
-    private long receiveFileWithByteBuffer(final InputStream in, final long expectedBytesCount) throws IOException {
+    private long receiveFileWithByteBuffer(final ReceiveSource in, final long expectedBytesCount) throws IOException {
         var fileAvailable = false;
         try (final var inChannel = Channels.newChannel(in)) {
             final var parent = underlyingFile.getParentFile();
             if ((parent != null && !parent.exists() && !parent.mkdirs()) && !parent.exists()) {
                 throw new IOException("Couldn't mkdirs: " + parent.getAbsolutePath());
             }
-            final var suffix = "." + new RandomString(3).next();
-            final var tmpFile = new File(parent, underlyingFile.getName() + suffix);
-            if (expectedBytesCount >= 0) {
-                _log.info("Waiting for {} byte(s) for file {}", expectedBytesCount, tmpFile.getAbsolutePath());
-            } else {
-                _log.info("Waiting byte(s) for file {}", tmpFile.getAbsolutePath());
-            }
-            deleteIfExists(tmpFile);
             final var buffer = getByteBuffer(expectedBytesCount);
-            try (final var outFile = new FileOutputStream(tmpFile); final var outChannel = createFileChannel(outFile)) {
-                var position = 0L;
-                final var count = expectedBytesCount >= 0 ? expectedBytesCount : Long.MAX_VALUE;
+            File tmpFile = null;
+            try {
+                final var stage = createReceiveStage(parent, underlyingFile.getName(), false);
+                tmpFile = stage.file();
+                final long position;
                 final var start = System.currentTimeMillis();
-                while (position < count) {
-                    buffer.clear(); // Prepare buffer for writing
-                    final var bytesRead = inChannel.read(buffer);
-                    if (bytesRead == -1)
-                        break; // End of stream
-                    buffer.flip(); // Prepare buffer for reading
-                    while (buffer.hasRemaining())
-                        position += outChannel.write(buffer);
-                }
-                if (_log.isDebugEnabled())
-                    _log.debug("Transfer duration: {}", Format.formatDuration(start, System.currentTimeMillis()));
-                if (FD_SYNC) {
-                    final var fdstart = System.currentTimeMillis();
-                    outFile.getFD().sync();
+                try (final var outChannel = stage.channel()) {
+                    if (expectedBytesCount >= 0) {
+                        _log.info("Waiting for {} byte(s) for file {}", expectedBytesCount, tmpFile.getAbsolutePath());
+                    } else {
+                        _log.info("Waiting byte(s) for file {}", tmpFile.getAbsolutePath());
+                    }
+                    if (CHANNEL_FORCE)
+                        outChannel.force(CHANNEL_FORCE_METADATA);
+                    position = receiveBytes(inChannel, outChannel, expectedBytesCount, buffer);
                     if (_log.isDebugEnabled())
-                        _log.debug("Sync: {}", Format.formatDuration(fdstart, System.currentTimeMillis()));
+                        _log.debug("Transfer duration: {}", Format.formatDuration(start, System.currentTimeMillis()));
+                    if (FD_SYNC) {
+                        final var fdstart = System.currentTimeMillis();
+                        outChannel.force(true);
+                        if (_log.isDebugEnabled())
+                            _log.debug("Sync: {}", Format.formatDuration(fdstart, System.currentTimeMillis()));
+                    }
                 }
                 final var duration = System.currentTimeMillis() - start;
                 if (_log.isInfoEnabled())
@@ -870,10 +973,9 @@ public final class RegularFile extends GenericFile {
                     throw new UnexpectedFileSize("Unexpected file size: " + length + " byte(s) (instead of "
                             + expectedBytesCount + " expected byte(s))");
                 } else {
-                    deleteIfExists(underlyingFile);
-                    if (!tmpFile.renameTo(underlyingFile))
-                        throw new IOException("Rename operation unsuccessful for " + tmpFile.getAbsolutePath() + " ("
-                                + underlyingFile.getAbsolutePath() + ")");
+                    in.complete();
+                    inChannel.close();
+                    publish(tmpFile);
                 }
                 fileAvailable = true;
                 return duration;
@@ -885,6 +987,47 @@ public final class RegularFile extends GenericFile {
                     deleteIfExists(tmpFile);
             }
         }
+    }
+
+    private record ReceiveStage(File file, FileChannel channel) {
+    }
+
+    private static ReceiveStage createReceiveStage(final File parent, final String targetName, final boolean retry)
+            throws IOException {
+        final var directory = parent == null ? Path.of(".") : parent.toPath();
+        var failures = 0;
+        for (var attempt = 0; attempt < 10; attempt++) {
+            final var random = new byte[32];
+            STAGING_RANDOM.nextBytes(random);
+            final var name = ".ecpds-receive-" + HexFormat.of().formatHex(random);
+            if (name.equals(targetName))
+                continue;
+            final var path = directory.resolve(name);
+            try {
+                // CREATE_NEW both reserves the name and opens the file; default creation permissions match
+                // FileOutputStream (0666 filtered by the process umask and inherited ACLs).
+                return new ReceiveStage(path.toFile(),
+                        FileChannel.open(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE));
+            } catch (final FileAlreadyExistsException collision) {
+                // A pre-existing path, including a symlink, must never be removed or opened.
+            } catch (final IOException failure) {
+                if (!retry || ++failures == 3)
+                    throw failure;
+                try {
+                    Thread.sleep(1000);
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IOException("Interrupted creating receive staging file", interrupted);
+                }
+            }
+        }
+        throw new IOException("Could not reserve a unique receive staging file");
+    }
+
+    private void publish(final File staged) throws IOException {
+        // Never delete the previous target or fall back to a potentially destructive non-atomic move.
+        Files.move(staged.toPath(), underlyingFile.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING);
     }
 
     /**
@@ -945,36 +1088,4 @@ public final class RegularFile extends GenericFile {
             pool.release(buffer);
     }
 
-    /**
-     * Creates the file channel.
-     *
-     * @param outFile
-     *            the out file
-     *
-     * @return the file channel
-     *
-     * @throws IOException
-     *             Signals that an I/O exception has occurred.
-     */
-    private static FileChannel createFileChannel(final FileOutputStream outFile) throws IOException {
-        for (var i = 0; i < 3; i++)
-            try {
-                final var outChannel = outFile.getChannel();
-                if (CHANNEL_FORCE)
-                    outChannel.force(CHANNEL_FORCE_METADATA);
-                return outChannel;
-            } catch (final FileNotFoundException e1) {
-                _log.warn("Could not create file", e1);
-                if (i == 2) {
-                    throw new IOException("Could not create file after 3 attempts", e1);
-                }
-                try {
-                    Thread.sleep(1000);
-                } catch (final InterruptedException e2) {
-                    Thread.currentThread().interrupt();
-                    throw new IOException("Thread interrupted during retry", e2);
-                }
-            }
-        throw new IOException("Could not create file (no space left on device?)");
-    }
 }

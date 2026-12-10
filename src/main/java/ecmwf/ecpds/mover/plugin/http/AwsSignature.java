@@ -355,7 +355,7 @@ final class AwsSignature {
         if (authorizationHeader == null) {
             digest = "UNSIGNED-PAYLOAD";
         } else if ("STREAMING-AWS4-HMAC-SHA256-PAYLOAD".equals(xAmzContentSha256)) {
-            digest = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD";
+            digest = xAmzContentSha256;
         } else if ("UNSIGNED-PAYLOAD".equals(xAmzContentSha256)) {
             digest = "UNSIGNED-PAYLOAD";
         } else if (xAmzContentSha256 != null && xAmzContentSha256.startsWith("STREAMING-UNSIGNED-")) {
@@ -443,4 +443,5 @@ final class AwsSignature {
         final var signature = signMessage(signatureString.getBytes(StandardCharsets.UTF_8), signingKey, algorithm);
         return BaseEncoding.base16().lowerCase().encode(signature);
     }
+
 }

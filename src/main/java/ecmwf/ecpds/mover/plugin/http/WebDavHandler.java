@@ -759,6 +759,27 @@ public final class WebDavHandler extends HttpServlet {
                 if (!"/".equals(parent)) {
                     ensureCollection(parent);
                 }
+                final var httpUser = session.getUserSession();
+                if (httpUser instanceof final DirectHttpUploadSession direct) {
+                    final var contentLength = inputContext.getContentLength();
+                    final var handle = direct.prepareHttpUpload(toFtpPath(targetPath), "webdav",
+                            session.getRemoteAddr(), 0, 0640, contentLength);
+                    if (handle != null) {
+                        DirectHttpUpload.useHandle(handle, upload -> {
+                            final var start = System.currentTimeMillis();
+                            httpUser.startStreamIn();
+                            final long sent;
+                            try {
+                                sent = DirectHttpUpload.receive(inputContext.getInputStream(), contentLength,
+                                        upload.transport(), httpUser::addBytesIn);
+                            } finally {
+                                httpUser.endStreamIn();
+                            }
+                            upload.completed(sent, start, Math.max(1L, System.currentTimeMillis() - start));
+                        });
+                        return;
+                    }
+                }
                 ProxySocket proxy = null;
                 try {
                     proxy = session.getUserSession().getProxySocketOutput(toFtpPath(targetPath), 0, 0640);

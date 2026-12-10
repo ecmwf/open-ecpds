@@ -114,6 +114,8 @@ import ecmwf.ecpds.master.LiveTransferSample;
 import ecmwf.ecpds.master.NotificationHistory;
 import ecmwf.ecpds.mover.MoverProvider;
 import ecmwf.ecpds.mover.MoverServer;
+import ecmwf.ecpds.mover.plugin.http.DirectHttpUpload;
+import ecmwf.ecpds.mover.plugin.http.DirectHttpUploadSession;
 import ecmwf.ecpds.mover.service.RESTClient.MonitorRequest;
 import ecmwf.ecpds.mover.service.RESTClient.PutRequest;
 import ecmwf.ecpds.mover.service.RESTClient.UpdateDataRequest;
@@ -2369,32 +2371,55 @@ public final class RESTServer {
         try {
             checkParameter("filename", filename);
             final var name = getFilename(session, filename);
-            proxy = session.getProxySocketOutput(name, 0, 640);
-            final var rawOut = proxy.getDataOutputStream();
-            final var mon = new MonitoredOutputStream(rawOut) {
-                @Override
-                public void write(final byte[] b, final int off, final int len) throws IOException {
-                    super.write(b, off, len);
-                    // Update bytes-in incrementally so the session monitor reflects
-                    // progress even if the transfer stalls before completion.
-                    session.addBytesIn(len);
-                }
-            };
-            session.startStreamIn();
-            plug = new StreamPlugThread(in, mon);
-            try {
-                plug.configurableRun();
-            } finally {
-                session.endStreamIn();
+            final long contentLength = request.getContentLengthLong();
+            final var transferEncoding = request.getHeader("Transfer-Encoding");
+            DirectHttpUploadSession.Handle handle = null;
+            final boolean supportedFraming = contentLength >= 0 && transferEncoding == null || contentLength < 0
+                    && transferEncoding != null && "chunked".equalsIgnoreCase(transferEncoding.trim());
+            if (supportedFraming && session instanceof final DirectHttpUploadSession direct) {
+                handle = direct.prepareHttpUpload(name, "rest", request.getRemoteAddr(), 0, 640, contentLength);
             }
-            out = rawOut;
-            final var message = plug.getMessage();
-            plug.close();
-            out.close();
-            proxy.close();
-            session.check(proxy);
-            if (message != null) {
-                throw newException(new Exception(message), 500, message);
+            if (handle != null) {
+                final var length = contentLength;
+                DirectHttpUpload.useHandle(handle, upload -> {
+                    final var start = System.currentTimeMillis();
+                    session.startStreamIn();
+                    final long sent;
+                    try {
+                        sent = DirectHttpUpload.receive(in, length, upload.transport(), session::addBytesIn);
+                    } finally {
+                        session.endStreamIn();
+                    }
+                    upload.completed(sent, start, Math.max(1L, System.currentTimeMillis() - start));
+                });
+            } else {
+                proxy = session.getProxySocketOutput(name, 0, 640);
+                final var rawOut = proxy.getDataOutputStream();
+                final var mon = new MonitoredOutputStream(rawOut) {
+                    @Override
+                    public void write(final byte[] b, final int off, final int len) throws IOException {
+                        super.write(b, off, len);
+                        // Update bytes-in incrementally so the session monitor reflects
+                        // progress even if the transfer stalls before completion.
+                        session.addBytesIn(len);
+                    }
+                };
+                session.startStreamIn();
+                plug = new StreamPlugThread(in, mon);
+                try {
+                    plug.configurableRun();
+                } finally {
+                    session.endStreamIn();
+                }
+                out = rawOut;
+                final var message = plug.getMessage();
+                plug.close();
+                out.close();
+                proxy.close();
+                session.check(proxy);
+                if (message != null) {
+                    throw newException(new Exception(message), 500, message);
+                }
             }
             final var element = session.getFileListElement(name);
             final var etag = getETag(element.getComment());

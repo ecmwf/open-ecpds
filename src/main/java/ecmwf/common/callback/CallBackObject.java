@@ -71,6 +71,13 @@ public abstract class CallBackObject extends UnicastRemoteObject {
         }
     }
 
+    /** Checks both the policy and the factories actually used when this callback was exported. */
+    protected static boolean hasStrictMutualTlsTransport() {
+        return Cnf.at("CallBack", "requireMutualTls", false)
+                && clientSocketFactory instanceof ecmwf.common.rmi.StrictRmiTlsSocketFactory
+                && serverSocketFactory instanceof ecmwf.common.rmi.StrictRmiTlsSocketFactory;
+    }
+
     /** The Constant isLocal. */
     private final transient AtomicBoolean isLocal = new AtomicBoolean(false);
 

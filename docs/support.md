@@ -28,29 +28,32 @@ quickly understand what OpenECPDS does, who it serves, and how it supports large
 data acquisition and dissemination. It is an ideal entry point for anyone discovering the
 platform or looking for a concise summary of its capabilities.
 
-## Tooling & dependencies
+## Development tools and dependencies
 
-OpenECPDS automates the downloading of specific tools and uses external APIs downloaded
-via Maven. The versions used include:
+The development container pins the Java and build tools below. Docker is
+provided by the host; see [System Requirements](getting-started/requirements.md)
+for the container-runtime requirements.
 
-| Tool | Version |
-|------|---------|
-| Oracle GraalVM | 25.0.5.1 |
-| Maven | 3.9.9 |
-| Docker | 29.2.1 |
-| Kubectl | 1.37.2 |
-| GeoIP | GeoLite2-City |
+| Tool | Version | Use |
+|------|---------|-----|
+| Oracle GraalVM | 25.0.5.1 | Java runtime and build toolchain |
+| Maven | 3.9.9 | Java builds |
+| kubectl | 1.37.2 | Optional Kubernetes deployment |
 
-For licenses and details on these dependencies, refer to their respective documentation.
-You can retrieve the licenses from the development container using:
+The optional Master GeoIP feature uses a GeoLite2-City database. Run
+`make get-geodb` in the development container to fetch the current database
+file into the Master configuration directory.
+
+To generate the dependency license inventory, run this from the repository root
+inside the development container:
 
 ```bash
 make get-licenses
 ```
 
-If successful, the licenses will be available in the `target/generated-resources`
-directory. These licenses are also included in the root directory of the container images,
-along with the `AUTHORS`, `LICENSE.txt`, `NOTICE` and `VERSION` files.
+The inventory is written to the repository's `licenses-cache/` directory.
+Image builds copy the inventory and the `AUTHORS`, `LICENSE.txt`, `NOTICE` and
+`VERSION` files into the image.
 
 ## Related
 

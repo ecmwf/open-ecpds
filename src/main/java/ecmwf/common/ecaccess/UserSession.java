@@ -441,6 +441,15 @@ public abstract class UserSession {
             throws EccmdException, IOException;
 
     /**
+     * Obtain an upload socket for a producer with an explicit completion boundary. Sessions may prepare a direct upload
+     * before allocating a legacy relay ticket.
+     */
+    public ProxySocket getPreparedProxySocketOutput(final String target, final long offset, final int umask)
+            throws EccmdException, IOException {
+        return getProxySocketOutput(target, offset, umask);
+    }
+
+    /**
      * Check.
      *
      * @param proxy

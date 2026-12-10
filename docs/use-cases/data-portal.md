@@ -33,9 +33,9 @@ Thus, the User Data Mover and Target Data Mover may not be the same.
 
 The eye icon beside a recognized filename opens a server-side inspector. The
 **Inspector Guide** explains the controls and is available independently of the
-Access Guide. The extension selects an inspector; the server checks the file
-format. Unsupported variants and incomplete scans are identified, and ordinary
-downloads remain available.
+Access Guide. The file name helps select an inspector, and the server confirms
+the file format. Unsupported formats and incomplete scans are identified;
+ordinary downloads remain available.
 
 - **GRIB:** GRIB1/2 framing and selected field metadata. Browse one physical
   message at a time; group field identities by parameter, level or forecast step.
@@ -68,11 +68,8 @@ by default; Data User properties can set limits. Individual scanners may impose
 additional parsing and preview bounds. A complete inspection means its supported
 scan finished, not that every file byte or data value is valid.
 
-NetCDF-4/HDF5 inspection uses a separate Java worker with a 96 MiB heap, an
-8 MiB range-read budget, a 30-second elapsed-time limit and one concurrent
-worker per Mover. Oversized or unsupported metadata can therefore produce
-partial results. The worker shares the Mover's operating-system resource limits;
-its heap limit is not a limit on total process memory or CPU usage.
+NetCDF-4/HDF5 files with large or unsupported metadata can produce partial
+results.
 
 Inspection does not change the file. Metadata and CSV previews may contain
 sensitive information, such as location or device details. Version checks do
@@ -81,133 +78,49 @@ tools for authoritative analysis.
 
 Inspection uses the Data Portal's existing permissions and ticketed data
 channel. Bytes fetched for inspection are included in configured download
-accounting and quotas. See
+accounting and quotas. An inspection already in progress can exceed the
+remaining quota because its traffic is recorded when it ends. See
 [Data User Options](data-portal-user-options.md#upload-download-quotas) for quota
 requirements and [File Inspection](data-portal-user-options.md#file-inspection)
-for inspection limits. Quotas are checked against previously recorded traffic;
-bytes fetched by an active inspection are recorded when it closes, so that
-inspection can exceed the remaining quota.
+for inspection limits.
 
 ## Acquired GRIB index generations
 
 Set `scheduler.gribIndex="yes"` in the destination editor's **Options** to index
 acquired GRIB files. The default is `no`. This option reserves names ending in
-`.index`. Enabling it is rejected if the destination already contains such a
-target, including deleted transfers. The storage Mover attempts inline index
-construction with bounded streaming, and verifies the acquired SHA-256
-before publication. A background job on the Master stores metadata only and
-asks that Mover to prepare the artifact; the Mover can build it locally in the
-background for existing files or recovery. An indexing failure does not affect
-the ordinary GRIB.
+`.index`. Enabling it is rejected if a transfer for that destination already
+uses such a name, even if the transfer was deleted. The storage Mover verifies
+the acquired file before publishing its index. An indexing failure does not
+affect the ordinary GRIB.
 
-Inline parsing has a cumulative producer-wait budget of 50 milliseconds per
-acquisition, including final parser completion, and at most four parsers per
-Mover (fewer on systems with fewer processors). If capacity is busy or the
-budget is exhausted, acquisition continues without publishing a partial index.
-The Master job requests local recovery from the completed file; it does not
-refetch the remote source. Recovery requires that ordinary local source to
-remain available until its immutable artifact is prepared.
-The Mover configuration section `[GribIndex]` accepts `inlineWaitBudget`, for
-example `PT0.05S`; `PT0S` requests background-only construction. This budget
-limits parser backpressure, not operating-system file I/O latency or SHA-256
-work. Do not raise it without considering acquisition latency.
-
-Completion schedules index work only for destinations whose parsed Options
-enable it. Recovery discovery and job cleanup advance through bounded pages
-on a 30-second maintenance cadence rather than scanning the catalogue before
-every job. Recovery after a missed enqueue or restart can therefore take
-multiple maintenance cycles on a large catalogue.
-
-Index generation uses the independent pure-Java `ecmwf.common.grib` API;
-it requires neither the FDB module nor an FDB server.
-
-Acquisitions requesting index capture record an explicitly tagged SHA-256
-file-content checksum. Ordinary legacy checksums retain their Adler-32
-interpretation, and checksum verification recognizes the stored algorithm
-for both original and filtered copies.
+If indexing cannot finish during acquisition, the Mover can prepare it later
+from the completed local file. Keep that file available until preparation
+finishes; recovery after a restart or missed request may take longer. The
+ordinary transfer continues if indexing fails. Administrators can adjust the
+inline wait in the [Mover configuration](../configuration/mover.md#gribindex).
 
 When a generation is available, the inspector window offers downloads for the
-immutable index and its paired GRIB, plus **Inspect indexed metadata**. This
-view reads the Java-generated index incrementally and displays at most 100
-messages; use the index download for the complete result. These records
-describe the immutable copy, not the current ordinary file.
+immutable index and its paired GRIB, plus **Inspect indexed metadata**. The
+indexed view shows up to 100 messages; download the index for the complete
+result. It describes the captured copy, which may differ from the current file.
 
-The portal API's `grib-pairs/<base64url-original-path>/latest` endpoint returns
-generation-qualified `source.index` and `source.grib2` URLs. Encode the decoded
-portal-relative path as UTF-8 using unpadded Base64URL. Browser and open-access
-portals can use `home/<user>/grib-pairs/<base64url-original-path>/latest`.
-Both URLs require
-permission to read the original path. They refer to the same immutable
-captured bytes, not necessarily the current ordinary GRIB. Earlier generations
-are retained until the source transfer's expiry as recorded at capture, even
-if the ordinary file is renamed or removed. Each request still requires an
-active account, access to the destination and current read permission for the
-generation's original path.
-The qualified `source.grib2` route is a transport name for either GRIB edition;
-it does not convert GRIB1 to GRIB2. Browser downloads retain the original
-GRIB filename and suggest its corresponding `.index` filename.
-The Mover retains the immutable source as a same-volume hardlink and the index
-as a sidecar in per-volume private `.grib-index` storage, with a registry in
-the repository's `.grib-index`. Both are retained until the generation's
-expiry; provision and monitor that storage. Local POSIX same-volume hardlink
-support is required: failure prevents index publication, not ordinary
-acquisition. Shared-volume usage counts the retained source inode once while
-accounting separately for each index sidecar; removing the ordinary file does
-not free blocks still retained by a generation. The database holds
-generation and ownership metadata, not source or index payloads. Portal
-downloads and ranges use a ticketed data-plane stream directly from the
-owning Mover, without passing payload through the Master. A replica or another
-Mover cannot substitute a different generation: if the owning Mover or the
-same immutable artifact is unavailable, the request fails closed.
-Snapshot connection slots require their matching release tokens; ordinary
-connection heartbeats and timeouts do not free them. A lost release request
-can leave a slot reserved until the Master restarts, without automatic orphan
-recovery. Heartbeat accounting can temporarily count a snapshot stream twice,
-reducing available connection capacity rather than bypassing its limit.
-Direct pushes and sources acquired before the option was enabled do not have
-the acquisition digest and are not indexed automatically.
+The API endpoint `grib-pairs/<base64url-original-path>/latest` returns links to
+the latest index and paired GRIB. Encode the portal-relative path as UTF-8
+Base64URL; browser and open-access portals use the `home/<user>/` path prefix.
+Both downloads require current permission to read the original path. A
+generation remains available until its recorded expiry, even if the ordinary
+file is renamed or removed. Keeping an index uses additional Mover storage, and a
+download can fail if the Mover holding that generation is unavailable. Direct
+pushes and files acquired before indexing was enabled are not indexed
+automatically.
 
-Index construction uses the pure-Java metadata parser and does not decode
-packed forecast values or require a native ecCodes runtime. GRIB1 support and
-GRIB2 product, local-definition, level and parameter interpretation are
-restricted to supported contexts. Unsupported or ambiguous metadata prevents
-publication of an index rather than guessing; complete IFS/AIFS coverage is
-not guaranteed. Index construction and downloads use bounded buffers without
-loading the entire file into memory.
+An index is available only when the file's metadata is supported and
+unambiguous. Unsupported fields are not guessed, so an index may be incomplete
+or unavailable even when the ordinary GRIB file is usable. The inspector
+identifies partial results; it does not decode forecast values.
 
-### GRIB definition overrides
-
-Java GRIB readers and index generation use packaged definitions by default.
-Administrators can replace individual files under the service's `conf/grib/`,
-relative to the directory containing its `ecmwf.properties` configuration:
-
-```text
-grib/
-  ecmwf-tables.properties
-  eccodes-2.50.2/
-    grib1/shortName.def
-    grib2/shortName.lte33.def
-    grib2/shortName.legacy.def
-    grib2/localConcepts/ecmf/shortName.lte33.def
-    grib2/localConcepts/ecmf/shortName.legacy.def
-```
-
-Alternatively, set the JVM property `-Decmwf.grib.definitions=/absolute/path`.
-Each supplied file replaces its complete packaged counterpart; absent files
-retain their packaged defaults. An explicitly configured directory must exist.
-Empty, unreadable, malformed or oversized files are rejected rather than ignored.
-
-GRIB1 short names use resource-backed `.def` rules for the supported ECMWF
-table-128 profile, not hardcoded parameter names. The concept evaluator accepts
-integer, integer-array and `missing()` predicates; unsupported expressions or
-unresolved competing predicates fail closed. Definitions do not add support
-for otherwise unsupported message layouts or products.
-
-Definitions are captured together in a bounded immutable snapshot on first Java
-GRIB use. Origins and SHA-256 fingerprints are logged. Apply changes by restarting
-the affected services, and use consistent definitions wherever GRIB metadata is
-interpreted. Already published immutable indexes are not rewritten. Keep override
-directories administrator-owned and readable by the service account.
+For administrator options that change GRIB metadata interpretation, see
+[GRIB definition overrides](../configuration/mover.md#grib-definition-overrides).
 
 ## Synchronous Push
 
@@ -221,12 +134,39 @@ Workflow steps:
    and sends a request to the Master Server.
 3. The Master Server determines the target destination based on the filename and user
    configuration. It then assigns a DataFileID and selects a **Target Data Mover**.
-4. The User Data Mover connects to the Target Data Mover and streams the file directly
-   from the client.
+4. The User Data Mover forwards the content to the Target Data Mover, using direct
+   streaming when enabled and eligible or relay streaming otherwise.
 5. Once the transfer is complete, the Target Data Mover sends an acknowledgment to the
    Master Server.
 6. The Master Server notifies the User Data Mover, which then closes the connection with
    the client.
+
+### Direct upload data path
+
+The client connects to the User Data Mover. When direct streaming is available,
+that Mover sends the file to the Target Data Mover selected by the Master,
+without sending the file data through the Master. The Master still handles
+authorization, preflight and transfer accounting.
+
+FTP, FTPS, SFTP, S3, HTTPS REST and WebDAV uploads can use direct streaming
+when eligible. The `directPortalUpload` and `directRestUpload` options default
+to enabled, but direct streaming also requires the Master and Movers to
+authenticate each other with mutual TLS. Without that setup, uploads use the
+relay. Set `directPortalUpload=no` to use the relay for these uploads;
+`directRestUpload=no` switches REST and WebDAV uploads to the relay. Requests
+that append or resume data, or use unsupported offsets, also use the relay.
+
+Mutual TLS protects control messages, but does not encrypt the file data
+between Movers. The file-data connection uses the Target Data Mover's ECproxy
+listener. Allow the User Data Mover to reach it over TCP; the Kubernetes
+default port is `4640`, but other deployments may use a different port. See
+the [Mover configuration](../configuration/mover.md#ecproxyplugin).
+
+If a direct upload fails after data transfer starts, it is not automatically
+retried through the relay. If the connection or completion response is lost,
+the result may be uncertain; check the destination before retrying. See the
+[S3 upload integrity](#s3-upload-integrity) section for the separate limits on
+S3 client checksums.
 
 ## Synchronous Pull
 
@@ -333,6 +273,16 @@ and `SET` retain their session controls, including their `SITE` forms.
 `SET buffer=N` accepts 1–1048576 bytes. Upload-and-execute, generated temporary
 upload names, local filesystem access and clear control-channel downgrade
 are not exposed.
+
+## S3 upload integrity
+
+Some S3 clients send streamed uploads with signatures or checksums for
+individual chunks. The Data Portal does not verify these chunk signatures or
+trailer checksums. Direct streaming checks that the internal Mover-to-Mover
+transfer completes, but it does not validate the S3 client's chunk checks.
+These checks are separate from the user's permission to upload. Use HTTPS to
+protect data in transit. A failed upload may leave a partial file; check the
+destination before retrying.
 
 ## Related
 

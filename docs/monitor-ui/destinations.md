@@ -47,7 +47,7 @@ This silent recording enters `target=forecast*`, presses Enter to show the
 matching requests, and then clears the query and presses Enter to restore the list.
 
 <video controls preload="metadata" width="100%" aria-label="Filtering and clearing the destination transfer queue">
-  <source src="../img/destination-filter.webm" type="video/webm">
+  <source src="img/destination-filter.webm" type="video/webm">
   Your browser cannot play this video; follow the written steps above.
 </video>
 

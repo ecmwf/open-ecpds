@@ -193,8 +193,6 @@ public final class SshPlugin extends PluginThread {
                         AbstractSftpSubsystemHelper.DEFAULT_SUPPORTED_CLIENT_EXTENSIONS.entrySet().stream()
                                 .filter(entry -> entry.getValue().isSupported() && !"copy-file".equals(entry.getKey()))
                                 .map(java.util.Map.Entry::getKey).collect(java.util.stream.Collectors.joining(",")));
-                server.setSubsystemFactories(Collections.singletonList(new SftpSubsystemFactory.Builder()
-                        .withFileSystemAccessor(new MinaFileSystemAccessor()).build()));
                 // server.setSessionHeartbeat(SessionHeartbeatController.HeartbeatType.IGNORE,
                 // Duration.ofSeconds(30));
                 // No interactive shell
@@ -205,8 +203,10 @@ public final class SshPlugin extends PluginThread {
                 // By default forwarding is disabled, but we explicitly enforce it
                 server.setForwardingFilter(null);
                 // Enable SFTP subsystem
-                server.setSubsystemFactories(Collections.singletonList(new SftpSubsystemFactory.Builder()
-                        .withFileSystemAccessor(new MinaFileSystemAccessor()).build()));
+                final var accessor = new MinaFileSystemAccessor();
+                final var sftpFactory = new SftpSubsystemFactory.Builder().withFileSystemAccessor(accessor).build();
+                sftpFactory.addSftpEventListener(accessor);
+                server.setSubsystemFactories(Collections.singletonList(sftpFactory));
                 server.start(); // Start SSHD
             } catch (final Exception e) {
                 _log.error("Starting the plugin", e);

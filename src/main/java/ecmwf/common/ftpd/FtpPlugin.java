@@ -568,7 +568,10 @@ public final class FtpPlugin extends PluginThread {
             final long bytes;
             if (upload) {
                 output = file.createOutputStream(offset);
-                bytes = data.transferFromClient(session.getFtpletSession(), output);
+                final var ftpSession = session.getFtpletSession();
+                final var dataType = ftpSession.getDataType();
+                bytes = data.transferFromClient(ftpSession, output);
+                fs.finishUpload(output, bytes, dataType);
             } else {
                 input = file.createInputStream(offset);
                 bytes = data.transferToClient(session.getFtpletSession(), input);
