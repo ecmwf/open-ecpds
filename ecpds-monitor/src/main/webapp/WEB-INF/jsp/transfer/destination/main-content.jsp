@@ -60,7 +60,7 @@
         <button type="button" class="btn btn-link btn-sm p-0 border-0" onclick="destinationAction('gracefulPutOnHold')" title="Hold destination" aria-label="Hold destination"><i class="bi bi-pause-circle action-icon text-secondary" aria-hidden="true"></i></button>
         <button type="button" class="btn btn-link btn-sm p-0 border-0" onclick="destinationAction('immediatePutOnHold')" title="Immediate hold" aria-label="Immediate hold"><i class="bi bi-stop-circle-fill action-icon text-danger" aria-hidden="true"></i></button>
       </c:otherwise></c:choose>
-      <c:if test="${destination.dirty}"><span class="badge text-bg-warning" title="Destination is dirty">Dirty</span></c:if>
+      <c:if test="${destination.dirty}"><span class="badge text-bg-warning" tabindex="0" title="Configuration has changed since the destination started. Restart the destination to apply the changes.">Dirty</span></c:if>
       </div>
     </c:if>
     <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-auto" role="group" aria-label="Auto-refresh interval">
