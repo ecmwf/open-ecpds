@@ -93,6 +93,15 @@ public abstract class CallBackObject extends UnicastRemoteObject {
                 && serverSocketFactory.getClass() == ecmwf.common.rmi.TrustedRmiTlsSocketFactory.class;
     }
 
+    protected static boolean hasDirectUploadTransport() {
+        return hasTrustedMutualTlsTransport() || Cnf.at("DirectUpload", "allowPlaintextCallbacks", false)
+                && !Cnf.at("CallBack", "requireMutualTls", false) && !Cnf.at("CallBack", "requireTrustedTls", false)
+                && (clientSocketFactory == null
+                        || clientSocketFactory.getClass() == ecmwf.common.rmi.RMIClientSocketFactory.class)
+                && (serverSocketFactory == null
+                        || serverSocketFactory.getClass() == ecmwf.common.rmi.RMIServerSocketFactory.class);
+    }
+
     /** The Constant isLocal. */
     private final transient AtomicBoolean isLocal = new AtomicBoolean(false);
 

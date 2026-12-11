@@ -80,6 +80,13 @@ public final class MoverProvider extends NativeAuthenticationProvider {
     /** The Constant _log. */
     private static final Logger _log = LogManager.getLogger(MoverProvider.class);
 
+    private static boolean supportsDirectUploadCallback(final RmiStubTransport.Kind transport, final boolean trustedTls,
+            final boolean allowPlaintext) {
+        return transport == RmiStubTransport.Kind.MUTUAL_TLS_FACTORY
+                || trustedTls && transport == RmiStubTransport.Kind.TRUSTED_TLS_FACTORY
+                || allowPlaintext && transport == RmiStubTransport.Kind.NON_TLS_FACTORY;
+    }
+
     /** The Constant _mover. */
     private static final MoverServer _mover = StarterServer.getInstance(MoverServer.class);
 
@@ -1693,9 +1700,12 @@ public final class MoverProvider extends NativeAuthenticationProvider {
 
         private DirectUploadRoute prepareDirectUploadRoute(final String target, final long offset,
                 final long declaredLength, final boolean rest) throws EccmdException, IOException {
+            final var strictTls = Cnf.at("CallBack", "requireMutualTls", false);
+            final var trustedTls = Cnf.at("CallBack", "requireTrustedTls", false);
+            final var allowPlaintext = !strictTls && !trustedTls
+                    && Cnf.at("DirectUpload", "allowPlaintextCallbacks", false);
             if (offset != 0 || declaredLength < -1 || !Cnf.at("MoverProvider", "directPortalUpload", true)
-                    || !(Cnf.at("CallBack", "requireMutualTls", false)
-                            || Cnf.at("CallBack", "requireTrustedTls", false))
+                    || !(strictTls || trustedTls || allowPlaintext)
                     || rest && !Cnf.at("MoverProvider", "directRestUpload", true)
                     || !("https".equals(_protocol) || "ftp".equals(_protocol) || "ftps".equals(_protocol)
                             || "sftp".equals(_protocol) || "s3".equals(_protocol))) {
@@ -1716,9 +1726,7 @@ public final class MoverProvider extends NativeAuthenticationProvider {
                 throw new IOException("Unable to obtain direct upload preflight", e);
             }
             final var callbackTransport = RmiStubTransport.inspect(access);
-            if (callbackTransport != RmiStubTransport.Kind.MUTUAL_TLS_FACTORY
-                    && !(Cnf.at("CallBack", "requireTrustedTls", false)
-                            && callbackTransport == RmiStubTransport.Kind.TRUSTED_TLS_FACTORY)) {
+            if (!supportsDirectUploadCallback(callbackTransport, trustedTls, allowPlaintext)) {
                 return null;
             }
             final ecmwf.ecpds.master.DirectUploadPreflight preflight;
