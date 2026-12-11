@@ -658,8 +658,8 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
     @Override
     public DirectUploadPreflight preflightRestUpload(final String destinationName, final String target,
             final long offset) throws MasterException, IOException {
-        if (!hasTrustedMutualTlsTransport()) {
-            throw new IOException("REST direct upload requires mutual TLS callbacks");
+        if (!hasDirectUploadTransport()) {
+            throw new IOException("Direct upload requires trusted callbacks or explicitly allowed plaintext callbacks");
         }
         final var result = UploadTicketFactory.normalize(getDestination(destinationName), target, offset,
                 System.currentTimeMillis(), (name, period) -> MasterServer._sumDestinationBytes(name, true, period));
@@ -670,8 +670,9 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
     @Override
     public void recordRestUploadCompletion(final String user, final String destination, final long bytes,
             final long startTime, final long duration) throws IOException {
-        if (!hasTrustedMutualTlsTransport()) {
-            throw new IOException("REST direct upload accounting requires mutual TLS callbacks");
+        if (!hasDirectUploadTransport()) {
+            throw new IOException(
+                    "Direct upload accounting requires trusted callbacks or explicitly allowed plaintext callbacks");
         }
         if (user == null || user.isBlank() || destination == null || destination.isBlank() || bytes < 0
                 || startTime <= 0 || duration < 0) {
