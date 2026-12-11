@@ -112,6 +112,9 @@ and build the OpenECPDS Docker images:
 make build
 ```
 
+This build skips Maven test execution. Run `mvn test` separately when the
+services required by the tests are available.
+
 Local images are tagged `open-ecpds/<service>:<version>-<build>`; the shared Java
 base is `open-ecpds/java:graalvm`. Standalone, CLI and Hawtio images use the same
 namespace. Registry images are published under `ghcr.io/ecmwf/open-ecpds/*`.
@@ -162,23 +165,30 @@ development container or a host running the helper directly, install it first:
 python3 -m pip install -r .devcontainer/requirements-dev-secrets.txt
 ```
 
+The helper checks the hashing dependency before asking for regeneration or
+runtime-reset confirmation. Keeping existing credentials does not require it.
+
 ### Regenerate all development credentials
 
 Stopping or restarting the database does not rotate credentials. To deliberately
 replace all managed development credentials,
-stop the database, all application containers and all IDE-launched services, and
-back up any data you need. Then run:
+stop the database, all application containers and all OpenECPDS services running
+in Eclipse, and back up any data you need. In the development container, run:
 
 ```bash
 make dev-secrets
 ```
 
 Select **Regenerate all managed credentials** and type `REGENERATE` to acknowledge
-that all services are stopped. The helper checks recorded service
-PIDs, application JVMs using the JDK's `jps`, running Docker/Podman containers and
-the local database port. It refuses to proceed if services are running or their
-state cannot be checked. These checks do not replace stopping all IDE processes
-and services on other hosts. The command never stops services for you.
+that all OpenECPDS services in Eclipse and the application/database containers
+are stopped. The helper checks running Docker/Podman containers and the local
+database port. It refuses regeneration if a managed container is running or
+the container engine cannot be checked. When run directly on the host, it also
+checks recorded PIDs and application JVMs using the JDK's `jps`.
+
+The development container cannot verify Eclipse processes or the database port
+on the host. Stop all Eclipse services yourself before confirming; the command
+never stops services for you. The checks do not cover services on other hosts.
 
 If local runtime data remains, a separate warning lists the directories and
 requires typing `RESET`. **This permanently deletes the local database, including

@@ -131,6 +131,16 @@ geographically distributed dissemination.
   registration — all without any custom integration. Dissemination and Acquisition data
   is accessible through the same portal, making OpenECPDS a complete two-way data
   exchange hub. See [Data Portal](use-cases/data-portal.md).
+- **Direct Data Portal uploads** — eligible uploads stream from the request-serving
+  Mover to the Master-selected storage Mover after control checks. Mutual-TLS
+  callbacks must be configured; callback TLS does not encrypt the separate payload
+  connection. See the [Data Portal guide](use-cases/data-portal.md#direct-upload-data-path)
+  and [Mover configuration](configuration/mover.md#moverprovider).
+- **Server-side file inspection** — inspect supported metadata and bounded CSV
+  previews without downloading ordinary files to the browser. Results identify
+  unsupported and incomplete scans. See [Data Files & Infrastructure](monitor-ui/data-files.md#file-inspector)
+  for the Monitor and the [Data Portal guide](use-cases/data-portal.md#inspecting-files)
+  for format coverage.
 - **Automated acquisition and notifications** — discover and filter provider files,
   parse listings and catalogues, and control deduplication. An embedded MQTT broker
   and client support delivery notifications and event-driven acquisition; WMO WIS2
@@ -188,6 +198,10 @@ geographically distributed dissemination.
   files with the CLI, and integrate transfer workflows using scripts and handlers.
   See [REST API](rest-api.md), [ECPDS CLI](getting-started/ecpds-cli.md)
   and [Transfer Reliability & Automation](concepts/additional-features.md#transfer-reliability-automation).
+- **Optional Model and Chat Assistant** — a separate service uses delegated,
+  read-only observations to provide operator-facing chat without placing model
+  execution inside the Monitor. It is not included in ordinary builds.
+  See [Model and Chat Assistant](assistant.md).
 - **Extensible plugin architecture** — new outgoing protocols are added via the
   [transfer module framework](transfer-modules/index.md); new incoming (Data Portal)
   protocols via the [server plugin framework](concepts/plugin-infrastructure.md)

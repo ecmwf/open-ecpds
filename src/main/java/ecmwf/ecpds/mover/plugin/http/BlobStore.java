@@ -30,6 +30,7 @@ import java.io.Closeable;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.util.AbstractMap;
 import java.util.ArrayList;
@@ -334,40 +335,117 @@ public class BlobStore implements Closeable {
         final var startTime = System.currentTimeMillis();
         // Wrap to count bytes uploaded
         final long[] bytesSent = { 0 };
-        final var countingIs = new java.io.FilterInputStream(is) {
+        final boolean[] eof = { false };
+        final Throwable[] healthFailure = { null };
+        final var checkedInput = StreamPlugThread.checkedInput(is);
+        final var countingIs = new java.io.FilterInputStream(checkedInput) {
             @Override
             public int read() throws IOException {
-                final int b = super.read();
+                final int b;
+                try {
+                    b = super.read();
+                } catch (final InterruptedIOException failure) {
+                    throw new IOException("Upload read interrupted", failure);
+                }
                 if (b != -1) {
                     bytesSent[0]++;
                     _session.addBytesIn(1);
+                } else {
+                    eof[0] = true;
                 }
                 return b;
             }
 
             @Override
             public int read(final byte[] b, final int off, final int len) throws IOException {
-                final int n = super.read(b, off, len);
+                final int n;
+                try {
+                    n = super.read(b, off, len);
+                } catch (final InterruptedIOException failure) {
+                    throw new IOException("Upload read interrupted", failure);
+                }
                 if (n > 0) {
                     bytesSent[0] += n;
                     _session.addBytesIn(n);
+                } else if (n == -1) {
+                    eof[0] = true;
+                } else if (len > 0) {
+                    throw new IOException("Upload source made no progress");
                 }
                 return n;
+            }
+
+            @Override
+            public int available() throws IOException {
+                try {
+                    final int n = super.available();
+                    if (n < 0) {
+                        throw new IOException("Upload source returned invalid availability");
+                    }
+                    return n;
+                } catch (final Throwable failure) {
+                    healthFailure[0] = failure;
+                    throw failure;
+                }
             }
         };
         _session.startStreamIn();
         try {
-            proxy = _session.getProxySocketOutput(path.getValue(), 0, 640);
-            plug = new StreamPlugThread(countingIs, out = proxy.getDataOutputStream());
+            proxy = _session.getPreparedProxySocketOutput(path.getValue(), 0, 640);
+            out = proxy.getDataOutputStream();
+            final var monitoredOut = new java.io.FilterOutputStream(out) {
+                @Override
+                public void write(final byte[] bytes, final int offset, final int length) throws IOException {
+                    try {
+                        this.out.write(bytes, offset, length);
+                    } catch (final InterruptedIOException failure) {
+                        throw new IOException("Upload write interrupted", failure);
+                    }
+                }
+
+                @Override
+                public void flush() throws IOException {
+                    try {
+                        super.flush();
+                    } catch (final Throwable failure) {
+                        healthFailure[0] = failure;
+                        throw failure;
+                    }
+                }
+            };
+            plug = new StreamPlugThread(countingIs, monitoredOut);
             plug.configurableRun();
             final var message = plug.getMessage();
             plug.close();
+            IOException producerFailure = null;
+            if (message != null) {
+                producerFailure = new IOException("Upload failed: " + message);
+            } else {
+                try {
+                    StreamPlugThread.checkInputFailure(checkedInput);
+                    if (healthFailure[0] != null) {
+                        throw new IOException("Upload stream health check failed", healthFailure[0]);
+                    }
+                    if (!eof[0]) {
+                        throw new IOException("Upload failed before end of input");
+                    }
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new IOException("Upload interrupted");
+                    }
+                } catch (final IOException failure) {
+                    producerFailure = failure;
+                }
+            }
+            if (producerFailure == null) {
+                proxy.finishUpload();
+            }
             out.close();
             out = null;
             proxy.close();
             // Record the transfer event BEFORE check() so DataFileAccessImpl picks it up
             final var setup = _session.getECtransSetup();
-            if (setup == null || setup.getBoolean(ecmwf.common.ectrans.ECtransOptions.USER_PORTAL_TRIGGER_EVENT)) {
+            if (!proxy.hasDirectUploadTransport() && (setup == null
+                    || setup.getBoolean(ecmwf.common.ectrans.ECtransOptions.USER_PORTAL_TRIGGER_EVENT))) {
                 final var event = new ProxyEvent(proxy); // constructor attaches event to proxy
                 event.setProtocol("s3");
                 event.setLocalHost(_mover.getRoot());
@@ -379,9 +457,11 @@ public class BlobStore implements Closeable {
                 event.setDuration(System.currentTimeMillis() - startTime);
                 event.setSent(bytesSent[0]);
             }
-            _session.check(proxy);
-            if (message != null) {
-                throw new IOException("Upload failed: " + message);
+            if (!proxy.hasDirectUploadTransport() || proxy.isDirectUploadFinished()) {
+                _session.check(proxy);
+            }
+            if (producerFailure != null) {
+                throw producerFailure;
             }
             // Return the ECPDS ETag for the uploaded object
             final var element = _session.getFileListElement(path.getValue());

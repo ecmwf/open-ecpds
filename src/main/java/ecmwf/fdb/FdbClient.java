@@ -659,7 +659,7 @@ public final class FdbClient implements AutoCloseable {
             return reader.nextBatch();
         } catch (GribException ex) {
             FdbException.Kind kind = switch (ex.kind()) {
-            case VALIDATION -> FdbException.Kind.VALIDATION;
+            case VALIDATION, WARNING -> FdbException.Kind.VALIDATION;
             case UNSUPPORTED -> FdbException.Kind.UNSUPPORTED;
             };
             throw new FdbException(kind, ex.getMessage(), ex);

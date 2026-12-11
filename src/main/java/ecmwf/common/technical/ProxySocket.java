@@ -117,6 +117,38 @@ public final class ProxySocket implements Serializable, Closeable {
     /** The _socket config. */
     private transient SocketConfig _socketConfig = null;
 
+    private transient DirectUploadTransport _uploadTransport;
+    private transient boolean _uploadOpened;
+    private transient boolean _uploadReady;
+    private transient boolean _uploadClosed;
+    private transient boolean _uploadFinished;
+
+    /**
+     * A prepared direct upload. Its close must abort an unfinished upload, never finish it. Implementations must
+     * coordinate concurrent open, finish and close calls.
+     */
+    public interface DirectUploadTransport extends Closeable {
+        OutputStream open() throws IOException;
+
+        void finish() throws IOException;
+    }
+
+    /** Install a prepared direct upload before opening its data stream. */
+    public synchronized void setDirectUploadTransport(final DirectUploadTransport transport) throws IOException {
+        if (transport == null || _uploadTransport != null || _uploadOpened || _uploadClosed) {
+            throw new IOException("Upload transport cannot be changed");
+        }
+        _uploadTransport = transport;
+    }
+
+    public synchronized boolean hasDirectUploadTransport() {
+        return _uploadTransport != null;
+    }
+
+    public synchronized boolean isDirectUploadFinished() {
+        return _uploadTransport != null && _uploadFinished;
+    }
+
     /**
      * {@inheritDoc}
      *
@@ -474,6 +506,14 @@ public final class ProxySocket implements Serializable, Closeable {
      */
     @Override
     public void close() {
+        final DirectUploadTransport upload;
+        synchronized (this) {
+            upload = _uploadClosed ? null : _uploadTransport;
+            _uploadClosed = true;
+        }
+        if (upload != null) {
+            StreamPlugThread.closeQuietly(upload);
+        }
         final var name = getName() + ":" + _ticket;
         final var element = _proxys.remove(name);
         if (element != null) {
@@ -607,9 +647,52 @@ public final class ProxySocket implements Serializable, Closeable {
      *             Signals that an I/O exception has occurred.
      */
     public OutputStream getDataOutputStream() throws IOException {
-        final var out = _getDataOutputStream(getSocketConfig());
+        final DirectUploadTransport upload;
+        synchronized (this) {
+            upload = _uploadTransport;
+            if (upload != null) {
+                if (_uploadOpened || _uploadClosed) {
+                    throw new IOException("Direct upload stream already opened or closed");
+                }
+                _uploadOpened = true;
+            } else {
+                _uploadOpened = true;
+            }
+        }
+        final var out = upload != null ? upload.open() : _getDataOutputStream(getSocketConfig());
+        if (upload != null) {
+            final boolean closed;
+            synchronized (this) {
+                closed = _uploadClosed;
+                _uploadReady = !closed;
+            }
+            if (closed) {
+                StreamPlugThread.closeQuietly(out);
+                throw new IOException("Direct upload closed while opening");
+            }
+        }
         // Check if the input stream should be throttled or not?
         return _maxBytesPerSec <= 0 ? out : new ThrottledOutputStream(out, _maxBytesPerSec);
+    }
+
+    /** Signal successful producer completion when the selected transport requires it. */
+    public void finishUpload() throws IOException {
+        final DirectUploadTransport upload;
+        synchronized (this) {
+            upload = _uploadTransport;
+            if (upload != null && (_uploadClosed || !_uploadReady)) {
+                throw new IOException("Upload stream is not open");
+            }
+            if (upload != null && _uploadFinished) {
+                throw new IOException("Upload stream is already finished");
+            }
+        }
+        if (upload != null) {
+            upload.finish();
+            synchronized (this) {
+                _uploadFinished = true;
+            }
+        }
     }
 
     /**

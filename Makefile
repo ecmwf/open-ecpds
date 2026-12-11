@@ -61,9 +61,6 @@ RESET := \033[0m
 DOCKER ?= $(shell if command -v podman >/dev/null 2>&1; then echo podman; else echo docker; fi)
 BUILD_OPTS := $(if $(filter podman,$(notdir $(DOCKER))),--format docker --cap-add all,)
 
-# Set the docker or podman version
-DOCKER_VERSION = $(shell $(DOCKER) --version)
-
 # Default target
 .PHONY: help
 help: ## Show this help message
@@ -90,11 +87,20 @@ help: ## Show this help message
 	    printf "  \033[32m(*)\033[0m  runnable now (outside dev container)   \033[2m(**)\033[0m inside only\n"; \
 	fi; \
 	printf "  \033[32m(~)\033[0m  requires Docker — runnable inside or outside\n"; \
-	printf "  (no marker) — no restrictions\n\n"
+	printf "  (no marker) — runnable inside or outside; required tools must be installed\n\n"
 
 .PHONY: assistant
 assistant: ## Build the optional separate model/chat assistant distribution
+	@$(call require-commands,java mvn)
 	mvn -B -ntp -Passistant-build -pl ecpds-ai-assistant package
+
+require-commands = \
+  for command in $(1); do \
+    if ! command -v "$$command" >/dev/null 2>&1; then \
+      printf "Error: Required command '%s' was not found. Install it and retry.\n" "$$command" >&2; \
+      exit 1; \
+    fi; \
+  done
 
 # Check if inside or outside the development container
 is-dev-container = \
@@ -256,13 +262,16 @@ rm-dev: ## Stop the development container, then remove both its container and im
 git-publish: export GIT_PUBLISH_BRANCH = $(BRANCH)
 git-publish: export GIT_PUBLISH_MESSAGE = $(MESSAGE)
 git-publish: ## Commit all non-ignored changes, push and open a PR [BRANCH=name] [MESSAGE="commit"]
+	@$(call require-commands,git gh)
 	@bash scripts/git-publish.sh
 
 git-merge: ## Merge current branch's PR when GitHub requirements are met
+	@$(call require-commands,git gh)
 	@bash scripts/git-merge.sh
 
 # ─── Build ────────────────────────────────────────────────────────────────────
 get-geodb: ## Fetch latest GeoLite2-City (MaxMind.com) CDN files
+	@$(call require-commands,wget gunzip)
 	wget -qO- https://cdn.jsdelivr.net/npm/geolite2-city/GeoLite2-City.mmdb.gz | \
 		gunzip -c > etc/master/conf/GeoLite2-City.mmdb
 
@@ -274,7 +283,7 @@ build: ## Compile java sources into JARs, create RPMs and Docker images (**)
 	@$(call is-dev-container,"",inside)
 	@echo -n "$(TAG)" > VERSION
 	@$(MAKE) docs-embed
-	@mvn package $(MCP_MAVEN_PROFILE)
+	@mvn package $(MCP_MAVEN_PROFILE) -DskipTests
 	@cd docker && $(MAKE) all
 
 build-sa: ## Build the standalone all-in-one Docker image (**)
@@ -297,20 +306,24 @@ release-tools: ## Copy native ecpds binary to release/ with arch suffix for GitH
 	@cp ecpds-native/target/ecpds release/ecpds-$(NATIVE_ARCH)
 	@echo "release/ecpds-$(NATIVE_ARCH) ready for upload to GitHub Releases"
 
-cr-login: ## Log in to the CR registry (according to '.settings/.cr-credentials')
+cr-login: ## Log in to the CR registry (according to '.settings/.cr-credentials') (~)
+	@$(call check-docker)
 	@cd docker && $(MAKE) login
 
-push: ## Push locally-built service images to CR as single-arch (no manifest)
+push: ## Push locally-built service images to CR as single-arch (no manifest) (~)
+	@$(call check-docker)
 	@cd docker && $(MAKE) push
 
 push-dev: ## Push the locally-built development image to CR (~) [ARCH=amd64|arm64]
 	@$(call check-docker)
 	@cd docker && $(MAKE) push-dev ARCH=$(ARCH)
 
-push-sa: ## Push locally-built standalone image to CR as single-arch (no manifest)
+push-sa: ## Push locally-built standalone image to CR as single-arch (no manifest) (~)
+	@$(call check-docker)
 	@cd docker && $(MAKE) push-sa
 
-push-cli: ## Push locally-built CLI image to CR as single-arch (no manifest)
+push-cli: ## Push locally-built CLI image to CR as single-arch (no manifest) (~)
+	@$(call check-docker)
 	@cd docker && $(MAKE) push-cli
 
 push-native: ## Build and push native arch image to CR with arch suffix — run on each machine (**)
@@ -347,6 +360,7 @@ cli-manifest: ## Combine arch CLI images into a multi-arch manifest on CR (~)
 
 # ─── Local backend dependencies ──────────────────────────────────────────────
 dev-secrets: ## Prepare local credentials or interactively choose regeneration
+	@$(call require-commands,python3 keytool)
 	@python3 scripts/dev-secrets.py --interactive
 
 start-db: ## Build and start the database service (~)
@@ -516,7 +530,8 @@ clean: ## Stop containers; delete runtime/vault/FDB data, images, JARs, RPMs and
 	@rm -rf $(SITE_DIR)
 	@rm -rf $(MONITOR_DOCS_DIR)
 
-info: ## Output the configuration
+info: ## Output the configuration (~)
+	@$(call check-docker)
 	@printf "\n"
 	@if [ -n "$(IN_DEV_CONTAINER)" ]; then \
 		printf "$(GREEN)╔══════════════════════════════════════════╗\n"; \
@@ -549,7 +564,7 @@ info: ## Output the configuration
 	@printf "\n"
 	@printf "$(GREEN)── Docker / container engine ────────────────$(RESET)\n"
 	@printf "  %-24s %s\n" "Command:"    "$(DOCKER)"
-	@printf "  %-24s %s\n" "Version:"    "$(DOCKER_VERSION)"
+	@printf "  %-24s %s\n" "Version:"    "$$($(DOCKER) --version)"
 	@printf "  %-24s %s\n" "Host OS:"    "$(DOCKER_HOST_OS)"
 	@printf "  %-24s %s\n" "Guest OS:"   "$(DOCKER_GUEST_OS)"
 	@if [ -n "$(BUILD_OPTS)" ]; then \

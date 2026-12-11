@@ -22,6 +22,10 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.Collection;
 import java.util.Date;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,6 +42,8 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.servlet.ModelAndView;
 
 import ecmwf.common.database.DataBaseCursor;
+import ecmwf.common.database.GribSnapshotStore;
+import ecmwf.ecpds.master.MasterManager;
 import ecmwf.ecpds.master.plugin.http.ECMWFException;
 import ecmwf.ecpds.master.plugin.http.dao.Util;
 import ecmwf.ecpds.master.plugin.http.home.transfer.DataTransferHome;
@@ -60,6 +66,10 @@ public class DestinationTransferListController {
         Collection<? extends DataTransfer> find(Filter filter, DataBaseCursor cursor) throws Exception;
 
         boolean hasActiveHosts(String destination) throws Exception;
+
+        default List<GribSnapshotStore.Generation> snapshots(final List<Long> ids) throws Exception {
+            return List.of();
+        }
     }
 
     private final MessageSource messages;
@@ -79,6 +89,10 @@ public class DestinationTransferListController {
 
             public boolean hasActiveHosts(final String destination) throws Exception {
                 return DestinationHome.findByPrimaryKey(destination).getHasActiveDisseminationHosts();
+            }
+
+            public List<GribSnapshotStore.Generation> snapshots(final List<Long> ids) throws Exception {
+                return MasterManager.getDI().getLatestGribSnapshots(ids);
             }
         });
     }
@@ -131,11 +145,27 @@ public class DestinationTransferListController {
             final var user = (User) request.getSession().getAttribute(User.SESSION_KEY);
             final var host = request.getServerName();
             final var memberState = !access(user, "nonmemberstate.basepath", request);
+            Map<Long, GribSnapshotStore.Generation> indexes = Map.of();
+            try {
+                indexes = snapshots(transfers, backend, user, host, memberState);
+            } catch (final Exception failure) {
+                LOG.warn("Cannot determine published GRIB indexes for destination {}", destination, failure);
+            }
             for (final var transfer : transfers) {
                 if (selected.contains(transfer.getId()))
                     selectedIds.add(transfer.getId());
                 final var row = data.addArray();
                 addColumns(row, transfer, user, host, request.getContextPath(), activeHosts, memberState);
+                try {
+                    final var snapshot = indexes.get(Long.parseLong(transfer.getId()));
+                    if (DestinationGribIndexController.matches(transfer, snapshot)
+                            && DestinationTransferRows.canInspect(transfer, user, host, memberState)) {
+                        row.set(5, JSON.getNodeFactory().textNode(row.get(5).asText()
+                                + DestinationGribIndexController.button(transfer, snapshot, request.getContextPath())));
+                    }
+                } catch (final NumberFormatException ignored) {
+                    // Invalid identifiers cannot have a corresponding action.
+                }
                 row.add(DestinationTransferRows.buildSelectHtml(transfer));
                 row.add(DestinationTransferRows.escapeHtml(transfer.getDeliveredName()));
                 row.add(transfer.getRequeueCount() + 1);
@@ -151,6 +181,28 @@ public class DestinationTransferListController {
         response.setContentType("application/json; charset=UTF-8");
         JSON.writeValue(response.getWriter(), root);
         return null;
+    }
+
+    static Map<Long, GribSnapshotStore.Generation> snapshots(final Collection<? extends DataTransfer> transfers,
+            final Backend backend, final User user, final String host, final boolean memberState) throws Exception {
+        final var ids = new ArrayList<Long>();
+        for (final var transfer : transfers) {
+            if (DestinationTransferRows.canInspect(transfer, user, host, memberState)) {
+                try {
+                    ids.add(Long.parseLong(transfer.getId()));
+                } catch (final NumberFormatException ignored) {
+                    // Invalid identifiers cannot have a corresponding action.
+                }
+            }
+        }
+        final Map<Long, GribSnapshotStore.Generation> indexes = new HashMap<>();
+        for (int first = 0; first < ids.size(); first += 256) {
+            for (final var snapshot : backend
+                    .snapshots(new ArrayList<>(ids.subList(first, Math.min(first + 256, ids.size()))))) {
+                indexes.put(snapshot.owner().transfer(), snapshot);
+            }
+        }
+        return indexes;
     }
 
     @GetMapping(value = "/transfer/destination", params = { "json=idList" })

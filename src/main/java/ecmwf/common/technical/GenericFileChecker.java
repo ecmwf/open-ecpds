@@ -541,10 +541,16 @@ public abstract class GenericFileChecker extends GenericFile {
      */
     @Override
     public long receiveFile(final InputStream in, final long size) throws IOException, FileNotFoundException {
+        return receiveFile(in, size, null);
+    }
+
+    @Override
+    public long receiveFile(final InputStream in, final long size, final ReceiveCompletion completion)
+            throws IOException {
         try {
-            return _file.receiveFile(in, size);
-        } catch (final UnexpectedFileSize e) {
-            // Don't report as this is not a filesytem issue.
+            return completion == null ? _file.receiveFile(in, size) : _file.receiveFile(in, size, completion);
+        } catch (final UnexpectedFileSize | SourceStreamException e) {
+            // These do not indicate a filesystem issue.
             throw e;
         } catch (final FileNotFoundException | IncorrectFileSize e) {
             catchException("receiveFile", e);

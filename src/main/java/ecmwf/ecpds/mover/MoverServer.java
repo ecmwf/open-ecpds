@@ -877,6 +877,11 @@ public final class MoverServer extends StarterServer implements MoverInterface {
         return new FileChecker(GenericFile.getGenericFile(getRepository(), path));
     }
 
+    @Override
+    public String getDirectUploadAvailability() {
+        return "UNAVAILABLE: direct upload requires authenticated control and a verified all-writer publication fence";
+    }
+
     /**
      * Gets the cookie.
      *
@@ -1933,13 +1938,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                 final var ectransGet = new ECtransInputStream(hostsForSource, dataFile, 0);
                 InputStream get = ectransGet;
                 try {
-                    try {
-                        if (del(dataFile)) {
-                            _log.debug("Corrupted file(s) deleted for DataFile {}", dataFile.getId());
-                        }
-                    } catch (final Throwable t) {
-                        _log.warn("Couldn't delete DataFile {}", dataFile.getId(), t);
-                    }
+                    final var receiveCompletion = ectransGet.receiveCompletion(fileSize);
                     if (Cnf.at("RetrievalInputStream", "buffered", false)) {
                         _log.debug("Using BufferedInputStream for donwload");
                         get = new BufferedInputStream(get);
@@ -1948,7 +1947,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                         _log.debug("Using InterruptibleInputStream for donwload");
                         get = new InterruptibleInputStream(get);
                     }
-                    file.receiveFile(get, fileSize);
+                    receiveRetrievedFile(file, get, fileSize, receiveCompletion, dataFile, null, null);
                 } finally {
                     StreamPlugThread.closeQuietly(get);
                 }
@@ -2388,13 +2387,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
             String cheksumAlgorithm = null;
             final var start = System.currentTimeMillis();
             try {
-                try {
-                    if (del(dataFile)) {
-                        _log.debug("Existing file(s) deleted for DataFile {}", dataFile.getId());
-                    }
-                } catch (final Throwable t) {
-                    _log.warn("Couldn't delete existing DataFile {}", dataFile.getId(), t);
-                }
+                final var receiveCompletion = ectransIn.receiveCompletion(sourceFileSize);
                 if (Cnf.at("RetrievalInputStream", "buffered", false)) {
                     _log.debug("Using BufferedInputStream for donwload");
                     get = new BufferedInputStream(get);
@@ -2475,9 +2468,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                         _log.debug("Deferring GRIB indexing for DataFile {}", dataFile.getId(), failure);
                     }
                 }
-                file.receiveFile(get, sourceFileSize);
-                if (integrity != null)
-                    integrity.verify(expectedDigest.digest());
+                receiveRetrievedFile(file, get, sourceFileSize, receiveCompletion, dataFile, integrity, expectedDigest);
                 if (checksum != null)
                     checksumValue = checksum.getValue();
                 if (gribReceipt != null) {
@@ -2521,18 +2512,35 @@ public final class MoverServer extends StarterServer implements MoverInterface {
             _log.debug("Download completed successfully");
             return dataFile;
         } catch (final Throwable t) {
-            if (file != null) {
-                try {
-                    file.delete();
-                } catch (final Throwable t2) {
-                    _log.warn("Couldn't delete file after failed download: {}", file.getAbsolutePath(), t2);
-                }
-            }
             throw Format.getRemoteException("DataMover=" + getRoot(), t);
         } finally {
             if (cookieSet) {
                 ThreadService.removeCookie();
             }
+        }
+    }
+
+    private void receiveRetrievedFile(final GenericFile file, final InputStream input, final long size,
+            final GenericFile.ReceiveCompletion source, final DataFile dataFile, final Integrity integrity,
+            final java.security.MessageDigest digest) throws IOException {
+        file.receiveFile(input, size, new GenericFile.ReceiveCompletion() {
+            @Override
+            public void complete() throws IOException {
+                source.complete();
+                if (integrity != null)
+                    integrity.verify(digest.digest());
+            }
+
+            @Override
+            public void abort() {
+                source.abort();
+            }
+
+        });
+        try {
+            invalidateRelatedFiles(dataFile, file, true);
+        } catch (final Throwable failure) {
+            _log.warn("Couldn't invalidate files related to DataFile {}", dataFile.getId(), failure);
         }
     }
 
@@ -2777,27 +2785,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                         instance != null ? " (instance " + instance.intValue() + ")" : "",
                         file.exists() ? "exist" : "not found", file.getAbsolutePath());
             }
-            final var dir = file.getParentFile();
-            if (dir != null && dir.exists()) {
-                final var count = instance == null ? 0 : instance;
-                for (var j = 0; j <= count; j++) {
-                    final GenericFile currentFile = new FileChecker(
-                            GenericFile.getGenericFile(getRepository(), getPath(dataFile, j == 0 ? null : j)));
-                    final var ls = dir.list(new DataFileFilter(currentFile));
-                    if (ls != null) {
-                        for (final String fileName : ls) {
-                            final GenericFile filter = new FileChecker(GenericFile.getGenericFile(dir, fileName));
-                            if (filter.delete()) {
-                                _log.info("File related to DataFile {} deleted: {}", dataFile.getId(),
-                                        filter.getAbsolutePath());
-                            } else {
-                                _log.warn("File related to DataFile {} NOT deleted ({}): {}", dataFile.getId(),
-                                        filter.exists() ? "exist" : "not found", filter.getAbsolutePath());
-                            }
-                        }
-                    }
-                }
-            }
+            invalidateRelatedFiles(dataFile, file, false);
             var checkDirectory = true;
             for (var i = 0; i < 2 && checkDirectory && (file = file.getParentFile()) != null && file.exists(); i++) {
                 final var list = file.list();
@@ -2811,6 +2799,35 @@ public final class MoverServer extends StarterServer implements MoverInterface {
         } finally {
             if (cookieSet) {
                 ThreadService.removeCookie();
+            }
+        }
+    }
+
+    private void invalidateRelatedFiles(final DataFile dataFile, final GenericFile file, final boolean preserveTarget)
+            throws IOException {
+        if (dataFile.getFileSystem() == null)
+            return;
+        final var dir = file.getParentFile();
+        if (dir == null || !dir.exists())
+            return;
+        final var instance = dataFile.getFileInstance();
+        final var count = instance == null ? 0 : instance;
+        for (var j = 0; j <= count; j++) {
+            final GenericFile currentFile = new FileChecker(
+                    GenericFile.getGenericFile(getRepository(), getPath(dataFile, j == 0 ? null : j)));
+            final var ls = dir.list(new DataFileFilter(currentFile));
+            if (ls != null) {
+                for (final String fileName : ls) {
+                    final GenericFile related = new FileChecker(GenericFile.getGenericFile(dir, fileName));
+                    if (preserveTarget && related.getAbsolutePath().equals(file.getAbsolutePath()))
+                        continue;
+                    if (related.delete())
+                        _log.info("File related to DataFile {} deleted: {}", dataFile.getId(),
+                                related.getAbsolutePath());
+                    else
+                        _log.warn("File related to DataFile {} NOT deleted ({}): {}", dataFile.getId(),
+                                related.exists() ? "exist" : "not found", related.getAbsolutePath());
+                }
             }
         }
     }
@@ -3172,12 +3189,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
 
     ECproxyCallback get(final OutputStream out, final Host host, final String source, final long remotePosn,
             final DataFile dataFile, final DataFile.RetrievalWeatherContext context) throws ECtransException {
-        final boolean deleteOriginal;
-        if (dataFile != null) {
-            deleteOriginal = dataFile.getDeleteOriginal();
-        } else {
-            deleteOriginal = false;
-        }
+        final var deleteOriginal = dataFile != null && dataFile.getDeleteOriginal();
         final var ecproxyCallback = new ECproxyCallback(new ECaccessTicket(ECaccessTicket.OUTPUT), host.getData(), out);
         if (context != null && HostOption.ACQUISITION.equals(host.getType()) && weatherNegotiationScheduler != null) {
             try {
@@ -4095,9 +4107,12 @@ public final class MoverServer extends StarterServer implements MoverInterface {
          */
         @Override
         public void completed(final TransferModule module) {
-            _ticket.completed();
-            _remoteHostName = (String) module.getAttribute("remote.hostName");
-            _remoteFileName = (String) module.getAttribute("remote.fileName");
+            try {
+                _remoteHostName = (String) module.getAttribute("remote.hostName");
+                _remoteFileName = (String) module.getAttribute("remote.fileName");
+            } finally {
+                _ticket.completed();
+            }
             _log.debug("Retrieval of file {} completed from {}", _remoteFileName, _remoteHostName);
         }
 
@@ -4126,16 +4141,47 @@ public final class MoverServer extends StarterServer implements MoverInterface {
         public void check() throws IOException {
             try {
                 final var start = System.currentTimeMillis();
-                _ticket.close(30 * Timer.ONE_SECOND);
+                final var deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+                synchronized (_ticket) {
+                    while (!_ticket.isCompleted() && !_ticket.isClosed()) {
+                        final var remaining = deadline - System.nanoTime();
+                        if (remaining <= 0)
+                            break;
+                        _ticket.wait(Math.max(1,
+                                Math.min(250, java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(remaining))));
+                    }
+                }
+                if (Thread.currentThread().isInterrupted())
+                    throw new java.io.InterruptedIOException("Interrupted waiting for source callback");
+                // Closing a ticket can time out or cancel it without a terminal callback.
+                if (!_ticket.isCompleted()) {
+                    throw new IOException(_ticket.hasError() ? _ticket.getError()
+                            : "Source transfer completion was not confirmed (timed out or cancelled)");
+                }
                 if (_log.isDebugEnabled()) {
                     _log.debug("Duration on check: {}", Format.formatDuration(start, System.currentTimeMillis()));
                 }
                 if (_ticket.hasError()) {
                     throw new IOException(_ticket.getError());
                 }
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                final var failure = new java.io.InterruptedIOException("Interrupted waiting for source callback");
+                failure.initCause(interrupted);
+                throw Format.getRemoteException("DataMover=" + getRoot(), failure);
             } catch (final Throwable t) {
                 throw Format.getRemoteException("DataMover=" + getRoot(), t);
+            } finally {
+                _ticket.close(0);
             }
+        }
+
+        void cancel() {
+            _ticket.close(0);
+            synchronized (_ticket) {
+                _ticket.notifyAll();
+            }
+            StreamPlugThread.closeQuietly(_closeable);
         }
 
         /**

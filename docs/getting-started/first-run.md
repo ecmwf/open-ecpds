@@ -100,15 +100,20 @@ To log in to the master container (use the same for monitor, mover, and database
 make connect svc=master
 ```
 
-## Stopping OpenECPDS
+## Stopping and cleaning the development environment
 
-To stop the application:
+Stop the application without removing its data:
 
 ```bash
 make down
 ```
 
-To clean the logs and data:
+`make clean` stops local services and permanently deletes application runtime
+data and the development project's managed service volumes, including database
+contents, FDB archives and OpenBao vault contents and secrets. It does not
+remove build outputs or images. Stop IDE services and back up anything you
+need first. See the [installation guide](installation.md) for what cleanup
+preserves and how external volumes are handled.
 
 ```bash
 make clean

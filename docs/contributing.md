@@ -4,11 +4,6 @@ OpenECPDS is an open-source project, and contributions from the community are we
 Ongoing maintenance and updates focus on long-term sustainability and continuous
 improvement to meet evolving user needs.
 
-!!! note
-    Parts of this page are a starting point for contributors. Project-specific policies
-    (such as a formal Contributor License Agreement or detailed coding standards) should
-    be confirmed against the repository's own governance files where available.
-
 ## Where development happens
 
 The main development of OpenECPDS is done at the **European Centre for Medium-Range
@@ -32,18 +27,59 @@ contributions.
 
 ## Building and testing
 
-Use the provided `Makefile` targets to build and run the application:
+The repository has two Makefiles for different workflows. Use the repository
+root Makefile to build the project and prepare services for IDE development.
+Use the runtime Makefile only when you want to run the application services in
+containers.
+
+### Build and run with an IDE
+
+On the host, create or enter the development container:
 
 ```bash
-make dev      # create / log into the development container
-make build    # compile, package RPMs, build Docker images
-make start-db # create the Docker network and start the database
-make up       # start master, monitor, mover and database
-make ps       # check running containers
-make logs     # view container stdout/stderr
-make down     # stop the application
-make clean    # clean logs and data
+make dev
 ```
+
+Inside the development container, from the repository root:
+
+```bash
+make build         # compile, package RPMs and build application images
+make start-backend # start the database and all local backend dependencies
+make stop-backend  # stop those dependencies, preserving their data
+```
+
+`start-backend` starts the database, OpenTelemetry Collector, OpenBao, Hawtio
+and FDB. Then launch the application services from your IDE. Use `make start-db`
+instead if you need only the database. `stop-backend` does not stop IDE-launched
+application services.
+
+### Run all services in containers
+
+From the repository root, use the runtime Makefile:
+
+```bash
+make -C run/bin/ecpds up   # start all application and backend containers
+make -C run/bin/ecpds ps   # check running containers
+make -C run/bin/ecpds logs # view container output
+make -C run/bin/ecpds down # stop containers, preserving persistent data
+```
+
+This workflow starts the backend dependencies as part of `up`; do not run
+`make start-backend` first.
+
+### Clean development data
+
+The repository-root `make clean` removes local runtime data, including database
+contents, FDB archives, and OpenBao vault contents and secrets. It also removes
+selected-architecture application images, Maven build outputs, packaged RPMs
+and license files, staged JARs, and generated documentation; development-container
+images are preserved. Stop IDE services and back up anything you need first.
+Use it only for disposable development data.
+
+The runtime-only cleanup is `make -C run/bin/ecpds clean`. It also deletes
+service data, but preserves application images and build outputs. Both cleanup
+targets are destructive; see the
+[installation guide](getting-started/installation.md) for details.
 
 ### Credential rotation checks
 
@@ -202,25 +238,34 @@ the query arguments separately from its limit and offset.
 
 ## Suggested contribution workflow
 
-*To be completed with the project's confirmed process.* A typical open-source workflow is:
-
-1. **Fork** the repository and create a feature branch.
-2. Make your changes, keeping them focused and well-described.
-3. Ensure the project still builds (`make build`) and runs (`make up`).
-4. Open a **pull request** against the `master` branch with a clear description of the
-   change and its motivation.
-5. Respond to review feedback.
+1. Check the [issue tracker](https://github.com/ecmwf/open-ecpds/issues) for an
+   existing issue about the change.
+2. Fork the repository, create a focused branch from `master`, and make the
+   change with any necessary tests or documentation.
+3. Run the tests relevant to the change. For documentation edits, run
+   `make docs`; for source changes, use the relevant module tests and build
+   instructions in the [installation guide](getting-started/installation.md).
+   Run `git diff --check` before submitting.
+4. Open a pull request against `master`. Explain the problem, the change and
+   the checks you ran, and respond to review feedback.
 
 ## Reporting issues
 
-*To be completed.* Use the GitHub issue tracker on the
-[OpenECPDS repository](https://github.com/ecmwf/open-ecpds) to report bugs or request
-features. When reporting a bug, include:
+Report bugs and request features in the
+[OpenECPDS GitHub issue tracker](https://github.com/ecmwf/open-ecpds/issues).
+Before opening an issue, check whether the same problem is already reported.
 
-- The OpenECPDS version (see [Changelog](changelog.md) for version format).
-- Steps to reproduce.
-- Relevant log output (see [Event Logging](event-logging/overview.md) and the log
-  directories described in [First Run](getting-started/first-run.md#checking-the-containers-and-logs)).
+For a bug report, include the OpenECPDS version, affected component and
+environment (for example, standalone, IDE or Kubernetes), the steps to
+reproduce the problem, the result you expected and what happened instead.
+Attach relevant sanitized logs from
+[Event Logging](event-logging/overview.md) or
+[First Run](getting-started/first-run.md#checking-the-containers-and-logs).
+For a feature request, describe the task, the users it affects and the
+behavior that would solve it.
+
+Remove passwords, access tokens, private keys, certificate contents, personal
+information and operational data from reports and logs before sharing them.
 
 ## Licensing
 

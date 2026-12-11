@@ -45,9 +45,6 @@ The certificates establish membership in the internal CA, not separate
 authorization for each service role. These internal ports should not be
 published to untrusted networks.
 
-An empty installation can explicitly opt out with `-e ECPDS_INTERNAL_MTLS=false`;
-this disables mutual TLS and is not suitable for production. Once initialized
-with mutual TLS, the same data directory cannot be restarted with it disabled.
 Back up the internal CA and service keys with `/data`. To replace internal
 identities, replace the CA and all three
 service identities together, with the container stopped. This interrupts the

@@ -33,6 +33,7 @@ import java.io.Closeable;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.rmi.RemoteException;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -59,14 +60,18 @@ import ecmwf.common.ecaccess.StarterServer;
 import ecmwf.common.ecaccess.UserSession;
 import ecmwf.common.ectrans.ECtransOptions;
 import ecmwf.common.ectrans.ECtransSetup;
+import ecmwf.common.rmi.RmiStubTransport;
 import ecmwf.common.rmi.SocketConfig;
 import ecmwf.common.technical.Cnf;
 import ecmwf.common.technical.ProxySocket;
 import ecmwf.common.technical.ProxyEvent;
 import ecmwf.common.technical.SessionCache;
+import ecmwf.common.technical.ThrottledOutputStream;
 import ecmwf.common.text.Format;
 import ecmwf.ecpds.master.IncomingProfile;
 import ecmwf.ecpds.master.MasterException;
+import ecmwf.ecpds.master.plugin.ecpds.ECpdsClient;
+import ecmwf.ecpds.mover.plugin.http.DirectHttpUploadSession;
 
 /**
  * The Class MoverProvider.
@@ -701,7 +706,7 @@ public final class MoverProvider extends NativeAuthenticationProvider {
     /**
      * The Class UserDataSpace.
      */
-    public final class UserDataSpace extends UserSession {
+    public final class UserDataSpace extends UserSession implements DirectHttpUploadSession {
         /** The _from. */
         private final String _from;
 
@@ -1282,6 +1287,16 @@ public final class MoverProvider extends NativeAuthenticationProvider {
          *             Signals that an I/O exception has occurred.
          */
         @Override
+        protected FileListElement[] gribIndexCandidates(final String path) throws EccmdException, IOException {
+            final var url = new FtpURL(_defaultDestination, path);
+            if (url.getType() != FtpURL.TYPE_BY_DATA || url.countTokens() == 0) {
+                return new FileListElement[0];
+            }
+            final var rootdir = url.nextElement();
+            return _getDataElement(rootdir, url.nextElements(), "").listCurrent();
+        }
+
+        @Override
         public FileListElement[] getFileList(final String path, final String options)
                 throws EccmdException, IOException {
             final List<FileListElement> list = new ArrayList<>();
@@ -1514,6 +1529,81 @@ public final class MoverProvider extends NativeAuthenticationProvider {
         public ProxySocket getProxySocketOutput(final String target, final long offset, final int umask)
                 throws EccmdException, IOException {
             _log.debug("getProxySocketOutput(" + target + "," + offset + "," + umask + ")");
+            final var fileElement = prepareUploadTarget(target);
+            final var result = fileElement.getProxySocketOutput(offset, umask);
+            result.addObject(UPLOAD_PATH_KEY, target);
+            result.setSocketConfig(new SocketConfig("ECproxyPlugin"));
+            return result;
+        }
+
+        @Override
+        public ProxySocket getPreparedProxySocketOutput(final String target, final long offset, final int umask)
+                throws EccmdException, IOException {
+            final var route = prepareDirectUploadRoute(target, offset, -1, false);
+            if (route == null) {
+                return getProxySocketOutput(target, offset, umask);
+            }
+            final var proxy = new ProxySocket(_mover.getRoot(), 0);
+            proxy.setSocketConfig(new SocketConfig("ECproxyPlugin"));
+            proxy.setMaxBytesPerSec(route.maxBytesPerSec);
+            proxy.addObject(FileElement.class.getName(), route.file);
+            proxy.addObject(UPLOAD_PATH_KEY, target);
+            final var bytes = new AtomicLong();
+            final var startedAt = new AtomicLong();
+            final var completionAttempted = new java.util.concurrent.atomic.AtomicBoolean();
+            try {
+                proxy.setDirectUploadTransport(new ProxySocket.DirectUploadTransport() {
+                    @Override
+                    public OutputStream open() throws IOException {
+                        startedAt.compareAndSet(0, System.currentTimeMillis());
+                        final var output = route.transport.open();
+                        return new java.io.FilterOutputStream(output) {
+                            @Override
+                            public void write(final int value) throws IOException {
+                                out.write(value);
+                                bytes.incrementAndGet();
+                            }
+
+                            @Override
+                            public void write(final byte[] buffer, final int from, final int length)
+                                    throws IOException {
+                                out.write(buffer, from, length);
+                                bytes.addAndGet(length);
+                            }
+                        };
+                    }
+
+                    @Override
+                    public void finish() throws IOException {
+                        if (!completionAttempted.compareAndSet(false, true)) {
+                            throw new IOException("Direct upload completion already attempted");
+                        }
+                        route.transport.finish();
+                        final var startTime = startedAt.get();
+                        if (startTime <= 0) {
+                            throw new IOException("Direct upload completed without an open stream");
+                        }
+                        recordDirectUploadCompletion(route, bytes.get(), startTime,
+                                Math.max(1L, System.currentTimeMillis() - startTime));
+                    }
+
+                    @Override
+                    public void close() throws IOException {
+                        route.transport.close();
+                    }
+                });
+            } catch (final IOException | RuntimeException failure) {
+                try {
+                    route.transport.close();
+                } catch (final IOException cleanup) {
+                    failure.addSuppressed(cleanup);
+                }
+                throw failure;
+            }
+            return proxy;
+        }
+
+        private FileElement prepareUploadTarget(final String target) throws EccmdException, IOException {
             _profile.checkPermission("put", target);
             _fileElementCache.remove(target);
             _fileListElementCache.remove(target);
@@ -1545,10 +1635,138 @@ public final class MoverProvider extends NativeAuthenticationProvider {
                     throw e;
                 }
             }
-            final var result = fileElement.getProxySocketOutput(offset, umask);
-            result.addObject(UPLOAD_PATH_KEY, target);
-            result.setSocketConfig(new SocketConfig("ECproxyPlugin"));
-            return result;
+            return fileElement;
+        }
+
+        @Override
+        public Handle prepareHttpUpload(final String target, final String protocol, final String remoteAddress,
+                final long offset, final int umask, final long declaredLength) throws IOException, EccmdException {
+            if (!("rest".equals(protocol) || "webdav".equals(protocol)) || !"https".equals(_protocol)
+                    || declaredLength < -1 || offset != 0) {
+                return null;
+            }
+            final var route = prepareDirectUploadRoute(target, offset, declaredLength, true);
+            if (route == null) {
+                return null;
+            }
+            final var transport = rateLimitedTransport(route);
+            return new Handle() {
+                private final java.util.concurrent.atomic.AtomicBoolean completionAttempted = new java.util.concurrent.atomic.AtomicBoolean();
+
+                @Override
+                public ProxySocket.DirectUploadTransport transport() {
+                    return transport;
+                }
+
+                @Override
+                public void completed(final long bytes, final long startTime, final long duration) throws IOException {
+                    if (!completionAttempted.compareAndSet(false, true)
+                            || declaredLength >= 0 && bytes != declaredLength) {
+                        throw new IOException("Invalid or repeated portal direct upload completion");
+                    }
+                    recordDirectUploadCompletion(route, bytes, startTime, duration);
+                }
+
+                @Override
+                public void close() throws IOException {
+                    transport.close();
+                }
+            };
+        }
+
+        private final class DirectUploadRoute {
+            final DataFileElement file;
+            final ecmwf.ecpds.master.DataAccessInterface access;
+            final ProxySocket.DirectUploadTransport transport;
+            final String target;
+            final long maxBytesPerSec;
+
+            DirectUploadRoute(final DataFileElement file, final ecmwf.ecpds.master.DataAccessInterface access,
+                    final ProxySocket.DirectUploadTransport transport, final String target, final long maxBytesPerSec) {
+                this.file = file;
+                this.access = access;
+                this.transport = transport;
+                this.target = target;
+                this.maxBytesPerSec = maxBytesPerSec;
+            }
+        }
+
+        private DirectUploadRoute prepareDirectUploadRoute(final String target, final long offset,
+                final long declaredLength, final boolean rest) throws EccmdException, IOException {
+            if (offset != 0 || declaredLength < -1 || !Cnf.at("MoverProvider", "directPortalUpload", true)
+                    || !(Cnf.at("CallBack", "requireMutualTls", false)
+                            || Cnf.at("CallBack", "requireTrustedTls", false))
+                    || rest && !Cnf.at("MoverProvider", "directRestUpload", true)
+                    || !("https".equals(_protocol) || "ftp".equals(_protocol) || "ftps".equals(_protocol)
+                            || "sftp".equals(_protocol) || "s3".equals(_protocol))) {
+                return null;
+            }
+            final var host = Cnf.at("ECpdsPlugin", "host", Cnf.at("Login", "masterServer", ""));
+            if (host == null || host.isBlank()) {
+                return null;
+            }
+            final var element = prepareUploadTarget(target);
+            if (!(element instanceof final DataFileElement file)) {
+                return null;
+            }
+            final ecmwf.ecpds.master.DataAccessInterface access;
+            try {
+                access = _mover.getDataFileAccessInterface();
+            } catch (final MasterException e) {
+                throw new IOException("Unable to obtain direct upload preflight", e);
+            }
+            final var callbackTransport = RmiStubTransport.inspect(access);
+            if (callbackTransport != RmiStubTransport.Kind.MUTUAL_TLS_FACTORY
+                    && !(Cnf.at("CallBack", "requireTrustedTls", false)
+                            && callbackTransport == RmiStubTransport.Kind.TRUSTED_TLS_FACTORY)) {
+                return null;
+            }
+            final ecmwf.ecpds.master.DirectUploadPreflight preflight;
+            try {
+                preflight = access.preflightRestUpload(file._destination.getName(), file.getPath(), offset);
+            } catch (final MasterException e) {
+                throw new EccmdException(e.getMessage());
+            }
+            final var rate = DESTINATION_INCOMING.getECtransSetup(file._destination.getData())
+                    .getOptionalByteSize(ECtransOptions.DESTINATION_INCOMING_MAX_BYTES_PER_SEC_FOR_OUTPUT)
+                    .map(size -> size.size()).orElse(0L);
+            final var transport = ECpdsClient.openDirectPut(host, preflight.masterPort(),
+                    "Via Data Portal on DataMover=" + _mover.getRoot() + " protocol=" + _protocol, file._destination,
+                    preflight.target(), preflight.timeFile(), preflight.timeBase(), declaredLength);
+            return new DirectUploadRoute(file, access, transport, target, rate);
+        }
+
+        private ProxySocket.DirectUploadTransport rateLimitedTransport(final DirectUploadRoute route) {
+            return new ProxySocket.DirectUploadTransport() {
+                @Override
+                public OutputStream open() throws IOException {
+                    final var output = route.transport.open();
+                    return route.maxBytesPerSec > 0 ? new ThrottledOutputStream(output, route.maxBytesPerSec) : output;
+                }
+
+                @Override
+                public void finish() throws IOException {
+                    route.transport.finish();
+                }
+
+                @Override
+                public void close() throws IOException {
+                    route.transport.close();
+                }
+            };
+        }
+
+        private void recordDirectUploadCompletion(final DirectUploadRoute route, final long bytes, final long startTime,
+                final long duration) throws IOException {
+            try {
+                route.access.recordRestUploadCompletion(getUser(), route.file._destination.getName(), bytes, startTime,
+                        duration);
+            } catch (final MasterException | IOException | RuntimeException e) {
+                throw new IOException("Upload completed; accounting outcome is uncertain", e);
+            } finally {
+                _fileElementCache.remove(route.target);
+                _fileListElementCache.remove(route.target);
+            }
         }
 
         /**
@@ -1703,6 +1921,19 @@ public final class MoverProvider extends NativeAuthenticationProvider {
         @Override
         public void check(final ProxySocket proxy) throws IOException, EccmdException {
             _log.debug("check(" + proxy.getTicket() + ")");
+            if (proxy.hasDirectUploadTransport()) {
+                if (!proxy.isDirectUploadFinished()) {
+                    throw new IOException("Direct upload did not complete");
+                }
+                final var uploadPath = (String) proxy.getObject(UPLOAD_PATH_KEY);
+                proxy.addObject(FileElement.class.getName(), null);
+                proxy.addObject(UPLOAD_PATH_KEY, null);
+                if (uploadPath != null) {
+                    _fileElementCache.remove(uploadPath);
+                    _fileListElementCache.remove(uploadPath);
+                }
+                return;
+            }
             final var key = FileElement.class.getName();
             final var fileElement = (FileElement) proxy.getObject(key);
             final var uploadPath = (String) proxy.getObject(UPLOAD_PATH_KEY);

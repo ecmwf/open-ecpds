@@ -97,20 +97,33 @@ Shared components and optional modules consume their settings only when used;
 listing an option does not activate that component. Named socket sections
 inherit `[SocketConfig]`, then apply their own overrides.
 
+### Feature-specific sections
+
+The following service settings are described with their relevant transfer or
+administration workflows:
+
+| Section | Purpose | Detailed reference |
+|---------|---------|--------------------|
+| `[FdbModule]` | Defaults for Mover connections to remote FDB catalogues and stores. | [FDB transfer module](../transfer-modules/fdb.md) |
+| `[NotificationHistorySSE]` | Limits for the Mover's notification-history event stream. | [Aviso client API](../notifications/history.md#aviso-client-api) |
+| `[PasswordDelivery]` | Optional final-Mover configuration for credential-rotation delivery and session tracking. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
+
 <!-- BEGIN PROPERTY CATALOGUE -->
 
 ### [CallBack]
 
-Exported callback endpoint. `serverFactory` and `clientFactory` are Java socket-factory classes. This section also accepts the named socket overrides described below.
+Exported callback endpoint. `serverFactory` and `clientFactory` are Java socket-factory classes. See [callback TLS setup](../use-cases/data-portal.md#direct-upload-data-path). This section also accepts the named socket overrides described below.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `clientFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.RMIClientSocketFactory` | [CallBackObject:150](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L150) |
+| `clientFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:150](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L150) |
+| `requireTrustedTls` | `false` | `yes` | [CallBackObject](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java) |
 | `keepAlive` | Inherits `[SocketConfig] keepAlive` | `yes` | [Template:89](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L89) |
 | `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:84](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L84) |
 | `port` | `9000` | `${Ports[callBack]}` | [CallBackObject:54](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L54) |
 | `publicAddress` | Inherits `[SocketConfig] publicAddress` | `${Login[internalAddress]}` | [Template:85](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L85) |
-| `serverFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.RMIServerSocketFactory` | [CallBackObject:116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L116) |
+| `requireMutualTls` | `false` | - | [CallBackObject:66](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L66); [ConnectionManager:190](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ConnectionManager.java#L190) |
+| `serverFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L116) |
 
 ### [Command]
 
@@ -166,11 +179,16 @@ ECios helper start/kill socket timeouts, in milliseconds. Also accepts named soc
 
 ### [ECpdsClient]
 
-ECpds socket-client read timeout in milliseconds. This is distinct from the server-side plugin timeout.
+ECpds socket-client read timeout and verified-upload setting. The read timeout
+is distinct from the server-side plugin timeout. Direct portal uploads require
+verified framing; see the
+[Data Portal upload path](../use-cases/data-portal.md#direct-upload-data-path)
+for details.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `soTimeOut` | `60000` | - | [ECpdsClient:95](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L95) |
+| `verifiedUpload` | `false` | - | [ECpdsClient](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java) |
 
 ### [ECpdsPlugin]
 
@@ -183,7 +201,11 @@ Master ECpds listener and request-processing behaviour. `checkPort` requires a p
 
 ### [ECproxyPlugin]
 
-Mover ECproxy data listener and repository. Explicit TCP options override the accepted socket's existing values. Buffer sizes are bytes; socket timeouts are milliseconds. Also accepts named socket settings.
+Mover ECproxy data listener and repository. Explicit TCP options override the
+accepted socket's existing values. Buffer sizes are bytes; socket timeouts are
+milliseconds. Also accepts named socket settings. See the
+[Data Portal upload path](../use-cases/data-portal.md#direct-upload-data-path)
+for verified framing and timeout behavior.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -198,6 +220,7 @@ Mover ECproxy data listener and repository. Explicit TCP options override the ac
 | `sendBufferSize` | `-1` | - | [ECproxyPlugin:167](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L167) |
 | `soTimeOut` | Inherits `[SocketConfig] soTimeOut` | `600000` | [Template:158](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L158) |
 | `tcpNoDelay` | `socket.getTcpNoDelay()` | - | [ECproxyPlugin:176](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L176) |
+| `verifiedUploadSoTimeout` | `0` (preserve socket timeout); positive values are milliseconds | - | [ECproxyPlugin](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java) |
 
 ### [ExecModule]
 
@@ -318,9 +341,49 @@ the native listener's built-in HELP, extension dispatch or retrieval checks.
 Standalone applies its own TLS-required, passive-only configuration; see
 [standalone FTPS](../getting-started/standalone.md#ftps).
 
+### [GribIndex]
+
+Controls how long the Mover waits for inline GRIB index parsing during an
+acquisition. If the wait ends first, indexing can continue in the background;
+this does not fail the transfer. Set `PT0S` for background-only indexing.
+
+| Option | Code fallback when absent | Shipped value | Reader |
+|--------|---------------------------|---------------|--------|
+| `inlineWaitBudget` | `50` ms | - | [GribStreamingIndex:25](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/GribStreamingIndex.java#L25) |
+
+#### GRIB definition overrides
+
+Packaged GRIB definitions are used by default. To override them, place files
+under the Mover's `conf/grib/` directory:
+
+```text
+grib/
+  ecmwf-tables.properties
+  eccodes-2.50.2/
+    grib1/shortName.def
+    grib2/shortName.lte33.def
+    grib2/shortName.legacy.def
+    grib2/localConcepts/ecmf/shortName.lte33.def
+    grib2/localConcepts/ecmf/shortName.legacy.def
+```
+
+Alternatively, set the JVM property
+`-Decmwf.grib.definitions=/absolute/path`. Each supplied file replaces its
+packaged counterpart; other packaged files remain in use. The configured
+directory must exist. Empty, unreadable, malformed or oversized files are
+rejected. Overrides apply only to supported GRIB layouts and products.
+
+Keep the directory administrator-owned and readable by the service account.
+Restart affected services after changing definitions; already published
+immutable indexes are not updated.
+
 ### [HttpPlugin]
 
 Jetty listener, pool, protocol and portal settings. Thread limits are counts; `idleThreadsTimeout` and `idleTimeout` are milliseconds; buffer/header limits are bytes. `http`/`https=-1` leaves that connector disabled. On Movers, S3 skew is seconds and S3 request limits are bytes; CORS and DNS mappings apply to portal paths. On the Monitor, only the shared Jetty/HTTP2 readers listed here apply; its HTTPS listener is in `[MonitorPlugin]`.
+
+The Data Portal directory-listing pages use JSP views included with the
+application. The Mover needs a private, writable temporary directory for
+compiled pages.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -330,20 +393,19 @@ Jetty listener, pool, protocol and portal settings. Thread limits are counts; `i
 | `dnsPathList` | Empty list | - | [HttpPlugin:287](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L287) |
 | `enabledProtocols` | `TLSv1.3,TLSv1.2` | `TLSv1.3,TLSv1.2` | [HttpPlugin:446](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L446) |
 | `excludeCipherSuites` | `"SSL_RSA_WITH_DES_CBC_SHA", "SSL_DHE_RSA_WITH_DES_CBC_SHA", "SSL_DHE_DSS_WITH_DES_CBC_SHA", "SSL_RSA_EXPORT_WITH_RC4_40_MD5", "SSL_RSA_EXPORT_WITH_DES40_CBC_SHA", "SSL_DHE_RSA_EXPORT_WITH_DES40_CBC_SHA", "SSL_DHE_DSS_EXPORT_WITH_DES40_CBC_SHA"` | - | [HttpPlugin:459](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L459) |
-| `homeFile` | `null` (no reader fallback) | `${mover.conf}/http/home.html` | [RESTServer:127](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L127) |
 | `htdocs` | `null` (no reader fallback) | `${mover.htdocs}` | [HttpPlugin:188](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L188) |
 | `http` | `-1` | `${Ports[http]}` | [HttpPlugin:181](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L181) |
 | `http2Enabled` | `true` | - | [HttpPlugin:474](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L474) |
 | `https` | `-1` | `${Ports[https]}` | [HttpPlugin:182](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L182) |
 | `idleThreadsTimeout` | `60000` | - | [HttpPlugin:193](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L193) |
 | `idleTimeout` | `120000` | - | [HttpPlugin:488](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L488); [HttpPlugin:497](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L497) |
+| `jspTempDirectory` | `${mover.tmp}/portal-jsp`, or `portal-jsp` under the Java temporary directory if `mover.tmp` is unset | - | [HttpPlugin](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java) |
 | `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [HttpPlugin:186](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L186) |
 | `logHeadersAndUri` | `false` | - | [RESTServer:3156](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3156); [RESTServer:3524](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3524) |
 | `loginFile` | `null` (no reader fallback) | `${mover.conf}/http/login.html` | [RESTServer:136](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L136) |
 | `maxThreads` | `400` | - | [HttpPlugin:192](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L192) |
 | `minThreads` | `40` | - | [HttpPlugin:193](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L193) |
 | `outputBufferSize` | `32768` | - | [HttpPlugin:202](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L202) |
-| `portalFile` | `null` (no reader fallback) | `${mover.conf}/http/portal.html` | [RESTServer:130](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L130) |
 | `registerFile` | `null` (no reader fallback) | `${mover.conf}/http/register.html` | [RESTServer:133](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L133) |
 | `requestHeaderSize` | `8192` | - | [HttpPlugin:203](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L203) |
 | `responseHeaderSize` | `8192` | - | [HttpPlugin:204](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L204) |
@@ -481,12 +543,17 @@ Operational availability and whether successful processing removes the uncompres
 
 ### [MoverProvider]
 
-Mover-side provider cache and portal-session caching. Timeout/TTL values are milliseconds.
+Mover-side provider cache and portal-session caching. Timeout/TTL values are
+milliseconds. See the
+[Data Portal upload path](../use-cases/data-portal.md#direct-upload-data-path)
+for direct-routing options and requirements.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `cacheTimeout` | `900000` | - | [MoverProvider:89](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L89) |
 | `debug` | `false` | - | [MoverProvider:395](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L395); [MoverProvider:430](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L430) |
+| `directPortalUpload` | `true` | - | [MoverProvider](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java) |
+| `directRestUpload` | `true` | - | [MoverProvider](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java) |
 | `portalSessionTtlMs` | `3600000` | - | [MoverProvider:94](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L94) |
 
 ### [MoverProxy]
@@ -943,3 +1010,18 @@ Only parameters actually read by the bundled servlet apply; arbitrary keys do
 not become new features.
 
 <!-- END PROPERTY CATALOGUE -->
+
+## Receive safety and timeouts
+
+Full-object retrieval validates source completion, length and integrity digest
+before replacing the target; range reads do not provide full-object validation.
+If atomic replacement is unsupported, the existing target is left unchanged.
+Atomic replacement does not guarantee crash durability.
+
+`[ECtransGet] readRetryTimeout` is a retry budget for socket read timeouts
+without source progress (`30000` ms by default; `0` disables retries), not a
+socket timeout or overall deadline. Backend I/O or deletion that ignores
+cancellation can still stall. External command filters can hide source or
+nonzero-exit failures and retry timeouts without a bound. `deleteOriginal` is
+best-effort, is not identity-checked or replayed after restart, and may delete
+the source before destination publication.

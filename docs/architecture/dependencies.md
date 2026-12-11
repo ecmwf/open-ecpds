@@ -33,7 +33,7 @@ are separate from the JDK distribution license.
 |---|---|---|---|
 | [Eclipse Jetty](https://eclipse.dev/jetty/) | 12.1.x | Apache 2.0 | Embedded HTTP/HTTPS server (EE11 for Monitor UI, EE10 for REST API and Data Portal, EE8 for WebDAV) |
 | [Java Servlet API](https://jakarta.ee/) | 4.0.1 | EPL 2.0 | Servlet API for the WebDAV handler |
-| [Jakarta Servlet API](https://jakarta.ee/) | 6.1.0 | EPL 2.0 | Servlet API for the Monitor UI |
+| [Jakarta Servlet API](https://jakarta.ee/) | 6.0.0 / 6.1.0 | EPL 2.0 | Servlet APIs for the Data Portal and Monitor UI |
 
 ---
 
@@ -156,12 +156,12 @@ are separate from the JDK distribution license.
 
 ---
 
-## Monitor UI (Web Framework)
+## Web interfaces
 
 | Library | Version | License | Purpose |
 |---|---|---|---|
 | [Spring Framework](https://spring.io/projects/spring-framework) | 7.1.0 | Apache 2.0 | MVC web framework for the Monitor UI |
-| [Jakarta Tags implementation](https://projects.eclipse.org/projects/ee4j.jstl) | 3.0.1 | EPL 2.0 or GPL 2.0 with Classpath Exception | JSTL tag library implementation for JSP pages |
+| [Jakarta Tags implementation](https://projects.eclipse.org/projects/ee4j.jstl) | 3.0.1 | EPL 2.0 or GPL 2.0 with Classpath Exception | JSTL tag library for Monitor and Data Portal JSP pages |
 | [Jakarta Tags API](https://jakarta.ee/specifications/tags/) | 3.0.0 | EPL 2.0 or GPL 2.0 with Classpath Exception | JSTL specification API |
 
 ---

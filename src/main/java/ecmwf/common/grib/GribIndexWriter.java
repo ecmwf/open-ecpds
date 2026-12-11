@@ -40,6 +40,8 @@ public final class GribIndexWriter {
     private static final int MAX_METADATA = 1024 * 1024;
     private static final long MIN_PRESSURE_LEVEL_PA = 100;
     private static final long MAX_PRESSURE_LEVEL_PA = 110_000;
+    private static final String ZERO_HOUR_WARNING = "Zero-hour 2 m temperature extreme: the encoded interval ends at "
+            + "the reference time, but the start plus duration is 3 hours later.";
     private static final byte[] GRID_025 = HexFormat.of()
             .parseHex("000000480300000fd7a00000000006ffffffffffffffffffffffffffffff000005a0000002d100000000ffffffff"
                     + "055d4a800aba950030855d4a800ab6c4700003d0900003d09000");
@@ -63,9 +65,9 @@ public final class GribIndexWriter {
     }
 
     /**
-     * Best-effort raw framing inspection. An indexable message has a non-null indexed record and no diagnostic;
-     * otherwise the diagnostic is the strict scanner's categorized failure and indexed is null. Raw values are encoded
-     * octets, not canonical concepts. The compatibility raw map describes the first product. The raw map includes
+     * Best-effort raw framing inspection. An indexable message has a non-null indexed record and may have a warning.
+     * Unindexable messages have the scanner's categorized failure. Raw values are encoded octets, not canonical
+     * concepts. The compatibility raw map describes the first product. The raw map includes
      * {@code _prefixTruncated=true} when the prefix bound is exceeded or packed bytes are skipped.
      */
     public record Inspection(long offset, long length, int edition, Map<String, String> raw, Message indexed,
@@ -169,8 +171,13 @@ public final class GribIndexWriter {
             if (edition == 1)
                 fields = List.of(new InspectedField(0, raw, record == null ? null : record.metadata(),
                         failure == null ? null : failure.kind(), failure == null ? null : failure.getMessage()));
-            consumer.accept(new Inspection(offset, length, edition, raw, record,
-                    failure == null ? null : failure.kind(), failure == null ? null : failure.getMessage(), fields));
+            GribException.Kind diagnosticKind = failure == null ? null : failure.kind();
+            String diagnostic = failure == null ? null : failure.getMessage();
+            if (failure == null && fields.size() == 1 && fields.get(0).diagnosticKind() == GribException.Kind.WARNING) {
+                diagnosticKind = GribException.Kind.WARNING;
+                diagnostic = ZERO_HOUR_WARNING;
+            }
+            consumer.accept(new Inspection(offset, length, edition, raw, record, diagnosticKind, diagnostic, fields));
         }
     }
 
@@ -416,6 +423,10 @@ public final class GribIndexWriter {
     }
 
     private static Map<String, String> metadata(byte[] header, byte[][] s) throws IOException {
+        return metadata(header, s, null);
+    }
+
+    private static Map<String, String> metadata(byte[] header, byte[][] s, boolean[] warning) throws IOException {
         byte[] id = s[1], local = s[2], p = s[4];
         if (id.length != 21 || number(id, 5, 2) != 98 || number(id, 7, 2) != 0 || u(id, 11) != 1 || u(id, 18) != 0
                 || u(id, 19) != 0)
@@ -471,10 +482,10 @@ public final class GribIndexWriter {
                     normalized[i] = (byte) (normalized.length >>> (24 - 8 * i));
                 normalized[8] = (byte) (template == 1 ? 0 : 8);
                 normalized[11] = 2;
-                ifs(header, id, normalized, p, s[3], date, result);
+                ifs(header, id, normalized, p, s[3], date, result, warning);
                 result.put("number", Integer.toString(u(p, 35)));
             } else {
-                ifs(header, id, p, p, s[3], date, result);
+                ifs(header, id, p, p, s[3], date, result, warning);
             }
         } else {
             throw unsupported("Uncharacterized ECMWF product");
@@ -671,7 +682,7 @@ public final class GribIndexWriter {
     }
 
     private static void ifs(byte[] header, byte[] id, byte[] p, byte[] conceptProduct, byte[] grid, LocalDateTime date,
-            Map<String, String> out) throws IOException {
+            Map<String, String> out, boolean[] warning) throws IOException {
         int template = (int) number(p, 7, 2);
         if ((template != 0 && template != 8) || !productLength(p, template == 0 ? 34 : 58) || u(p, 11) != 2
                 || u(p, 12) != 255 || u(p, 13) != 161 || (number(p, 14, 3) != 0 && number(p, 14, 3) != 0xffffffL)
@@ -692,8 +703,17 @@ public final class GribIndexWriter {
             try {
                 LocalDateTime end = LocalDateTime.of((int) number(p, 34, 2), u(p, 36), u(p, 37), u(p, 38), u(p, 39),
                         u(p, 40));
-                if (!date.plusHours(step).equals(end))
-                    throw invalid("Inconsistent IFS interval end");
+                if (!date.plusHours(step).equals(end)) {
+                    boolean zeroHourExtremum = conceptProduct == p && u(id, 9) == 32 && u(id, 10) == 0
+                            && u(header, 6) == 0 && u(p, 9) == 0 && u(p, 10) == 0 && u(p, 22) == 103 && u(p, 23) == 0
+                            && number(p, 24, 4) == 2 && u(p, 28) == 255 && number(p, 29, 5) == 0xffffffffffL
+                            && number(p, 18, 4) == 0 && number(p, 49, 4) == 3 && (stat == 2 || stat == 3)
+                            && date.equals(end);
+                    if (!zeroHourExtremum)
+                        throw invalid("Inconsistent IFS interval end");
+                    if (warning != null)
+                        warning[0] = true;
+                }
             } catch (DateTimeException ex) {
                 throw invalid("Invalid IFS interval end");
             }
@@ -1127,6 +1147,7 @@ public final class GribIndexWriter {
                 Map<String, String> raw = fieldRaw();
                 Map<String, String> values = null;
                 GribException failure = null;
+                boolean[] warning = { false };
                 byte[][] effective = sections;
                 if (sections[3] != null && sections[6] != null) {
                     int indicator = u(sections[6], 5);
@@ -1160,15 +1181,16 @@ public final class GribIndexWriter {
                 } else {
                     try {
                         if (failure == null)
-                            values = metadata(header, effective);
+                            values = metadata(header, effective, warning);
                     } catch (GribException ex) {
                         if (ex.kind() != GribException.Kind.UNSUPPORTED && ex.kind() != GribException.Kind.VALIDATION)
                             throw ex;
                         failure = ex;
                     }
                 }
-                fields.add(new InspectedField(fields.size(), raw, values, failure == null ? null : failure.kind(),
-                        failure == null ? null : failure.getMessage()));
+                fields.add(new InspectedField(fields.size(), raw, values,
+                        failure != null ? failure.kind() : warning[0] ? GribException.Kind.WARNING : null,
+                        failure != null ? failure.getMessage() : warning[0] ? ZERO_HOUR_WARNING : null));
             } else {
                 byte[] captured = section.toByteArray();
                 prefixes[current] = captured;

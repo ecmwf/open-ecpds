@@ -153,6 +153,7 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
         void remove(final DataBaseObject object) {
             transaction.remove(object);
         }
+
     }
 
     <T> T scriptTransaction(final String menu, final ScriptWork<T> work) {

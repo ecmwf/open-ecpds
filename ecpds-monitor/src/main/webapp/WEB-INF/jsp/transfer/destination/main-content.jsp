@@ -23,6 +23,20 @@
 <div id="destination-base" data-context="<c:out value="${pageContext.request.contextPath}"/>" data-id="<c:out value="${destination.name}"/>" data-status="<c:out value="${destination.formattedStatus}"/>" data-csrf="<c:out value="${csrf}"/>"></div>
 <jsp:include page="main-js.jsp" />
 <jsp:include page="/WEB-INF/jsp/transfer/file-inspector.jsp" />
+<div class="modal fade" id="destinationGribIndex" tabindex="-1" aria-labelledby="destinationGribIndexTitle" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title fs-5" id="destinationGribIndexTitle">GRIB index</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body">
+      <p>This index refers to the GRIB file retrieved by OpenECPDS. Its offsets work with identical copies, but may not work if the target file was modified or transformed.</p>
+      <p id="destinationGribIndexName"></p>
+      <div class="d-flex gap-2 mb-3"><button type="button" class="btn btn-sm btn-outline-primary" id="destinationGribIndexView">View index</button>
+        <button type="button" class="btn btn-sm btn-primary" id="destinationGribIndexDownload">Download index</button></div>
+      <p id="destinationGribIndexStatus" role="status"></p>
+      <pre id="destinationGribIndexPreview" class="text-break" style="white-space:pre-wrap"></pre>
+    </div>
+  </div></div>
+</div>
 <form name="destinationDetailActionForm" method="get" onsubmit="event.preventDefault(); submitDestinationForm(this)" action="<c:out value="${pageContext.request.contextPath}"/>/do/transfer/destination/<monitor:pathSegment value="${destination.name}"/>">
   <input type="hidden" name="status" value="<c:out value="${destinationDetailActionForm.status}"/>">
   <input type="hidden" name="dataStream" value="<c:out value="${destinationDetailActionForm.dataStream}"/>">
@@ -46,7 +60,7 @@
         <button type="button" class="btn btn-link btn-sm p-0 border-0" onclick="destinationAction('gracefulPutOnHold')" title="Hold destination" aria-label="Hold destination"><i class="bi bi-pause-circle action-icon text-secondary" aria-hidden="true"></i></button>
         <button type="button" class="btn btn-link btn-sm p-0 border-0" onclick="destinationAction('immediatePutOnHold')" title="Immediate hold" aria-label="Immediate hold"><i class="bi bi-stop-circle-fill action-icon text-danger" aria-hidden="true"></i></button>
       </c:otherwise></c:choose>
-      <c:if test="${destination.dirty}"><span class="badge text-bg-warning" title="Destination is dirty">Dirty</span></c:if>
+      <c:if test="${destination.dirty}"><span class="badge text-bg-warning" tabindex="0" title="Configuration has changed since the destination started. Restart the destination to apply the changes.">Dirty</span></c:if>
       </div>
     </c:if>
     <div class="d-flex align-items-center gap-1 flex-shrink-0 ms-auto" role="group" aria-label="Auto-refresh interval">

@@ -17,13 +17,17 @@
 package ecmwf.ecpds.mover.plugin.http;
 
 import java.io.ByteArrayInputStream;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.Writer;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.security.DigestInputStream;
 import java.security.InvalidKeyException;
 import java.security.MessageDigest;
@@ -229,6 +233,22 @@ public class S3ProxyHandler {
                 || containerName.startsWith(".") || containerName.endsWith(".") || validateIpAddress(containerName)
                 || !VALID_BUCKET_FIRST_CHAR.matches(containerName.charAt(0))
                 || !VALID_BUCKET.matchesAllOf(containerName));
+    }
+
+    private static long getDecodedContentLength(final HttpServletRequest request) throws S3Exception {
+        final var value = request.getHeader(AwsHttpHeaders.DECODED_CONTENT_LENGTH);
+        if (value == null) {
+            return -1;
+        }
+        try {
+            final var length = Long.parseLong(value);
+            if (length >= 0) {
+                return length;
+            }
+        } catch (final NumberFormatException ignored) {
+            // Report invalid lengths using the normal S3 error response.
+        }
+        throw new S3Exception(S3ErrorCode.INVALID_ARGUMENT, "Invalid decoded content length");
     }
 
     /**
@@ -473,6 +493,7 @@ public class S3ProxyHandler {
                 }
 
                 final String expectedSignature;
+                var awsChunked = false;
                 if (authHeader.hmacAlgorithm == null) {
                     // V2. WWhen presigned url is generated, it doesn't consider the service path
                     final var uriForSigning = presignedUrl ? uri : originalUri;
@@ -486,7 +507,7 @@ public class S3ProxyHandler {
                             payload = new byte[0];
                         } else if ("STREAMING-AWS4-HMAC-SHA256-PAYLOAD".equals(contentSha256)) {
                             payload = new byte[0];
-                            is = new ChunkedInputStream(is);
+                            awsChunked = true;
                         } else if ("UNSIGNED-PAYLOAD".equals(contentSha256)) {
                             payload = new byte[0];
                         } else if (contentSha256 != null && contentSha256.startsWith("STREAMING-UNSIGNED-")) {
@@ -495,7 +516,7 @@ public class S3ProxyHandler {
                             // The body is aws-chunked encoded but the SHA256 is not computed.
                             // Decode the chunked envelope; skip SHA256 verification (unsigned).
                             payload = new byte[0];
-                            is = new ChunkedInputStream(is);
+                            awsChunked = true;
                         } else {
                             // buffer the entire stream to calculate digest
                             // why input stream read contentlength of header?
@@ -527,6 +548,9 @@ public class S3ProxyHandler {
 
                 if (expectedSignature == null || !constantTimeEquals(expectedSignature, authHeader.signature)) {
                     throw new S3Exception(S3ErrorCode.SIGNATURE_DOES_NOT_MATCH);
+                }
+                if (awsChunked) {
+                    is = new ChunkedInputStream(is, getDecodedContentLength(request));
                 }
             } // end authenticated block
 
@@ -570,7 +594,6 @@ public class S3ProxyHandler {
             if (blobStore == null) {
                 throw new S3Exception(S3ErrorCode.INVALID_ACCESS_KEY_ID);
             }
-
             final var uploadId = request.getParameter("uploadId");
             switch (method) {
             case "DELETE":
@@ -1580,28 +1603,31 @@ public class S3ProxyHandler {
         if (srcBlob_ == null) {
             throw new S3Exception(S3ErrorCode.NO_SUCH_KEY);
         }
-        final var in = srcBlob_.openStream();
-        try {
-            final var eTag = blobStore.putBlob(destContainerName, destBlobName, in);
-            addCorsResponseHeader(request, response);
-            response.setCharacterEncoding(UTF_8);
-            try (final Writer writer = response.getWriter()) {
-                response.setContentType(XML_CONTENT_TYPE);
-                final var xml = xmlOutputFactory.createXMLStreamWriter(writer);
-                xml.writeStartDocument();
-                xml.writeStartElement("CopyObjectResult");
-                xml.writeDefaultNamespace(AWS_XMLNS);
-                writeSimpleElement(xml, "LastModified", formatDate(new Date()));
-                if (eTag != null) {
-                    writeSimpleElement(xml, "ETag", maybeQuoteETag(eTag));
-                }
-                xml.writeEndElement();
-                xml.flush();
-            } catch (final XMLStreamException xse) {
-                throw new IOException(xse);
+        final var sourceLength = srcBlob_.getContentLength();
+        if (sourceLength < 0) {
+            throw new IOException("Copy source length is unknown");
+        }
+        final String eTag;
+        try (final var in = new VerifiedSourceInputStream(srcBlob_.openStream(), sourceLength, null, null)) {
+            eTag = blobStore.putBlob(destContainerName, destBlobName, in);
+            in.requireComplete();
+        }
+        addCorsResponseHeader(request, response);
+        response.setCharacterEncoding(UTF_8);
+        try (final Writer writer = response.getWriter()) {
+            response.setContentType(XML_CONTENT_TYPE);
+            final var xml = xmlOutputFactory.createXMLStreamWriter(writer);
+            xml.writeStartDocument();
+            xml.writeStartElement("CopyObjectResult");
+            xml.writeDefaultNamespace(AWS_XMLNS);
+            writeSimpleElement(xml, "LastModified", formatDate(new Date()));
+            if (eTag != null) {
+                writeSimpleElement(xml, "ETag", maybeQuoteETag(eTag));
             }
-        } finally {
-            StreamPlugThread.closeQuietly(in);
+            xml.writeEndElement();
+            xml.flush();
+        } catch (final XMLStreamException xse) {
+            throw new IOException(xse);
         }
     }
 
@@ -1714,7 +1740,7 @@ public class S3ProxyHandler {
             final InputStream is, final BlobStore blobStore, final String containerName, final String blobName,
             final String uploadId) throws IOException, S3Exception {
         final var mpu = _multipartUploads.get(uploadId);
-        if (mpu == null) {
+        if (mpu == null || !mpu.containerName.equals(containerName) || !mpu.blobName.equals(blobName)) {
             throw new S3Exception(S3ErrorCode.NO_SUCH_UPLOAD);
         }
         // Parse the <CompleteMultipartUpload> body for ordered part list
@@ -1737,10 +1763,14 @@ public class S3ProxyHandler {
                         etag = child.getTextContent().trim();
                     }
                 }
-                if (partNumber > 0) {
+                if (partNumber > 0 && etag != null && !etag.isEmpty()) {
                     parts.add(new PartEntry(partNumber, etag));
+                } else {
+                    throw new S3Exception(S3ErrorCode.INVALID_PART);
                 }
             }
+        } catch (final S3Exception e) {
+            throw e;
         } catch (final Exception e) {
             throw new S3Exception(S3ErrorCode.MALFORMED_X_M_L);
         }
@@ -1749,47 +1779,67 @@ public class S3ProxyHandler {
         }
         parts.sort(Comparator.comparingInt((PartEntry p) -> p.partNumber));
 
-        // Validate all parts are present
-        for (final var p : parts) {
-            if (!mpu.parts.containsKey(p.partNumber)) {
-                throw new S3Exception(S3ErrorCode.INVALID_PART);
+        final String eTag;
+        synchronized (mpu) {
+            if (_multipartUploads.get(uploadId) != mpu) {
+                throw new S3Exception(S3ErrorCode.NO_SUCH_UPLOAD);
+            }
+            final List<PartInfo> selected = new ArrayList<>();
+            var previousPart = 0;
+            for (final var p : parts) {
+                final var info = mpu.parts.get(p.partNumber);
+                if (p.partNumber == previousPart || info == null
+                        || !(info.etag.equals(p.etag) || maybeQuoteETag(info.etag).equals(p.etag))) {
+                    throw new S3Exception(S3ErrorCode.INVALID_PART);
+                }
+                previousPart = p.partNumber;
+                selected.add(info);
+            }
+
+            final var partStreams = new ArrayList<VerifiedSourceInputStream>();
+            try {
+                for (final var part : selected) {
+                    final MessageDigest md5;
+                    try {
+                        md5 = MessageDigest.getInstance("MD5");
+                    } catch (final NoSuchAlgorithmException e) {
+                        throw new IOException(e);
+                    }
+                    partStreams.add(
+                            new VerifiedSourceInputStream(Files.newInputStream(part.file), part.size, part.etag, md5));
+                }
+                final InputStream combined = new java.io.SequenceInputStream(Collections.enumeration(partStreams));
+                eTag = blobStore.putBlob(containerName, blobName, combined);
+                for (final var part : partStreams) {
+                    part.requireComplete();
+                }
+                _multipartUploads.remove(uploadId, mpu);
+                _deleteMultipartTempDir(mpu);
+            } finally {
+                for (final var s : partStreams) {
+                    StreamPlugThread.closeQuietly(s);
+                }
             }
         }
-
-        // Stream all parts in order as a single SequenceInputStream into putBlob
-        final var partStreams = new ArrayList<InputStream>();
-        try {
-            for (final var p : parts) {
-                partStreams.add(Files.newInputStream(mpu.parts.get(p.partNumber).file));
+        logger.debug("CompleteMultipartUpload: {}/{} uploadId={} eTag={}", containerName, blobName, uploadId, eTag);
+        addCorsResponseHeader(request, response);
+        response.setCharacterEncoding(UTF_8);
+        try (final Writer writer = response.getWriter()) {
+            response.setContentType(XML_CONTENT_TYPE);
+            final var xml = xmlOutputFactory.createXMLStreamWriter(writer);
+            xml.writeStartDocument();
+            xml.writeStartElement("CompleteMultipartUploadResult");
+            xml.writeDefaultNamespace(AWS_XMLNS);
+            writeSimpleElement(xml, "Location", "/" + containerName + "/" + blobName);
+            writeSimpleElement(xml, "Bucket", containerName);
+            writeSimpleElement(xml, "Key", blobName);
+            if (eTag != null) {
+                writeSimpleElement(xml, "ETag", maybeQuoteETag(eTag));
             }
-            final InputStream combined = new java.io.SequenceInputStream(Collections.enumeration(partStreams));
-            final var eTag = blobStore.putBlob(containerName, blobName, combined);
-            _multipartUploads.remove(uploadId);
-            _deleteMultipartTempDir(mpu);
-            logger.debug("CompleteMultipartUpload: {}/{} uploadId={} eTag={}", containerName, blobName, uploadId, eTag);
-            addCorsResponseHeader(request, response);
-            response.setCharacterEncoding(UTF_8);
-            try (final Writer writer = response.getWriter()) {
-                response.setContentType(XML_CONTENT_TYPE);
-                final var xml = xmlOutputFactory.createXMLStreamWriter(writer);
-                xml.writeStartDocument();
-                xml.writeStartElement("CompleteMultipartUploadResult");
-                xml.writeDefaultNamespace(AWS_XMLNS);
-                writeSimpleElement(xml, "Location", "/" + containerName + "/" + blobName);
-                writeSimpleElement(xml, "Bucket", containerName);
-                writeSimpleElement(xml, "Key", blobName);
-                if (eTag != null) {
-                    writeSimpleElement(xml, "ETag", maybeQuoteETag(eTag));
-                }
-                xml.writeEndElement();
-                xml.flush();
-            } catch (final XMLStreamException xse) {
-                throw new IOException(xse);
-            }
-        } finally {
-            for (final var s : partStreams) {
-                StreamPlugThread.closeQuietly(s);
-            }
+            xml.writeEndElement();
+            xml.flush();
+        } catch (final XMLStreamException xse) {
+            throw new IOException(xse);
         }
     }
 
@@ -1815,11 +1865,16 @@ public class S3ProxyHandler {
     private void handleAbortMultipartUpload(final HttpServletRequest request, final HttpServletResponse response,
             final BlobStore blobStore, final String containerName, final String blobName, final String uploadId)
             throws S3Exception {
-        final var mpu = _multipartUploads.remove(uploadId);
-        if (mpu == null) {
+        final var mpu = _multipartUploads.get(uploadId);
+        if (mpu == null || !mpu.containerName.equals(containerName) || !mpu.blobName.equals(blobName)) {
             throw new S3Exception(S3ErrorCode.NO_SUCH_UPLOAD);
         }
-        _deleteMultipartTempDir(mpu);
+        synchronized (mpu) {
+            if (!_multipartUploads.remove(uploadId, mpu)) {
+                throw new S3Exception(S3ErrorCode.NO_SUCH_UPLOAD);
+            }
+            _deleteMultipartTempDir(mpu);
+        }
         logger.debug("AbortMultipartUpload: {}/{} uploadId={}", containerName, blobName, uploadId);
         response.setStatus(HttpServletResponse.SC_NO_CONTENT);
     }
@@ -1847,9 +1902,17 @@ public class S3ProxyHandler {
             final BlobStore blobStore, final String containerName, final String blobName, final String uploadId)
             throws IOException, S3Exception {
         final var mpu = _multipartUploads.get(uploadId);
-        if (mpu == null) {
+        if (mpu == null || !mpu.containerName.equals(containerName) || !mpu.blobName.equals(blobName)) {
             throw new S3Exception(S3ErrorCode.NO_SUCH_UPLOAD);
         }
+        final List<Map.Entry<Integer, PartInfo>> sorted;
+        synchronized (mpu) {
+            if (_multipartUploads.get(uploadId) != mpu) {
+                throw new S3Exception(S3ErrorCode.NO_SUCH_UPLOAD);
+            }
+            sorted = new ArrayList<>(mpu.parts.entrySet());
+        }
+        sorted.sort(Comparator.comparingInt(Map.Entry::getKey));
         final var maxParts = 1000;
         response.setCharacterEncoding(UTF_8);
         try (final Writer writer = response.getWriter()) {
@@ -1864,8 +1927,6 @@ public class S3ProxyHandler {
             writeSimpleElement(xml, "MaxParts", String.valueOf(maxParts));
             writeSimpleElement(xml, "IsTruncated", "false");
             writeOwnerStanza(xml);
-            final var sorted = new ArrayList<>(mpu.parts.entrySet());
-            sorted.sort(Comparator.comparingInt(Map.Entry::getKey));
             for (final var entry : sorted) {
                 final var info = entry.getValue();
                 xml.writeStartElement("Part");
@@ -1932,7 +1993,7 @@ public class S3ProxyHandler {
             final InputStream is, final BlobStore blobStore, final String containerName, final String blobName,
             final String uploadId) throws IOException, S3Exception {
         final var mpu = _multipartUploads.get(uploadId);
-        if (mpu == null) {
+        if (mpu == null || !mpu.containerName.equals(containerName) || !mpu.blobName.equals(blobName)) {
             throw new S3Exception(S3ErrorCode.NO_SUCH_UPLOAD);
         }
         final var partNumberStr = request.getParameter("partNumber");
@@ -1945,20 +2006,51 @@ public class S3ProxyHandler {
         if (partNumber < 1 || partNumber > 10000) {
             throw new S3Exception(S3ErrorCode.INVALID_ARGUMENT);
         }
-        // Write part to a temp file, computing MD5 for the part ETag
-        final var partFile = mpu.tempDir.resolve(String.valueOf(partNumber));
         final MessageDigest md5;
         try {
             md5 = MessageDigest.getInstance("MD5");
         } catch (final NoSuchAlgorithmException e) {
             throw new IOException(e);
         }
-        long size;
-        try (final var dis = new DigestInputStream(is, md5); final var out = Files.newOutputStream(partFile)) {
-            size = StreamPlugThread.copy(out, dis, StreamPlugThread.DEFAULT_BUFF_SIZE);
+        final long size;
+        final String etag;
+        synchronized (mpu) {
+            if (_multipartUploads.get(uploadId) != mpu) {
+                throw new S3Exception(S3ErrorCode.NO_SUCH_UPLOAD);
+            }
+            final var partFile = mpu.tempDir.resolve(String.valueOf(partNumber));
+            final var staged = mpu.tempDir.resolve(partNumber + "." + UUID.randomUUID());
+            var stagedCreated = false;
+            try {
+                final var checked = StreamPlugThread.checkedInput(is);
+                try (final var dis = new DigestInputStream(checked, md5); final var out = Files.newOutputStream(staged,
+                        StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+                    stagedCreated = true;
+                    final var buffer = new byte[StreamPlugThread.DEFAULT_BUFF_SIZE];
+                    var total = 0L;
+                    int count;
+                    while ((count = dis.read(buffer)) != -1) {
+                        if (count == 0) {
+                            throw new IOException("Multipart part source made no progress");
+                        }
+                        out.write(buffer, 0, count);
+                        total = Math.addExact(total, count);
+                    }
+                    StreamPlugThread.checkInputFailure(checked);
+                    size = total;
+                }
+                if (Thread.currentThread().isInterrupted()) {
+                    throw new IOException("Multipart part upload interrupted");
+                }
+                etag = BaseEncoding.base16().lowerCase().encode(md5.digest());
+                Files.move(staged, partFile, StandardCopyOption.REPLACE_EXISTING);
+                mpu.parts.put(partNumber, new PartInfo(partFile, etag, size));
+            } finally {
+                if (stagedCreated) {
+                    Files.deleteIfExists(staged);
+                }
+            }
         }
-        final var etag = BaseEncoding.base16().lowerCase().encode(md5.digest());
-        mpu.parts.put(partNumber, new PartInfo(partFile, etag, size));
         logger.debug("UploadPart: {}/{} uploadId={} part={} size={} etag={}", containerName, blobName, uploadId,
                 partNumber, size, etag);
         response.addHeader(HttpHeaders.ETAG, maybeQuoteETag(etag));
@@ -2286,12 +2378,91 @@ public class S3ProxyHandler {
         }
     }
 
+    /** Verifies a copy source or multipart part before exposing its EOF to the upload. */
+    private static final class VerifiedSourceInputStream extends FilterInputStream {
+        private final long expectedLength;
+        private final String expectedDigest;
+        private final MessageDigest digest;
+        private long count;
+        private boolean complete;
+        private boolean closed;
+
+        VerifiedSourceInputStream(final InputStream input, final long expectedLength, final String expectedDigest,
+                final MessageDigest digest) {
+            super(StreamPlugThread.checkedInput(input));
+            this.expectedLength = expectedLength;
+            this.expectedDigest = expectedDigest;
+            this.digest = digest;
+        }
+
+        @Override
+        public int read() throws IOException {
+            final var one = new byte[1];
+            return read(one, 0, 1) == -1 ? -1 : one[0] & 0xff;
+        }
+
+        @Override
+        public int read(final byte[] bytes, final int offset, final int length) throws IOException {
+            Objects.checkFromIndexSize(offset, length, bytes.length);
+            if (length == 0) {
+                return 0;
+            }
+            if (complete) {
+                return -1;
+            }
+            if (closed) {
+                throw new IOException("Copy source or multipart part is closed");
+            }
+            final int size;
+            try {
+                size = in.read(bytes, offset, length);
+            } catch (final InterruptedIOException failure) {
+                // StreamPlugThread otherwise retries after an unknown partial read.
+                throw new IOException("Source read interrupted", failure);
+            }
+            if (size == -1) {
+                StreamPlugThread.checkInputFailure(in);
+                if (count != expectedLength || digest != null
+                        && !expectedDigest.equals(BaseEncoding.base16().lowerCase().encode(digest.digest()))) {
+                    throw new IOException("Copy source or multipart part verification failed");
+                }
+                close();
+                complete = true;
+                return -1;
+            }
+            if (size <= 0 || count > expectedLength || size > expectedLength - count) {
+                throw new IOException("Invalid copy source or multipart part length");
+            }
+            count += size;
+            if (digest != null) {
+                digest.update(bytes, offset, size);
+            }
+            return size;
+        }
+
+        void requireComplete() throws IOException {
+            if (!complete) {
+                throw new IOException("Copy source or multipart part did not complete");
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            if (!closed) {
+                closed = true;
+                super.close();
+            }
+        }
+    }
+
     /** Simple holder for a parsed part entry from a CompleteMultipartUpload body. */
     private static final class PartEntry {
         final int partNumber;
+        final String etag;
 
         PartEntry(final int partNumber, final String etag) {
             this.partNumber = partNumber;
+            this.etag = etag;
         }
     }
 }

@@ -63,8 +63,11 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.apache.sshd.common.AttributeRepository.AttributeKey;
 import org.apache.sshd.common.util.buffer.Buffer;
+import org.apache.sshd.server.session.ServerSession;
 import org.apache.sshd.sftp.server.DirectoryHandle;
 import org.apache.sshd.sftp.server.FileHandle;
+import org.apache.sshd.sftp.server.Handle;
+import org.apache.sshd.sftp.server.SftpEventListener;
 import org.apache.sshd.sftp.server.SftpFileSystemAccessor;
 import org.apache.sshd.sftp.server.SftpSubsystemEnvironment;
 import org.apache.sshd.sftp.server.SftpSubsystemProxy;
@@ -82,7 +85,7 @@ import ecmwf.ecpds.mover.MoverServer;
 /**
  * @author <a href="mailto:dev@mina.apache.org">Apache MINA SSHD Project</a>
  */
-public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
+public class MinaFileSystemAccessor implements SftpFileSystemAccessor, SftpEventListener {
     /** The Constant _log. */
     private static final Logger _log = LogManager.getLogger(MinaFileSystemAccessor.class);
 
@@ -90,7 +93,25 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
     private static long time = System.currentTimeMillis();
 
     /** The open files. */
-    private final Map<String, RemoteFile> openFiles = new ConcurrentHashMap<>();
+    private final Map<Channel, RemoteFile> openFiles = new ConcurrentHashMap<>();
+
+    /** Consumed by closeFile; never shared by handle strings or SSH sessions. */
+    private static final AttributeKey<Boolean> EXPLICIT_CLOSE = new AttributeKey<>();
+
+    @Override
+    public void closing(final ServerSession session, final String handle, final Handle file) {
+        file.setAttribute(EXPLICIT_CLOSE, Boolean.TRUE);
+    }
+
+    @Override
+    public void closed(final ServerSession session, final String handle, final Handle file, final Throwable thrown) {
+        file.removeAttribute(EXPLICIT_CLOSE);
+    }
+
+    @Override
+    public void exiting(final ServerSession session, final Handle file) {
+        file.removeAttribute(EXPLICIT_CLOSE);
+    }
 
     /** Per-session file-attribute cache key (path → FileListElement). */
     private static final AttributeKey<Map<String, FileListElement>> FILE_ATTR_CACHE_KEY = new AttributeKey<>();
@@ -410,6 +431,10 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
         /** The closed. */
         private final AtomicBoolean closed = new AtomicBoolean(false);
 
+        private IOException writeFailure;
+
+        private final AuthenticationInfo authentication;
+
         /** The index. */
         long index = 0;
 
@@ -438,6 +463,7 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
          */
         WriteFile(final SftpSubsystemProxy subsystem, final FileListElement fileListElement) {
             super(subsystem, fileListElement);
+            authentication = getAuthenticationInfo(subsystem);
         }
 
         /**
@@ -456,10 +482,10 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
                 proxy = getFileSystem(getSftpSubsystemProxy(), url).getProxySocketOutput(url.dir, offset, 640);
                 out = proxy.getDataOutputStream();
             } catch (final EccmdException e) {
-                throw new IOException(e.getMessage());
+                throw new IOException(e.getMessage(), e);
             } finally {
                 start = System.currentTimeMillis();
-                _userSession = getAuthenticationInfo(getSftpSubsystemProxy()).session();
+                _userSession = authentication.session();
                 _userSession.startStreamIn();
             }
         }
@@ -481,18 +507,26 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
          */
         public synchronized void write(final long from, final byte[] buffer, final int off, final int len)
                 throws IOException {
-            if (out == null) {
-                openProxySocket(from);
-                index = from;
-            }
-            if (from != index) {
-                throw new IOException("out of range (" + from + "!=" + index + ")");
-            }
-            index += len;
-            out.write(buffer, off, len);
-            bytesCount += len;
-            if (_userSession != null) {
-                _userSession.addBytesIn(len);
+            try {
+                if (closed.get())
+                    throw new IOException("Upload is closed");
+                if (writeFailure != null)
+                    throw writeFailure;
+                if (out == null) {
+                    openProxySocket(from);
+                    index = from;
+                }
+                if (from != index)
+                    throw new IOException("out of range (" + from + "!=" + index + ")");
+                out.write(buffer, off, len);
+                index += len;
+                bytesCount += len;
+                if (_userSession != null)
+                    _userSession.addBytesIn(len);
+            } catch (final IOException | RuntimeException e) {
+                if (writeFailure == null)
+                    writeFailure = e instanceof IOException ? (IOException) e : new IOException(e);
+                throw e;
             }
         }
 
@@ -504,41 +538,84 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
          */
         @Override
         public void close() throws IOException {
+            close(false);
+        }
+
+        private synchronized void close(final boolean explicitClose) throws IOException {
             if (!closed.compareAndSet(false, true)) {
+                if (explicitClose && writeFailure != null)
+                    throw writeFailure;
                 // Was already closed!
                 _log.debug("Already closed");
                 return;
             }
             _log.debug("Closing WriteFile");
-            closeQuietly(proxy);
-            closeQuietly(out);
-            if (_userSession != null) {
-                _userSession.endStreamIn();
-            }
+            IOException failure = writeFailure;
+            if (!explicitClose && failure == null)
+                failure = new IOException("SFTP upload aborted before explicit CLOSE");
             try {
-                if (proxy != null) {
-                    final var info = getAuthenticationInfo(getSftpSubsystemProxy());
-                    final var setup = info.session().getECtransSetup();
-                    // Populating with the transfer rate informations!
-                    if (setup == null || setup.getBoolean(USER_PORTAL_TRIGGER_EVENT)) {
-                        final var event = new ProxyEvent(proxy);
-                        event.setProtocol("sftp");
-                        event.setLocalHost(localHost);
-                        event.setRemoteHost(info.host());
-                        event.setUserType(ProxyEvent.UserType.DATA_USER);
-                        event.setUserName(info.user());
-                        event.setStartTime(start);
-                        event.setDuration(System.currentTimeMillis() - start);
-                        event.setSent(bytesCount);
-                        event.setUpload(true);
+                if (explicitClose && failure == null && proxy != null && out != null)
+                    try {
+                        out.flush();
+                        if (!getSftpSubsystemProxy().getSession().isOpen()
+                                || !getSftpSubsystemProxy().getServerChannelSession().isOpen())
+                            throw new IOException("SFTP connection closed before upload completion");
+                        proxy.finishUpload();
+                    } catch (final IOException | RuntimeException e) {
+                        failure = e instanceof IOException ? (IOException) e : new IOException(e.getMessage(), e);
                     }
-                    info.session().check(proxy);
+                // Legacy EOF may publish partial bytes, so always reconcile/account it.
+                // This is not safe abort: retain any local failure even if check succeeds.
+                if (failure != null)
+                    closeQuietly(proxy);
+                try {
+                    if (out != null)
+                        out.close();
+                } catch (final IOException | RuntimeException e) {
+                    final var closeFailure = e instanceof IOException ? (IOException) e : new IOException(e);
+                    if (failure == null)
+                        failure = closeFailure;
+                    else if (failure != closeFailure)
+                        failure.addSuppressed(closeFailure);
+                } finally {
+                    closeQuietly(proxy);
                 }
-            } catch (final EccmdException e) {
-                throw new IOException(e.getMessage());
+                try {
+                    if (proxy != null) {
+                        final var info = authentication;
+                        final var setup = info.session().getECtransSetup();
+                        // Populating with the transfer rate informations!
+                        if (setup == null || setup.getBoolean(USER_PORTAL_TRIGGER_EVENT)) {
+                            final var event = new ProxyEvent(proxy);
+                            event.setProtocol("sftp");
+                            event.setLocalHost(localHost);
+                            event.setRemoteHost(info.host());
+                            event.setUserType(ProxyEvent.UserType.DATA_USER);
+                            event.setUserName(info.user());
+                            event.setStartTime(start);
+                            event.setDuration(System.currentTimeMillis() - start);
+                            event.setSent(bytesCount);
+                            event.setUpload(true);
+                        }
+                        info.session().check(proxy);
+                    }
+                } catch (final IOException | EccmdException | RuntimeException e) {
+                    final var checkFailure = e instanceof IOException ? (IOException) e
+                            : new IOException(e.getMessage(), e);
+                    if (failure == null)
+                        failure = checkFailure;
+                    else if (failure != checkFailure)
+                        failure.addSuppressed(checkFailure);
+                }
+                if (failure != null) {
+                    writeFailure = failure;
+                    throw failure;
+                }
             } finally {
                 proxy = null;
                 out = null;
+                if (_userSession != null)
+                    _userSession.endStreamIn();
             }
         }
     }
@@ -1059,7 +1136,7 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
         @Override
         public ProxySocket getProxySocketOutput(final String target, final long offset, final int umask)
                 throws EccmdException, IOException {
-            return info.session().getProxySocketOutput(getPath(target), offset, umask);
+            return info.session().getPreparedProxySocketOutput(getPath(target), offset, umask);
         }
     }
 
@@ -1428,10 +1505,12 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
 
         @Override
         public void close() throws IOException {
-            if (open) {
-                open = false;
-                writeFile.close();
-            }
+            close(false);
+        }
+
+        private void close(final boolean explicitClose) throws IOException {
+            open = false;
+            writeFile.close(explicitClose);
         }
     }
 
@@ -1675,9 +1754,10 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
             fle.setRight("-rw-r-----");
             fle.setSize("0");
             final var wf = new WriteFile(subsystem, fle);
-            openFiles.put(handle, wf);
+            final var channel = new WriteFileChannel(wf);
+            openFiles.put(channel, wf);
             _log.debug("openFile >>> WRITE handle='{}' path='{}'", handle, file);
-            return new WriteFileChannel(wf);
+            return channel;
         } else {
             // Try to populate size from the virtual FS.
             try {
@@ -1691,9 +1771,10 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
                 fle.setSize("0");
             }
             final var rf = new ReadFile(subsystem, fle);
-            openFiles.put(handle, rf);
+            final var channel = new ReadFileChannel(rf);
+            openFiles.put(channel, rf);
             _log.debug("openFile >>> READ handle='{}' path='{}'", handle, file);
-            return new ReadFileChannel(rf);
+            return channel;
         }
     }
 
@@ -1744,14 +1825,22 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor {
     @Override
     public void closeFile(SftpSubsystemProxy subsystem, FileHandle fileHandle, Path file, String handle,
             Channel channel, Set<? extends OpenOption> options) throws IOException {
-        final AuthenticationInfo info = getAuthenticationInfo(subsystem);
-        _log.debug("closeFile: '{}' '{}' '{}' '{}' '{}'  '{}'", info.session().getUser(), fileHandle, file, handle,
+        final boolean explicitClose = fileHandle != null
+                && Boolean.TRUE.equals(fileHandle.removeAttribute(EXPLICIT_CLOSE));
+        // SSHD can clear session authentication before closing handles on disconnect.
+        _log.debug("closeFile: '{}' '{}' '{}' '{}' '{}'  '{}'", subsystem.getSession(), fileHandle, file, handle,
                 channel, options);
         if (options.contains(StandardOpenOption.WRITE) || options.contains(StandardOpenOption.APPEND)) {
-            getSessionCache(subsystem).clear();
+            final var cache = subsystem.getSession().getAttribute(FILE_ATTR_CACHE_KEY);
+            if (cache != null)
+                cache.clear();
         }
         // Close via our virtual file tracking map when available.
-        final var remoteFile = openFiles.remove(handle);
+        final var remoteFile = channel == null ? null : openFiles.remove(channel);
+        if (channel instanceof final WriteFileChannel writeChannel) {
+            writeChannel.close(explicitClose);
+            return;
+        }
         if (remoteFile instanceof final OpenFile openFile) {
             try {
                 openFile.close();

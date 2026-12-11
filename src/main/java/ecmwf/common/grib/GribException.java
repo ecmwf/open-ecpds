@@ -3,10 +3,10 @@ package ecmwf.common.grib;
 
 import java.io.IOException;
 
-/** Categorized failures while reading or inspecting GRIB data. */
+/** Categorized GRIB failures and inspection diagnostics. */
 public final class GribException extends IOException {
     public enum Kind {
-        VALIDATION, UNSUPPORTED
+        VALIDATION, UNSUPPORTED, WARNING
     }
 
     private final Kind kind;

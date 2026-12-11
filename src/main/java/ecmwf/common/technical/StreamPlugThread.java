@@ -27,16 +27,20 @@ package ecmwf.common.technical;
  */
 
 import java.io.Closeable;
+import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Scanner;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import javax.net.ssl.SSLSocket;
@@ -166,6 +170,269 @@ public final class StreamPlugThread extends ConfigurableRunnable implements Clos
      */
     public int getBuffSize() {
         return _buffSize;
+    }
+
+    private static final ClassValue<Boolean> DEFAULT_BULK_READ = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(final Class<?> type) {
+            try {
+                return type.getMethod("read", byte[].class, int.class, int.class)
+                        .getDeclaringClass() == InputStream.class;
+            } catch (final NoSuchMethodException impossible) {
+                throw new AssertionError(impossible);
+            }
+        }
+    };
+
+    /**
+     * Protect a module input before decorators can invoke the JDK's exception-suppressing default bulk read.
+     *
+     * @param input
+     *            the module input
+     *
+     * @return the protected input
+     */
+    public static InputStream checkedInput(final InputStream input) {
+        if (!DEFAULT_BULK_READ.get(input.getClass()))
+            return input;
+        return new FailureAwareInputStream(input);
+    }
+
+    /** Fail if a decoder completed without consuming an already-observed scalar source failure. */
+    public static void checkInputFailure(final InputStream input) throws IOException {
+        if (input instanceof final FailureAwareInputStream checked) {
+            final var failure = checked.pendingFailure;
+            if (failure != null) {
+                preserveInterruption(failure);
+                throw failure;
+            }
+        }
+    }
+
+    private static void preserveInterruption(final IOException failure) {
+        if (failure instanceof InterruptedIOException && !(failure instanceof SocketTimeoutException))
+            Thread.currentThread().interrupt();
+    }
+
+    private static final class FailureAwareInputStream extends FilterInputStream {
+        private volatile IOException pendingFailure;
+        private boolean timeoutDelivered;
+
+        FailureAwareInputStream(final InputStream input) {
+            super(input);
+        }
+
+        private void checkPendingFailure() throws IOException {
+            final var failure = pendingFailure;
+            if (failure != null) {
+                if (failure instanceof SocketTimeoutException) {
+                    if (timeoutDelivered)
+                        return;
+                    timeoutDelivered = true;
+                }
+                preserveInterruption(failure);
+                throw failure;
+            }
+        }
+
+        private int sourceAvailable() throws IOException {
+            try {
+                final var available = in.available();
+                if (available < 0)
+                    throw new IOException("Source returned invalid availability");
+                return available;
+            } catch (final IOException failure) {
+                timeoutDelivered = true;
+                pendingFailure = failure;
+                preserveInterruption(failure);
+                throw failure;
+            }
+        }
+
+        @Override
+        public int read() throws IOException {
+            checkPendingFailure();
+            try {
+                final var next = in.read();
+                if (pendingFailure instanceof SocketTimeoutException) {
+                    pendingFailure = null;
+                    timeoutDelivered = false;
+                }
+                return next;
+            } catch (final IOException failure) {
+                timeoutDelivered = true;
+                pendingFailure = failure;
+                preserveInterruption(failure);
+                throw failure;
+            }
+        }
+
+        @Override
+        public int read(final byte[] bytes, final int offset, final int length) throws IOException {
+            Objects.checkFromIndexSize(offset, length, bytes.length);
+            if (length == 0)
+                return 0;
+            checkPendingFailure();
+            final var source = in;
+            final var available = sourceAvailable();
+            // Zero is also the default "no hint": preserve legacy scalar full-batch behavior.
+            final var limit = available == 0 ? length : Math.min(length, available);
+            var next = read();
+            if (next < 0)
+                return -1;
+            bytes[offset] = (byte) next;
+            var count = 1;
+            try {
+                for (; count < limit; count++) {
+                    next = source.read();
+                    if (next < 0)
+                        break;
+                    bytes[offset + count] = (byte) next;
+                }
+                return count;
+            } catch (final IOException failure) {
+                timeoutDelivered = false;
+                pendingFailure = failure;
+                preserveInterruption(failure);
+                if (Thread.currentThread().isInterrupted()
+                        || failure instanceof InterruptedIOException && !(failure instanceof SocketTimeoutException)
+                        || failure instanceof final InterruptedIOException interrupted
+                                && interrupted.bytesTransferred != 0) {
+                    timeoutDelivered = true;
+                    throw failure;
+                }
+                return count;
+            }
+        }
+
+        @Override
+        public int read(final byte[] bytes) throws IOException {
+            return read(bytes, 0, bytes.length);
+        }
+
+        @Override
+        public int available() throws IOException {
+            if (pendingFailure == null)
+                sourceAvailable();
+            // Prevent a decorator from extending this partial read and losing progress on a later timeout.
+            return 0;
+        }
+
+        @Override
+        public void close() throws IOException {
+            var failure = pendingFailure;
+            try {
+                super.close();
+            } catch (final IOException closeFailure) {
+                if (failure == null)
+                    failure = closeFailure;
+                else if (failure != closeFailure)
+                    failure.addSuppressed(closeFailure);
+            }
+            pendingFailure = failure;
+            if (failure != null) {
+                preserveInterruption(failure);
+                throw failure;
+            }
+        }
+    }
+
+    /**
+     * Copy a full retrieval without hiding health or interruption failures. A retry budget bounds repeated socket
+     * timeouts, not an underlying read or write that never returns.
+     *
+     * @param input
+     *            the source, protected before any buffering with {@link #checkedInput(InputStream)}
+     * @param output
+     *            the destination
+     * @param bufferSize
+     *            the buffer size
+     * @param flush
+     *            whether to flush every buffer
+     * @param readFully
+     *            whether to fill buffers before writing
+     * @param retryTimeoutMillis
+     *            the maximum period without source progress while retrying socket timeouts
+     *
+     * @throws IOException
+     *             if copying, health checks or interruption fail
+     */
+    public static void copyChecked(final InputStream input, final OutputStream output, final int bufferSize,
+            final boolean flush, final boolean readFully, final long retryTimeoutMillis) throws IOException {
+        if (bufferSize <= 0 || retryTimeoutMillis < 0)
+            throw new IllegalArgumentException("Invalid retrieval buffer size or retry timeout");
+        final var source = checkedInput(input);
+        final var buffer = new byte[bufferSize];
+        final var retryTimeout = TimeUnit.MILLISECONDS.toNanos(retryTimeoutMillis);
+        var retrying = false;
+        var retryStarted = 0L;
+        try {
+            if (Thread.currentThread().isInterrupted())
+                throw new InterruptedIOException("Retrieval interrupted");
+            output.flush();
+            if (source.available() < 0)
+                throw new IOException("Source returned invalid availability");
+            var eof = false;
+            while (!eof) {
+                var count = 0;
+                do {
+                    if (Thread.currentThread().isInterrupted())
+                        throw new InterruptedIOException("Retrieval interrupted");
+                    final int read;
+                    try {
+                        read = source.read(buffer, count, buffer.length - count);
+                    } catch (final SocketTimeoutException timeout) {
+                        if (Thread.currentThread().isInterrupted() || timeout.bytesTransferred != 0)
+                            throw timeout;
+                        if (!retrying) {
+                            retrying = true;
+                            retryStarted = System.nanoTime();
+                        }
+                        final var remaining = retryTimeout - (System.nanoTime() - retryStarted);
+                        if (remaining <= 0) {
+                            final var failure = new SocketTimeoutException("Timed out retrying source reads");
+                            failure.initCause(timeout);
+                            throw failure;
+                        }
+                        try {
+                            TimeUnit.NANOSECONDS.sleep(Math.min(remaining, TimeUnit.MILLISECONDS.toNanos(10)));
+                        } catch (final InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            final var failure = new InterruptedIOException("Retrieval interrupted");
+                            failure.initCause(interrupted);
+                            throw failure;
+                        }
+                        final var healthStarted = System.nanoTime();
+                        try {
+                            output.flush();
+                            if (source.available() < 0)
+                                throw new IOException("Source returned invalid availability");
+                        } finally {
+                            retryStarted += System.nanoTime() - healthStarted;
+                        }
+                        continue;
+                    }
+                    if (read < 0) {
+                        eof = true;
+                        break;
+                    }
+                    if (read == 0)
+                        throw new IOException("Source stream made no progress");
+                    retrying = false;
+                    count += read;
+                } while (readFully && count < buffer.length);
+                if (count > 0) {
+                    output.write(buffer, 0, count);
+                    if (flush)
+                        output.flush();
+                }
+            }
+            output.flush();
+        } catch (final InterruptedIOException failure) {
+            if (!(failure instanceof SocketTimeoutException))
+                Thread.currentThread().interrupt();
+            throw failure;
+        }
     }
 
     /**

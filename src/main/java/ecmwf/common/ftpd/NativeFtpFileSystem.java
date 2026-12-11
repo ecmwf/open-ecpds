@@ -31,6 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
+import org.apache.ftpserver.ftplet.DataType;
 import org.apache.ftpserver.ftplet.FileSystemView;
 import org.apache.ftpserver.ftplet.FtpException;
 import org.apache.ftpserver.ftplet.FtpFile;
@@ -343,25 +344,9 @@ final class NativeFtpFileSystem implements FileSystemView {
         @Override
         public OutputStream createOutputStream(final long offset) throws IOException {
             try {
-                final var transfer = open(context.session.getProxySocketOutput(backend, offset, context.umask), true);
-                return new OutputStream() {
-                    @Override
-                    public void write(final int value) throws IOException {
-                        write(new byte[] { (byte) value }, 0, 1);
-                    }
-
-                    @Override
-                    public void write(final byte[] bytes, final int from, final int length) throws IOException {
-                        transfer.output.write(bytes, from, length);
-                        transfer.bytes += length;
-                        context.session.addBytesIn(length);
-                    }
-
-                    @Override
-                    public void close() throws IOException {
-                        transfer.close();
-                    }
-                };
+                final var proxy = context.session.getPreparedProxySocketOutput(backend, offset, context.umask);
+                final boolean direct = proxy.hasDirectUploadTransport();
+                return new UploadOutput(open(proxy, true, direct));
             } catch (final EccmdException e) {
                 throw new IOException("Upload is not permitted", e);
             }
@@ -370,7 +355,7 @@ final class NativeFtpFileSystem implements FileSystemView {
         @Override
         public InputStream createInputStream(final long offset) throws IOException {
             try {
-                final var transfer = open(context.session.getProxySocketInput(backend, offset), false);
+                final var transfer = open(context.session.getProxySocketInput(backend, offset), false, false);
                 return new InputStream() {
                     @Override
                     public int read() throws IOException {
@@ -398,9 +383,9 @@ final class NativeFtpFileSystem implements FileSystemView {
             }
         }
 
-        private Transfer open(final ProxySocket proxy, final boolean upload) throws IOException {
+        private Transfer open(final ProxySocket proxy, final boolean upload, final boolean direct) throws IOException {
             try {
-                final var transfer = new Transfer(proxy, upload);
+                final var transfer = new Transfer(proxy, upload, direct);
                 synchronized (transfers) {
                     if (closed.get()) {
                         throw new IOException("Session closed");
@@ -420,6 +405,38 @@ final class NativeFtpFileSystem implements FileSystemView {
         }
     }
 
+    private final class UploadOutput extends OutputStream {
+        private final Transfer transfer;
+
+        UploadOutput(final Transfer transfer) {
+            this.transfer = transfer;
+        }
+
+        @Override
+        public void write(final int value) throws IOException {
+            write(new byte[] { (byte) value }, 0, 1);
+        }
+
+        @Override
+        public void write(final byte[] bytes, final int from, final int length) throws IOException {
+            transfer.output.write(bytes, from, length);
+            transfer.bytes += length;
+            context.session.addBytesIn(length);
+        }
+
+        @Override
+        public void close() throws IOException {
+            transfer.close();
+        }
+    }
+
+    void finishUpload(final OutputStream output, final long acceptedBytes, final DataType dataType) throws IOException {
+        if (!(output instanceof final UploadOutput upload)) {
+            throw new IOException("Unexpected FTP upload stream");
+        }
+        upload.transfer.finishUpload(acceptedBytes, dataType);
+    }
+
     // The command marks completion only after the client's data channel finishes.
     void completeTransfers() {
         transfers.forEach(transfer -> transfer.complete = true);
@@ -432,18 +449,47 @@ final class NativeFtpFileSystem implements FileSystemView {
     final class Transfer implements AutoCloseable {
         final ProxySocket proxy;
         final boolean upload;
+        final boolean direct;
         final InputStream input;
         final OutputStream output;
         final long start = System.currentTimeMillis();
         final AtomicBoolean finished = new AtomicBoolean();
-        long bytes;
+        volatile long bytes;
         boolean complete;
+        volatile boolean directFinished;
 
-        Transfer(final ProxySocket proxy, final boolean upload) throws IOException {
+        Transfer(final ProxySocket proxy, final boolean upload, final boolean direct) throws IOException {
             this.proxy = proxy;
             this.upload = upload;
+            this.direct = direct;
             input = upload ? null : new java.io.BufferedInputStream(proxy.getDataInputStream(), context.buffer);
-            output = upload ? new java.io.BufferedOutputStream(proxy.getDataOutputStream(), context.buffer) : null;
+            if (upload) {
+                final var stream = proxy.getDataOutputStream();
+                // Closing an outer buffer would flush the direct sender after its terminal record.
+                output = direct ? stream : new java.io.BufferedOutputStream(stream, context.buffer);
+            } else {
+                output = null;
+            }
+        }
+
+        void finishUpload(final long acceptedBytes, final DataType dataType) throws IOException {
+            if (!direct) {
+                return;
+            }
+            // FTPServer returns wire bytes, while TYPE A writes converted bytes to the backend.
+            if (finished.get() || acceptedBytes < 0 || dataType != DataType.BINARY && dataType != DataType.ASCII
+                    || dataType == DataType.BINARY && bytes != acceptedBytes) {
+                throw new IOException("FTP upload did not complete");
+            }
+            output.flush();
+            if (finished.get()) {
+                throw new IOException("FTP upload was cancelled");
+            }
+            proxy.finishUpload();
+            if (finished.get()) {
+                throw new IOException("FTP upload was cancelled during completion");
+            }
+            directFinished = true;
         }
 
         @Override
@@ -453,6 +499,9 @@ final class NativeFtpFileSystem implements FileSystemView {
             }
             IOException failure = null;
             try {
+                if (direct && !directFinished) {
+                    proxy.close();
+                }
                 try {
                     if (upload) {
                         output.close();
@@ -465,7 +514,7 @@ final class NativeFtpFileSystem implements FileSystemView {
                 }
                 final var setup = context.session.getECtransSetup();
                 ProxyEvent event = null;
-                if (setup == null || setup.getBoolean(ECtransOptions.USER_PORTAL_TRIGGER_EVENT)) {
+                if (!direct && (setup == null || setup.getBoolean(ECtransOptions.USER_PORTAL_TRIGGER_EVENT))) {
                     event = new ProxyEvent(proxy);
                     event.setProtocol(protocol);
                     event.setLocalHost(NativeAuthenticationProvider.getInstance().getRoot());
@@ -477,18 +526,22 @@ final class NativeFtpFileSystem implements FileSystemView {
                     event.setSent(bytes);
                     event.setUpload(upload);
                 }
-                if (!complete && !upload) {
-                    context.session.cancelDownloads(List.of(proxy));
-                    if (event != null) {
-                        context.session.recordDownloadEvent(proxy, event, false);
+                if (!direct) {
+                    if (!complete && !upload) {
+                        context.session.cancelDownloads(List.of(proxy));
+                        if (event != null) {
+                            context.session.recordDownloadEvent(proxy, event, false);
+                        }
+                    } else {
+                        context.session.check(proxy);
                     }
-                } else {
-                    context.session.check(proxy);
                 }
                 if (!complete) {
                     throw failure == null ? new IOException("Transfer aborted") : failure;
                 }
-                context.newEvent(upload ? "put " + context.domainName : "get " + context.domainName, null, false);
+                if (!direct) {
+                    context.newEvent(upload ? "put " + context.domainName : "get " + context.domainName, null, false);
+                }
             } catch (final EccmdException e) {
                 throw new IOException("Backend transfer failed", e);
             } catch (final Exception e) {

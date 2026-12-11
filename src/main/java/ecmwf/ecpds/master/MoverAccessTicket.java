@@ -26,6 +26,8 @@ package ecmwf.ecpds.master;
  * @since 2024-07-01
  */
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import ecmwf.common.database.Destination;
 import ecmwf.common.ecaccess.AbstractTicket;
 import ecmwf.common.text.Format;
@@ -36,6 +38,13 @@ import ecmwf.common.text.Format;
 public final class MoverAccessTicket extends AbstractTicket {
     /** The Constant serialVersionUID. */
     private static final long serialVersionUID = -4375507915283871280L;
+
+    /** The claim states. */
+    private static final int OPEN = 0;
+
+    private static final int CLAIMED = 1;
+
+    private static final int EXPIRED = 2;
 
     /** The _target. */
     private final String _caller;
@@ -54,6 +63,9 @@ public final class MoverAccessTicket extends AbstractTicket {
 
     /** The _dataFileId. */
     private long _dataFileId = -1;
+
+    /** The claim state: OPEN until claimed by one data connection or expired by the repository. */
+    private final AtomicInteger _claim = new AtomicInteger(OPEN);
 
     /**
      * Instantiates a new mover access ticket.
@@ -76,6 +88,35 @@ public final class MoverAccessTicket extends AbstractTicket {
         _target = target;
         _timeFile = timeFile;
         _timeBase = timeBase;
+    }
+
+    /**
+     * Atomically reserve this ticket for a single incoming data connection. Only the first caller wins; the ticket
+     * cannot be claimed once expired, closed, completed or failed. Losers must leave the ticket untouched.
+     *
+     * @return true, if this caller now owns the ticket
+     */
+    public boolean claim() {
+        return !isClosed() && !isCompleted() && !hasError() && _claim.compareAndSet(OPEN, CLAIMED) && !isClosed();
+    }
+
+    /**
+     * Checks if is claimed.
+     *
+     * @return true, if a data connection has claimed this ticket
+     */
+    public boolean isClaimed() {
+        return _claim.get() == CLAIMED;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * Called by the repository just before removing an expired ticket: an unclaimed ticket can no longer be claimed.
+     */
+    @Override
+    public void expired() {
+        _claim.compareAndSet(OPEN, EXPIRED);
     }
 
     /**

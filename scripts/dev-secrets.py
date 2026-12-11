@@ -17,6 +17,8 @@ import sys
 import tempfile
 import warnings
 
+from dev_rmi_tls import ensure_development_rmi_tls
+
 
 ROOT = Path(__file__).resolve().parents[1]
 DIRECTORY = ROOT / "run/etc/ecpds/development-secrets"
@@ -41,14 +43,21 @@ def database_exists():
         not data.is_dir() or any(path.name != ".gitignore" for path in data.iterdir()))
 
 
-def generate_accounts():
+def account_hasher():
     try:
         from argon2 import PasswordHasher, Type
     except ImportError:
-        raise ValueError("Install development credential hashing first: "
+        advice = ("Install it with: " if os.getenv("IN_DEV_CONTAINER") == "true" else
+                  "Run make dev-secrets inside the development container, or install it with: ")
+        raise ValueError("Missing dependency: argon2-cffi (required to generate account passwords). "
+                         + advice +
                          "python3 -m pip install -r .devcontainer/requirements-dev-secrets.txt") from None
-    hasher = PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1,
-                            hash_len=32, salt_len=16, type=Type.ID)
+    return PasswordHasher(time_cost=2, memory_cost=19456, parallelism=1,
+                          hash_len=32, salt_len=16, type=Type.ID)
+
+
+def generate_accounts():
+    hasher = account_hasher()
     accounts = {}
     for name in ACCOUNT_NAMES:
         password = secrets.token_urlsafe(18)
@@ -156,7 +165,8 @@ def confirm_runtime_reset(paths):
         return
     print("WARNING: Full local runtime reset permanently deletes the database (including all "
           "configuration and file/transfer records), Master/Mover stored data, logs and temporary files.")
-    print("Runtime directories to clear:\n" + "\n".join(f"  {path}" for path in RUNTIME_DIRECTORIES))
+    print("Runtime directories to clear (relative to the project root):\n"
+          + "\n".join(f"  {path.relative_to(ROOT)}" for path in RUNTIME_DIRECTORIES))
     print("Runtime data is NOT backed up. Back up anything you need before continuing. "
           "Build outputs, images, configuration files and registration/encryption credentials are preserved.")
     if input("Type RESET to permanently delete local runtime data and regenerate credentials (anything else cancels): ") != "RESET":
@@ -191,10 +201,14 @@ def choose_existing_credentials(options, existing_database):
         return
     if choice != "2":
         raise ValueError("Development credential setup cancelled")
+    account_hasher()
     print("This replaces managed runtime, database and initial account passwords. "
           "Existing credentials and TLS material will be backed up. "
           "Any runtime data deletion requires a separate RESET confirmation.")
-    if input("Type REGENERATE to confirm all IDE/container application and database services are stopped: ") != "REGENERATE":
+    if os.getenv("IN_DEV_CONTAINER") == "true":
+        print("Stop all OpenECPDS services running in Eclipse on the host. "
+              "The development container cannot verify host IDE processes.")
+    if input("Type REGENERATE to confirm all OpenECPDS Eclipse services and application/database containers are stopped: ") != "REGENERATE":
         raise ValueError("Development credential regeneration cancelled")
     options.regenerate = True
     options.services_stopped = True
@@ -205,7 +219,9 @@ def check_regeneration(options, allow_runtime_reset=False):
     if not options.services_stopped:
         raise ValueError("Stop all IDE/container application and database services, then use "
                          "--regenerate --services-stopped to acknowledge they are stopped")
-    check_service_pids(("master", "monitor", "mover", "database", "hawtio"))
+    in_dev_container = os.getenv("IN_DEV_CONTAINER") == "true"
+    if not in_dev_container:
+        check_service_pids(("master", "monitor", "mover", "database", "hawtio"))
     engine = shutil.which("podman") or shutil.which("docker")
     if engine is None:
         raise ValueError("Docker or Podman is required to verify stopped development containers")
@@ -219,20 +235,21 @@ def check_regeneration(options, allow_runtime_reset=False):
     running = set(result.stdout.splitlines()) & {"master", "monitor", "mover", "database", "hawtio"}
     if running:
         raise ValueError("Stop development containers before regeneration: " + ", ".join(sorted(running)))
-    jps = shutil.which("jps")
-    if jps is None:
-        raise ValueError("The JDK's jps command is required to verify stopped IDE services")
-    try:
-        result = subprocess.run([jps, "-l"], capture_output=True, text=True, timeout=15)
-    except subprocess.TimeoutExpired:
-        raise ValueError("Cannot verify stopped IDE services: jps timed out") from None
-    if result.returncode:
-        raise ValueError("Cannot verify stopped IDE services: jps failed")
-    for line in result.stdout.splitlines():
-        process = line.split()
-        if len(process) >= 2 and (process[1] == "ecmwf.common.starter.Starter"
-                                  or process[1].startswith("ecmwf.ecpds.")):
-            raise ValueError(f"Stop the IDE/application JVM before regeneration (PID {process[0]})")
+    if not in_dev_container:
+        jps = shutil.which("jps")
+        if jps is None:
+            raise ValueError("The JDK's jps command is required to verify stopped IDE services")
+        try:
+            result = subprocess.run([jps, "-l"], capture_output=True, text=True, timeout=15)
+        except subprocess.TimeoutExpired:
+            raise ValueError("Cannot verify stopped IDE services: jps timed out") from None
+        if result.returncode:
+            raise ValueError("Cannot verify stopped IDE services: jps failed")
+        for line in result.stdout.splitlines():
+            process = line.split()
+            if len(process) >= 2 and (process[1] == "ecmwf.common.starter.Starter"
+                                      or process[1].startswith("ecmwf.ecpds.")):
+                raise ValueError(f"Stop the IDE/application JVM before regeneration (PID {process[0]})")
     configuration = ROOT / "run/etc/ecpds/database/mysqld.cnf"
     match = re.search(r"(?m)^\s*port\s*=\s*(\d+)\s*$",
                       configuration.read_text() if configuration.exists() else "")
@@ -355,13 +372,18 @@ def prepare(options):
         raise ValueError("Development credential state must be a regular file")
     initialized = state.exists()
     existing_database = database_exists()
+    explicit_regeneration = getattr(options, "regenerate", False)
     if (getattr(options, "interactive", False) and (initialized or existing_database)
-            and not getattr(options, "regenerate", False) and not options.recreate_keystores):
+            and not explicit_regeneration and not options.recreate_keystores):
         choose_existing_credentials(options, existing_database)
     regenerate = getattr(options, "regenerate", False)
     offer_reset = getattr(options, "offer_runtime_reset", False) and sys.stdin.isatty()
     reset_paths = []
     if regenerate:
+        if (os.getenv("IN_DEV_CONTAINER") == "true"
+                and (explicit_regeneration or not getattr(options, "interactive", False))):
+            print("Stop all OpenECPDS services running in Eclipse on the host. "
+                  "The development container cannot verify host IDE processes.")
         check_regeneration(options, allow_runtime_reset=offer_reset)
         if offer_reset:
             reset_paths = runtime_cleanup_paths()
@@ -390,7 +412,8 @@ def prepare(options):
         if not sys.stdin.isatty():
             raise ValueError("Existing keystore: set KEYSTORE_PASSWORD to its current password before setup, "
                              "or run make dev-secrets interactively")
-        print("Existing development TLS keystores:\n" + "\n".join(f"  {path}" for path in paths))
+        print("Existing development TLS keystores (relative to the project root):\n"
+              + "\n".join(f"  {path.relative_to(ROOT)}" for path in paths))
         print("1. Keep keystores and enter their current password\n2. Back up and recreate keystores\n3. Cancel")
         choice = input("Choice [1]: ").strip()
         if choice in ("", "1"):
@@ -444,6 +467,7 @@ def prepare(options):
     backup = None
     cleanup_started = False
     try:
+        ensure_development_rmi_tls(DIRECTORY)
         if reset_paths:
             check_regeneration(options, allow_runtime_reset=True)
         if (paths and recreate) or regenerate:
@@ -484,16 +508,18 @@ def prepare(options):
         raise
     if backup is not None:
         print(f"Original development {'credentials and TLS material' if regenerate else 'TLS material'} "
-              f"backed up in {backup} (private).")
+              f"backed up in {backup.relative_to(ROOT)} (private; relative to the project root).")
         print("Replacement self-signed certificates will be generated on the next service start.")
     if reset_paths:
         print("Local runtime data reset. No images or build outputs were removed. "
               "Run make start-db before relaunching application services.")
-    print(f"Development credentials ready in {DIRECTORY} "
-          f"(private; {'credentials regenerated' if regenerate else 'existing values preserved'}).")
+    print(f"Development credentials ready in {DIRECTORY.relative_to(ROOT)} "
+          f"(private; relative to the project root; "
+          f"{'credentials regenerated' if regenerate else 'existing values preserved'}).")
     if accounts is not None:
         print(f"Initial Monitor accounts (admin, monitor, operator) and Data Portal account (test): "
-              f"{DIRECTORY / 'initial-accounts'} (private; first database initialization only).")
+              f"{(DIRECTORY / 'initial-accounts').relative_to(ROOT)} "
+              "(private; relative to the project root; first database initialization only).")
     if existing_database:
         print("WARNING: Existing development database detected. Account passwords are NOT changed; "
               "saved initial credentials may not match current passwords. Changing passwords does not "

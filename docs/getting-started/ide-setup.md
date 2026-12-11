@@ -33,7 +33,17 @@ The Eclipse and VS Code configurations read private, generated
 argument files from `run/etc/ecpds/development-secrets/`. These supply the local
 keystore password, CLI/RCC secrets, development API key and authenticated Jolokia
 connections. No fixed service-login password is needed: the services retain their
-normal generated registration credentials.
+normal generated registration credentials. Run IDE launches with the checkout
+root as the working directory so the shared paths resolve on both host and
+container.
+
+The same preparation creates a shared development-only internal RMI identity and
+trust store in `run/etc/ecpds/development-secrets/internal-rmi/`. Eclipse and
+VS Code resolve their absolute paths from the current workspace for authenticated
+TLS without hostname matching.
+It is preserved on subsequent setup runs. Keep it private and do not use it in
+production; production services require administrator-provided identity and trust
+material as described in the [Data Portal guide](../use-cases/data-portal.md#direct-upload-data-path).
 
 For a newly initialized development database, the helper also prepares random
 passwords for the Monitor accounts `admin`, `monitor` and `operator`, and the

@@ -37,6 +37,7 @@
 				<includes>
 					<include>**/*.properties</include>
 					<include>ecmwf/common/grib/eccodes-2.50.2/**</include>
+					<include>META-INF/ecpds-portal/**</include>
 				</includes>
 			</resource>
 		</resources>
@@ -136,6 +137,23 @@
 								<delete>
 									<fileset dir="${project.basedir}/../lib" erroronmissingdir="false"
 										includes="hibernate-core-*.jar,hibernate-jcache-*.jar,hibernate-hikaricp-*.jar,hibernate-models-*.jar,HikariCP-*.jar,byte-buddy-*.jar,jakarta.xml.bind-api-*.jar,jaxb-runtime-*.jar,jaxb-core-*.jar,txw2-*.jar,cache-api-*.jar" />
+								</delete>
+							</target>
+						</configuration>
+						<goals>
+							<goal>run</goal>
+						</goals>
+					</execution>
+					<!-- The shared runtime is also used directly from incremental builds.
+					     Never leave both the old javax Jasper and the Jakarta implementation on it. -->
+					<execution>
+						<id>clear-obsolete-jsp-dependencies</id>
+						<phase>prepare-package</phase>
+						<configuration>
+							<target>
+								<delete>
+									<fileset dir="${project.basedir}/../lib" erroronmissingdir="false"
+										includes="jetty-ee8-apache-jsp-*.jar,jetty-ee10-apache-jsp-*.jar,mortbay-apache-jsp-*.jar,mortbay-apache-el-*.jar,jakarta.servlet.jsp-api-*.jar,jakarta.servlet.jsp.jstl-*.jar,jakarta.servlet.jsp.jstl-api-*.jar,jakarta.el-api-*.jar" />
 								</delete>
 							</target>
 						</configuration>
@@ -586,9 +604,19 @@
 			<version>2.1.1</version>
 		</dependency>
 		<dependency>
-			<groupId>org.eclipse.jetty.ee8</groupId>
-			<artifactId>jetty-ee8-apache-jsp</artifactId>
+			<groupId>org.eclipse.jetty.ee10</groupId>
+			<artifactId>jetty-ee10-apache-jsp</artifactId>
 			<version>12.1.12</version>
+		</dependency>
+		<dependency>
+			<groupId>org.glassfish.web</groupId>
+			<artifactId>jakarta.servlet.jsp.jstl</artifactId>
+			<version>3.0.1</version>
+		</dependency>
+		<dependency>
+			<groupId>jakarta.servlet.jsp.jstl</groupId>
+			<artifactId>jakarta.servlet.jsp.jstl-api</artifactId>
+			<version>3.0.0</version>
 		</dependency>
 		<dependency>
 			<groupId>org.eclipse.jetty</groupId>

@@ -6,6 +6,7 @@
 /docker/ecpds/standalone/hawtio/
 /docker/ecpds/standalone/assistant/
 /assistant-runtime/
+/build/
 /docker/ecpds/standalone/ecpds.sql
 /docker/ecpds/tools/
 /docker/ecpds/cli/rpms/
@@ -22,6 +23,9 @@
 
 # Maven build output (all modules)
 target/
+
+# Python bytecode cache
+__pycache__/
 
 # Eclipse build output
 bin/

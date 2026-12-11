@@ -272,4 +272,35 @@ public final class GribSnapshotStore {
         });
     }
 
+    public java.util.List<Generation> latestBatch(final java.util.List<Long> transfers, final long now)
+            throws IOException {
+        if (transfers == null || transfers.isEmpty() || transfers.size() > 256) {
+            throw new IOException("Invalid GRIB snapshot batch");
+        }
+        return execute(tx -> {
+            final var generations = new java.util.ArrayList<Generation>();
+            try (var statement = tx.prepare("gribSnapshotLatestBatch", Map.of("transfers", transfers, "now", now));
+                    var result = statement.executeQuery()) {
+                while (result.next()) {
+                    final var id = result.getString(1);
+                    final var mover = result.getString(12);
+                    final var artifact = result.getString(13);
+                    final var sha256 = result.getString(14);
+                    final var definitions = result.getString(15);
+                    if (id == null || !id.matches("[0-9a-f]{32}") || mover == null || mover.isBlank()
+                            || artifact == null || !artifact.matches("[0-9a-f]{32}") || sha256 == null
+                            || !sha256.matches("[0-9a-f]{64}") || definitions == null
+                            || !definitions.matches("[0-9a-f]{64}")) {
+                        continue;
+                    }
+                    final var owner = new Owner(result.getString(2), result.getLong(3), result.getLong(4),
+                            result.getInt(5), result.getLong(6));
+                    generations.add(new Generation(id, owner, result.getLong(7), result.getLong(8), result.getString(9),
+                            result.getLong(10), result.getString(11), mover, artifact, sha256, definitions));
+                }
+            }
+            return generations;
+        });
+    }
+
 }

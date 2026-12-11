@@ -14,7 +14,7 @@ supporting POSIX permissions and secure directory streams. It must not be
 writable by other users without the sticky bit.
 
 Automatic GRIB metadata extraction uses the independent `ecmwf.common.grib`
-API. Its [definition overrides](../use-cases/data-portal.md#grib-definition-overrides)
+API. Its [definition overrides](../configuration/mover.md#grib-definition-overrides)
 also apply to FDB archive preflight and reading; validate custom labels against
 the target FDB schema before use. Destination index generation is independent
 of this module: the storage Mover attempts inline indexing with bounded

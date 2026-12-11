@@ -95,13 +95,14 @@ import ecmwf.ecpds.master.plugin.http.spring.monitoring.WeatherController;
         DestinationSelectionController.class, DestinationTransferListController.class,
         DestinationBasketController.class, DestinationBasketListController.class,
         DestinationBulkOperationsController.class, DestinationOperationsController.class,
-        DestinationInspectionController.class, DestinationPasswordRotationController.class,
-        DestinationAssociationsController.class, DestinationDeleteController.class, DestinationNotesController.class,
-        DestinationMetadataSaveController.class, DestinationMetadataController.class, DataFileDetailController.class,
-        TransferDirectOperationsController.class, TransferDetailController.class, TransferProgressController.class,
-        TransferHistoryListController.class, TransferHistoryPageController.class, TransferHistoryRowsController.class,
-        TransferHistoryDetailController.class, TransferListPageController.class, TransferListRowsController.class,
-        TransferDeleteController.class, TransferGroupController.class, TransferGroupEditController.class })
+        DestinationInspectionController.class, DestinationGribIndexController.class,
+        DestinationPasswordRotationController.class, DestinationAssociationsController.class,
+        DestinationDeleteController.class, DestinationNotesController.class, DestinationMetadataSaveController.class,
+        DestinationMetadataController.class, DataFileDetailController.class, TransferDirectOperationsController.class,
+        TransferDetailController.class, TransferProgressController.class, TransferHistoryListController.class,
+        TransferHistoryPageController.class, TransferHistoryRowsController.class, TransferHistoryDetailController.class,
+        TransferListPageController.class, TransferListRowsController.class, TransferDeleteController.class,
+        TransferGroupController.class, TransferGroupEditController.class })
 public class MonitorWebConfiguration {
     @Bean
     public CertificatesController certificatesController() {

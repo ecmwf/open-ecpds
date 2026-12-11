@@ -4340,6 +4340,7 @@ public final class ECpdsBase extends DataBase {
                     transfer.setTarget(rs.getString("DAT_TARGET"));
                     transfer.setScheduledTime(rs.getTimestamp("DAT_SCHEDULED_TIME"));
                     transfer.setQueueTime(rs.getTimestamp("DAT_QUEUE_TIME"));
+                    transfer.setTimeBase(rs.getTimestamp("DAT_TIME_BASE"));
                     setListingDataFile(transfer, rs);
                 } catch (final SQLException e) {
                     _log.warn("getDataTransfersByDestinationAndTargetOnDateIterator2", e);
@@ -4488,6 +4489,7 @@ public final class ECpdsBase extends DataBase {
                     transfer.setSize(rs.getString("DAT_SIZE"));
                     transfer.setTarget(rs.getString("DAT_TARGET"));
                     transfer.setScheduledTime(rs.getTimestamp("DAT_SCHEDULED_TIME"));
+                    transfer.setTimeBase(rs.getTimestamp("DAT_TIME_BASE"));
                     setListingDataFile(transfer, rs);
                 } catch (final SQLException e) {
                     _log.warn("getDataTransfersByDestinationAndTargetIterator2", e);

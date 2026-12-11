@@ -27,7 +27,14 @@ package ecmwf.ecpds.mover.plugin.http;
  */
 
 import java.io.IOException;
+import java.net.URL;
+import java.nio.file.FileVisitResult;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 
@@ -36,6 +43,11 @@ import javax.management.MBeanAttributeInfo;
 import javax.management.MBeanException;
 import javax.management.MBeanInfo;
 import javax.management.MBeanOperationInfo;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.Filter;
+import jakarta.servlet.ServletOutputStream;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.eclipse.jetty.compression.gzip.GzipCompression;
@@ -43,6 +55,7 @@ import org.eclipse.jetty.compression.server.CompressionConfig;
 import org.eclipse.jetty.compression.server.CompressionHandler;
 import org.eclipse.jetty.ee10.servlet.ServletContextHandler;
 import org.eclipse.jetty.ee10.servlet.ServletHolder;
+import org.eclipse.jetty.ee10.servlet.ServletMapping;
 import org.eclipse.jetty.http.HttpVersion;
 import org.eclipse.jetty.http.UriCompliance;
 import org.eclipse.jetty.alpn.server.ALPNServerConnectionFactory;
@@ -62,6 +75,7 @@ import org.eclipse.jetty.server.handler.ErrorHandler;
 import org.eclipse.jetty.server.handler.ResourceHandler;
 import org.eclipse.jetty.server.handler.StatisticsHandler;
 import org.eclipse.jetty.util.Callback;
+import org.eclipse.jetty.util.resource.ResourceFactory;
 import org.eclipse.jetty.util.ssl.SslContextFactory;
 import org.eclipse.jetty.util.thread.QueuedThreadPool;
 
@@ -88,6 +102,184 @@ public final class HttpPlugin extends PluginThread implements HttpCertificatePro
 
     /** The Constant VERSION. */
     private static final String VERSION = Version.getFullVersion();
+
+    /**
+     * Builds the REST context with private, explicitly mapped JSP entry points. Exact mappings are necessary because
+     * Jersey's /* mapping wins over *.jsp.
+     */
+    public static ServletContextHandler createRestContext(final Path tempDirectory) throws IOException {
+        final var resources = HttpPlugin.class.getResource("/META-INF/ecpds-portal/");
+        if (resources == null) {
+            throw new IOException("Packaged Portal JSP resources are missing");
+        }
+        final var home = "/WEB-INF/portal/home.jsp";
+        final var portal = "/WEB-INF/portal/portal.jsp";
+        final var tagLibraries = new ArrayList<java.net.URL>();
+        for (final var name : List.of("c", "fmt", "fn", "sql", "x")) {
+            final var tags = HttpPlugin.class.getClassLoader().getResource("META-INF/" + name + ".tld");
+            if (tags == null) {
+                throw new IOException("Portal JSTL tag library is missing: " + name);
+            }
+            tagLibraries.add(tags);
+        }
+        final var rest = new PortalContext(resources, tempDirectory);
+        rest.setClassLoader(HttpPlugin.class.getClassLoader());
+        rest.setAttribute("portal.homeView", home);
+        rest.setAttribute("portal.portalView", portal);
+        rest.setAttribute("org.eclipse.jetty.tlds", tagLibraries);
+        rest.addServletContainerInitializer(new org.eclipse.jetty.ee10.apache.jsp.JettyJasperInitializer());
+        final var jsp = new ServletHolder("portal-jsp", org.eclipse.jetty.ee10.jsp.JettyJspServlet.class);
+        jsp.setInitOrder(0);
+        rest.getServletHandler().addServlet(jsp);
+        final var mapping = new ServletMapping();
+        mapping.setServletName("portal-jsp");
+        mapping.setPathSpecs(new String[] { home, portal, "/WEB-INF/*" });
+        rest.getServletHandler().addServletMapping(mapping);
+        rest.addFilter((Filter) (request, response, chain) -> ((HttpServletResponse) response).sendError(404),
+                "/WEB-INF/*", EnumSet.of(DispatcherType.REQUEST));
+        rest.addFilter((Filter) (request, response, chain) -> chain.doFilter(request,
+                new HttpServletResponseWrapper((HttpServletResponse) response) {
+                    @Override
+                    public ServletOutputStream getOutputStream() throws IOException {
+                        throw new IOException("Portal JSP must use character output");
+                    }
+
+                    @Override
+                    public void flushBuffer() {
+                        // The included page must not commit the outer REST response.
+                    }
+
+                    @Override
+                    public void sendError(final int status) throws IOException {
+                        throw new IOException("Portal JSP returned error status " + status);
+                    }
+
+                    @Override
+                    public void sendError(final int status, final String message) throws IOException {
+                        sendError(status);
+                    }
+
+                    @Override
+                    public void sendRedirect(final String location) throws IOException {
+                        throw new IOException("Portal JSP cannot redirect the response");
+                    }
+
+                    public void sendRedirect(final String location, final boolean clearBuffer) throws IOException {
+                        sendRedirect(location);
+                    }
+
+                    public void sendRedirect(final String location, final int status) throws IOException {
+                        sendRedirect(location);
+                    }
+
+                    public void sendRedirect(final String location, final int status, final boolean clearBuffer)
+                            throws IOException {
+                        sendRedirect(location);
+                    }
+                }), "/WEB-INF/*", EnumSet.of(DispatcherType.INCLUDE));
+        final var jersey = new ServletHolder("jersey", org.glassfish.jersey.servlet.ServletContainer.class);
+        jersey.setInitParameter(org.glassfish.jersey.servlet.ServletProperties.JAXRS_APPLICATION_CLASS,
+                ecmwf.ecpds.mover.service.RESTApplication.class.getName());
+        rest.addServlet(jersey, "/*");
+        return rest;
+    }
+
+    private static final class PortalContext extends ServletContextHandler {
+        private final URL resources;
+        private final Path tempDirectory;
+        private Path workDirectory;
+        private ResourceFactory.Closeable resourceFactory;
+
+        private PortalContext(final URL resources, final Path tempDirectory) {
+            super("/ecpds", ServletContextHandler.NO_SESSIONS);
+            this.resources = resources;
+            this.tempDirectory = tempDirectory;
+            // Jetty's recursive File deletion follows symbolic links. Delete our own
+            // private directory without following links instead.
+            setTempDirectoryPersistent(true);
+        }
+
+        @Override
+        protected void doStart() throws Exception {
+            try {
+                resourceFactory = ResourceFactory.closeable();
+                final var root = resourceFactory.newResource(resources);
+                for (final var name : List.of("home.jsp", "portal.jsp", "page.jspf")) {
+                    if (!root.resolve("WEB-INF/portal/" + name).isReadable()) {
+                        throw new IOException("Packaged Portal JSP resource is missing: " + name);
+                    }
+                }
+                setBaseResource(root);
+                Files.createDirectories(tempDirectory);
+                workDirectory = Files.createTempDirectory(tempDirectory.toRealPath(), "portal-");
+                setTempDirectory(workDirectory.toFile());
+                final var scratch = Files.createDirectory(workDirectory.resolve("jsp"));
+                getServletHandler().getServlet("portal-jsp").setInitParameter("scratchdir", scratch.toString());
+                super.doStart();
+            } catch (final Exception | Error failure) {
+                try {
+                    cleanup();
+                } catch (final Exception | Error cleanupFailure) {
+                    failure.addSuppressed(cleanupFailure);
+                }
+                throw failure;
+            }
+        }
+
+        @Override
+        protected void doStop() throws Exception {
+            try {
+                super.doStop();
+            } catch (final Exception | Error failure) {
+                try {
+                    cleanup();
+                } catch (final Exception | Error cleanupFailure) {
+                    failure.addSuppressed(cleanupFailure);
+                }
+                throw failure;
+            }
+            cleanup();
+        }
+
+        private void cleanup() throws IOException {
+            try {
+                deleteWorkDirectory();
+            } finally {
+                if (resourceFactory != null) {
+                    resourceFactory.close();
+                    resourceFactory = null;
+                }
+            }
+        }
+
+        private void deleteWorkDirectory() throws IOException {
+            if (workDirectory == null) {
+                return;
+            }
+            if (Files.exists(workDirectory, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                Files.walkFileTree(workDirectory, new SimpleFileVisitor<>() {
+                    @Override
+                    public FileVisitResult visitFile(final Path file, final BasicFileAttributes attributes)
+                            throws IOException {
+                        Files.delete(file);
+                        return FileVisitResult.CONTINUE;
+                    }
+
+                    @Override
+                    public FileVisitResult postVisitDirectory(final Path directory, final IOException failure)
+                            throws IOException {
+                        if (failure != null) {
+                            throw failure;
+                        }
+                        Files.delete(directory);
+                        return FileVisitResult.CONTINUE;
+                    }
+                });
+            }
+            workDirectory = null;
+            setTempDirectory(null);
+        }
+    }
 
     /** The server. */
     private Server server;
@@ -206,12 +398,10 @@ public final class HttpPlugin extends PluginThread implements HttpCertificatePro
             httpConfig.setSendDateHeader(false);
             httpConfig.setSendXPoweredBy(false);
             // REST API (Jersey, EE10)
-            final var restApplication = new ecmwf.ecpds.mover.service.RESTApplication();
-            final var jerseyConfig = new org.glassfish.jersey.server.ResourceConfig();
-            restApplication.getClasses().forEach(jerseyConfig::register);
-            restApplication.getSingletons().forEach(jerseyConfig::register);
-            final var rest = new ServletContextHandler("/ecpds", ServletContextHandler.NO_SESSIONS);
-            rest.addServlet(new ServletHolder(new org.glassfish.jersey.servlet.ServletContainer(jerseyConfig)), "/*");
+            final var jspTemp = Path.of(Cnf.at("HttpPlugin", "jspTempDirectory",
+                    Path.of(System.getProperty("mover.tmp", System.getProperty("java.io.tmpdir")), "portal-jsp")
+                            .toString()));
+            final var rest = createRestContext(jspTemp);
             // Security: redirect HTTP to HTTPS when both ports are configured.
             // Use a plain Handler.Abstract instead of SecurityHandler.PathMapped — the
             // SecurityHandler approach triggers an UnsupportedOperationException in Jetty 12
@@ -515,6 +705,14 @@ public final class HttpPlugin extends PluginThread implements HttpCertificatePro
             return true;
         } catch (final Exception e) {
             _log.error("Starting the plugin", e);
+            if (server != null) {
+                try {
+                    server.stop();
+                } catch (final Exception stopFailure) {
+                    _log.warn("Stopping failed HTTP server", stopFailure);
+                }
+                server = null;
+            }
         } finally {
             thread.setContextClassLoader(loader);
         }

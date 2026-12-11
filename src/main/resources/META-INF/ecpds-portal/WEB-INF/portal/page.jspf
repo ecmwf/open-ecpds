@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script>(function(){var t=localStorage.getItem('ecpds-theme');if(t)document.documentElement.setAttribute('data-bs-theme',t);}());</script>
-  <title>${tab}</title>
+  <title><c:out value='${portal.tab}'/></title>
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="icon" type="image/x-icon" href="/favicon.ico">
   <link rel="stylesheet" href="/bootstrap/css/bootstrap.min.css">
@@ -61,7 +61,9 @@
     }
     .footer_simple_title a { color: #fff; text-decoration: none; font-weight: 600; }
     .footer_simple_title a:hover { color: #fff; text-decoration: underline; }
+<c:if test="${not anonymous}">
     .dropdown-menu { z-index: 1040; }
+</c:if>
     /* Subtle column separators */
     table.dataTable td + td, table.dataTable th + th { border-left: 1px solid rgba(0,0,0,0.08); }
     /* DataTables thead light mode */
@@ -114,17 +116,68 @@
   </style>
 </head>
 <body>
-  <nav id="topheader" class="topheader navbar py-0" style="background-color: ${color};">
+  <div id="portalValues" hidden
+    data-accessguide="<c:out value='${portal.accessGuide}'/>"
+    data-currentdownloadbytes="<c:out value='${portal.currentDownloadBytes}'/>"
+    data-currentuploadbytes="<c:out value='${portal.currentUploadBytes}'/>"
+    data-currentconnections="<c:out value='${portal.currentconnections}'/>"
+    data-davpath="<c:out value='${portal.davPath}'/>"
+    data-destination="<c:out value='${portal.destination}'/>"
+    data-downloadperiodminutes="<c:out value='${portal.downloadPeriodMinutes}'/>"
+    data-ftpport="<c:out value='${portal.ftpPort}'/>"
+    data-httpspublicbaseurl="<c:out value='${portal.httpsPublicBaseUrl}'/>"
+    data-inspectorbutton="<c:out value='${portal.inspectorButton}'/>"
+    data-maxconnectionsschedule="<c:out value='${portal.maxConnectionsSchedule}'/>"
+    data-maxdownloadbytes="<c:out value='${portal.maxDownloadBytes}'/>"
+    data-maxuploadbytes="<c:out value='${portal.maxUploadBytes}'/>"
+    data-maxconnections="<c:out value='${portal.maxconnections}'/>"
+    data-s3enabled="<c:out value='${portal.s3Enabled}'/>"
+    data-s3path="<c:out value='${portal.s3Path}'/>"
+    data-s3publicendpointurl="<c:out value='${portal.s3PublicEndpointUrl}'/>"
+    data-sftpenabled="<c:out value='${portal.sftpEnabled}'/>"
+    data-sftpport="<c:out value='${portal.sftpPort}'/>"
+    data-sftppublichost="<c:out value='${portal.sftpPublicHost}'/>"
+    data-trafficdata="<c:out value='${portal.trafficData}'/>"
+    data-trafficstats="<c:out value='${portal.trafficStats}'/>"
+    data-uploadperiodminutes="<c:out value='${portal.uploadPeriodMinutes}'/>"
+    data-userid="<c:out value='${portal.userid}'/>"
+  ></div>
+  <script>
+  function portalValue(key) { return document.getElementById('portalValues').getAttribute('data-' + key.toLowerCase()) || ''; }
+  function portalTrafficData() {
+    try { var data = JSON.parse(portalValue('trafficData')); return Array.isArray(data) ? data : []; }
+    catch (e) { return []; }
+  }
+  function portalHtml(value) {
+    var el = document.createElement('span'); el.textContent = value; return el.innerHTML;
+  }
+  function applyPortalColor(id) {
+    var el = document.getElementById(id);
+    el.style.backgroundColor = el.getAttribute('data-portal-color') || '';
+  }
+  </script>
+  <nav id="topheader" class="topheader navbar py-0" data-portal-color="<c:out value='${portal.color}'/>">
+    <script>applyPortalColor('topheader');</script>
     <div class="container-fluid d-flex align-items-center px-3 py-2">
       <a class="navbar-brand p-0 me-0 flex-shrink-0" href="/">
         <img src="/images/logo.production.png" alt="ECPDS" width="140" height="24" style="display:block;">
       </a>
-      <span class="header_simple_title d-none d-sm-block ms-2">${title}</span>
+      <span class="header_simple_title d-none d-sm-block ms-2"><c:out value='${portal.title}'/></span>
       <div class="d-flex align-items-center gap-2 flex-shrink-0 ms-auto">
+<c:if test="${anonymous}">
+        <a id="loginBtn" class="btn btn-sm btn-outline-light d-flex align-items-center gap-1 px-2 <c:out value='${portal.loginButtonHidden}'/>"
+           href="/ecpds/logout" title="Sign in with a different account"
+           style="height:28px;">
+          <i class="bi bi-box-arrow-in-right" style="font-size:0.85rem;"></i>
+          <span class="d-none d-sm-inline" style="font-size:0.8rem;">Login</span>
+        </a>
+        <span class="header_nav_divider <c:out value='${portal.loginButtonHidden}'/>"></span>
+</c:if>
+<c:if test="${not anonymous}">
         <div class="dropdown">
           <a class="dropdown-toggle text-white text-decoration-none fw-semibold small"
              href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-            <i class="bi bi-person-circle me-1"></i><span class="d-none d-sm-inline">Data User <span class="text-white-50">(${userid})</span></span><span class="d-inline d-sm-none">${userid}</span>
+            <i class="bi bi-person-circle me-1"></i><span class="d-none d-sm-inline">Data User <span class="text-white-50">(<c:out value='${portal.userid}'/>)</span></span><span class="d-inline d-sm-none"><c:out value='${portal.userid}'/></span>
           </a>
           <ul class="dropdown-menu dropdown-menu-end shadow">
             <li>
@@ -132,17 +185,18 @@
                 <i class="bi bi-box-arrow-right me-2"></i>Sign Out
               </a>
             </li>
-            <li class="${registerLinkHidden}">
+            <li class="<c:out value='${portal.registerLinkHidden}'/>">
               <hr class="dropdown-divider">
             </li>
-            <li class="${registerLinkHidden}">
-              <a class="dropdown-item text-muted" href="/ecpds/register?user=${userid}" target="_blank">
+            <li class="<c:out value='${portal.registerLinkHidden}'/>">
+              <a class="dropdown-item text-muted" href="<c:out value='${portal.registerUrl}'/>" target="_blank">
                 <i class="bi bi-person-plus me-2"></i>Share registration link
               </a>
             </li>
           </ul>
         </div>
         <span class="header_nav_divider"></span>
+</c:if>
         <button id="btnTheme" class="btn btn-sm btn-outline-light p-1 lh-1"
                 onclick="ecpdsToggleTheme()" title="Toggle light/dark theme"
                 style="width:28px;height:28px;">
@@ -160,7 +214,7 @@
         </button>
       </div>
     </div>
-    <div class="w-100 location_simple" id="locationBar" data-base="${base}">
+    <div class="w-100 location_simple" id="locationBar" data-base="<c:out value='${portal.base}'/>">
       <div id="locationBreadcrumb"></div>
       <button class="btn-about" data-bs-toggle="modal" data-bs-target="#aboutModal" title="About OpenECPDS">
         <i class="bi bi-info-circle" style="font-size:0.85rem;"></i>
@@ -187,8 +241,8 @@
             <li><span class="badge bg-info bg-opacity-10 text-info fw-normal px-2">Share without limits</span></li>
           </ul>
           <div class="border-top pt-3 d-flex justify-content-center gap-3 flex-wrap" style="font-size:0.78rem; color:var(--bs-secondary-color,#6c757d);">
-            <span><i class="bi bi-box me-1"></i>OpenECPDS <strong>${version}-${build}</strong></span>
-            <span><i class="bi bi-cpu me-1"></i>Java <strong>${java}</strong></span>
+            <span><i class="bi bi-box me-1"></i>OpenECPDS <strong><c:out value='${portal.version}'/>-<c:out value='${portal.build}'/></strong></span>
+            <span><i class="bi bi-cpu me-1"></i>Java <strong><c:out value='${portal.java}'/></strong></span>
           </div>
         </div>
       </div>
@@ -212,9 +266,19 @@
                 </div>
                 <div class="card-body small">
                   <p class="text-muted mb-2">Browse and download files via web browser or any HTTP client.</p>
+<c:if test="${anonymous}">
+                  <div class="text-muted mb-1">Your home directory URL</div>
+</c:if>
+<c:if test="${not anonymous}">
                   <div class="text-muted mb-1">Server</div>
+</c:if>
                   <code id="connectHttpsUrl" class="d-block bg-body-secondary rounded px-2 py-1 mb-3 user-select-all"></code>
+<c:if test="${anonymous}">
+                  <div class="text-muted mb-1">curl examples <span class="fw-normal">(replace <em>DIR</em>, <em>FILE</em>)</span></div>
+</c:if>
+<c:if test="${not anonymous}">
                   <div class="text-muted mb-1">curl examples <span class="fw-normal">(replace <em>PASS</em>, <em>DIR</em>, <em>FILE</em>)</span></div>
+</c:if>
                   <div id="connectHttpsExamples"></div>
                   <p class="text-muted mt-1 mb-2" style="font-size:0.72rem;"><i class="bi bi-info-circle me-1"></i>Add <code>-k</code> to skip TLS certificate verification — only if using a self-signed certificate, but this is not secure.</p>
                   <div class="mt-2 border-top pt-2">
@@ -246,11 +310,18 @@
                   <p class="text-muted mb-2">Use the AWS CLI, MinIO Client (mc), rclone, boto3, or s5cmd, or any other S3-compatible client that supports S3 endpoints such as /s3.</p>
                   <div class="text-muted mb-1">Endpoint URL</div>
                   <code id="connectS3Url" class="d-block bg-body-secondary rounded px-2 py-1 mb-2 user-select-all"></code>
+<c:if test="${anonymous}">
+                  <div class="text-muted mb-1" id="connectS3AnonLabel">AWS CLI examples <span class="fw-normal">(replace <em>DESTINATION</em>, <em>DIR</em>, <em>FILE</em>)</span></div>
+                  <div id="connectS3Anon"></div>
+                  <p id="connectS3AnonNote" class="text-muted mt-1 mb-2" style="font-size:0.72rem;"><i class="bi bi-info-circle me-1"></i>The bucket name is your username (<code><c:out value='${portal.userid}'/></code>); destinations are the top-level path segments. Add <code>--no-verify-ssl</code> to skip TLS certificate verification — only if using a self-signed certificate.</p>
+</c:if>
+<c:if test="${not anonymous}">
                   <div class="text-muted mb-1">~/.aws/credentials <span class="fw-normal">(replace <em>PASS</em>)</span></div>
                   <div id="connectS3Config" class="mb-2"></div>
                   <div class="text-muted mb-1">AWS CLI examples <span class="fw-normal">(replace <em>BUCKET</em>, <em>DIR</em>, <em>FILE</em>)</span></div>
                   <div id="connectS3Examples"></div>
                   <p class="text-muted mt-1 mb-2" style="font-size:0.72rem;"><i class="bi bi-info-circle me-1"></i>Add <code>--no-verify-ssl</code> to skip TLS certificate verification — only if using a self-signed certificate, but this is not secure.</p>
+</c:if>
                   <div class="mt-2 border-top pt-2" id="s3Advanced">
                     <p class="text-muted mb-1" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;">Advanced usage</p>
                     <a class="small text-muted text-decoration-none d-block mb-1" data-bs-toggle="collapse" href="#s3WriteExamples" role="button" aria-expanded="false" aria-controls="s3WriteExamples" style="cursor:pointer;">
@@ -263,7 +334,9 @@
                       <i class="bi bi-chevron-right me-1" style="font-size:0.7rem;transition:transform .2s;" id="s3Boto3Chevron"></i>Python (boto3)
                     </a>
                     <div class="collapse" id="s3Boto3">
+<c:if test="${not anonymous}">
                       <p class="text-muted mt-1 mb-1" style="font-size:0.72rem;">Replace <em>BUCKET</em>, <em>DIR</em>, <em>FILE</em>, <em>PASS</em>. Pass <code>verify=False</code> to skip TLS verification on self-signed certificates.</p>
+</c:if>
                       <div id="connectS3Python"></div>
                     </div>
                   </div>
@@ -279,8 +352,13 @@
                   <p class="text-muted mb-2" id="connectFtpMode">Connect with any FTP client. Passive mode recommended.</p>
                   <div class="mb-1"><span class="text-muted">Host: </span><code id="connectFtpHost"></code></div>
                   <div class="mb-1"><span class="text-muted">Port: </span><code id="connectFtpPort"></code></div>
-                  <div class="mb-1"><span class="text-muted">Username: </span><code>${userid}</code></div>
+                  <div class="mb-1"><span class="text-muted">Username: </span><code><c:out value='${portal.userid}'/></code></div>
+<c:if test="${anonymous}">
+                  <div class="mb-0"><span class="text-muted">Password: </span><span>any valid email address (e.g. <code>user@example.com</code>)</span></div>
+</c:if>
+<c:if test="${not anonymous}">
                   <div class="mb-0"><span class="text-muted">Password: </span>your data portal password</div>
+</c:if>
                   <div id="connectFtpExamples" class="mt-2"></div>
                 </div>
               </div>
@@ -312,7 +390,12 @@
             <div id="connectInfoCol" class="col-12">
               <div class="alert alert-secondary d-flex align-items-start gap-2 py-2 px-3 mb-0 small" role="alert" style="font-size:0.78rem;">
                 <i class="bi bi-person-lock flex-shrink-0 mt-1"></i>
+<c:if test="${anonymous}">
+                <span>The files and directories visible to you are determined by the access rights configured for this account. Contact your system administrator if you believe you are missing access.</span>
+</c:if>
+<c:if test="${not anonymous}">
                 <span>The operations shown above depend on the permissions granted to your account. For example, uploading files may not be available if your profile does not include write access, and the set of visible directories is determined by your access rights. Contact your system administrator if you believe your permissions are incorrect.</span>
+</c:if>
               </div>
             </div>
           </div>
@@ -322,23 +405,23 @@
   </div>
   <!-- Portal public-URL overrides injected server-side (empty = use request-derived defaults) -->
   <div id="portalConfig" style="display:none"
-    data-https-base="${httpsPublicBaseUrl}"
-    data-s3-endpoint="${s3PublicEndpointUrl}"
-    data-ftp-host="${ftpPublicHost}"
-    data-ftp-port="${ftpPublicPort}"
-    data-ftps-host="${ftpsPublicHost}"
-    data-ftps-port="${ftpsPublicPort}"
-    data-ftps-enabled="${ftpsEnabled}"
-    data-sftp-host="${sftpPublicHost}"
-    data-sftp-port="${sftpPublicPort}"
-    data-s3-enabled="${s3Enabled}"
-    data-ftp-enabled="${ftpEnabled}"
-    data-sftp-enabled="${sftpEnabled}"
-    data-dav-path="${davPath}"
-    data-dav-enabled="${davEnabled}"
-    data-disabled-protocols="${disabledProtocols}"
-    data-s3-can-write="${s3CanWrite}"
-    data-s3-can-delete="${s3CanDelete}"></div>
+    data-https-base="<c:out value='${portal.httpsPublicBaseUrl}'/>"
+    data-s3-endpoint="<c:out value='${portal.s3PublicEndpointUrl}'/>"
+    data-ftp-host="<c:out value='${portal.ftpPublicHost}'/>"
+    data-ftp-port="<c:out value='${portal.ftpPublicPort}'/>"
+    data-ftps-host="<c:out value='${portal.ftpsPublicHost}'/>"
+    data-ftps-port="<c:out value='${portal.ftpsPublicPort}'/>"
+    data-ftps-enabled="<c:out value='${portal.ftpsEnabled}'/>"
+    data-sftp-host="<c:out value='${portal.sftpPublicHost}'/>"
+    data-sftp-port="<c:out value='${portal.sftpPublicPort}'/>"
+    data-s3-enabled="<c:out value='${portal.s3Enabled}'/>"
+    data-ftp-enabled="<c:out value='${portal.ftpEnabled}'/>"
+    data-sftp-enabled="<c:out value='${portal.sftpEnabled}'/>"
+    data-dav-path="<c:out value='${portal.davPath}'/>"
+    data-dav-enabled="<c:out value='${portal.davEnabled}'/>"
+    data-disabled-protocols="<c:out value='${portal.disabledProtocols}'/>"
+    data-s3-can-write="<c:out value='${portal.s3CanWrite}'/>"
+    data-s3-can-delete="<c:out value='${portal.s3CanDelete}'/>"></div>
   <script>
   (function() {
     // Rotate chevrons on Advanced usage sub-collapses
@@ -391,13 +474,27 @@
     // Widen HTTPS card when it is the only visible protocol
     var siblingsVisible = ['connectS3Col','connectFtpCol','connectSftpCol'].some(function(id){ return !!document.getElementById(id); });
     if (!siblingsVisible) { var hc = document.getElementById('connectHttpsCol'); if (hc) { hc.classList.remove('col-md-6'); hc.classList.add('col-12'); } var ic = document.getElementById('connectInfoCol'); if (ic) { ic.classList.add('col-12'); } }
+<c:if test="${anonymous}">
+    // Use public-facing overrides when configured; otherwise derive from request.
+    // When httpsBase is set it IS the user's public home directory URL, fully
+    // replacing origin + '/ecpds/home/<userid>/' (the LB rewrites the full prefix).
+    var base = origin + '/ecpds/';
+    var homeBase = cfg.httpsBase ? cfg.httpsBase.replace(/\/?$/, '/') : (base + 'home/' + encodeURIComponent(portalValue('userid')) + '/');
+</c:if>
+<c:if test="${not anonymous}">
     // Use public-facing overrides when configured; otherwise derive from request
     var base = cfg.httpsBase ? cfg.httpsBase.replace(/\/?$/, '/') : (origin + '/ecpds/');
-    var s3Endpoint = cfg.s3Endpoint || (origin + '${s3Path}');
+</c:if>
+    var s3Endpoint = cfg.s3Endpoint || (origin + portalValue('s3Path'));
     var ftpHost = (useFtps ? cfg.ftpsHost : '') || cfg.ftpHost || host;
-    var ftpPort = (useFtps ? cfg.ftpsPort : '') || cfg.ftpPort || '${ftpPort}';
+    var ftpPort = (useFtps ? cfg.ftpsPort : '') || cfg.ftpPort || portalValue('ftpPort');
+<c:if test="${anonymous}">
+    document.getElementById('connectHttpsUrl').textContent = homeBase;
+</c:if>
+<c:if test="${not anonymous}">
     // For portal.html the "Server" field shows the base URL (no trailing slash)
     document.getElementById('connectHttpsUrl').textContent = base.replace(/\/$/, '');
+</c:if>
     var s3UrlEl = document.getElementById('connectS3Url'); if (s3UrlEl) s3UrlEl.textContent = s3Endpoint;
     var ftpHostEl = document.getElementById('connectFtpHost'); if (ftpHostEl) ftpHostEl.textContent = ftpHost;
     var ftpPortEl = document.getElementById('connectFtpPort'); if (ftpPortEl) ftpPortEl.textContent = ftpPort;
@@ -405,31 +502,95 @@
     var ftpMode = document.getElementById('connectFtpMode');
     if (ftpMode && useFtps) ftpMode.textContent = 'Select explicit FTP over TLS. Require encrypted login and data connections, verify the server certificate, and use passive mode.';
     var ftpExamples = document.getElementById('connectFtpExamples');
-    if (ftpExamples) copyBlock(ftpExamples, ['# Download a file (prompts for password)', 'curl ' + (useFtps ? '--ssl-reqd ' : '') + '--user ${userid} \\', '  ftp://' + ftpHost + ':' + ftpPort + '/DIR/FILE -o FILE'], true);
+<c:if test="${anonymous}">
+    if (ftpExamples) copyBlock(ftpExamples, ['# Download a file (prompts for an email address)', 'curl ' + (useFtps ? '--ssl-reqd ' : '') + '--user ' + portalValue('userid') + ' \\', '  ftp://' + ftpHost + ':' + ftpPort + '/DIR/FILE -o FILE'], true);
+</c:if>
+<c:if test="${not anonymous}">
+    if (ftpExamples) copyBlock(ftpExamples, ['# Download a file (prompts for password)', 'curl ' + (useFtps ? '--ssl-reqd ' : '') + '--user ' + portalValue('userid') + ' \\', '  ftp://' + ftpHost + ':' + ftpPort + '/DIR/FILE -o FILE'], true);
+</c:if>
     var httpsEx = document.getElementById('connectHttpsExamples');
-    copyBlock(httpsEx, ['# List a directory', 'curl -u ${userid}:PASS \\', '  ' + base + 'data/list/DIR/']);
-    copyBlock(httpsEx, ['# Download a file', 'curl -u ${userid}:PASS \\', '  ' + base + 'data/file/DIR/FILE -o FILE'], cfg.s3CanWrite !== 'true');
+<c:if test="${anonymous}">
+    copyBlock(httpsEx, ['# List a directory', 'curl ' + homeBase + 'DIR/']);
+    copyBlock(httpsEx, ['# Download a file', 'curl \\', '  ' + homeBase + 'DIR/FILE -o FILE'], cfg.s3CanWrite !== 'true');
+</c:if>
+<c:if test="${not anonymous}">
+    copyBlock(httpsEx, ['# List a directory', 'curl -u ' + portalValue('userid') + ':PASS \\', '  ' + base + 'data/list/DIR/']);
+    copyBlock(httpsEx, ['# Download a file', 'curl -u ' + portalValue('userid') + ':PASS \\', '  ' + base + 'data/file/DIR/FILE -o FILE'], cfg.s3CanWrite !== 'true');
+</c:if>
     if (cfg.s3CanWrite === 'true') {
-      copyBlock(httpsEx, ['# Upload a file', 'curl -u ${userid}:PASS -X POST \\', '  -H "Content-Type: application/octet-stream" \\', '  --data-binary @FILE \\', '  ' + base + 'data/file/DIR/FILE'], true);
+<c:if test="${anonymous}">
+      copyBlock(httpsEx, ['# Upload a file', 'curl -X POST \\', '  -H "Content-Type: application/octet-stream" \\', '  --data-binary @FILE \\', '  ' + homeBase + 'DIR/FILE'], true);
+</c:if>
+<c:if test="${not anonymous}">
+      copyBlock(httpsEx, ['# Upload a file', 'curl -u ' + portalValue('userid') + ':PASS -X POST \\', '  -H "Content-Type: application/octet-stream" \\', '  --data-binary @FILE \\', '  ' + base + 'data/file/DIR/FILE'], true);
+</c:if>
     }
     var fmtEx = document.getElementById('connectHttpsFormats');
-    copyBlock(fmtEx, ['# List as JSON', 'curl -u ${userid}:PASS \\', '  -H "Accept: application/json" \\', '  ' + base + 'data/list/DIR/']);
-    copyBlock(fmtEx, ['# List as CSV', 'curl -u ${userid}:PASS \\', '  -H "Accept: text/csv" \\', '  ' + base + 'data/list/DIR/']);
-    copyBlock(fmtEx, ['# List as plain text (one name per line)', 'curl -u ${userid}:PASS \\', '  -H "Accept: text/plain" \\', '  ' + base + 'data/list/DIR/'], true);
+<c:if test="${anonymous}">
+    copyBlock(fmtEx, ['# List as JSON', 'curl \\', '  -H "Accept: application/json" \\', '  ' + homeBase + 'DIR/']);
+    copyBlock(fmtEx, ['# List as CSV', 'curl \\', '  -H "Accept: text/csv" \\', '  ' + homeBase + 'DIR/']);
+    copyBlock(fmtEx, ['# List as plain text, one name per line', 'curl \\', '  -H "Accept: text/plain" \\', '  ' + homeBase + 'DIR/'], true);
+</c:if>
+<c:if test="${not anonymous}">
+    copyBlock(fmtEx, ['# List as JSON', 'curl -u ' + portalValue('userid') + ':PASS \\', '  -H "Accept: application/json" \\', '  ' + base + 'data/list/DIR/']);
+    copyBlock(fmtEx, ['# List as CSV', 'curl -u ' + portalValue('userid') + ':PASS \\', '  -H "Accept: text/csv" \\', '  ' + base + 'data/list/DIR/']);
+    copyBlock(fmtEx, ['# List as plain text (one name per line)', 'curl -u ' + portalValue('userid') + ':PASS \\', '  -H "Accept: text/plain" \\', '  ' + base + 'data/list/DIR/'], true);
+</c:if>
     var parEx = document.getElementById('connectHttpsParallel');
-    copyBlock(parEx, ['# aria2c — 4 parallel connections (fastest for large files)', 'aria2c -x4 -s4 --http-auth-challenge=true \\', '  --http-user=${userid} --http-passwd=PASS \\', '  ' + base + 'data/file/DIR/FILE']);
-    copyBlock(parEx, ['# axel — 4 parallel connections', 'axel -n4 --header="Authorization: Basic $(echo -n ${userid}:PASS | base64)" \\', '  ' + base + 'data/file/DIR/FILE']);
-    copyBlock(parEx, ['# curl byte-range resume / partial download', 'curl -u ${userid}:PASS -C - \\', '  ' + base + 'data/file/DIR/FILE -o FILE'], true);
+<c:if test="${anonymous}">
+    copyBlock(parEx, ['# aria2c — 4 parallel connections (fastest for large files)', 'aria2c -x4 -s4 \\', '  ' + homeBase + 'DIR/FILE']);
+    copyBlock(parEx, ['# axel — 4 parallel connections', 'axel -n4 ' + homeBase + 'DIR/FILE']);
+    copyBlock(parEx, ['# curl byte-range resume / partial download', 'curl -C - \\', '  ' + homeBase + 'DIR/FILE -o FILE'], true);
+    var s3AnonSection = document.getElementById('connectS3Anon');
+    if (s3AnonSection) {
+      var dest = portalValue('destination');
+      var s3Write = document.getElementById('connectS3Write');
+</c:if>
+<c:if test="${not anonymous}">
+    copyBlock(parEx, ['# aria2c — 4 parallel connections (fastest for large files)', 'aria2c -x4 -s4 --http-auth-challenge=true \\', '  --http-user=' + portalValue('userid') + ' --http-passwd=PASS \\', '  ' + base + 'data/file/DIR/FILE']);
+    copyBlock(parEx, ['# axel — 4 parallel connections', 'axel -n4 --header="Authorization: Basic $(echo -n ' + portalValue('userid') + ':PASS | base64)" \\', '  ' + base + 'data/file/DIR/FILE']);
+    copyBlock(parEx, ['# curl byte-range resume / partial download', 'curl -u ' + portalValue('userid') + ':PASS -C - \\', '  ' + base + 'data/file/DIR/FILE -o FILE'], true);
     var s3Cfg = document.getElementById('connectS3Config');
     if (s3Cfg) {
-      copyBlock(s3Cfg, ['# Save to ~/.aws/credentials', '[default]', 'aws_access_key_id     = ${userid}', 'aws_secret_access_key = PASS'], true);
+      copyBlock(s3Cfg, ['# Save to ~/.aws/credentials', '[default]', 'aws_access_key_id     = ' + portalValue('userid') + '', 'aws_secret_access_key = PASS'], true);
       var s3Ex = document.getElementById('connectS3Examples');
       copyBlock(s3Ex, ['# List buckets', 'aws --endpoint-url ' + s3Endpoint + ' \\', '  s3 ls']);
       copyBlock(s3Ex, ['# List files in a bucket', 'aws --endpoint-url ' + s3Endpoint + ' \\', '  s3 ls s3://BUCKET/']);
       copyBlock(s3Ex, ['# Download a file', 'aws --endpoint-url ' + s3Endpoint + ' \\', '  s3 cp s3://BUCKET/DIR/FILE ./FILE']);
       copyBlock(s3Ex, ['# Download a directory (sync)', 'aws --endpoint-url ' + s3Endpoint + ' \\', '  s3 sync s3://BUCKET/DIR/ ./DIR/'], true);
+</c:if>
       var s3CanWrite = cfg.s3CanWrite === 'true';
       var s3CanDelete = cfg.s3CanDelete === 'true';
+<c:if test="${anonymous}">
+      if (dest) {
+        // User is pinned to a single destination — files are directly at root of their bucket
+        document.getElementById('connectS3AnonLabel').innerHTML = 'AWS CLI examples <span class="fw-normal">(replace <em>DIR</em>, <em>FILE</em>)</span>';
+        document.getElementById('connectS3AnonNote').innerHTML = '<i class="bi bi-info-circle me-1"></i>Your bucket is <code>' + portalHtml(portalValue('userid')) + '</code> and you are connected directly to destination <code>' + portalHtml(dest) + '</code>. Add <code>--no-verify-ssl</code> to skip TLS certificate verification — only if using a self-signed certificate.';
+        copyBlock(s3AnonSection, ['# List files', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 ls s3://' + portalValue('userid') + '/DIR/']);
+        copyBlock(s3AnonSection, ['# Download a file', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 cp s3://' + portalValue('userid') + '/DIR/FILE ./FILE']);
+        copyBlock(s3AnonSection, ['# Download a directory (sync)', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 sync s3://' + portalValue('userid') + '/DIR/ ./DIR/'], true);
+        if (s3CanWrite) {
+          copyBlock(s3Write, ['# Upload a file', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 cp ./FILE s3://' + portalValue('userid') + '/DIR/FILE']);
+          copyBlock(s3Write, ['# Upload a directory (sync)', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 sync ./DIR/ s3://' + portalValue('userid') + '/DIR/'], !s3CanDelete);
+        }
+        if (s3CanDelete) {
+          copyBlock(s3Write, ['# Delete a file', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 rm s3://' + portalValue('userid') + '/DIR/FILE'], true);
+        }
+      } else {
+        // User has access to multiple destinations — bucket name is username, then destination/path
+        copyBlock(s3AnonSection, ['# List all destinations', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 ls s3://' + portalValue('userid') + '/']);
+        copyBlock(s3AnonSection, ['# List files in a destination', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 ls s3://' + portalValue('userid') + '/DESTINATION/DIR/']);
+        copyBlock(s3AnonSection, ['# Download a file', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 cp s3://' + portalValue('userid') + '/DESTINATION/DIR/FILE ./FILE']);
+        copyBlock(s3AnonSection, ['# Download a directory (sync)', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 sync s3://' + portalValue('userid') + '/DESTINATION/DIR/ ./DIR/'], true);
+        if (s3CanWrite) {
+          copyBlock(s3Write, ['# Upload a file', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 cp ./FILE s3://' + portalValue('userid') + '/DESTINATION/DIR/FILE']);
+          copyBlock(s3Write, ['# Upload a directory (sync)', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 sync ./DIR/ s3://' + portalValue('userid') + '/DESTINATION/DIR/'], !s3CanDelete);
+        }
+        if (s3CanDelete) {
+          copyBlock(s3Write, ['# Delete a file', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 rm s3://' + portalValue('userid') + '/DESTINATION/DIR/FILE'], true);
+        }
+</c:if>
+<c:if test="${not anonymous}">
       var s3Write = document.getElementById('connectS3Write');
       if (s3CanWrite) {
         copyBlock(s3Write, ['# Upload a file', 'aws --endpoint-url ' + s3Endpoint + ' \\', '  s3 cp ./FILE s3://BUCKET/DIR/FILE']);
@@ -437,21 +598,41 @@
       }
       if (s3CanDelete) {
         copyBlock(s3Write, ['# Delete a file', 'aws --endpoint-url ' + s3Endpoint + ' \\', '  s3 rm s3://BUCKET/DIR/FILE'], true);
+</c:if>
       }
       var s3Py = document.getElementById('connectS3Python');
       if (s3CanWrite) {
         copyBlock(s3Py, [
           'import boto3',
+<c:if test="${anonymous}">
+          'from botocore import UNSIGNED',
+          'from botocore.config import Config',
+</c:if>
           's3 = boto3.client(',
           '    "s3",',
           '    endpoint_url="' + s3Endpoint + '",',
-          '    aws_access_key_id="${userid}",',
+<c:if test="${anonymous}">
+          '    config=Config(signature_version=UNSIGNED),',
+</c:if>
+<c:if test="${not anonymous}">
+          '    aws_access_key_id="' + portalValue('userid') + '",',
           '    aws_secret_access_key="PASS",',
+</c:if>
           ')',
           '# Upload a file',
+<c:if test="${anonymous}">
+          's3.upload_file("FILE", "' + portalValue('userid') + '", "DIR/FILE")',
+</c:if>
+<c:if test="${not anonymous}">
           's3.upload_file("FILE", "BUCKET", "DIR/FILE")',
+</c:if>
           '# Download a file',
+<c:if test="${anonymous}">
+          's3.download_file("' + portalValue('userid') + '", "DIR/FILE", "FILE")',
+</c:if>
+<c:if test="${not anonymous}">
           's3.download_file("BUCKET", "DIR/FILE", "FILE")',
+</c:if>
         ], true);
       } else {
         var boto3Link = document.getElementById('s3Boto3Link');
@@ -462,10 +643,10 @@
         if (s3Adv) s3Adv.style.display = 'none';
       }
     }
-    var sftpPort = cfg.sftpPort || '${sftpPort}';
+    var sftpPort = cfg.sftpPort || portalValue('sftpPort');
     var sftpHost = cfg.sftpHost || host;
     var sftpCard = document.getElementById('sftpCard');
-    if (sftpCard && ('${sftpPort}' || sftpPort)) {
+    if (sftpCard && (portalValue('sftpPort') || sftpPort)) {
       sftpCard.classList.remove('opacity-50');
       sftpCard.classList.replace('border-secondary', 'border-info');
       sftpCard.querySelector('.card-header').classList.replace('bg-secondary', 'bg-info');
@@ -476,31 +657,42 @@
       sftpBody.innerHTML =
         '<p class="text-muted mb-2">Connect using any SFTP/SCP client over SSH.</p>' +
         '<div class="mb-1"><span class="text-muted">Host: </span><code id="connectSftpHost"></code></div>' +
-        '<div class="mb-1"><span class="text-muted">Port: </span><code>' + sftpPort + '</code></div>' +
-        '<div class="mb-1"><span class="text-muted">Username: </span><code>${userid}</code></div>' +
+        '<div class="mb-1"><span class="text-muted">Port: </span><code>' + portalHtml(sftpPort) + '</code></div>' +
+        '<div class="mb-1"><span class="text-muted">Username: </span><code>' + portalHtml(portalValue('userid')) + '</code></div>' +
+<c:if test="${anonymous}">
+        '<div class="mb-0"><span class="text-muted">Password: </span>any valid email address (e.g. <code>user@example.com</code>)</div>';
+</c:if>
+<c:if test="${not anonymous}">
         '<div class="mb-0"><span class="text-muted">Password: </span>your data portal password</div>';
+</c:if>
       document.getElementById('connectSftpHost').textContent = sftpHost;
     }
     // WebDAV card
-    var davPath = cfg.davPath || '${davPath}';
+    var davPath = cfg.davPath || portalValue('davPath');
     var davUrlEl = document.getElementById('connectDavUrl');
     if (davUrlEl) {
       var davBase = origin + davPath;
       davUrlEl.textContent = davBase;
       var davEx = document.getElementById('connectDavExamples');
       if (davEx) {
-        copyBlock(davEx, ['# Mount with rclone', 'rclone mount :webdav,url=' + davBase + ' ./mnt/ \\', '  --webdav-user ${userid} --webdav-pass YOUR_PASSWORD']);
+        copyBlock(davEx, ['# Mount with rclone', 'rclone mount :webdav,url=' + davBase + ' ./mnt/ \\', '  --webdav-user ' + portalValue('userid') + ' --webdav-pass YOUR_PASSWORD']);
         copyBlock(davEx, ['# Access with cadaver', 'cadaver ' + davBase], true);
       }
     }
   }());
   </script>
-  <div id="parentData" style="display:none">${parent}</div>
+<c:if test="${anonymous}">
+
+  <!-- Hidden carrier for the parent link; extracted by JS below -->
+</c:if>
+  <div id="parentData" style="display:none"><c:if test="${not empty portal.parentUrl}"><a href="<c:out value='${portal.parentUrl}'/>">Parent Directory</a></c:if></div>
 
   <div class="container-xxl px-3 pt-2 pb-1 mx-auto">
-    ${systemMessages}
-    <div id="warning" class="portal-warning d-none mb-2"><i class="bi bi-exclamation-triangle-fill"></i><div>${warning}</div></div>
-    <div id="msgTop" class="portal-notice d-none mb-2"><i class="bi bi-info-circle-fill"></i><div>${msgTop}</div></div>
+<c:if test="${not anonymous}">
+    <c:out value='${portal.systemMessages}' escapeXml='false'/>
+</c:if>
+    <div id="warning" class="portal-warning d-none mb-2"><i class="bi bi-exclamation-triangle-fill"></i><div><c:out value='${portal.warning}' escapeXml='false'/></div></div>
+    <div id="msgTop" class="portal-notice d-none mb-2"><i class="bi bi-info-circle-fill"></i><div><c:out value='${portal.msgTop}' escapeXml='false'/></div></div>
 
     <div class="card border-0 shadow-sm mt-2">
       <div class="card-header d-flex flex-wrap align-items-center gap-2" style="background:var(--bs-secondary-bg)">
@@ -508,12 +700,12 @@
         <span class="fw-semibold">Files</span>
         <script>
         (function(){
-          var max='${maxconnections}', cur='${currentconnections}';
+          var max=portalValue('maxconnections'), cur=portalValue('currentconnections');
           if(max==='') return;
           var defaultMax = parseInt(max,10);
           // Apply schedule: find the effective max for the current UTC time
           var effectiveMax = defaultMax;
-          var schedStr = '${maxConnectionsSchedule}';
+          var schedStr = portalValue('maxConnectionsSchedule');
           if (schedStr && schedStr !== 'none') {
             var _now = new Date();
             var nowUtcMin = _now.getUTCHours()*60+_now.getUTCMinutes();
@@ -541,7 +733,7 @@
         </script>
         <script>
         (function(){
-          var maxUp='${maxUploadBytes}', curUp='${currentUploadBytes}', periodUp='${uploadPeriodMinutes}';
+          var maxUp=portalValue('maxUploadBytes'), curUp=portalValue('currentUploadBytes'), periodUp=portalValue('uploadPeriodMinutes');
           if(!maxUp) return;
           var maxBytes = parseInt(maxUp,10), curBytes = curUp==='' ? 0 : parseInt(curUp,10);
           var pct = maxBytes > 0 ? curBytes / maxBytes : 0;
@@ -571,7 +763,7 @@
         </script>
         <script>
         (function(){
-          var maxDn='${maxDownloadBytes}', curDn='${currentDownloadBytes}', periodDn='${downloadPeriodMinutes}';
+          var maxDn=portalValue('maxDownloadBytes'), curDn=portalValue('currentDownloadBytes'), periodDn=portalValue('downloadPeriodMinutes');
           if(!maxDn) return;
           var maxBytes = parseInt(maxDn,10), curBytes = curDn==='' ? 0 : parseInt(curDn,10);
           var pct = maxBytes > 0 ? curBytes / maxBytes : 0;
@@ -601,8 +793,8 @@
         </script>
         <script>
         (function(){
-          if('${trafficStats}'!=='false' && '${maxconnections}'!=='') {
-            var _hasTraffic = (${trafficData}).length > 0;
+          if(portalValue('trafficStats')!=='false' && portalValue('maxconnections')!=='') {
+            var _hasTraffic = portalTrafficData().length > 0;
             if (_hasTraffic) {
               document.write('<button type="button" class="btn btn-sm btn-outline-secondary ms-1" id="portalTrafficBtn" data-bs-toggle="modal" data-bs-target="#portalTrafficModal"><i class="bi bi-graph-up-arrow me-1"></i>Traffic</button>');
             } else {
@@ -614,8 +806,8 @@
         <button type="button" class="btn btn-sm btn-outline-primary ms-1" id="accessGuideBtn" data-bs-toggle="modal" data-bs-target="#connectModal">
           <i class="bi bi-book me-1"></i>Access Guide
         </button>
-        <script>if('${accessGuide}'==='false'){var _agb=document.getElementById('accessGuideBtn');if(_agb)_agb.style.display='none';}</script>
-        <button type="button" class="btn btn-sm btn-outline-primary ms-1 ${inspectorGuideHidden}" data-bs-toggle="modal" data-bs-target="#inspectorGuide">
+        <script>if(portalValue('accessGuide')==='false'){var _agb=document.getElementById('accessGuideBtn');if(_agb)_agb.style.display='none';}</script>
+        <button type="button" class="btn btn-sm btn-outline-primary ms-1 <c:out value='${portal.inspectorGuideHidden}'/>" data-bs-toggle="modal" data-bs-target="#inspectorGuide">
           <i class="bi bi-eye me-1" aria-hidden="true"></i>Inspector Guide
         </button>
         <div class="ms-auto d-flex flex-wrap align-items-center gap-2">
@@ -672,14 +864,16 @@
               </tr>
             </thead>
             <tbody>
-              ${listing}
+              <c:forEach items="${portal.rows}" var="row">
+              <tr><td><a href="<c:out value='${row.url}'/>"><i class="bi <c:choose><c:when test='${row.directory}'>bi-folder-fill text-warning</c:when><c:otherwise>bi-file-earmark text-secondary</c:otherwise></c:choose> me-1" style="font-size:0.85rem;"></i><c:out value="${row.name}"/><c:if test="${row.directory}">/</c:if></a></td><td><c:out value="${row.time}"/></td><td data-order="<c:out value='${row.sizeOrder}'/>"><c:out value="${row.size}"/></td><td><c:out value="${row.id}"/></td></tr>
+              </c:forEach>
             </tbody>
           </table>
         </div>
       </div>
     </div>
 
-    <div id="msgDown" class="portal-notice d-none mt-2"><i class="bi bi-info-circle-fill"></i><div>${msgDown}</div></div>
+    <div id="msgDown" class="portal-notice d-none mt-2"><i class="bi bi-info-circle-fill"></i><div><c:out value='${portal.msgDown}' escapeXml='false'/></div></div>
   </div>
 
 
@@ -866,7 +1060,7 @@
   </div>
   <script>
   (function(){
-    var schedStr = '${maxConnectionsSchedule}', maxConn = '${maxconnections}';
+    var schedStr = portalValue('maxConnectionsSchedule'), maxConn = portalValue('maxconnections');
     if (!schedStr || schedStr === 'none' || !maxConn) return;
     var defaultLimit = parseInt(maxConn);
     var segments = [];
@@ -944,11 +1138,12 @@
   </script>
 
   <div id="bottomfooter" class="bottomfooter d-flex align-items-center justify-content-between text-white px-3"
-       style="background-color: ${color}; height:34px; border-top:1px solid rgba(255,255,255,0.15);">
-    <div class="footer_simple_title">${footer}</div>
+       data-portal-color="<c:out value='${portal.color}'/>" style="height:34px; border-top:1px solid rgba(255,255,255,0.15);">
+    <script>applyPortalColor('bottomfooter');</script>
+    <div class="footer_simple_title"><c:out value='${portal.footer}' escapeXml='false'/></div>
     <div class="footer_simple_title">
-      <span class="text-white-50">v</span>${version}
-      <span class="text-white-50 small ms-1">(${build})</span>
+      <span class="text-white-50">v</span><c:out value='${portal.version}'/>
+      <span class="text-white-50 small ms-1">(<c:out value='${portal.build}'/>)</span>
     </div>
   </div>
 
@@ -983,7 +1178,7 @@
       var errorEl = document.getElementById('portalTrafficError');
       if (chartArea._loaded) return;
       chartArea._loaded = true;
-      var data = ${trafficData};
+      var data = portalTrafficData();
       loadingEl.style.display = 'none';
       if (!data.length) { loadingEl.style.display = ''; loadingEl.textContent = 'No traffic data available yet.'; return; }
       var labels = data.map(function(d){ return d.time.substring(11,16); });
@@ -1030,7 +1225,10 @@
       ol.className = 'breadcrumb';
       var home = document.createElement('li');
       home.className = 'breadcrumb-item';
-      home.innerHTML = '<a href="' + base + '/"><i class="bi bi-house-fill"></i></a>';
+      var homeLink = document.createElement('a');
+      homeLink.href = base + '/';
+      homeLink.innerHTML = '<i class="bi bi-house-fill"></i>';
+      home.appendChild(homeLink);
       ol.appendChild(home);
       var acc = base + '/';
       for (var i = 0; i < segments.length; i++) {
@@ -1067,12 +1265,17 @@
 
     // Page length — restore from localStorage
     var _savedLen = (function() {
+<c:if test="${anonymous}">
+      try { var v = parseInt(localStorage.getItem('portalPageLen'), 10); return [10,25,50,100,250].indexOf(v) >= 0 ? v : 25; } catch(e) { return 25; }
+</c:if>
+<c:if test="${not anonymous}">
     try { var v = parseInt(localStorage.getItem('portalPageLen'), 10); return [10,25,50,100,250].indexOf(v) >= 0 ? v : 25; } catch(e) { return 25; }
+</c:if>
     })();
     document.getElementById('listingPageLen').value = _savedLen;
 
     // Install only lightweight controls here; the inspector loads on demand.
-    if ('${inspectorButton}' === 'true') (function() {
+    if (portalValue('inspectorButton') === 'true') (function() {
       var loading, activation = 0, trigger;
       var panel = document.getElementById('gribInspector');
       panel.addEventListener('hide.bs.modal', function() {
@@ -1162,25 +1365,63 @@
     var _compactHide      = [3];
     var _colMode = (function() { try { return localStorage.getItem(_colModeKey) || 'auto'; } catch(e) { return 'auto'; } })();
     var _customCols = (function() {
+<c:if test="${anonymous}">
+      try { var s = localStorage.getItem(_customColsKey); if (s) return JSON.parse(s); } catch(e) {}
+      return [0, 1, 2, 3];
+</c:if>
+<c:if test="${not anonymous}">
     try { var s = localStorage.getItem(_customColsKey); if (s) return JSON.parse(s); } catch(e) {}
     return [0, 1, 2, 3];
+</c:if>
     })();
     function _showCols(hideCols) {
+<c:if test="${anonymous}">
+      for (var i = 0; i < 4; i++)
+        _table.column(i).visible(hideCols.indexOf(i) === -1, false);
+      _table.columns.adjust();
+</c:if>
+<c:if test="${not anonymous}">
     for (var i = 0; i < 4; i++)
       _table.column(i).visible(hideCols.indexOf(i) === -1, false);
     _table.columns.adjust();
+</c:if>
     }
     function _applyCustomCols() {
+<c:if test="${anonymous}">
+      for (var i = 0; i < 4; i++)
+        _table.column(i).visible(i === 0 ? true : _customCols.indexOf(i) !== -1, false);
+      _table.columns.adjust();
+</c:if>
+<c:if test="${not anonymous}">
     for (var i = 0; i < 4; i++)
       _table.column(i).visible(i === 0 ? true : _customCols.indexOf(i) !== -1, false);
     _table.columns.adjust();
+</c:if>
     }
     function _syncChkBoxes() {
+<c:if test="${anonymous}">
+      document.querySelectorAll('.listing-col-chk').forEach(function(chk) {
+        chk.checked = _customCols.indexOf(+chk.dataset.col) !== -1;
+      });
+</c:if>
+<c:if test="${not anonymous}">
     document.querySelectorAll('.listing-col-chk').forEach(function(chk) {
       chk.checked = _customCols.indexOf(+chk.dataset.col) !== -1;
     });
+</c:if>
     }
     document.querySelectorAll('.listing-col-chk').forEach(function(chk) {
+<c:if test="${anonymous}">
+      chk.addEventListener('change', function() {
+        var col = +this.dataset.col;
+        var idx = _customCols.indexOf(col);
+        if (this.checked && idx === -1) _customCols.push(col);
+        else if (!this.checked && idx !== -1) _customCols.splice(idx, 1);
+        try { localStorage.setItem(_customColsKey, JSON.stringify(_customCols)); } catch(e) {}
+        if (_colMode === 'custom') _applyCustomCols();
+      });
+</c:if>
+<c:if test="${not anonymous}">
     chk.addEventListener('change', function() {
       var col = +this.dataset.col;
       var idx = _customCols.indexOf(col);
@@ -1189,14 +1430,38 @@
       try { localStorage.setItem(_customColsKey, JSON.stringify(_customCols)); } catch(e) {}
       if (_colMode === 'custom') _applyCustomCols();
     });
+</c:if>
     });
     function _applyResponsive() {
+<c:if test="${anonymous}">
+      if (_colMode !== 'auto') return;
+      if (window.innerWidth < 576)      _showCols([1, 3]);
+      else if (window.innerWidth < 768) _showCols([3]);
+      else                              _showCols([]);
+</c:if>
+<c:if test="${not anonymous}">
     if (_colMode !== 'auto') return;
     if (window.innerWidth < 576)      _showCols([1, 3]);
     else if (window.innerWidth < 768) _showCols([3]);
     else                              _showCols([]);
+</c:if>
     }
     function _applyMode(mode) {
+<c:if test="${anonymous}">
+      var label = mode.charAt(0).toUpperCase() + mode.slice(1);
+      $('#listingColModeBtn').html('<i class="bi bi-layout-three-columns me-1"></i>' + label);
+      $('#listingColModeBtn').toggleClass('btn-outline-secondary', mode === 'auto').toggleClass('btn-primary', mode !== 'auto');
+      $('#listingColModeBtn').closest('.dropdown').find('.dropdown-item').each(function() {
+        $(this).find('i.bi-check').remove();
+        if ($(this).data('listing-mode') === mode) $(this).prepend('<i class="bi bi-check me-1"></i>');
+      });
+      document.getElementById('listingCustomColChkPanel').style.display = (mode === 'custom') ? '' : 'none';
+      if      (mode === 'auto')    _applyResponsive();
+      else if (mode === 'all')     _showCols([]);
+      else if (mode === 'compact') _showCols(_compactHide);
+      else if (mode === 'custom')  { _syncChkBoxes(); _applyCustomCols(); }
+</c:if>
+<c:if test="${not anonymous}">
     var label = mode.charAt(0).toUpperCase() + mode.slice(1);
     $('#listingColModeBtn').html('<i class="bi bi-layout-three-columns me-1"></i>' + label);
     $('#listingColModeBtn').toggleClass('btn-outline-secondary', mode === 'auto').toggleClass('btn-primary', mode !== 'auto');
@@ -1209,21 +1474,34 @@
     else if (mode === 'all')     _showCols([]);
     else if (mode === 'compact') _showCols(_compactHide);
     else if (mode === 'custom')  { _syncChkBoxes(); _applyCustomCols(); }
+</c:if>
     }
     $(window).on('resize', _applyResponsive);
     _applyMode(_colMode);
     $('#listingColModeBtn').closest('.dropdown').find('.dropdown-item').on('click', function(e) {
+<c:if test="${anonymous}">
+      e.preventDefault();
+      var mode = $(this).data('listing-mode');
+      if (!mode) return;
+      _colMode = mode;
+      try { localStorage.setItem(_colModeKey, mode); } catch(e) {}
+      _applyMode(mode);
+</c:if>
+<c:if test="${not anonymous}">
     e.preventDefault();
     var mode = $(this).data('listing-mode');
     if (!mode) return;
     _colMode = mode;
     try { localStorage.setItem(_colModeKey, mode); } catch(e) {}
     _applyMode(mode);
+</c:if>
     });
+<c:if test="${not anonymous}">
 
     function logout(successUrl, failUrl) {
       window.location.href = "/ecpds/logout";
     }
+</c:if>
 
     function ecpdsToggleTheme() {
       var t = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
@@ -1256,12 +1534,14 @@
       <div class="mb-3">
         <div class="fw-semibold mb-1"><i class="bi bi-circle-half me-1 text-secondary"></i>Light / Dark theme</div>
         <p class="text-muted mb-0">Click the <i class="bi bi-moon-fill"></i>&nbsp;/&nbsp;<i class="bi bi-sun-fill"></i> button in the top-right corner to switch between light and dark mode. Your preference is remembered across sessions.</p>
+<c:if test="${not anonymous}">
       </div>
 
       <!-- User menu -->
       <div class="mb-3">
         <div class="fw-semibold mb-1"><i class="bi bi-person-circle me-1 text-secondary"></i>User menu</div>
         <p class="text-muted mb-0">Click your username in the top-right corner to open the user menu. From there you can sign out of the portal.</p>
+</c:if>
       </div>
 
       <!-- Breadcrumb navigation -->
@@ -1315,19 +1595,24 @@
       <div class="mb-3" id="help-traffic-section">
         <div class="fw-semibold mb-1"><i class="bi bi-graph-up-arrow me-1 text-secondary"></i>Traffic</div>
         <p class="text-muted mb-0">Click the <strong>Traffic</strong> button to open a chart showing active connections and upload/download rates for your account over the last 24 hours (times in UTC). Use it to identify quieter periods when the portal has less contention and transfers are likely to be faster.</p>
-        <script>if('${trafficStats}'==='false'||'${maxconnections}'===''){var _tsb=document.getElementById('help-traffic-section');if(_tsb)_tsb.style.display='none';}</script>
+        <script>if(portalValue('trafficStats')==='false'||portalValue('maxconnections')===''){var _tsb=document.getElementById('help-traffic-section');if(_tsb)_tsb.style.display='none';}</script>
       </div>
 
       <!-- Access Guide -->
       <div class="mb-3" id="help-access-guide-section">
         <div class="fw-semibold mb-1"><i class="bi bi-book me-1 text-primary"></i>Access Guide</div>
+<c:if test="${anonymous}">
+        <p class="text-muted mb-1">Click the <strong>Access Guide</strong> button to open connection instructions for all available protocols (HTTPS, S3, FTP/FTPS, SFTP/SCP). Each card provides ready-to-use commands with a <i class="bi bi-clipboard"></i> copy button.</p>
+</c:if>
+<c:if test="${not anonymous}">
         <p class="text-muted mb-1">Click the <strong>Access Guide</strong> button to open connection instructions for all available protocols (HTTPS, S3, FTP/FTPS, SFTP/SCP). Each card shows your username pre-filled and provides ready-to-use commands with a <i class="bi bi-clipboard"></i> copy button.</p>
+</c:if>
         <div class="text-muted" style="font-size:0.78rem;">
-          <div id="help-ep-https" class="mb-1"><i class="bi bi-globe me-1"></i><strong>HTTPS:</strong> <code>${httpsPublicBaseUrl}</code></div>
-          <div id="help-ep-s3" class="mb-1"><i class="bi bi-bucket me-1"></i><strong>S3:</strong> <code>${s3PublicEndpointUrl}</code></div>
-          <div id="help-ep-ftp" class="mb-1"><i class="bi bi-hdd-network me-1"></i><strong>FTP:</strong> <code id="help-ep-ftp-addr">${ftpPublicHost}:${ftpPublicPort}</code></div>
-          <div id="help-ep-ftps" class="mb-1"><i class="bi bi-lock me-1"></i><strong>FTPS (explicit TLS):</strong> <code id="help-ep-ftps-addr">${ftpsPublicHost}:${ftpsPublicPort}</code></div>
-          <div id="help-ep-sftp" class="mb-1"><i class="bi bi-lock me-1"></i><strong>SFTP:</strong> <code><span id="help-ep-sftp-addr">${sftpPublicHost}:${sftpPublicPort}</span></code></div>
+          <div id="help-ep-https" class="mb-1"><i class="bi bi-globe me-1"></i><strong>HTTPS:</strong> <code><c:out value='${portal.httpsPublicBaseUrl}'/></code></div>
+          <div id="help-ep-s3" class="mb-1"><i class="bi bi-bucket me-1"></i><strong>S3:</strong> <code><c:out value='${portal.s3PublicEndpointUrl}'/></code></div>
+          <div id="help-ep-ftp" class="mb-1"><i class="bi bi-hdd-network me-1"></i><strong>FTP:</strong> <code id="help-ep-ftp-addr"><c:out value='${portal.ftpPublicHost}'/>:<c:out value='${portal.ftpPublicPort}'/></code></div>
+          <div id="help-ep-ftps" class="mb-1"><i class="bi bi-lock me-1"></i><strong>FTPS (explicit TLS):</strong> <code id="help-ep-ftps-addr"><c:out value='${portal.ftpsPublicHost}'/>:<c:out value='${portal.ftpsPublicPort}'/></code></div>
+          <div id="help-ep-sftp" class="mb-1"><i class="bi bi-lock me-1"></i><strong>SFTP:</strong> <code><span id="help-ep-sftp-addr"><c:out value='${portal.sftpPublicHost}'/>:<c:out value='${portal.sftpPublicPort}'/></span></code></div>
         </div>
         <script>
           (function(){
@@ -1335,14 +1620,14 @@
             var host = window.location.hostname;
             var cfg = document.getElementById('portalConfig').dataset;
             var disabled = (cfg.disabledProtocols || '').split(',').map(function(p){ return p.trim().toLowerCase(); });
-            if('${accessGuide}'==='false'){ hide('help-session-badge-section'); hide('help-access-guide-section'); return; }
-            if('${httpsPublicBaseUrl}'==='') hide('help-ep-https');
-            if('${s3Enabled}'==='false'||'${s3PublicEndpointUrl}'==='') hide('help-ep-s3');
+            if(portalValue('accessGuide')==='false'){ hide('help-session-badge-section'); hide('help-access-guide-section'); return; }
+            if(portalValue('httpsPublicBaseUrl')==='') hide('help-ep-https');
+            if(portalValue('s3Enabled')==='false'||portalValue('s3PublicEndpointUrl')==='') hide('help-ep-s3');
             if(cfg.ftpEnabled==='false'||disabled.indexOf('ftp')>=0) hide('help-ep-ftp');
-            else document.getElementById('help-ep-ftp-addr').textContent=(cfg.ftpHost||host)+':'+(cfg.ftpPort||'${ftpPort}');
+            else document.getElementById('help-ep-ftp-addr').textContent=(cfg.ftpHost||host)+':'+(cfg.ftpPort||portalValue('ftpPort'));
             if(cfg.ftpsEnabled!=='true'||disabled.indexOf('ftp')>=0||disabled.indexOf('ftps')>=0) hide('help-ep-ftps');
-            else document.getElementById('help-ep-ftps-addr').textContent=(cfg.ftpsHost||cfg.ftpHost||host)+':'+(cfg.ftpsPort||cfg.ftpPort||'${ftpPort}');
-            if('${sftpEnabled}'==='false'||('${sftpPublicHost}'===''&&'${sftpPort}'==='')) { hide('help-ep-sftp'); } else if('${sftpPublicHost}'==='') { var sa=document.getElementById('help-ep-sftp-addr'); if(sa) sa.textContent=host+':'+'${sftpPort}'; }
+            else document.getElementById('help-ep-ftps-addr').textContent=(cfg.ftpsHost||cfg.ftpHost||host)+':'+(cfg.ftpsPort||cfg.ftpPort||portalValue('ftpPort'));
+            if(portalValue('sftpEnabled')==='false'||(portalValue('sftpPublicHost')===''&&portalValue('sftpPort')==='')) { hide('help-ep-sftp'); } else if(portalValue('sftpPublicHost')==='') { var sa=document.getElementById('help-ep-sftp-addr'); if(sa) sa.textContent=host+':'+portalValue('sftpPort'); }
           })();
         </script>
       </div>

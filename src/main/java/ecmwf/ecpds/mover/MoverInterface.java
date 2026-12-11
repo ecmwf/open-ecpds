@@ -48,6 +48,9 @@ import ecmwf.common.technical.ProxySocket;
  * The Interface MoverInterface.
  */
 public interface MoverInterface extends ClientInterface {
+    /** Non-secret deployment status only; grants are never issued over callback RMI. */
+    String getDirectUploadAvailability() throws RemoteException;
+
     ecmwf.common.database.GribSnapshotStore.Artifact prepareGribSnapshot(DataFile file, String expectedSha256,
             long expiry) throws RemoteException;
 

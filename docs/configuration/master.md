@@ -172,6 +172,17 @@ Shared components only use their options when instantiated; listing a component
 does not enable it. Host, destination, user and transfer-module property families
 are linked below rather than conflated with service switches.
 
+### Feature-specific sections
+
+These settings are documented with their end-to-end workflows rather than
+duplicated here:
+
+| Section | Purpose | Detailed reference |
+|---------|---------|--------------------|
+| `[OperationalApi]` | Optional read-only API used by the MCP service. | [Configure the integrated issuer](../mcp.md#configure-the-integrated-issuer) |
+| `[HostPasswordRotation]`, `[PasswordDrainFleet]` | Opt-in credential rotation and the Mover/Proxy routes included in a confirmed fleet drain. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
+| `[NotificationHistory]` | Native notification history, retention, replay and MQTT CloudEvents. | [Notification history and replay](../notifications/history.md#enable-history) |
+
 <!-- BEGIN PROPERTY CATALOGUE -->
 
 ### [API]
@@ -182,16 +193,18 @@ configuration entries after verifying the import.
 
 ### [CallBack]
 
-Exported callback endpoint. `serverFactory` and `clientFactory` are Java socket-factory classes. This section also accepts the named socket overrides described below.
+Exported callback endpoint. `serverFactory` and `clientFactory` are Java socket-factory classes. See [callback TLS setup](../use-cases/data-portal.md#direct-upload-data-path). This section also accepts the named socket overrides described below.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `clientFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.RMIClientSocketFactory` | [CallBackObject:150](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L150) |
+| `clientFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:150](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L150) |
+| `requireTrustedTls` | `false` | `yes` | [CallBackObject](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java) |
 | `keepAlive` | Inherits `[SocketConfig] keepAlive` | `yes` | [Template:271](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L271) |
 | `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:266](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L266) |
 | `port` | `9000` | `${Ports[callBack]}` | [CallBackObject:54](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L54) |
 | `publicAddress` | Inherits `[SocketConfig] publicAddress` | `${Login[internalAddress]}` | [Template:267](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L267) |
-| `serverFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.RMIServerSocketFactory` | [CallBackObject:116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L116) |
+| `requireMutualTls` | `false` | - | [CallBackObject:66](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L66); [ConnectionManager:190](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ConnectionManager.java#L190) |
+| `serverFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L116) |
 
 ### [Command]
 
@@ -290,11 +303,16 @@ Database-facing cache refresh pause and expiry durations.
 
 ### [ECpdsClient]
 
-ECpds socket-client read timeout in milliseconds. This is distinct from the server-side plugin timeout.
+ECpds socket-client read timeout and verified-upload setting. The timeout is
+distinct from the server-side plugin timeout. Direct portal uploads require
+verified framing; see the
+[Data Portal upload path](../use-cases/data-portal.md#direct-upload-data-path)
+for details.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `soTimeOut` | `60000` | - | [ECpdsClient:95](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L95) |
+| `verifiedUpload` | `false` | - | [ECpdsClient](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java) |
 
 ### [ECpdsPlugin]
 

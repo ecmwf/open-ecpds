@@ -48,6 +48,7 @@ import ecmwf.common.technical.ProgressInterface;
 import ecmwf.common.technical.StreamPlugThread;
 import ecmwf.common.technical.ThreadService;
 import ecmwf.common.technical.ThreadService.ConfigurableRunnable;
+import ecmwf.common.technical.VerifiedUpload;
 import ecmwf.common.text.Format;
 import ecmwf.common.version.Version;
 import ecmwf.ecpds.master.DownloadProgress;
@@ -231,7 +232,16 @@ public final class ECproxyPlugin extends SimplePlugin {
         final var targetName = getParameter(parameters);
         _target = _mover.getGenericFile(targetName);
         _dataFileId = getDataFileId(targetName);
-        send("CONNECT 1");
+        send("CONNECT " + (getOpts("ecproxy.verified1", false) ? VerifiedUpload.CAPABILITY : "1"));
+    }
+
+    /**
+     * The legacy shared-secret socket is not an authenticated confidential grant transport. Keep direct negotiation
+     * fail-closed without changing existing TARGET/SIZE/VSIZE commands.
+     */
+    public void directReq(final String[] parameters) {
+        error(_mover.getDirectUploadAvailability());
+        setLoop(false);
     }
 
     /**
@@ -262,13 +272,40 @@ public final class ECproxyPlugin extends SimplePlugin {
      */
     public void sizeReq(final String[] parameters) throws IOException, ParameterException {
         _size = Long.parseLong(getParameter(parameters));
-        putReq();
+        if (!receiveFile(false, -1)) {
+            return;
+        }
         send("STAT +Transfer successful (" + _mover.getRoot() + "|" + _start + "|" + _duration + ")");
         send("BYE");
         if (_size == -1) {
             // Connection from the ECpdsClient (not the ecpds command)!
             setLoop(false);
         }
+    }
+
+    /**
+     * Receive a negotiated framed upload, including its verified terminal record.
+     */
+    public void vsizeReq(final String[] parameters) throws IOException, ParameterException {
+        if (!getOpts("ecproxy.verified1", false)) {
+            error("Verified upload not negotiated");
+            setLoop(false);
+            return;
+        }
+        final long expected = Long.parseLong(getParameter(parameters));
+        final var socket = getSocket();
+        if (socket != null && socket.getSoTimeout() == 0) {
+            final int timeout = Cnf.at(_NAME, "verifiedUploadSoTimeout", 0);
+            if (timeout > 0) {
+                socket.setSoTimeout(timeout);
+            }
+        }
+        _size = -1;
+        if (!receiveFile(true, expected)) {
+            return;
+        }
+        send("STAT +Transfer successful (" + _mover.getRoot() + "|" + _start + "|" + _duration + ")");
+        send("BYE");
     }
 
     /**
@@ -285,21 +322,35 @@ public final class ECproxyPlugin extends SimplePlugin {
      * Puts the req.
      */
     public void putReq() {
+        receiveFile(false, -1);
+    }
+
+    private boolean receiveFile(final boolean verified, final long expected) {
         if (_target == null) {
             _log.error("Missing parameters");
             error("Missing parameters");
+            return false;
         } else {
             final var fakeWrite = getOpts("ecproxy.fakeWrite", false);
             var in = getInputStream();
             try {
+                if (verified) {
+                    in = VerifiedUpload.receive(in, expected);
+                }
                 _start = System.currentTimeMillis();
                 if (fakeWrite) {
                     _log.warn("Faking write (file not created), size: " + Format.formatSize(_size));
                     final var buff = new byte[StreamPlugThread.DEFAULT_BUFF_SIZE];
                     long realSize = 0, readSize = 0, leftOver = _size;
+                    if (_size == 0) {
+                        _duration = System.currentTimeMillis() - _start;
+                        return true;
+                    }
                     while ((readSize = in.read(buff, 0,
                             leftOver == -1 || leftOver > buff.length ? buff.length : (int) leftOver)) != -1) {
-                        leftOver -= readSize;
+                        if (_size != -1) {
+                            leftOver -= readSize;
+                        }
                         realSize += readSize;
                         if (_size != -1 && realSize >= _size) {
                             break;
@@ -311,12 +362,6 @@ public final class ECproxyPlugin extends SimplePlugin {
                     }
                     _duration = System.currentTimeMillis() - _start;
                 } else {
-                    // TODO: if the size of the expected data is -1 then it
-                    // means the data comes from the ECpdsClient and not the
-                    // ecpds command line. In this case the end of the data is
-                    // recognised by the shutdownOutput of the Socket but this
-                    // can cause problems on some platforms. I should rather use
-                    // an end-of-data packet!
                     in = new FilterInputStream(in) {
                         @Override
                         public void close() throws IOException {
@@ -388,11 +433,13 @@ public final class ECproxyPlugin extends SimplePlugin {
                     }
                     _log.debug("File received");
                 }
+                return true;
             } catch (final Throwable t) {
                 _log.error("Process aborted", t);
                 final var error = t.getMessage();
                 error(error == null ? "aborted by server" : error);
                 setLoop(false);
+                return false;
             }
         }
     }
