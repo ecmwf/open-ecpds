@@ -35,8 +35,8 @@ import javax.net.ssl.SSLSocket;
 import javax.net.ssl.TrustManagerFactory;
 
 /** Mutual TLS for JRMP using the local JSSE key and trust stores, without legacy trust exceptions. */
-public final class StrictRmiTlsSocketFactory extends SocketConfig
-        implements java.rmi.server.RMIClientSocketFactory, java.rmi.server.RMIServerSocketFactory, Serializable {
+public sealed class StrictRmiTlsSocketFactory extends SocketConfig implements java.rmi.server.RMIClientSocketFactory,
+        java.rmi.server.RMIServerSocketFactory, Serializable permits TrustedRmiTlsSocketFactory {
     private static final long serialVersionUID = 1L;
     private static final int HANDSHAKE_TIMEOUT = 10_000;
     private static volatile SSLContext dedicatedContext;
@@ -54,9 +54,11 @@ public final class StrictRmiTlsSocketFactory extends SocketConfig
             tcp.connect(new InetSocketAddress(host, port),
                     getConnectTimeOut() > 0 ? getConnectTimeOut() : HANDSHAKE_TIMEOUT);
             final var socket = (SSLSocket) tls.createSocket(tcp, host, port, true);
-            final var parameters = socket.getSSLParameters();
-            parameters.setEndpointIdentificationAlgorithm("HTTPS");
-            socket.setSSLParameters(parameters);
+            if (verifyHostname()) {
+                final var parameters = socket.getSSLParameters();
+                parameters.setEndpointIdentificationAlgorithm("HTTPS");
+                socket.setSSLParameters(parameters);
+            }
             configureSocket(socket);
             socket.setSoTimeout(HANDSHAKE_TIMEOUT);
             socket.startHandshake();
@@ -68,6 +70,10 @@ public final class StrictRmiTlsSocketFactory extends SocketConfig
                 tcp.close();
             }
         }
+    }
+
+    protected boolean verifyHostname() {
+        return true;
     }
 
     @Override
@@ -172,11 +178,11 @@ public final class StrictRmiTlsSocketFactory extends SocketConfig
 
     @Override
     public boolean equals(final Object other) {
-        return other instanceof StrictRmiTlsSocketFactory;
+        return other != null && other.getClass() == getClass();
     }
 
     @Override
     public int hashCode() {
-        return StrictRmiTlsSocketFactory.class.hashCode();
+        return getClass().hashCode();
     }
 }

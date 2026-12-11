@@ -55,12 +55,8 @@ fi
 
 mode=${ECPDS_INTERNAL_MTLS:-true}
 if [ "$mode" = false ]; then
-    if [ -e /data/lib/standalone/internal-rmi-complete ] ||
-        [ -e /data/lib/standalone/internal-rmi-incomplete ]; then
-        echo "[standalone] Refusing to disable previously initialized internal RMI mutual TLS." >&2
-        exit 1
-    fi
-    exit 0
+    echo "[standalone] Internal RMI mutual TLS is required." >&2
+    exit 1
 fi
 if [ "$mode" != true ]; then
     echo "[standalone] ECPDS_INTERNAL_MTLS must be true or false." >&2
@@ -98,7 +94,7 @@ for service in master mover monitor; do
             next
         }
         /^\[/ && callback { callback = 0 }
-        callback && /^(requireMutualTls|serverFactory|clientFactory)=/ { next }
+        callback && /^(requireTrustedTls|requireMutualTls|serverFactory|clientFactory)=/ { next }
         { print }
         END { if (!found) exit 1 }
     ' "$config" > "$config.standalone" || {

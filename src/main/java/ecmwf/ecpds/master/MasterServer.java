@@ -4717,7 +4717,7 @@ public final class MasterServer extends ECaccessProvider
         switch (transport) {
         case NON_TLS_FACTORY -> _log.warn("DataMover {} registered an RMI callback without a TLS socket factory", root);
         case UNKNOWN -> _log.warn("Cannot identify the RMI callback socket factory for DataMover {}", root);
-        case TLS_FACTORY, MUTUAL_TLS_FACTORY -> _log
+        case TLS_FACTORY, MUTUAL_TLS_FACTORY, TRUSTED_TLS_FACTORY -> _log
                 .debug("DataMover {} registered an RMI callback with a recognized TLS socket factory", root);
         }
         final var base = getDataBase();

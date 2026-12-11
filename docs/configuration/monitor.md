@@ -126,12 +126,13 @@ Exported callback endpoint. `serverFactory` and `clientFactory` are Java socket-
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `clientFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.RMIClientSocketFactory` | [CallBackObject:150](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L150) |
+| `clientFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:150](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L150) |
+| `requireTrustedTls` | `false` | `yes` | [CallBackObject](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java) |
 | `keepAlive` | Inherits `[SocketConfig] keepAlive` | `yes` | [Template:82](https://github.com/ecmwf/open-ecpds/blob/master/etc/monitor/conf/ecmwf.properties#L82) |
 | `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:77](https://github.com/ecmwf/open-ecpds/blob/master/etc/monitor/conf/ecmwf.properties#L77) |
 | `port` | `9000` | `${Ports[callBack]}` | [CallBackObject:54](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L54) |
 | `publicAddress` | Inherits `[SocketConfig] publicAddress` | `${Login[internalAddress]}` | [Template:78](https://github.com/ecmwf/open-ecpds/blob/master/etc/monitor/conf/ecmwf.properties#L78) |
-| `serverFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.RMIServerSocketFactory` | [CallBackObject:116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L116) |
+| `serverFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L116) |
 
 ### [DestinationActionForm]
 

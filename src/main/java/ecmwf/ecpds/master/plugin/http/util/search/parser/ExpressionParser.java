@@ -19,10 +19,7 @@
 
 package ecmwf.ecpds.master.plugin.http.util.search.parser;
 
-import java.util.Vector;
-import java.util.Enumeration;
 import java.io.InputStream;
-import ecmwf.ecpds.master.plugin.http.util.search.*;
 import ecmwf.ecpds.master.plugin.http.util.search.elements.*;
 
 public class ExpressionParser implements ExpressionParserConstants {

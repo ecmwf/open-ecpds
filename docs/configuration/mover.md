@@ -112,17 +112,18 @@ administration workflows:
 
 ### [CallBack]
 
-Exported callback endpoint. `serverFactory` and `clientFactory` are Java socket-factory classes. `requireMutualTls=yes` requires strict TLS factories for callback RMI; configure it consistently on the Master and Movers before using direct portal uploads. This section also accepts the named socket overrides described below.
+Exported callback endpoint. `serverFactory` and `clientFactory` are Java socket-factory classes. See [callback TLS setup](../use-cases/data-portal.md#direct-upload-data-path). This section also accepts the named socket overrides described below.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `clientFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.RMIClientSocketFactory` | [CallBackObject:150](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L150) |
+| `clientFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:150](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L150) |
+| `requireTrustedTls` | `false` | `yes` | [CallBackObject](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java) |
 | `keepAlive` | Inherits `[SocketConfig] keepAlive` | `yes` | [Template:89](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L89) |
 | `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:84](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L84) |
 | `port` | `9000` | `${Ports[callBack]}` | [CallBackObject:54](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L54) |
 | `publicAddress` | Inherits `[SocketConfig] publicAddress` | `${Login[internalAddress]}` | [Template:85](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L85) |
 | `requireMutualTls` | `false` | - | [CallBackObject:66](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L66); [ConnectionManager:190](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ConnectionManager.java#L190) |
-| `serverFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.RMIServerSocketFactory` | [CallBackObject:116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L116) |
+| `serverFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L116) |
 
 ### [Command]
 
@@ -380,6 +381,10 @@ immutable indexes are not updated.
 
 Jetty listener, pool, protocol and portal settings. Thread limits are counts; `idleThreadsTimeout` and `idleTimeout` are milliseconds; buffer/header limits are bytes. `http`/`https=-1` leaves that connector disabled. On Movers, S3 skew is seconds and S3 request limits are bytes; CORS and DNS mappings apply to portal paths. On the Monitor, only the shared Jetty/HTTP2 readers listed here apply; its HTTPS listener is in `[MonitorPlugin]`.
 
+The Data Portal directory-listing pages use JSP views included with the
+application. The Mover needs a private, writable temporary directory for
+compiled pages.
+
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `checkControlChannelIsSecure` | `false` | - | [RESTServer:3519](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3519) |
@@ -388,20 +393,19 @@ Jetty listener, pool, protocol and portal settings. Thread limits are counts; `i
 | `dnsPathList` | Empty list | - | [HttpPlugin:287](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L287) |
 | `enabledProtocols` | `TLSv1.3,TLSv1.2` | `TLSv1.3,TLSv1.2` | [HttpPlugin:446](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L446) |
 | `excludeCipherSuites` | `"SSL_RSA_WITH_DES_CBC_SHA", "SSL_DHE_RSA_WITH_DES_CBC_SHA", "SSL_DHE_DSS_WITH_DES_CBC_SHA", "SSL_RSA_EXPORT_WITH_RC4_40_MD5", "SSL_RSA_EXPORT_WITH_DES40_CBC_SHA", "SSL_DHE_RSA_EXPORT_WITH_DES40_CBC_SHA", "SSL_DHE_DSS_EXPORT_WITH_DES40_CBC_SHA"` | - | [HttpPlugin:459](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L459) |
-| `homeFile` | `null` (no reader fallback) | `${mover.conf}/http/home.html` | [RESTServer:127](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L127) |
 | `htdocs` | `null` (no reader fallback) | `${mover.htdocs}` | [HttpPlugin:188](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L188) |
 | `http` | `-1` | `${Ports[http]}` | [HttpPlugin:181](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L181) |
 | `http2Enabled` | `true` | - | [HttpPlugin:474](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L474) |
 | `https` | `-1` | `${Ports[https]}` | [HttpPlugin:182](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L182) |
 | `idleThreadsTimeout` | `60000` | - | [HttpPlugin:193](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L193) |
 | `idleTimeout` | `120000` | - | [HttpPlugin:488](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L488); [HttpPlugin:497](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L497) |
+| `jspTempDirectory` | `${mover.tmp}/portal-jsp`, or `portal-jsp` under the Java temporary directory if `mover.tmp` is unset | - | [HttpPlugin](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java) |
 | `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [HttpPlugin:186](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L186) |
 | `logHeadersAndUri` | `false` | - | [RESTServer:3156](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3156); [RESTServer:3524](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3524) |
 | `loginFile` | `null` (no reader fallback) | `${mover.conf}/http/login.html` | [RESTServer:136](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L136) |
 | `maxThreads` | `400` | - | [HttpPlugin:192](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L192) |
 | `minThreads` | `40` | - | [HttpPlugin:193](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L193) |
 | `outputBufferSize` | `32768` | - | [HttpPlugin:202](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L202) |
-| `portalFile` | `null` (no reader fallback) | `${mover.conf}/http/portal.html` | [RESTServer:130](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L130) |
 | `registerFile` | `null` (no reader fallback) | `${mover.conf}/http/register.html` | [RESTServer:133](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L133) |
 | `requestHeaderSize` | `8192` | - | [HttpPlugin:203](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L203) |
 | `responseHeaderSize` | `8192` | - | [HttpPlugin:204](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L204) |

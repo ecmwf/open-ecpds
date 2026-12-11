@@ -7,6 +7,12 @@ package ecmwf.ecpds.master;
 import java.io.Serializable;
 
 /** Normalized upload target and times, without a destination configuration or repository ticket. */
-public record DirectUploadPreflight(String target, long timeFile, long timeBase) implements Serializable {
+public record DirectUploadPreflight(String target, long timeFile, long timeBase, int masterPort)
+        implements Serializable {
+
     private static final long serialVersionUID = 1L;
+
+    public DirectUploadPreflight(final String target, final long timeFile, final long timeBase) {
+        this(target, timeFile, timeBase, 0);
+    }
 }

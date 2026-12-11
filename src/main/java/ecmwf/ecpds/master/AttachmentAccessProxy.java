@@ -38,31 +38,38 @@ import ecmwf.common.technical.ProxySocket;
  */
 final class AttachmentAccessProxy implements DataAccessInterface {
     @Override
-    public ecmwf.common.database.GribSnapshotStore.Generation getGribSnapshot(final String id) throws IOException {
-        throw new IOException("GRIB snapshots are not available for attachments");
+    public ecmwf.common.database.GribSnapshotStore.Generation getGribSnapshot(final String id)
+            throws IOException, MasterException {
+        return _attachmentInterface.getGribSnapshot(id);
     }
 
     @Override
     public String getLatestGribSnapshot(final String destination, final long transfer, final long file,
-            final int instance) throws IOException {
-        throw new IOException("GRIB snapshots are not available for attachments");
+            final int instance) throws IOException, MasterException {
+        return _attachmentInterface.getLatestGribSnapshot(destination, transfer, file, instance);
+    }
+
+    @Override
+    public List<ecmwf.common.database.GribSnapshotStore.Generation> getLatestGribSnapshots(final List<Long> transfers)
+            throws IOException, MasterException {
+        return _attachmentInterface.getLatestGribSnapshots(transfers);
     }
 
     @Override
     public ProxySocket openGribSnapshot(final String id, final boolean index, final long offset, final long length)
-            throws IOException {
-        throw new IOException("GRIB snapshots are not available for attachments");
+            throws IOException, MasterException {
+        return _attachmentInterface.openGribSnapshot(id, index, offset, length);
     }
 
     @Override
-    public long getGribSnapshotRate(final String destination) throws MasterException {
-        throw new MasterException("GRIB snapshots are not available for attachments");
+    public long getGribSnapshotRate(final String destination) throws MasterException, IOException {
+        return _attachmentInterface.getGribSnapshotRate(destination);
     }
 
     @Override
     public void recordGribSnapshotDownload(final String id, final ProxySocket proxy, final boolean success)
-            throws IOException {
-        throw new IOException("GRIB snapshots are not available for attachments");
+            throws IOException, MasterException {
+        _attachmentInterface.recordGribSnapshotDownload(id, proxy, success);
     }
 
     /** The _attachment interface. */

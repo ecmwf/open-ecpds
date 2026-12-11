@@ -29,7 +29,6 @@ package ecmwf.ecpds.master.plugin.http.home.users.org;
  *
  */
 
-import java.util.ArrayList;
 import java.util.Collection;
 
 import ecmwf.ecpds.master.plugin.http.home.ModelHomeBase;

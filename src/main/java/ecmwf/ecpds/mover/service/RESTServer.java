@@ -36,6 +36,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.net.URI;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
@@ -54,9 +56,11 @@ import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.stream.Collectors;
 
+import jakarta.servlet.ServletOutputStream;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpServletResponseWrapper;
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.FormParam;
@@ -135,23 +139,11 @@ public final class RESTServer {
     /** The Constant mover. */
     private static final MoverServer mover = StarterServer.getInstance(MoverServer.class);
 
-    /** The Constant HOME_FILE. */
-    private static final String HOME_FILE = Cnf.at("HttpPlugin", "homeFile");
-
-    /** The Constant PORTAL_FILE. */
-    private static final String PORTAL_FILE = Cnf.at("HttpPlugin", "portalFile");
-
     /** The Constant REGISTER_FILE. */
     private static final String REGISTER_FILE = Cnf.at("HttpPlugin", "registerFile");
 
     /** The Constant LOGIN_FILE. */
     private static final String LOGIN_FILE = Cnf.at("HttpPlugin", "loginFile");
-
-    /** The Constant homeContent. */
-    private static final StringBuilder homeContent = new StringBuilder();
-
-    /** The Constant portalContent. */
-    private static final StringBuilder portalContent = new StringBuilder();
 
     /** The Constant registerContent. */
     private static final StringBuilder registerContent = new StringBuilder();
@@ -363,29 +355,12 @@ public final class RESTServer {
         final var session = getUserSession(authString, request, response);
         try {
             final var path = gribOriginalPath(encoded);
-            final var element = session.prepareDownload(getFilename(session, path)).element();
-            if (element.isDirectory() || element.getDestination() == null || element.getDataFileId() == null
-                    || element.getComment() == null) {
-                throw newException(404, "GRIB source not found");
-            }
-            final var instance = element.getSnapshotFileInstance() == null ? -1 : element.getSnapshotFileInstance();
-            final var id = mover.getDataFileAccessInterface().getLatestGribSnapshot(element.getDestination(),
-                    Long.parseLong(element.getComment()), element.getDataFileId(), instance);
-            if (id == null) {
-                throw newException(404, "GRIB snapshot not available");
-            }
-            final var snapshot = mover.getDataFileAccessInterface().getGribSnapshot(id);
-            if (snapshot == null || !java.util.Objects.equals(element.getTarget(), snapshot.target())
-                    || element.getTransferTimeBase() == null || element.getTransferTimeBase() != snapshot.timeBase()) {
-                throw newException(404, "GRIB snapshot not available for this path");
-            }
-            session.checkGribSnapshotPermission(getFilename(session, path), snapshot);
-            checkGribDownloadQuota(session);
+            final var snapshot = latestGribSnapshot(session, path);
             final var route = ui.getBaseUriBuilder();
             if (homeUser != null) {
                 route.path("home").path(homeUser);
             }
-            final var base = route.path("grib-pairs").path(encoded).path(id).build().toString();
+            final var base = route.path("grib-pairs").path(encoded).path(snapshot.id()).build().toString();
             return Response.ok("{\"index\":\"" + base + "/source.index\",\"source\":\"" + base + "/source.grib2\"}")
                     .header(CACHE_CONTROL, NO_CACHE).build();
         } catch (final WebApplicationException e) {
@@ -404,6 +379,143 @@ public final class RESTServer {
         }
     }
 
+    private static boolean matchesGribSnapshot(final FileListElement element,
+            final GribSnapshotStore.Generation snapshot) {
+        if (element.isDirectory() || element.getDestination() == null || element.getDataFileId() == null
+                || element.getComment() == null || element.getTransferTimeBase() == null || snapshot == null) {
+            return false;
+        }
+        try {
+            final var owner = snapshot.owner();
+            return owner.destination().equals(element.getDestination())
+                    && owner.transfer() == Long.parseLong(element.getComment())
+                    && owner.file() == element.getDataFileId()
+                    && owner.instance() == (element.getSnapshotFileInstance() == null ? -1
+                            : element.getSnapshotFileInstance())
+                    && java.util.Objects.equals(element.getTarget(), snapshot.target())
+                    && element.getTransferTimeBase() == snapshot.timeBase();
+        } catch (final NumberFormatException invalid) {
+            return false;
+        }
+    }
+
+    private static GribSnapshotStore.Generation latestGribSnapshot(final UserSession session, final String path)
+            throws Exception {
+        final var filename = getFilename(session, path);
+        final var element = session.prepareDownload(filename).element();
+        if (element.isDirectory() || element.getDestination() == null || element.getDataFileId() == null
+                || element.getComment() == null) {
+            throw newException(404, "GRIB source not found");
+        }
+        final var instance = element.getSnapshotFileInstance() == null ? -1 : element.getSnapshotFileInstance();
+        final var service = mover.getDataFileAccessInterface();
+        final var id = service.getLatestGribSnapshot(element.getDestination(), Long.parseLong(element.getComment()),
+                element.getDataFileId(), instance);
+        final var snapshot = id == null ? null : service.getGribSnapshot(id);
+        if (!matchesGribSnapshot(element, snapshot)) {
+            throw newException(404, "GRIB snapshot not available for this path");
+        }
+        session.checkGribSnapshotPermission(filename, snapshot);
+        checkGribDownloadQuota(session);
+        return snapshot;
+    }
+
+    private static FileListElement[] portalIndexEntries(final UserSession session, final String directory,
+            final FileListElement[] entries) throws Exception {
+        final var names = new java.util.HashSet<String>();
+        final var candidates = new java.util.HashMap<String, FileListElement>();
+        final var ambiguous = new java.util.HashSet<String>();
+        for (final var entry : entries) {
+            names.add(entry.getName());
+            final var alias = entry.isDirectory() ? null : UserSession.gribIndexName(entry.getName());
+            if (alias != null && candidates.putIfAbsent(alias, entry) != null) {
+                ambiguous.add(alias);
+            }
+        }
+        final var byTransfer = new java.util.HashMap<Long, FileListElement>();
+        for (final var candidate : candidates.entrySet()) {
+            final var source = candidate.getValue();
+            if (names.contains(candidate.getKey()) || ambiguous.contains(candidate.getKey())
+                    || source.getDestination() == null || source.getDataFileId() == null
+                    || source.getComment() == null) {
+                continue;
+            }
+            try {
+                byTransfer.put(Long.parseLong(source.getComment()), source);
+            } catch (final NumberFormatException ignored) {
+                // This listing entry is not a data transfer.
+            }
+        }
+        if (byTransfer.isEmpty()) {
+            return entries;
+        }
+        try {
+            checkGribDownloadQuota(session);
+        } catch (final EccmdException | IOException denied) {
+            return entries;
+        }
+        final var result = new ArrayList<FileListElement>(java.util.Arrays.asList(entries));
+        final var transfers = new ArrayList<>(byTransfer.keySet());
+        try {
+            for (int first = 0; first < transfers.size(); first += 256) {
+                final var batch = new ArrayList<>(transfers.subList(first, Math.min(first + 256, transfers.size())));
+                for (final var snapshot : mover.getDataFileAccessInterface().getLatestGribSnapshots(batch)) {
+                    final var source = byTransfer.get(snapshot.owner().transfer());
+                    if (source == null || snapshot.indexSize() < 0 || !matchesGribSnapshot(source, snapshot)) {
+                        continue;
+                    }
+                    try {
+                        session.checkGribSnapshotPermission(getFilename(session, directory + "/" + source.getName()),
+                                snapshot);
+                    } catch (final EccmdException denied) {
+                        continue;
+                    }
+                    final var entry = (FileListElement) source.clone();
+                    entry.setName(UserSession.gribIndexName(source.getName()));
+                    entry.setSize(Long.toString(snapshot.indexSize()));
+                    entry.setComment("-");
+                    entry.setFileVersion(null, null, 0, 0, null);
+                    result.add(entry);
+                }
+            }
+        } catch (final IOException | ecmwf.ecpds.master.MasterException unavailable) {
+            _log.warn("Could not discover GRIB indexes for portal listing", unavailable);
+            return entries;
+        }
+        return result.toArray(FileListElement[]::new);
+    }
+
+    private static Response portalIndexRedirect(final UserSession session, final UriInfo ui,
+            final HttpServletRequest request, final String filename) throws Exception {
+        if (filename == null || !filename.endsWith(".index")) {
+            return null;
+        }
+        try {
+            session.getFileListElement(getFilename(session, filename));
+            return null;
+        } catch (final FileNotFoundException missing) {
+            // A real file always takes precedence over a virtual index.
+        }
+        final int slash = filename.lastIndexOf('/');
+        final var directory = slash < 0 ? "" : filename.substring(0, slash);
+        final var alias = filename.substring(slash + 1);
+        final var source = session.findGribIndexSource(getFilename(session, directory), alias);
+        if (source == null) {
+            return null;
+        }
+        final var path = directory.isEmpty() ? source : directory + "/" + source;
+        final var snapshot = latestGribSnapshot(session, path);
+        final var encoded = java.util.Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(path.getBytes(StandardCharsets.UTF_8));
+        final var route = ui.getBaseUriBuilder();
+        final var segments = ui.getPathSegments();
+        if (segments.size() >= 2 && "home".equals(segments.get(0).getPath())) {
+            route.path("home").path(segments.get(1).getPath());
+        }
+        final var target = route.path("grib-pairs").path(encoded).path(snapshot.id()).path("source.index").build();
+        return Response.temporaryRedirect(target).header(CACHE_CONTROL, NO_CACHE).build();
+    }
+
     @GET
     @Path("home/{user}/grib-pairs/{encoded}/latest")
     @Produces(MediaType.APPLICATION_JSON)
@@ -415,7 +527,7 @@ public final class RESTServer {
 
     @GET
     @Path("home/{user}/grib-pairs/{encoded}/{generation}/{name}")
-    @Produces(MediaType.APPLICATION_OCTET_STREAM)
+    @Produces({ MediaType.APPLICATION_OCTET_STREAM, MediaType.TEXT_PLAIN })
     public Response homeGribPairGet(@Context final UriInfo ui, @Context final HttpServletRequest request,
             @Context final HttpServletResponse response, @PathParam("user") final String user,
             @PathParam("encoded") final String encoded, @PathParam("generation") final String generation,
@@ -423,9 +535,27 @@ public final class RESTServer {
         return gribPairGet(ui, getHomeAuthorization(user, request), request, response, encoded, generation, name);
     }
 
+    @HEAD
+    @Path("home/{user}/grib-pairs/{encoded}/{generation}/{name}")
+    public Response homeGribPairHead(@Context final UriInfo ui, @Context final HttpServletRequest request,
+            @Context final HttpServletResponse response, @PathParam("user") final String user,
+            @PathParam("encoded") final String encoded, @PathParam("generation") final String generation,
+            @PathParam("name") final String name) {
+        return gribPairGet(ui, getHomeAuthorization(user, request), request, response, encoded, generation, name);
+    }
+
+    @HEAD
+    @Path("grib-pairs/{encoded}/{generation}/{name}")
+    public Response gribPairHead(@Context final UriInfo ui, @HeaderParam("authorization") final String authString,
+            @Context final HttpServletRequest request, @Context final HttpServletResponse response,
+            @PathParam("encoded") final String encoded, @PathParam("generation") final String generation,
+            @PathParam("name") final String name) {
+        return gribPairGet(ui, authString, request, response, encoded, generation, name);
+    }
+
     @GET
     @Path("grib-pairs/{encoded}/{generation}/{name}")
-    @Produces(MediaType.APPLICATION_OCTET_STREAM)
+    @Produces({ MediaType.APPLICATION_OCTET_STREAM, MediaType.TEXT_PLAIN })
     public Response gribPairGet(@Context final UriInfo ui, @HeaderParam("authorization") final String authString,
             @Context final HttpServletRequest request, @Context final HttpServletResponse response,
             @PathParam("encoded") final String encoded, @PathParam("generation") final String generation,
@@ -467,8 +597,16 @@ public final class RESTServer {
             final var builder = range.partial() ? Response.status(206) : Response.ok();
             builder.header(ETAG, etag).header(CACHE_CONTROL, NO_CACHE).header(ACCEPT_RANGES, "bytes")
                     .header(CONTENT_LENGTH, size == 0 ? 0 : last - first + 1);
+            if (index) {
+                builder.type("text/plain; charset=UTF-8").header("X-Content-Type-Options", "nosniff");
+            } else {
+                builder.type(MediaType.APPLICATION_OCTET_STREAM);
+            }
             if (range.partial()) {
                 builder.header(CONTENT_RANGE, "bytes " + first + "-" + last + "/" + size);
+            }
+            if ("HEAD".equals(request.getMethod())) {
+                return builder.build();
             }
             final var streamUser = session.getUser();
             final var streamToken = session.getToken();
@@ -1900,6 +2038,10 @@ public final class RESTServer {
         checkIsControlChannel(ui);
         final var session = getUserSession(authString, request, response);
         try {
+            final var index = portalIndexRedirect(session, ui, request, filename);
+            if (index != null) {
+                return index;
+            }
             final var path = getFilename(session, filename);
             // Check if this is a list or get request?
             final var list = session.getFileListElement(path);
@@ -2109,6 +2251,10 @@ public final class RESTServer {
         // (closes on failure, transfers to streamer on success) — do not close here.
         var sessionTransferred = false;
         try {
+            final var index = portalIndexRedirect(session, ui, request, filename);
+            if (index != null) {
+                return index;
+            }
             final var path = getFilename(session, filename);
             // Check if this is a list or get request?
             final var download = session.prepareDownload(path);
@@ -2122,13 +2268,13 @@ public final class RESTServer {
                 // Reuse the existing session instead of creating a second one.
                 // _dataListGet takes ownership of session (closes it in its finally block).
                 sessionTransferred = true;
-                return _dataListGet(session, request, headers, filename);
+                return _dataListGet(session, request, response, headers, filename);
             }
             // Only send a simple text list
             final var builder = Response.ok();
             builder.header(CONTENT_TYPE, MediaType.TEXT_PLAIN);
             builder.header(CACHE_CONTROL, NO_CACHE);
-            final var elements = session.getFileList(path);
+            final var elements = portalIndexEntries(session, filename, session.getFileList(path));
             final StreamingOutput output = os -> {
                 for (final var element : elements) {
                     os.write((element.getName() + (element.isDirectory() ? "/" : "") + "\n")
@@ -2216,6 +2362,10 @@ public final class RESTServer {
         final var session = getUserSession(authString, request, response);
         try {
             checkParameter("filename", filename);
+            final var index = portalIndexRedirect(session, ui, request, filename);
+            if (index != null) {
+                return index;
+            }
             final var element = session.getFileListElement(getFilename(session, filename));
             return fileMetadataHead(session, request, filename, element);
         } catch (final WebApplicationException w) {
@@ -2334,6 +2484,25 @@ public final class RESTServer {
         final var session = getUserSession(authString, request, response);
         // serveDataFile owns the session lifecycle: closes on failure, transfers to
         // streamer on success.
+        try {
+            final var index = portalIndexRedirect(session, ui, request, filename);
+            if (index != null) {
+                session.close(true);
+                return index;
+            }
+        } catch (final Exception e) {
+            session.close(true);
+            if (e instanceof final WebApplicationException web) {
+                throw _toBrowserError(request, web);
+            }
+            if (e instanceof final EccmdException denied) {
+                throw _toBrowserError(request, _mapEccmdException(denied));
+            }
+            if (e instanceof final FileNotFoundException missing) {
+                throw _toBrowserError(request, newException(missing, 404, "Not Found"));
+            }
+            throw _toBrowserError(request, newException(e, 500, "Index discovery failed"));
+        }
         return serveDataFile(session, request, filename, null);
     }
 
@@ -2477,7 +2646,7 @@ public final class RESTServer {
         checkIsControlChannel(ui);
         final var session = getUserSession(authString, request, response);
         // Delegate to shared implementation; session lifecycle is owned by _dataListGet.
-        return _dataListGet(session, request, headers, filename);
+        return _dataListGet(session, request, response, headers, filename);
     }
 
     /**
@@ -2498,15 +2667,20 @@ public final class RESTServer {
      * @return the directory listing response
      */
     private Response _dataListGet(final UserSession session, final HttpServletRequest request,
-            final HttpHeaders headers, final String filename) {
-        try {
+            final HttpServletResponse response, final HttpHeaders headers, final String filename) {
+        try (AutoCloseable closeSession = () -> {
+            if (session != null) {
+                session.close(true);
+            }
+        }) {
             final var path = getFilename(session, filename);
             // Check if the file or directory exists?
             final var list = session.getFileListElement(path);
             if (!list.isDirectory() && list.getSize() == null) {
                 throw new FileNotFoundException("No such file or directory");
             }
-            final var elements = session.getFileList(path);
+
+            final var elements = portalIndexEntries(session, filename, session.getFileList(path));
             final var biggerIndexes = getBiggerIndexes(elements);
             final var lastModified = new Date(biggerIndexes[3]);
             // Determine the response format from the Accept header (HTML is the default).
@@ -2524,8 +2698,7 @@ public final class RESTServer {
             // Load the appropriate template!
             final var setup = session.getECtransSetup();
             final var anonymous = "open-access".equals(session.getPortalService());
-            final var sb = new StringBuilder().append(anonymous ? getTemplateContent(homeContent, HOME_FILE)
-                    : getTemplateContent(portalContent, PORTAL_FILE));
+            final Map<String, Object> portal = new HashMap<>();
             // Fill the parameters in the template
             final var title = System.getProperty("mover.title", "Data Store for Acquisition & Dissemination");
             final var tab = System.getProperty("mover.tab", title);
@@ -2535,19 +2708,14 @@ public final class RESTServer {
             final var warning = System.getProperty("mover.warning", "");
             final var msgTop = System.getProperty("mover.msgTop", "");
             final var msgDown = System.getProperty("mover.msgDown", "");
-            Format.replaceAll(sb, "${tab}", setup != null ? setup.get(ECtransOptions.USER_PORTAL_TAB, tab) : tab);
-            Format.replaceAll(sb, "${title}",
-                    setup != null ? setup.get(ECtransOptions.USER_PORTAL_TITLE, title) : title);
-            Format.replaceAll(sb, "${footer}",
-                    setup != null ? setup.get(ECtransOptions.USER_PORTAL_FOOTER, footer) : footer);
-            Format.replaceAll(sb, "${color}",
-                    setup != null ? setup.get(ECtransOptions.USER_PORTAL_COLOR, color) : color);
-            Format.replaceAll(sb, "${warning}",
-                    setup != null ? setup.get(ECtransOptions.USER_PORTAL_WARNING, warning) : warning);
-            Format.replaceAll(sb, "${msgTop}",
-                    setup != null ? setup.get(ECtransOptions.USER_PORTAL_MSG_TOP, msgTop) : msgTop);
-            Format.replaceAll(sb, "${msgDown}",
-                    setup != null ? setup.get(ECtransOptions.USER_PORTAL_MSG_DOWN, msgDown) : msgDown);
+            portal.put("tab", setup != null ? setup.get(ECtransOptions.USER_PORTAL_TAB, tab) : tab);
+            portal.put("title", setup != null ? setup.get(ECtransOptions.USER_PORTAL_TITLE, title) : title);
+            portal.put("footer", setup != null ? setup.get(ECtransOptions.USER_PORTAL_FOOTER, footer) : footer);
+            final var portalColor = setup != null ? setup.get(ECtransOptions.USER_PORTAL_COLOR, color) : color;
+            portal.put("color", portalColor != null ? portalColor : "");
+            portal.put("warning", setup != null ? setup.get(ECtransOptions.USER_PORTAL_WARNING, warning) : warning);
+            portal.put("msgTop", setup != null ? setup.get(ECtransOptions.USER_PORTAL_MSG_TOP, msgTop) : msgTop);
+            portal.put("msgDown", setup != null ? setup.get(ECtransOptions.USER_PORTAL_MSG_DOWN, msgDown) : msgDown);
             try {
                 final List<ecmwf.common.database.SystemMessage> activeMessages = mover.getMasterInterface()
                         .getActiveSystemMessages();
@@ -2564,28 +2732,30 @@ public final class RESTServer {
                             .append("<i class=\"bi bi-clock-history\"></i> ")
                             .append(escapeHtml(m.getFormattedTimeframe())).append("</div></div></div>");
                 }
-                Format.replaceAll(sb, "${systemMessages}", msb.toString());
+                portal.put("systemMessages", msb.toString());
             } catch (final Throwable t) {
                 _log.warn("getActiveSystemMessages", t);
-                Format.replaceAll(sb, "${systemMessages}", "");
+                portal.put("systemMessages", "");
             }
             final var accessGuide = setup == null || setup.getBoolean(ECtransOptions.USER_PORTAL_ACCESS_GUIDE);
-            Format.replaceAll(sb, "${accessGuide}", String.valueOf(accessGuide));
+            portal.put("accessGuide", String.valueOf(accessGuide));
             final var inspectorGuide = setup == null || setup.getBoolean(ECtransOptions.USER_PORTAL_INSPECTOR_GUIDE);
-            Format.replaceAll(sb, "${inspectorGuideHidden}", inspectorGuide ? "" : "d-none");
+            portal.put("inspectorGuideHidden", inspectorGuide ? "" : "d-none");
             final var inspectorButton = setup == null || setup.getBoolean(ECtransOptions.USER_PORTAL_INSPECTOR_BUTTON);
-            Format.replaceAll(sb, "${inspectorButton}", String.valueOf(inspectorButton));
+            portal.put("inspectorButton", String.valueOf(inspectorButton));
             final var disabledProtocols = setup != null ? setup.getString(ECtransOptions.USER_PORTAL_DISABLED_PROTOCOLS)
                     : "";
-            Format.replaceAll(sb, "${disabledProtocols}", disabledProtocols != null ? disabledProtocols : "");
+            portal.put("disabledProtocols", disabledProtocols != null ? disabledProtocols : "");
             final var loginButton = setup == null || setup.getBoolean(ECtransOptions.USER_PORTAL_LOGIN_BUTTON);
-            Format.replaceAll(sb, "${loginButtonHidden}", loginButton ? "" : "d-none");
+            portal.put("loginButtonHidden", loginButton ? "" : "d-none");
             final var registrationEnabled = "self-service".equals(session.getPortalService());
-            Format.replaceAll(sb, "${registerLinkHidden}", registrationEnabled ? "" : "d-none");
+            portal.put("registerLinkHidden", registrationEnabled ? "" : "d-none");
             final var trafficStats = setup == null || setup.getBoolean(ECtransOptions.USER_PORTAL_TRAFFIC_STATS);
-            Format.replaceAll(sb, "${trafficStats}", String.valueOf(trafficStats));
+            portal.put("trafficStats", String.valueOf(trafficStats));
             final var userId = session.getUser();
-            Format.replaceAll(sb, "${userid}", userId);
+            portal.put("userid", userId);
+            portal.put("registerUrl", "/ecpds/register?user="
+                    + java.net.URLEncoder.encode(userId, StandardCharsets.UTF_8).replace("+", "%20"));
             if (trafficStats) {
                 try {
                     final List<PortalTraffic> traffic = mover.getMasterInterface().getPortalTraffic(userId, 24);
@@ -2602,37 +2772,35 @@ public final class RESTServer {
                                 .append("}");
                     }
                     tsb.append("]");
-                    Format.replaceAll(sb, "${trafficData}", tsb.toString());
+                    portal.put("trafficData", tsb.toString());
                 } catch (final Throwable t) {
                     _log.warn("getPortalTraffic inline", t);
-                    Format.replaceAll(sb, "${trafficData}", "[]");
+                    portal.put("trafficData", "[]");
                 }
             } else {
-                Format.replaceAll(sb, "${trafficData}", "[]");
+                portal.put("trafficData", "[]");
             }
-            Format.replaceAll(sb, "${s3CanWrite}", String.valueOf(session.hasPermission("put")));
-            Format.replaceAll(sb, "${s3CanDelete}", String.valueOf(session.hasPermission("delete")));
+            portal.put("s3CanWrite", String.valueOf(session.hasPermission("put")));
+            portal.put("s3CanDelete", String.valueOf(session.hasPermission("delete")));
             final var destination = setup != null
                     ? setup.getOptionalString(ECtransOptions.USER_PORTAL_DESTINATION).orElse("") : "";
-            Format.replaceAll(sb, "${destination}", destination);
+            portal.put("destination", destination);
             final var maxConnections = setup != null ? setup.getInteger(ECtransOptions.USER_PORTAL_MAX_CONNECTIONS)
                     : -1;
-            Format.replaceAll(sb, "${maxconnections}", maxConnections > 0 ? String.valueOf(maxConnections) : "");
+            portal.put("maxconnections", maxConnections > 0 ? String.valueOf(maxConnections) : "");
             final var maxConnectionsSchedule = setup != null
                     ? setup.getString(ECtransOptions.USER_PORTAL_MAX_CONNECTIONS_SCHEDULE) : "";
-            Format.replaceAll(sb, "${maxConnectionsSchedule}",
-                    maxConnectionsSchedule != null ? maxConnectionsSchedule : "");
+            portal.put("maxConnectionsSchedule", maxConnectionsSchedule != null ? maxConnectionsSchedule : "");
             if (maxConnections > 0) {
                 try {
                     final var currentConnections = mover.getMasterInterface().getIncomingConnectionCount(userId);
-                    Format.replaceAll(sb, "${currentconnections}",
-                            currentConnections >= 0 ? String.valueOf(currentConnections) : "");
+                    portal.put("currentconnections", currentConnections >= 0 ? String.valueOf(currentConnections) : "");
                 } catch (final Throwable t) {
                     _log.warn("getIncomingConnectionCount", t);
-                    Format.replaceAll(sb, "${currentconnections}", "");
+                    portal.put("currentconnections", "");
                 }
             } else {
-                Format.replaceAll(sb, "${currentconnections}", "");
+                portal.put("currentconnections", "");
             }
             // Upload byte quota
             final var maxUploadBytes = setup != null
@@ -2641,19 +2809,19 @@ public final class RESTServer {
                     .getOptionalDuration(ECtransOptions.USER_PORTAL_UPLOAD_PERIOD).map(Duration::toMillis).orElse(0L)
                     : 0L;
             if (maxUploadBytes > 0 && uploadPeriodMs > 0) {
-                Format.replaceAll(sb, "${maxUploadBytes}", String.valueOf(maxUploadBytes));
-                Format.replaceAll(sb, "${uploadPeriodMinutes}", String.valueOf(uploadPeriodMs / 60_000L));
+                portal.put("maxUploadBytes", String.valueOf(maxUploadBytes));
+                portal.put("uploadPeriodMinutes", String.valueOf(uploadPeriodMs / 60_000L));
                 try {
                     final var used = mover.getMasterInterface().getPortalBytesUsed(userId, true, uploadPeriodMs);
-                    Format.replaceAll(sb, "${currentUploadBytes}", String.valueOf(used));
+                    portal.put("currentUploadBytes", String.valueOf(used));
                 } catch (final Throwable t) {
                     _log.warn("getPortalBytesUsed(upload)", t);
-                    Format.replaceAll(sb, "${currentUploadBytes}", "");
+                    portal.put("currentUploadBytes", "");
                 }
             } else {
-                Format.replaceAll(sb, "${maxUploadBytes}", "");
-                Format.replaceAll(sb, "${uploadPeriodMinutes}", "");
-                Format.replaceAll(sb, "${currentUploadBytes}", "");
+                portal.put("maxUploadBytes", "");
+                portal.put("uploadPeriodMinutes", "");
+                portal.put("currentUploadBytes", "");
             }
             // Download byte quota
             final var maxDownloadBytes = setup != null
@@ -2662,36 +2830,40 @@ public final class RESTServer {
                     .getOptionalDuration(ECtransOptions.USER_PORTAL_DOWNLOAD_PERIOD).map(Duration::toMillis).orElse(0L)
                     : 0L;
             if (maxDownloadBytes > 0 && downloadPeriodMs > 0) {
-                Format.replaceAll(sb, "${maxDownloadBytes}", String.valueOf(maxDownloadBytes));
-                Format.replaceAll(sb, "${downloadPeriodMinutes}", String.valueOf(downloadPeriodMs / 60_000L));
+                portal.put("maxDownloadBytes", String.valueOf(maxDownloadBytes));
+                portal.put("downloadPeriodMinutes", String.valueOf(downloadPeriodMs / 60_000L));
                 try {
                     final var used = mover.getMasterInterface().getPortalBytesUsed(userId, false, downloadPeriodMs);
-                    Format.replaceAll(sb, "${currentDownloadBytes}", String.valueOf(used));
+                    portal.put("currentDownloadBytes", String.valueOf(used));
                 } catch (final Throwable t) {
                     _log.warn("getPortalBytesUsed(download)", t);
-                    Format.replaceAll(sb, "${currentDownloadBytes}", "");
+                    portal.put("currentDownloadBytes", "");
                 }
             } else {
-                Format.replaceAll(sb, "${maxDownloadBytes}", "");
-                Format.replaceAll(sb, "${downloadPeriodMinutes}", "");
-                Format.replaceAll(sb, "${currentDownloadBytes}", "");
+                portal.put("maxDownloadBytes", "");
+                portal.put("downloadPeriodMinutes", "");
+                portal.put("currentDownloadBytes", "");
             }
             final String uriList;
             final String uriGet;
+            final boolean encodedPrefix;
             if (request.getAttribute("original-target") instanceof final String originalTarget) {
                 uriList = originalTarget;
                 uriGet = originalTarget;
+                encodedPrefix = true;
             } else {
                 uriList = "/ecpds/" + (anonymous ? "home/" + userId : "data/list");
                 uriGet = "/ecpds/" + (anonymous ? "home/" + userId : "data/file");
+                encodedPrefix = false;
             }
-            setTemplateParameters(sb, uriList, filename, biggerIndexes);
-            final var listing = new StringBuilder();
+            setTemplateParameters(portal, uriList, filename, biggerIndexes, encodedPrefix);
+            final List<Map<String, Object>> rows = new ArrayList<>(elements.length);
             for (final FileListElement element : elements) {
-                addListElement(listing, uriList, uriGet, filename, element);
+                rows.add(listRow(uriList, uriGet, filename, element, encodedPrefix));
             }
-            Format.replaceAll(sb, "${listing}", listing.toString());
-            final var builder = Response.ok(sb.toString(), MediaType.TEXT_HTML);
+            portal.put("rows", rows);
+            final var builder = Response.ok(renderPortal(request, response, portal, anonymous),
+                    MediaType.TEXT_HTML + "; charset=UTF-8");
             builder.lastModified(lastModified);
             builder.header(CACHE_CONTROL, NO_CACHE);
             return builder.build();
@@ -2711,10 +2883,75 @@ public final class RESTServer {
         } catch (final Throwable t) {
             _log.debug("dataListGet", t);
             throw newException(t, 500, Format.getMessage(t));
-        } finally {
-            if (session != null) {
-                session.close(true);
+        }
+    }
+
+    private static String renderPortal(final HttpServletRequest request, final HttpServletResponse response,
+            final Map<String, Object> portal, final boolean anonymous) throws Exception {
+        final var view = (String) request.getServletContext()
+                .getAttribute(anonymous ? "portal.homeView" : "portal.portalView");
+        final var dispatcher = request.getServletContext().getRequestDispatcher(view);
+        if (dispatcher == null) {
+            throw new IOException("Portal JSP dispatcher unavailable");
+        }
+        final var output = new StringWriter();
+        final var writer = new PrintWriter(output);
+        final var capture = new HttpServletResponseWrapper(response) {
+            @Override
+            public PrintWriter getWriter() {
+                return writer;
             }
+
+            @Override
+            public ServletOutputStream getOutputStream() throws IOException {
+                throw new IOException("Portal JSP must use character output");
+            }
+
+            @Override
+            public void flushBuffer() {
+                writer.flush();
+            }
+
+            @Override
+            public void sendError(final int status) throws IOException {
+                throw new IOException("Portal JSP returned error status " + status);
+            }
+
+            @Override
+            public void sendError(final int status, final String message) throws IOException {
+                sendError(status);
+            }
+
+            @Override
+            public void sendRedirect(final String location) throws IOException {
+                throw new IOException("Portal JSP cannot redirect the response");
+            }
+
+            // Servlet 6.1 adds these overloads; keep includes buffered when the
+            // same code runs with the Monitor/Eclipse Servlet API on the classpath.
+            public void sendRedirect(final String location, final boolean clearBuffer) throws IOException {
+                sendRedirect(location);
+            }
+
+            public void sendRedirect(final String location, final int status) throws IOException {
+                sendRedirect(location);
+            }
+
+            public void sendRedirect(final String location, final int status, final boolean clearBuffer)
+                    throws IOException {
+                sendRedirect(location);
+            }
+        };
+        request.setAttribute("portal", portal);
+        try {
+            dispatcher.include(request, capture);
+            writer.flush();
+            return output.toString();
+        } catch (final Exception e) {
+            _log.warn("Cannot render portal JSP", e);
+            throw newException(e, 500, "Unable to render portal page");
+        } finally {
+            request.removeAttribute("portal");
         }
     }
 
@@ -3535,12 +3772,12 @@ public final class RESTServer {
     }
 
     /**
-     * Sets the template parameters.
+     * Sets the portal model parameters.
      *
      * Resolve the ${title}, ${header}, ${parent}, ${version} and ${build} in the template!
      *
-     * @param builder
-     *            the builder
+     * @param portal
+     *            the portal model
      * @param uriList
      *            the uri list
      * @param filename
@@ -3551,10 +3788,11 @@ public final class RESTServer {
      * @throws FileNotFoundException
      *             the file not found exception
      */
-    private static void setTemplateParameters(final StringBuilder builder, final String uriList, final String filename,
-            final long[] biggerIndexes) throws FileNotFoundException {
-        Format.replaceAll(builder, "${path}", "");
-        Format.replaceAll(builder, "${base}", Format.normalizePath(uriList) + "/");
+    private static void setTemplateParameters(final Map<String, Object> portal, final String uriList,
+            final String filename, final long[] biggerIndexes, final boolean encodedPrefix)
+            throws FileNotFoundException {
+        portal.put("path", "");
+        portal.put("base", safePortalPath(encodePrefix(Format.normalizePath(uriList), encodedPrefix) + "/"));
         final var header = new StringBuilder();
         header.append(Format.formatString("Name", (int) biggerIndexes[0], ' ', true));
         final var fmt = new Formatter(header);
@@ -3562,46 +3800,47 @@ public final class RESTServer {
         fmt.close();
         header.append(Format.formatString("Size", (int) biggerIndexes[1], ' ', false));
         header.append(Format.formatString("Id", (int) biggerIndexes[2], ' ', false));
-        Format.replaceAll(builder, "${header}", header.toString());
+        portal.put("header", header.toString());
         if (filename.length() > 0) {
             final var parent = new File(filename).getParent();
-            final var url = Format.normalizePath(uriList + (parent != null ? "/" + parent : "")) + "/";
-            Format.replaceAll(builder, "${parent}", "<a href=\"" + url + "\">Parent Directory</a>");
+            final var suffix = parent != null ? encodePath(Format.normalizePath("/" + parent)) : "";
+            final var url = safePortalPath(encodePrefix(Format.normalizePath(uriList), encodedPrefix) + suffix + "/");
+            portal.put("parentUrl", url);
+            portal.put("parent", "<a href=\"" + escapeHtml(url) + "\">Parent Directory</a>");
         } else {
-            Format.replaceAll(builder, "${parent}", "");
+            portal.put("parentUrl", "");
+            portal.put("parent", "");
         }
-        Format.replaceAll(builder, "${version}", Version.getVersion());
-        Format.replaceAll(builder, "${build}", Version.getBuild());
-        Format.replaceAll(builder, "${java}", System.getProperty("java.version", ""));
-        Format.replaceAll(builder, "${ftpPort}", Cnf.at("FtpPlugin", "port", ""));
-        Format.replaceAll(builder, "${s3Path}", Cnf.at("HttpPlugin", "s3ServicePath", "/s3"));
-        Format.replaceAll(builder, "${davPath}", Cnf.at("HttpPlugin", "webdavPath", "/webdav"));
-        Format.replaceAll(builder, "${sftpPort}", Cnf.at("SshPlugin", "port", ""));
-        Format.replaceAll(builder, "${httpsPublicBaseUrl}", Cnf.at("DataPortal", "httpsPublicBaseUrl", ""));
-        Format.replaceAll(builder, "${s3PublicEndpointUrl}", Cnf.at("DataPortal", "s3PublicEndpointUrl", ""));
-        Format.replaceAll(builder, "${ftpPublicHost}", Cnf.at("DataPortal", "ftpPublicHost", ""));
-        Format.replaceAll(builder, "${ftpPublicPort}", Cnf.at("DataPortal", "ftpPublicPort", ""));
-        Format.replaceAll(builder, "${ftpsPublicHost}", Cnf.at("DataPortal", "ftpsPublicHost", ""));
-        Format.replaceAll(builder, "${ftpsPublicPort}", Cnf.at("DataPortal", "ftpsPublicPort", ""));
-        Format.replaceAll(builder, "${sftpPublicHost}", Cnf.at("DataPortal", "sftpPublicHost", ""));
-        Format.replaceAll(builder, "${sftpPublicPort}", Cnf.at("DataPortal", "sftpPublicPort", ""));
-        Format.replaceAll(builder, "${s3Enabled}", Cnf.at("DataPortal", "s3Enabled", true));
+        portal.put("version", Version.getVersion());
+        portal.put("build", Version.getBuild());
+        portal.put("java", System.getProperty("java.version", ""));
+        portal.put("ftpPort", Cnf.at("FtpPlugin", "port", ""));
+        portal.put("s3Path", Cnf.at("HttpPlugin", "s3ServicePath", "/s3"));
+        portal.put("davPath", Cnf.at("HttpPlugin", "webdavPath", "/webdav"));
+        portal.put("sftpPort", Cnf.at("SshPlugin", "port", ""));
+        portal.put("httpsPublicBaseUrl", Cnf.at("DataPortal", "httpsPublicBaseUrl", ""));
+        portal.put("s3PublicEndpointUrl", Cnf.at("DataPortal", "s3PublicEndpointUrl", ""));
+        portal.put("ftpPublicHost", Cnf.at("DataPortal", "ftpPublicHost", ""));
+        portal.put("ftpPublicPort", Cnf.at("DataPortal", "ftpPublicPort", ""));
+        portal.put("ftpsPublicHost", Cnf.at("DataPortal", "ftpsPublicHost", ""));
+        portal.put("ftpsPublicPort", Cnf.at("DataPortal", "ftpsPublicPort", ""));
+        portal.put("sftpPublicHost", Cnf.at("DataPortal", "sftpPublicHost", ""));
+        portal.put("sftpPublicPort", Cnf.at("DataPortal", "sftpPublicPort", ""));
+        portal.put("s3Enabled", Cnf.at("DataPortal", "s3Enabled", true));
         final var ftp = mover == null ? null : mover.getPluginContainer().getPlugin("ftp");
         final var ftpRunning = ftp instanceof final ecmwf.common.ftpd.FtpPlugin plugin
                 && !plugin.getListeningPorts().isEmpty();
-        Format.replaceAll(builder, "${ftpEnabled}",
+        portal.put("ftpEnabled",
                 ftpRunning && Cnf.at("DataPortal", "ftpEnabled", true) && !Cnf.at("FtpPlugin", "requireTls", false));
-        Format.replaceAll(builder, "${ftpsEnabled}", ftpRunning && Cnf.at("DataPortal", "ftpsEnabled", true)
+        portal.put("ftpsEnabled", ftpRunning && Cnf.at("DataPortal", "ftpsEnabled", true)
                 && ((ecmwf.common.ftpd.FtpPlugin) ftp).isTlsEnabled());
-        Format.replaceAll(builder, "${sftpEnabled}", Cnf.at("DataPortal", "sftpEnabled", true));
-        Format.replaceAll(builder, "${davEnabled}", Cnf.at("HttpPlugin", "webdavEnabled", true));
+        portal.put("sftpEnabled", Cnf.at("DataPortal", "sftpEnabled", true));
+        portal.put("davEnabled", Cnf.at("HttpPlugin", "webdavEnabled", true));
     }
 
     /**
-     * Adds the list element.
+     * Builds a listing row.
      *
-     * @param builder
-     *            the builder
      * @param uriList
      *            the uri list
      * @param uriGet
@@ -3614,24 +3853,41 @@ public final class RESTServer {
      * @throws FileNotFoundException
      *             the file not found exception
      */
-    private static void addListElement(final StringBuilder builder, final String uriList, final String uriGet,
-            final String path, final FileListElement element) throws FileNotFoundException {
+    private static Map<String, Object> listRow(final String uriList, final String uriGet, final String path,
+            final FileListElement element, final boolean encodedPrefix) throws FileNotFoundException {
         final var name = element.getName();
         final var isDir = element.isDirectory();
         final var srvc = isDir ? uriList : uriGet;
         final var dir = isDir ? "/" : "";
-        final var url = Format.normalizePath(srvc + "/" + path + "/" + name) + dir;
+        final var url = safePortalPath(encodePrefix(Format.normalizePath(srvc), encodedPrefix)
+                + encodePath(Format.normalizePath("/" + path + "/" + name)) + dir);
         final String sizeRaw = isDir ? null : element.getSize().trim();
         final String sizeDisplay = isDir ? "-" : Format.formatSize(Long.parseLong(sizeRaw));
         final String sizeOrder = isDir ? "-1" : sizeRaw;
-        final var icon = isDir ? "<i class=\"bi bi-folder-fill text-warning me-1\" style=\"font-size:0.85rem;\"></i>"
-                : "<i class=\"bi bi-file-earmark text-secondary me-1\" style=\"font-size:0.85rem;\"></i>";
-        builder.append("<tr>").append("<td><a href=\"").append(url).append("\">").append(icon).append(escapeHtml(name))
-                .append(dir).append("</a></td>").append("<td>")
-                .append(Format.formatTime("dd-MM-yyyy HH:mm", element.getTime())).append("</td>")
-                .append("<td data-order=\"").append(sizeOrder).append("\">").append(sizeDisplay).append("</td>")
-                .append("<td>").append(isDir ? "-" : escapeHtml(element.getComment().trim())).append("</td>")
-                .append("</tr>\n");
+        return Map.of("url", url, "name", name, "directory", isDir, "time",
+                Format.formatTime("dd-MM-yyyy HH:mm", element.getTime()), "size", sizeDisplay, "sizeOrder", sizeOrder,
+                "id", isDir ? "-" : element.getComment().trim());
+    }
+
+    private static String encodePath(final String path) {
+        try {
+            return new URI(null, null, path, null).toASCIIString();
+        } catch (final java.net.URISyntaxException e) {
+            throw new IllegalArgumentException("Invalid portal path", e);
+        }
+    }
+
+    private static String encodePrefix(final String path, final boolean alreadyEncoded) {
+        if ("/".equals(path)) {
+            return "";
+        }
+        final var encoded = encodePath(path);
+        return alreadyEncoded ? encoded.replaceAll("%25([0-9a-fA-F]{2})", "%$1") : encoded;
+    }
+
+    private static String safePortalPath(final String path) {
+        return path.startsWith("/") && !path.startsWith("//") && path.indexOf('\\') < 0
+                && path.chars().noneMatch(Character::isISOControl) ? path : "/";
     }
 
     /**

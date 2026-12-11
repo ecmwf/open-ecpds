@@ -63,11 +63,15 @@
 									<requires>
 										<require>ecpds-common = ${project.version}-${build.number}</require>
 									</requires>
+									<!-- Per-mapping filemode also applies to directories in recursive RPM entries. -->
+									<defaultDirmode>0755</defaultDirmode>
+									<installScriptlet>
+										<script>find "$RPM_BUILD_ROOT" -type f \( -path '*/conf/*' -o -path '*/htdocs/*' -o -path '*/mover/jni/*' \) -exec chmod 0644 {} +</script>
+									</installScriptlet>
 									<mappings>
 										<mapping>
 											<directory>/usr/local/ecpds/mover/htdocs</directory>
 											<directoryIncluded>true</directoryIncluded>
-											<filemode>0644</filemode>
 											<dirmode>0755</dirmode>
 											<sources>
 												<source>
@@ -78,7 +82,6 @@
 										<mapping>
 											<directory>/usr/local/ecpds/mover/conf</directory>
 											<directoryIncluded>true</directoryIncluded>
-											<filemode>0644</filemode>
 											<dirmode>0755</dirmode>
 											<sources>
 												<source>
@@ -114,7 +117,6 @@
 										<!-- JNI shared library from ecpds-native. -->
 										<mapping>
 											<directory>/usr/local/ecpds/mover/jni</directory>
-											<filemode>0644</filemode>
 											<dirmode>0755</dirmode>
 											<sources>
 												<source>

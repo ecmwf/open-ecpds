@@ -44,6 +44,11 @@ public interface DataAccessInterface extends Remote {
     String getLatestGribSnapshot(String destination, long transfer, long file, int instance)
             throws MasterException, IOException;
 
+    default List<GribSnapshotStore.Generation> getLatestGribSnapshots(final List<Long> transfers)
+            throws MasterException, IOException {
+        throw new IOException("GRIB snapshot batch discovery is not supported");
+    }
+
     ProxySocket openGribSnapshot(String id, boolean index, long offset, long length)
             throws MasterException, IOException;
 

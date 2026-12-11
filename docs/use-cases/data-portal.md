@@ -99,8 +99,15 @@ finishes; recovery after a restart or missed request may take longer. The
 ordinary transfer continues if indexing fails. Administrators can adjust the
 inline wait in the [Mover configuration](../configuration/mover.md#gribindex).
 
-When a generation is available, the inspector window offers downloads for the
-immutable index and its paired GRIB, plus **Inspect indexed metadata**. The
+When a generation is available, the HTTPS listing shows an `.index` entry beside
+the GRIB, for example `forecast.index` for `forecast.grib2`. Its URL redirects
+to the immutable plain-text index, which can be viewed or downloaded. Use the
+final URL's sibling `source.grib2` for byte ranges described by that index; the
+ordinary `forecast.grib2` URL can change independently. The alias is omitted
+if a real `.index` file has that name or multiple GRIB files have the same stem.
+
+The inspector window offers downloads for the immutable index and its paired
+GRIB, plus **Inspect indexed metadata**. The
 indexed view shows up to 100 messages; download the index for the complete
 result. It describes the captured copy, which may differ from the current file.
 
@@ -150,9 +157,8 @@ authorization, preflight and transfer accounting.
 
 FTP, FTPS, SFTP, S3, HTTPS REST and WebDAV uploads can use direct streaming
 when eligible. The `directPortalUpload` and `directRestUpload` options default
-to enabled, but direct streaming also requires the Master and Movers to
-authenticate each other with mutual TLS. Without that setup, uploads use the
-relay. Set `directPortalUpload=no` to use the relay for these uploads;
+to enabled. Direct streaming requires the Master and Movers to authenticate
+each other with mutual TLS. Set `directPortalUpload=no` to use the relay for these uploads;
 `directRestUpload=no` switches REST and WebDAV uploads to the relay. Requests
 that append or resume data, or use unsupported offsets, also use the relay.
 
@@ -161,6 +167,37 @@ between Movers. The file-data connection uses the Target Data Mover's ECproxy
 listener. Allow the User Data Mover to reach it over TCP; the Kubernetes
 default port is `4640`, but other deployments may use a different port. See
 the [Mover configuration](../configuration/mover.md#ecproxyplugin).
+
+The shipped configuration requires mutually authenticated callbacks without
+matching internal hostnames to certificate names. Configure the Master,
+Monitor and each Mover consistently:
+
+```ini
+[CallBack]
+requireTrustedTls=yes
+clientFactory=ecmwf.common.rmi.TrustedRmiTlsSocketFactory
+serverFactory=ecmwf.common.rmi.TrustedRmiTlsSocketFactory
+```
+
+Provide a private key and certificate for each service, or use a shared
+identity. Certificates must permit both client and server authentication.
+Configure each JVM's key store and trust store with the service identity and
+trusted issuers. For dedicated PKCS#12 stores protected by the same password,
+set the following JVM properties on each service:
+
+```
+-Decpds.rmi.tls.keyStore=/path/to/identity.p12
+-Decpds.rmi.tls.trustStore=/path/to/trusted-issuers.p12
+-Decpds.rmi.tls.passwordFile=/path/to/private-password-file
+```
+
+The password file must be readable by the service account and contain only
+the password. Alternatively, configure the JVM's standard JSSE key and trust
+stores. The TLS handshake verifies certificate trust but not the hostname;
+any peer with a certificate trusted for the required purpose can authenticate.
+For credential rotation, set `requireTrustedTls=no` and configure
+`requireMutualTls=yes` with the strict factories on every participant. This
+mode also verifies hostnames. The two policy settings cannot be combined.
 
 If a direct upload fails after data transfer starts, it is not automatically
 retried through the relay. If the connection or completion response is lost,

@@ -25,8 +25,6 @@ import java.util.Collection;
 import java.util.Date;
 
 import ecmwf.ecpds.master.plugin.http.model.users.Resource;
-import ecmwf.ecpds.master.plugin.http.services.content.Content;
-import ecmwf.ecpds.master.plugin.http.services.content.ContentProcessorException;
 
 /**
  * @author sy8

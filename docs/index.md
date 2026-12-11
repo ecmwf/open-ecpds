@@ -132,7 +132,7 @@ geographically distributed dissemination.
   is accessible through the same portal, making OpenECPDS a complete two-way data
   exchange hub. See [Data Portal](use-cases/data-portal.md).
 - **Direct Data Portal uploads** — eligible uploads stream from the request-serving
-  Mover to the Master-selected storage Mover after control checks. Strict mutual-TLS
+  Mover to the Master-selected storage Mover after control checks. Mutual-TLS
   callbacks must be configured; callback TLS does not encrypt the separate payload
   connection. See the [Data Portal guide](use-cases/data-portal.md#direct-upload-data-path)
   and [Mover configuration](configuration/mover.md#moverprovider).

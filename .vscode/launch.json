@@ -8,7 +8,10 @@
 			"mainClass": "ecmwf.common.starter.Starter",
 			"vmArgs": [
 				"@run/etc/ecpds/master/argfile",
-				"@run/etc/ecpds/development-secrets/master.args"
+				"@run/etc/ecpds/development-secrets/master.args",
+				"-Decpds.rmi.tls.keyStore=${workspaceFolder}/run/etc/ecpds/development-secrets/internal-rmi/identity.p12",
+				"-Decpds.rmi.tls.trustStore=${workspaceFolder}/run/etc/ecpds/development-secrets/internal-rmi/trust.p12",
+				"-Decpds.rmi.tls.passwordFile=${workspaceFolder}/run/etc/ecpds/development-secrets/internal-rmi/password"
 			],
 			"shortenCommandLine": "none"
 		},
@@ -19,7 +22,10 @@
 			"mainClass": "ecmwf.common.starter.Starter",
 			"vmArgs": [
 				"@run/etc/ecpds/mover/argfile",
-				"@run/etc/ecpds/development-secrets/mover.args"
+				"@run/etc/ecpds/development-secrets/mover.args",
+				"-Decpds.rmi.tls.keyStore=${workspaceFolder}/run/etc/ecpds/development-secrets/internal-rmi/identity.p12",
+				"-Decpds.rmi.tls.trustStore=${workspaceFolder}/run/etc/ecpds/development-secrets/internal-rmi/trust.p12",
+				"-Decpds.rmi.tls.passwordFile=${workspaceFolder}/run/etc/ecpds/development-secrets/internal-rmi/password"
 			],
 			"shortenCommandLine": "none"
 		},
@@ -32,7 +38,10 @@
 			"cwd": "${workspaceFolder}",
 			"vmArgs": [
 				"@run/etc/ecpds/monitor/argfile",
-				"@run/etc/ecpds/development-secrets/monitor.args"
+				"@run/etc/ecpds/development-secrets/monitor.args",
+				"-Decpds.rmi.tls.keyStore=${workspaceFolder}/run/etc/ecpds/development-secrets/internal-rmi/identity.p12",
+				"-Decpds.rmi.tls.trustStore=${workspaceFolder}/run/etc/ecpds/development-secrets/internal-rmi/trust.p12",
+				"-Decpds.rmi.tls.passwordFile=${workspaceFolder}/run/etc/ecpds/development-secrets/internal-rmi/password"
 			],
 			"shortenCommandLine": "none"
 		}

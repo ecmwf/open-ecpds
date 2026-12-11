@@ -7,6 +7,51 @@ var selectionQueue = Promise.resolve();
 var selectionPending = 0;
 var selectionFailed = false;
 
+document.addEventListener('DOMContentLoaded', function () {
+    var panel = document.getElementById('destinationGribIndex');
+    var status = document.getElementById('destinationGribIndexStatus');
+    var preview = document.getElementById('destinationGribIndexPreview');
+    var route, abort, trigger;
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('.ecpds-grib-index');
+        if (!button) return;
+        if (abort) abort.abort();
+        route = (button.dataset.context || '') + '/do/transfer/destination/operations/' +
+            encodeURIComponent(button.dataset.destination) + '/index/' +
+            encodeURIComponent(button.dataset.transfer) + '/' + encodeURIComponent(button.dataset.generation) + '/';
+        trigger = button;
+        document.getElementById('destinationGribIndexName').textContent = button.dataset.name + '.index';
+        status.textContent = '';
+        preview.textContent = '';
+        bootstrap.Modal.getOrCreateInstance(panel).show(button);
+    });
+    document.getElementById('destinationGribIndexView').addEventListener('click', async function () {
+        if (!route) return;
+        if (abort) abort.abort();
+        var current = new AbortController();
+        abort = current;
+        status.textContent = 'Loading index…';
+        preview.textContent = '';
+        try {
+            var response = await fetch(route + 'preview', {credentials: 'same-origin', cache: 'no-store',
+                redirect: 'error', signal: current.signal});
+            if (!response.ok) throw new Error('Index unavailable');
+            var text = await response.text();
+            if (abort !== current) return;
+            preview.textContent = text;
+            status.textContent = response.headers.get('X-Index-Truncated') === 'true'
+                ? 'Preview limited to the first 64 KiB.' : 'Complete index preview.';
+        } catch (error) {
+            if (error.name !== 'AbortError') status.textContent = 'Unable to load the index. The storage Mover may be unavailable.';
+        }
+    });
+    document.getElementById('destinationGribIndexDownload').addEventListener('click', function () {
+        if (route) ecpdsDownload(route + 'download');
+    });
+    panel.addEventListener('hide.bs.modal', function () { if (abort) abort.abort(); abort = null; });
+    panel.addEventListener('hidden.bs.modal', function () { if (trigger && trigger.isConnected) trigger.focus(); });
+});
+
 function queueSelection(work) {
     selectionPending++;
     selectionQueue = selectionQueue.then(work).catch(function () {

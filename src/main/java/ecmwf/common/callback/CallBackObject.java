@@ -63,9 +63,16 @@ public abstract class CallBackObject extends UnicastRemoteObject {
     private static final transient RMIServerSocketFactory serverSocketFactory = getRMIServerSocketFactory(socketConfig);
 
     static {
-        if (Cnf.at("CallBack", "requireMutualTls", false)
-                && !(clientSocketFactory instanceof ecmwf.common.rmi.StrictRmiTlsSocketFactory
-                        && serverSocketFactory instanceof ecmwf.common.rmi.StrictRmiTlsSocketFactory)) {
+        if (Cnf.at("CallBack", "requireTrustedTls", false) && (Cnf.at("CallBack", "requireMutualTls", false)
+                || clientSocketFactory == null || serverSocketFactory == null
+                || clientSocketFactory.getClass() != ecmwf.common.rmi.TrustedRmiTlsSocketFactory.class
+                || serverSocketFactory.getClass() != ecmwf.common.rmi.TrustedRmiTlsSocketFactory.class)) {
+            throw new IllegalStateException(
+                    "CallBack.requireTrustedTls requires trusted TLS client and server factories");
+        }
+        if (Cnf.at("CallBack", "requireMutualTls", false) && (clientSocketFactory == null || serverSocketFactory == null
+                || clientSocketFactory.getClass() != ecmwf.common.rmi.StrictRmiTlsSocketFactory.class
+                || serverSocketFactory.getClass() != ecmwf.common.rmi.StrictRmiTlsSocketFactory.class)) {
             throw new IllegalStateException(
                     "CallBack.requireMutualTls requires strict TLS client and server factories");
         }
@@ -73,9 +80,17 @@ public abstract class CallBackObject extends UnicastRemoteObject {
 
     /** Checks both the policy and the factories actually used when this callback was exported. */
     protected static boolean hasStrictMutualTlsTransport() {
-        return Cnf.at("CallBack", "requireMutualTls", false)
-                && clientSocketFactory instanceof ecmwf.common.rmi.StrictRmiTlsSocketFactory
-                && serverSocketFactory instanceof ecmwf.common.rmi.StrictRmiTlsSocketFactory;
+        return Cnf.at("CallBack", "requireMutualTls", false) && clientSocketFactory != null
+                && serverSocketFactory != null
+                && clientSocketFactory.getClass() == ecmwf.common.rmi.StrictRmiTlsSocketFactory.class
+                && serverSocketFactory.getClass() == ecmwf.common.rmi.StrictRmiTlsSocketFactory.class;
+    }
+
+    protected static boolean hasTrustedMutualTlsTransport() {
+        return hasStrictMutualTlsTransport() || Cnf.at("CallBack", "requireTrustedTls", false)
+                && clientSocketFactory != null && serverSocketFactory != null
+                && clientSocketFactory.getClass() == ecmwf.common.rmi.TrustedRmiTlsSocketFactory.class
+                && serverSocketFactory.getClass() == ecmwf.common.rmi.TrustedRmiTlsSocketFactory.class;
     }
 
     /** The Constant isLocal. */
@@ -202,7 +217,7 @@ public abstract class CallBackObject extends UnicastRemoteObject {
             registry = LocateRegistry.createRegistry(PORT, clientSocketFactory, serverSocketFactory);
             _log.debug("Registry created on port: {}", PORT);
         } catch (final RemoteException e) {
-            if (Cnf.at("CallBack", "requireMutualTls", false)) {
+            if (Cnf.at("CallBack", "requireMutualTls", false) || Cnf.at("CallBack", "requireTrustedTls", false)) {
                 throw e;
             }
             registry = LocateRegistry.getRegistry(PORT);

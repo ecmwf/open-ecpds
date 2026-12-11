@@ -35,11 +35,9 @@ import static ecmwf.common.ectrans.ECtransOptions.DESTINATION_INCOMING_DOWNLOAD_
 import static ecmwf.common.ectrans.ECtransOptions.DESTINATION_INCOMING_MAX_BYTES_PER_SEC_FOR_INPUT;
 import static ecmwf.common.ectrans.ECtransOptions.DESTINATION_INCOMING_MAX_BYTES_PER_SEC_FOR_OUTPUT;
 import static ecmwf.common.ectrans.ECtransOptions.DESTINATION_INCOMING_MAX_DOWNLOAD_BYTES;
-import static ecmwf.common.ectrans.ECtransOptions.DESTINATION_INCOMING_MAX_UPLOAD_BYTES;
 import static ecmwf.common.ectrans.ECtransOptions.DESTINATION_INCOMING_STANDBY;
 import static ecmwf.common.ectrans.ECtransOptions.DESTINATION_INCOMING_TMP_PATTERN;
 import static ecmwf.common.ectrans.ECtransOptions.DESTINATION_INCOMING_TMP_DETECT;
-import static ecmwf.common.ectrans.ECtransOptions.DESTINATION_INCOMING_UPLOAD_PERIOD;
 import static ecmwf.common.ectrans.ECtransOptions.DESTINATION_SCHEDULER_STANDBY;
 import static ecmwf.common.ectrans.ECtransOptions.USER_PORTAL_RECORD_HISTORY;
 import static ecmwf.common.ectrans.ECtransOptions.USER_PORTAL_RECORD_SPLUNK;
@@ -80,6 +78,7 @@ import ecmwf.common.database.PortalTraffic;
 import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.rmi.SocketConfig;
 import ecmwf.common.technical.CloseableIterator;
+import ecmwf.common.technical.Cnf;
 import ecmwf.common.technical.ProxyEvent;
 import ecmwf.common.technical.ProxySocket;
 import ecmwf.common.technical.ByteSize;
@@ -136,6 +135,33 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
             final int instance) throws IOException {
         return new GribSnapshotStore(master.getECpdsBase()).latest(
                 new GribSnapshotStore.Owner(destination, transfer, file, instance, 0), System.currentTimeMillis());
+    }
+
+    @Override
+    public List<GribSnapshotStore.Generation> getLatestGribSnapshots(final List<Long> transfers)
+            throws IOException, MasterException {
+        final var generations = new GribSnapshotStore(master.getECpdsBase()).latestBatch(transfers,
+                System.currentTimeMillis());
+        final var allowed = new java.util.HashSet<String>();
+        final var denied = new java.util.HashSet<String>();
+        final var result = new ArrayList<GribSnapshotStore.Generation>();
+        for (final var generation : generations) {
+            final var name = generation.owner().destination();
+            if (!allowed.contains(name) && !denied.contains(name)) {
+                try {
+                    final var destination = getDestination(name);
+                    checkDownloadQuota(destination.getName(),
+                            DESTINATION_INCOMING.getECtransSetup(destination.getData()));
+                    allowed.add(name);
+                } catch (final MasterException e) {
+                    denied.add(name);
+                }
+            }
+            if (allowed.contains(name)) {
+                result.add(generation);
+            }
+        }
+        return result;
     }
 
     @Override
@@ -632,17 +658,19 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
     @Override
     public DirectUploadPreflight preflightRestUpload(final String destinationName, final String target,
             final long offset) throws MasterException, IOException {
-        if (!hasStrictMutualTlsTransport()) {
+        if (!hasTrustedMutualTlsTransport()) {
             throw new IOException("REST direct upload requires mutual TLS callbacks");
         }
-        return UploadTicketFactory.normalize(getDestination(destinationName), target, offset,
+        final var result = UploadTicketFactory.normalize(getDestination(destinationName), target, offset,
                 System.currentTimeMillis(), (name, period) -> MasterServer._sumDestinationBytes(name, true, period));
+        return new DirectUploadPreflight(result.target(), result.timeFile(), result.timeBase(),
+                Cnf.at("ECpdsPlugin", "port", Cnf.at("Ports", "ecpds", 6640)));
     }
 
     @Override
     public void recordRestUploadCompletion(final String user, final String destination, final long bytes,
             final long startTime, final long duration) throws IOException {
-        if (!hasStrictMutualTlsTransport()) {
+        if (!hasTrustedMutualTlsTransport()) {
             throw new IOException("REST direct upload accounting requires mutual TLS callbacks");
         }
         if (user == null || user.isBlank() || destination == null || destination.isBlank() || bytes < 0

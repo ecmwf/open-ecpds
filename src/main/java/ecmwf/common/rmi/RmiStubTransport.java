@@ -28,7 +28,7 @@ import javax.rmi.ssl.SslRMIClientSocketFactory;
 /** Diagnostic for the socket factory carried by a standard JDK JRMP stub, not a peer-authentication check. */
 public final class RmiStubTransport {
     public enum Kind {
-        MUTUAL_TLS_FACTORY, TLS_FACTORY, NON_TLS_FACTORY, UNKNOWN
+        MUTUAL_TLS_FACTORY, TRUSTED_TLS_FACTORY, TLS_FACTORY, NON_TLS_FACTORY, UNKNOWN
     }
 
     private RmiStubTransport() {
@@ -79,6 +79,8 @@ public final class RmiStubTransport {
                 final var type = object.getClass();
                 if (type == StrictRmiTlsSocketFactory.class) {
                     kind = Kind.MUTUAL_TLS_FACTORY;
+                } else if (type == TrustedRmiTlsSocketFactory.class) {
+                    kind = Kind.TRUSTED_TLS_FACTORY;
                 } else if (type == RMISSLSocketFactory.class || type == SslRMIClientSocketFactory.class) {
                     kind = Kind.TLS_FACTORY;
                 } else if (type == RMIClientSocketFactory.class) {

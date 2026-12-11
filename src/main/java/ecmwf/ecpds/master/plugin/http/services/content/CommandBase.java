@@ -21,8 +21,6 @@ package ecmwf.ecpds.master.plugin.http.services.content;
 import java.util.ArrayList;
 import java.util.Collection;
 
-import ecmwf.ecpds.master.plugin.http.services.content.Command;
-
 /**
  * Base implementation for content commands.
  *

@@ -192,6 +192,7 @@ participating processes with:
 
 ```ini
 [CallBack]
+requireTrustedTls=no
 requireMutualTls=true
 clientFactory=ecmwf.common.rmi.StrictRmiTlsSocketFactory
 serverFactory=ecmwf.common.rmi.StrictRmiTlsSocketFactory
@@ -203,6 +204,11 @@ The RMI-advertised address must match the server certificate SAN. The flag
 also enables mutual TLS for registry lookups and prevents a plaintext
 registry fallback. Enable it on both ends; existing plaintext peers will
 not interoperate on that listener. This does not enable password rotation.
+
+For deployments that cannot match the internal addresses to certificate
+names, use the [trusted callback TLS configuration](../use-cases/data-portal.md#direct-upload-data-path)
+instead. It verifies certificate trust but does not check hostnames and does
+not enable credential rotation.
 
 For credential rotation, Host credentials must not be assigned to a
 fixed Mover. The Master selects an eligible Mover for each transfer attempt.

@@ -187,8 +187,13 @@ public class ConnectionManager {
     protected synchronized void connect(final String host)
             throws RemoteException, ServerNotActiveException, NotBoundException, ConnectionException {
         _log.info("Connecting to {} at {}:{}", className, host, rmiPort);
-        registry = LocateRegistry.getRegistry(host, rmiPort, Cnf.at("CallBack", "requireMutualTls", false)
-                ? new StrictRmiTlsSocketFactory() : new RMIClientSocketFactory());
+        if (Cnf.at("CallBack", "requireMutualTls", false) && Cnf.at("CallBack", "requireTrustedTls", false)) {
+            throw new RemoteException("Callback TLS policies are mutually exclusive");
+        }
+        registry = LocateRegistry.getRegistry(host, rmiPort,
+                Cnf.at("CallBack", "requireMutualTls", false) ? new StrictRmiTlsSocketFactory()
+                        : Cnf.at("CallBack", "requireTrustedTls", false)
+                                ? new ecmwf.common.rmi.TrustedRmiTlsSocketFactory() : new RMIClientSocketFactory());
         if (_log.isDebugEnabled()) {
             for (final String name : registry.list()) {
                 _log.debug("Bound in the registry: {}", name);

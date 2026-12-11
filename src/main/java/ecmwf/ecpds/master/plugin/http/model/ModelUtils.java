@@ -30,8 +30,6 @@ import org.apache.commons.beanutils.PropertyUtils;
 import org.apache.commons.logging.Log;
 import org.apache.commons.logging.LogFactory;
 
-import ecmwf.ecpds.master.plugin.http.model.ModelBean;
-import ecmwf.ecpds.master.plugin.http.model.ModelException;
 import ecmwf.ecpds.master.plugin.http.model.news.NewsException;
 
 /**

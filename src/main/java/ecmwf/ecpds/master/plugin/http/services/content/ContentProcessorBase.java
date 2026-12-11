@@ -25,11 +25,6 @@ import org.apache.commons.logging.LogFactory;
 
 import ecmwf.ecpds.master.plugin.http.services.config.ConfigException;
 import ecmwf.ecpds.master.plugin.http.services.config.ConfigService;
-import ecmwf.ecpds.master.plugin.http.services.content.Content;
-import ecmwf.ecpds.master.plugin.http.services.content.ContentProcessingOptions;
-import ecmwf.ecpds.master.plugin.http.services.content.ContentProcessor;
-import ecmwf.ecpds.master.plugin.http.services.content.ContentProcessorException;
-import ecmwf.ecpds.master.plugin.http.services.content.ContentProcessorOptions;
 
 /**
  * Base implementation for content processors.

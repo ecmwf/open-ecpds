@@ -148,7 +148,7 @@ services:
       # Miscellaneous parameters
       RETRIEVAL_MAX_SPOOL_SIZE: 50 # Maximum number of parallel retrievals
       # Java Virtual Machine options
-      JAVA_OPTS: -XX:+UseG1GC -Ddevelopment.api.secret=${DEVELOPMENT_API_SECRET:-}
+      JAVA_OPTS: -XX:+UseG1GC -Ddevelopment.api.secret=${DEVELOPMENT_API_SECRET:-} -Decpds.rmi.tls.keyStore=/etc/ecpds/development-secrets/internal-rmi/identity.p12 -Decpds.rmi.tls.trustStore=/etc/ecpds/development-secrets/internal-rmi/trust.p12 -Decpds.rmi.tls.passwordFile=/etc/ecpds/development-secrets/internal-rmi/password
     image: ${ECPDS_REPOSITORY:-open-ecpds}/master:${TAG:-latest}
     restart: unless-stopped
     volumes:
@@ -205,7 +205,7 @@ services:
       MASTER_URL_LIST: "localhost:2600=Loopback export for testing"
       DEFAULT_SOURCE_HOST_ID:
       # Java Virtual Machine options
-      JAVA_OPTS: -XX:+UseG1GC # The Garbage Collector
+      JAVA_OPTS: -XX:+UseG1GC -Decpds.rmi.tls.keyStore=/etc/ecpds/development-secrets/internal-rmi/identity.p12 -Decpds.rmi.tls.trustStore=/etc/ecpds/development-secrets/internal-rmi/trust.p12 -Decpds.rmi.tls.passwordFile=/etc/ecpds/development-secrets/internal-rmi/password
     image: ${ECPDS_REPOSITORY:-open-ecpds}/monitor:${TAG:-latest}
     restart: unless-stopped
     volumes:
@@ -264,7 +264,7 @@ services:
       # Miscellaneous parameters
       OPERATION: "yes" # Set to 'no' to produce random data for missing files (for testing purpose only)
       # Java Virtual Machine options
-      JAVA_OPTS: -XX:+UseG1GC # The Garbage Collector
+      JAVA_OPTS: -XX:+UseG1GC -Decpds.rmi.tls.keyStore=/etc/ecpds/development-secrets/internal-rmi/identity.p12 -Decpds.rmi.tls.trustStore=/etc/ecpds/development-secrets/internal-rmi/trust.p12 -Decpds.rmi.tls.passwordFile=/etc/ecpds/development-secrets/internal-rmi/password
     image: ${ECPDS_REPOSITORY:-open-ecpds}/mover:${TAG:-latest}
     restart: unless-stopped
     volumes:

@@ -54,6 +54,35 @@ public abstract class UserSession {
         throw new IOException("Prepared downloads are not supported by this data service");
     }
 
+    public static String gribIndexName(final String name) {
+        return name != null && name.matches("(?i).+\\.(grib|grib1|grib2|grb|grb1|grb2)")
+                ? name.replaceFirst("(?i)\\.(grib|grib1|grib2|grb|grb1|grb2)$", ".index") : null;
+    }
+
+    protected FileListElement[] gribIndexCandidates(final String directory) throws EccmdException, IOException {
+        return getFileList(directory);
+    }
+
+    public final String findGribIndexSource(final String directory, final String alias)
+            throws EccmdException, IOException {
+        String source = null;
+        for (final var entry : gribIndexCandidates(directory)) {
+            if (alias.equals(entry.getName())) {
+                return null;
+            }
+            if (!entry.isDirectory() && alias.equals(gribIndexName(entry.getName()))) {
+                if (source != null) {
+                    return null;
+                }
+                source = entry.getName();
+            }
+        }
+        if (source != null) {
+            prepareDownload(directory + "/" + source);
+        }
+        return source;
+    }
+
     /** Authorizes a retained immutable generation without resolving the mutable ordinary file. */
     public void checkGribSnapshotPermission(final String source,
             final ecmwf.common.database.GribSnapshotStore.Generation generation) throws EccmdException, IOException {

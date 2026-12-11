@@ -27,6 +27,6 @@
     <stringAttribute key="org.eclipse.jdt.launching.MODULE_NAME" value="open-ecpds"/>
     <stringAttribute key="org.eclipse.jdt.launching.PROJECT_ATTR" value="open-ecpds"/>
     <stringAttribute key="org.eclipse.jdt.launching.SOURCE_PATH_PROVIDER" value="org.eclipse.m2e.launchconfig.sourcepathProvider"/>
-    <stringAttribute key="org.eclipse.jdt.launching.VM_ARGUMENTS" value="@run/etc/ecpds/monitor/argfile @run/etc/ecpds/development-secrets/monitor.args -Decpds.monitor.webResources=&quot;${workspace_loc:open-ecpds}/ecpds-monitor/src/main/webapp&quot; -Decaccess.hostName=ecpds-monitor"/>
+    <stringAttribute key="org.eclipse.jdt.launching.VM_ARGUMENTS" value="@run/etc/ecpds/monitor/argfile @run/etc/ecpds/development-secrets/monitor.args -Decpds.rmi.tls.keyStore=&quot;${workspace_loc:open-ecpds}/run/etc/ecpds/development-secrets/internal-rmi/identity.p12&quot; -Decpds.rmi.tls.trustStore=&quot;${workspace_loc:open-ecpds}/run/etc/ecpds/development-secrets/internal-rmi/trust.p12&quot; -Decpds.rmi.tls.passwordFile=&quot;${workspace_loc:open-ecpds}/run/etc/ecpds/development-secrets/internal-rmi/password&quot; -Decpds.monitor.webResources=&quot;${workspace_loc:open-ecpds}/ecpds-monitor/src/main/webapp&quot; -Decaccess.hostName=ecpds-monitor"/>
     <stringAttribute key="org.eclipse.jdt.launching.WORKING_DIRECTORY" value="${workspace_loc:open-ecpds}"/>
 </launchConfiguration>

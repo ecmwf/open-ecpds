@@ -60,8 +60,8 @@ import ecmwf.common.ecaccess.StarterServer;
 import ecmwf.common.ecaccess.UserSession;
 import ecmwf.common.ectrans.ECtransOptions;
 import ecmwf.common.ectrans.ECtransSetup;
-import ecmwf.common.rmi.SocketConfig;
 import ecmwf.common.rmi.RmiStubTransport;
+import ecmwf.common.rmi.SocketConfig;
 import ecmwf.common.technical.Cnf;
 import ecmwf.common.technical.ProxySocket;
 import ecmwf.common.technical.ProxyEvent;
@@ -1287,6 +1287,16 @@ public final class MoverProvider extends NativeAuthenticationProvider {
          *             Signals that an I/O exception has occurred.
          */
         @Override
+        protected FileListElement[] gribIndexCandidates(final String path) throws EccmdException, IOException {
+            final var url = new FtpURL(_defaultDestination, path);
+            if (url.getType() != FtpURL.TYPE_BY_DATA || url.countTokens() == 0) {
+                return new FileListElement[0];
+            }
+            final var rootdir = url.nextElement();
+            return _getDataElement(rootdir, url.nextElements(), "").listCurrent();
+        }
+
+        @Override
         public FileListElement[] getFileList(final String path, final String options)
                 throws EccmdException, IOException {
             final List<FileListElement> list = new ArrayList<>();
@@ -1684,7 +1694,8 @@ public final class MoverProvider extends NativeAuthenticationProvider {
         private DirectUploadRoute prepareDirectUploadRoute(final String target, final long offset,
                 final long declaredLength, final boolean rest) throws EccmdException, IOException {
             if (offset != 0 || declaredLength < -1 || !Cnf.at("MoverProvider", "directPortalUpload", true)
-                    || !Cnf.at("CallBack", "requireMutualTls", false)
+                    || !(Cnf.at("CallBack", "requireMutualTls", false)
+                            || Cnf.at("CallBack", "requireTrustedTls", false))
                     || rest && !Cnf.at("MoverProvider", "directRestUpload", true)
                     || !("https".equals(_protocol) || "ftp".equals(_protocol) || "ftps".equals(_protocol)
                             || "sftp".equals(_protocol) || "s3".equals(_protocol))) {
@@ -1704,7 +1715,10 @@ public final class MoverProvider extends NativeAuthenticationProvider {
             } catch (final MasterException e) {
                 throw new IOException("Unable to obtain direct upload preflight", e);
             }
-            if (RmiStubTransport.inspect(access) != RmiStubTransport.Kind.MUTUAL_TLS_FACTORY) {
+            final var callbackTransport = RmiStubTransport.inspect(access);
+            if (callbackTransport != RmiStubTransport.Kind.MUTUAL_TLS_FACTORY
+                    && !(Cnf.at("CallBack", "requireTrustedTls", false)
+                            && callbackTransport == RmiStubTransport.Kind.TRUSTED_TLS_FACTORY)) {
                 return null;
             }
             final ecmwf.ecpds.master.DirectUploadPreflight preflight;
@@ -1716,7 +1730,7 @@ public final class MoverProvider extends NativeAuthenticationProvider {
             final var rate = DESTINATION_INCOMING.getECtransSetup(file._destination.getData())
                     .getOptionalByteSize(ECtransOptions.DESTINATION_INCOMING_MAX_BYTES_PER_SEC_FOR_OUTPUT)
                     .map(size -> size.size()).orElse(0L);
-            final var transport = ECpdsClient.openDirectPut(host,
+            final var transport = ECpdsClient.openDirectPut(host, preflight.masterPort(),
                     "Via Data Portal on DataMover=" + _mover.getRoot() + " protocol=" + _protocol, file._destination,
                     preflight.target(), preflight.timeFile(), preflight.timeBase(), declaredLength);
             return new DirectUploadRoute(file, access, transport, target, rate);

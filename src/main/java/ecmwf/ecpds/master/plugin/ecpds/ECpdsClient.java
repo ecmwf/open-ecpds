@@ -611,10 +611,10 @@ public final class ECpdsClient {
         return openDirectPut(host, PORT, from, destination, filename, timeFile, timeBase, expected);
     }
 
-    static DirectUploadTransport openDirectPut(final String host, final int port, final String from,
+    public static DirectUploadTransport openDirectPut(final String host, final int port, final String from,
             final Destination destination, final String filename, final long timeFile, final long timeBase,
             final long expected) throws IOException {
-        if (host == null || host.isBlank() || expected < -1) {
+        if (host == null || host.isBlank() || port < 1 || port > 65535 || expected < -1) {
             throw new IOException("Direct PUT requires a Master host and a valid length");
         }
         final var retained = new RelayOwnership().start();

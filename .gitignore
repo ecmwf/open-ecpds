@@ -24,6 +24,9 @@
 # Maven build output (all modules)
 target/
 
+# Python bytecode cache
+__pycache__/
+
 # Eclipse build output
 bin/
 .settings/
