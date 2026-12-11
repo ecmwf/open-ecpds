@@ -1,11 +1,11 @@
 # Changelog
 
 All notable changes to OpenECPDS are listed here in **descending order** (most recent first).
-Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.3.0-22102026`).
+Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.5.0-14122026`).
 
 ---
 
-## open-ecpds 8.4.0-27112026
+## open-ecpds 8.5.0-14122026
 
 - **Spring Monitor**: Replaced Struts/Tiles with Spring MVC 7 and Jakarta/Jetty EE11. As part of the migration, adapted existing WebSockets and content commands, enforced POST/CSRF protection, isolated Monitor runtime dependencies, and updated RPM packaging and Eclipse/VS Code support.
 - **Monitor presentation**: Restored legacy navigation, mobile menus/badges, association editors, certificate cards and application error pages; corrected change-log differences.
