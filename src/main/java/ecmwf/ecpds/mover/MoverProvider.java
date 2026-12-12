@@ -1577,6 +1577,12 @@ public final class MoverProvider extends NativeAuthenticationProvider {
                                 out.write(buffer, from, length);
                                 bytes.addAndGet(length);
                             }
+
+                            @Override
+                            public void close() throws IOException {
+                                // The transport owns completion; do not flush after its terminal record.
+                                out.close();
+                            }
                         };
                     }
 
