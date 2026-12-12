@@ -2325,6 +2325,13 @@ final class DataBaseProxy implements DataBaseInterface {
         return monitor.done(dataBaseInterface.webUserList(user, category));
     }
 
+    @Override
+    public String[] manageHostPasswordGrants(final String credentials, final String user, final String destination,
+            final ecmwf.common.database.HostPasswordGrantStore.Operation operation)
+            throws DataBaseException, RemoteException {
+        return dataBaseInterface.manageHostPasswordGrants(credentials, user, destination, operation);
+    }
+
     /**
      * {@inheritDoc}
      *

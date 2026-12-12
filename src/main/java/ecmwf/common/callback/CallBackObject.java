@@ -76,6 +76,11 @@ public abstract class CallBackObject extends UnicastRemoteObject {
             throw new IllegalStateException(
                     "CallBack.requireMutualTls requires strict TLS client and server factories");
         }
+        if (Cnf.at("HostPasswordRotation", "allowPlaintextCallbacks", true)
+                && !Cnf.at("CallBack", "requireMutualTls", false) && !Cnf.at("CallBack", "requireTrustedTls", false)) {
+            _log.warn("Plaintext Host password rotation callbacks are allowed: credentials and session tokens"
+                    + " may be exposed, and callback peers are not authenticated");
+        }
     }
 
     /** Checks both the policy and the factories actually used when this callback was exported. */
@@ -100,6 +105,17 @@ public abstract class CallBackObject extends UnicastRemoteObject {
                         || clientSocketFactory.getClass() == ecmwf.common.rmi.RMIClientSocketFactory.class)
                 && (serverSocketFactory == null
                         || serverSocketFactory.getClass() == ecmwf.common.rmi.RMIServerSocketFactory.class);
+    }
+
+    protected static boolean hasPasswordRotationTransport() {
+        final var strict = Cnf.at("CallBack", "requireMutualTls", false);
+        final var trusted = Cnf.at("CallBack", "requireTrustedTls", false);
+        return !(strict && trusted) && (hasTrustedMutualTlsTransport()
+                || Cnf.at("HostPasswordRotation", "allowPlaintextCallbacks", true) && !strict && !trusted
+                        && (clientSocketFactory == null ? Cnf.at("CallBack", "clientFactory") == null
+                                : clientSocketFactory.getClass() == ecmwf.common.rmi.RMIClientSocketFactory.class)
+                        && (serverSocketFactory == null ? Cnf.at("CallBack", "serverFactory") == null
+                                : serverSocketFactory.getClass() == ecmwf.common.rmi.RMIServerSocketFactory.class));
     }
 
     /** The Constant isLocal. */

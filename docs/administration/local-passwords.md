@@ -46,13 +46,12 @@ clients, or disable **signed** S3 access if it is not used. Both actions retire
 any retained plaintext credential after ensuring the login password is hashed.
 Don't reuse the portal password as the S3 secret.
 
-Separate S3 secrets are encrypted in the database with AES-256-GCM using a
-generic, externally provisioned PKCS#12 keystore. The versioned ciphertext is
-bound to its purpose and account; other sensitive database values can use the
-same facility with their own purpose and record identity. Passwords remain
-one-way hashes. Each use must choose a stable purpose identifying the field and
-a stable, unique identity for the record, and size its database column for the
-encoded ciphertext. On a trusted host, for example:
+Separate S3 secrets are stored without encryption by default. Their storage
+encoding is reversible and does not protect them. Set
+`[DatabaseEncryption] enabled=yes` to encrypt newly saved S3 secrets using AES-256-GCM and an
+externally provisioned PKCS#12 keystore. Host and rotation passwords remain
+plaintext; local login passwords remain one-way hashes. Encrypted secrets are
+bound to their account. On a trusted host, for example:
 
 ```sh
 umask 077
@@ -60,7 +59,7 @@ keytool -genseckey -alias database-encryption -keyalg AES -keysize 256 \
   -storetype PKCS12 -keystore /secure/path/database-encryption.p12
 ```
 
-Set `[DatabaseEncryption] keyStore` to the keystore path and
+Set `[DatabaseEncryption] enabled=yes`, `keyStore` to the keystore path and
 `keyStorePassword` to its password. `keyAlias` defaults to
 `database-encryption`; the key and keystore use the same password. Protect
 the password in the Master configuration. Deploy the **same key** to the
@@ -70,14 +69,13 @@ from the database.
 When `[DatabaseEncryption] keyStore` is unset, the Master also accepts
 `[LocalPasswords] s3EncryptionKeyStore`, `s3EncryptionKeyStorePassword` and
 `s3EncryptionKeyAlias` (default `s3-signing`). The same key is required to read
-stored S3 ciphertext.
+stored S3 ciphertext, even when encryption of new secrets is disabled.
 
 The application only reads this keystore; it never creates, modifies or rotates
 it. The key is cached in memory after first use, so restart the Master after
 changing the keystore configuration. Replacing the key without re-encrypting the
 database values makes those values unreadable; losing the key
-requires resetting them. Key rotation is not automated. Installations without
-separate signed S3 secrets do not need a keystore. OpenBao is not required.
+requires resetting them. Key rotation is not automated. OpenBao is not required.
 
 Backups or logs may contain plaintext credentials. Protect them and review
 access and retention.

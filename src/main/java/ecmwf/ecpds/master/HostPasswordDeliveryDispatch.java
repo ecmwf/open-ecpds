@@ -15,7 +15,6 @@
 package ecmwf.ecpds.master;
 
 import java.io.IOException;
-import java.security.GeneralSecurityException;
 
 import ecmwf.common.database.DataBaseException;
 import ecmwf.common.database.DataTransfer;
@@ -43,13 +42,14 @@ final class HostPasswordDeliveryDispatch {
     }
 
     static DataTransfer putIfActive(final ECpdsBase database, final String selectedMover, final MoverInterface mover,
-            final Host[] sources, final DataTransfer transfer, final OpenBaoPasswordStore vault)
+            final Host[] sources, final DataTransfer transfer, final HostPasswordSecretStore vault)
             throws IOException, DataBaseException {
-        if (!Cnf.at("HostPasswordRotation", "deliveryEnabled", false)) {
+        if (!Cnf.at("HostPasswordRotation", "deliveryEnabled", true)) {
             return null;
         }
         final var host = Long.parseLong(transfer.getHostName());
-        if (Cnf.at("PasswordProbeHosts", Long.toString(host), "").isBlank()) {
+        final var dynamic = Cnf.at("HostPasswordRotation", "selfServiceApprovalEnabled", true);
+        if (!dynamic && Cnf.at("PasswordProbeHosts", Long.toString(host), "").isBlank()) {
             // Legacy admission still checks both markers before calling the Mover.
             return null;
         }
@@ -57,22 +57,27 @@ final class HostPasswordDeliveryDispatch {
         final var retirements = database.getHostPasswordRetirementStore();
         final var selected = transfer.getHost();
         final var snapshot = ProbeHost.of(transfer.getDestinationName(), selected);
-        final var endpoint = approvedEndpoint(host);
+        final var bound = dynamic ? database.getHostPasswordApprovalStore()
+                .activeForDelivery(transfer.getDestinationName(), host).orElse(null) : null;
+        if (dynamic && bound == null) {
+            return null;
+        }
+        final var approval = bound == null ? null : bound.approval();
+        final var endpoint = approval == null ? approvedEndpoint(host) : approval.endpoint();
         final var active = rotations.findActiveForDispatch(host, snapshot,
                 endpoint == null ? null : endpoint.fingerprint(), endpoint == null ? null : endpoint.host(),
                 endpoint == null ? 0 : endpoint.port(), endpoint == null ? null : endpoint.login());
         if (active.isEmpty()) {
             return null;
         }
-        if (vault == null || endpoint == null || !Cnf.at("CallBack", "requireMutualTls", false)
-                || RmiStubTransport.inspect(mover) != RmiStubTransport.Kind.MUTUAL_TLS_FACTORY) {
-            throw new IOException("Vault-backed password delivery is unavailable");
+        if (vault == null || endpoint == null || !RmiStubTransport.allowsPasswordRotation(mover)) {
+            throw new IOException("Rotated password delivery is unavailable");
         }
         if (!selected.getActive() || !HostOption.DISSEMINATION.equals(selected.getType())
-                || selected.getAutomaticLocation() || !endpoint.matches(snapshot.moduleClass(), snapshot.archive())
+                || !endpoint.matches(snapshot.moduleClass(), snapshot.archive())
                 || !endpoint.capability().supports(snapshot.methodValue(), snapshot.hostData(), endpoint.port())
                 || !endpoint.host().equals(selected.getHost()) || !endpoint.login().equals(selected.getLogin())) {
-            throw new IOException("Vault-backed password Host snapshot changed");
+            throw new IOException("Rotated password Host snapshot changed");
         }
         final var proxyHost = transfer.getProxyHost();
         final long proxy;
@@ -82,26 +87,22 @@ final class HostPasswordDeliveryDispatch {
             recipient = selectedMover;
         } else {
             if (!proxyHost.getActive() || !HostOption.PROXY.equals(proxyHost.getType())) {
-                throw new IOException("Vault-backed password requires an active Continental route");
+                throw new IOException("Rotated password requires an active Continental route");
             }
             proxy = Long.parseLong(proxyHost.getName());
             recipient = Cnf.at("PasswordDeliveryRelayMovers", proxyHost.getName(), "");
         }
         if (recipient == null || recipient.isBlank() || proxy < 0) {
-            throw new IOException("Vault-backed password requires an approved final Mover");
+            throw new IOException("Rotated password requires an approved final Mover");
         }
         if (proxy == 0) {
             TransferManagement.requireLegacySourcesAllowed(sources);
         }
         final var route = proxy == 0 ? Route.DIRECT_RMI : Route.CONTINENTAL_HTTPS;
-        final HostPasswordProbeDispatch.Keys keys;
-        final String keyFingerprint;
-        try {
-            keys = HostPasswordProbeDispatch.keys(recipient);
-            keyFingerprint = fingerprint(keys.recipient());
-        } catch (final GeneralSecurityException | IOException | RuntimeException _) {
-            throw new IOException("Vault-backed password delivery keys are unavailable");
-        }
+        final var receiptBytes = new byte[32];
+        new java.security.SecureRandom().nextBytes(receiptBytes);
+        final var receiptKey = java.util.HexFormat.of().formatHex(receiptBytes);
+        java.util.Arrays.fill(receiptBytes, (byte) 0);
         final var target = TransferManagement.preparePinnedPut(recipient, transfer);
         final var file = transfer.getDataFile();
         final var configuration = snapshot.fingerprint();
@@ -110,23 +111,23 @@ final class HostPasswordDeliveryDispatch {
             final var stat = new Delivery(transfer.getId(), file.getId(), file.getSize(), snapshot.destination(),
                     target, 0, 0, endpoint.fingerprint(), configuration, Operation.SIZE, active.orElseThrow());
             final var nonce = challenge(mover, proxy, host, stat);
-            final var sealed = seal(route, recipient, host, nonce, stat, password, keys);
+            final var sealed = seal(route, recipient, host, nonce, stat, password, receiptKey, approval);
             final long size = proxy == 0 ? mover.sizePinnedPassword(host, nonce, stat, sealed, transfer)
                     : mover.sizeContinentalPinnedPassword(proxy, host, nonce, stat, sealed, transfer);
             if (size > 0) {
-                throw new IOException("Vault-backed password will not overwrite a non-empty resume target");
+                throw new IOException("Rotated password will not overwrite a non-empty resume target");
             }
             if (size < -1) {
-                throw new IOException("Vault-backed password remote size is unknown");
+                throw new IOException("Rotated password remote size is unknown");
             }
         }
         final var put = new Delivery(transfer.getId(), file.getId(), file.getSize(), snapshot.destination(), target, 0,
                 0, endpoint.fingerprint(), configuration, Operation.PUT, active.orElseThrow());
         final var nonce = challenge(mover, proxy, host, put);
-        final var sealed = seal(route, recipient, host, nonce, put, password, keys);
+        final var sealed = seal(route, recipient, host, nonce, put, password, receiptKey, approval);
         retirements.reserveDelivery(
                 new HostPasswordRetirementStore.Attempt(nonce, host, active.orElseThrow(), transfer.getId(), recipient,
-                        keyFingerprint, route.name(), put.fingerprint()),
+                        receiptKey, route.name(), put.fingerprint()),
                 snapshot, endpoint.fingerprint(), endpoint.host(), endpoint.port(), endpoint.login());
         try {
             final var result = proxy == 0 ? mover.putPinnedPassword(host, nonce, put, sealed, sources, transfer)
@@ -150,24 +151,18 @@ final class HostPasswordDeliveryDispatch {
             final var retirements = database.getHostPasswordRetirementStore();
             final var id = MoverPasswordEnvelope.successfulDeliveryAttempt(receipt);
             final var attempt = retirements.findAttempt(id).orElseThrow(() -> new IOException("Unknown attempt"));
-            final var keys = HostPasswordProbeDispatch.keys(attempt.mover());
             final var success = MoverPasswordEnvelope
                     .verifySuccessfulDelivery(
-                            receipt, keys.recipient(), new Assignment(Purpose.PASSWORD_TRANSFER,
+                            receipt, attempt.key(), new Assignment(Purpose.PASSWORD_TRANSFER,
                                     Route.valueOf(attempt.route()), attempt.mover(), attempt.host(), attempt.id()),
                             attempt.reference(), attempt.context());
-            if (attempt.transfer() != transfer.getId() || !attempt.key().equals(fingerprint(keys.recipient()))) {
+            if (attempt.transfer() != transfer.getId()) {
                 throw new IOException("Delivery evidence binding changed");
             }
             retirements.recordDeliveryOutcome(attempt, receipt, success.successful());
-        } catch (final IOException | GeneralSecurityException | RuntimeException _) {
+        } catch (final IOException | RuntimeException _) {
             // Unverifiable callbacks never start retirement; ordinary delivery processing continues.
         }
-    }
-
-    private static String fingerprint(final java.security.interfaces.RSAPublicKey key) throws GeneralSecurityException {
-        return java.util.HexFormat.of()
-                .formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(key.getEncoded()));
     }
 
     private static java.util.UUID challenge(final MoverInterface mover, final long proxy, final long host,
@@ -175,17 +170,18 @@ final class HostPasswordDeliveryDispatch {
         final var nonce = proxy == 0 ? mover.beginPinnedPassword(host, delivery)
                 : mover.beginContinentalPinnedPassword(proxy, host, delivery);
         if (nonce == null) {
-            throw new IOException("Vault-backed password delivery challenge unavailable");
+            throw new IOException("Rotated password delivery challenge unavailable");
         }
         return nonce;
     }
 
     private static String seal(final Route route, final String recipient, final long host, final java.util.UUID nonce,
-            final Delivery delivery, final String password, final HostPasswordProbeDispatch.Keys keys)
-            throws IOException {
-        return MoverPasswordEnvelope.sealTransfer(
-                new Assignment(Purpose.PASSWORD_TRANSFER, route, recipient, host, nonce), delivery, password,
-                keys.recipient(), keys.signing());
+            final Delivery delivery, final String password, final String receiptKey,
+            final ecmwf.common.database.HostPasswordApprovalStore.Pinned approval) throws IOException {
+        final var assignment = new Assignment(Purpose.PASSWORD_TRANSFER, route, recipient, host, nonce);
+        return approval == null ? MoverPasswordEnvelope.sealTransfer(assignment, delivery, password, receiptKey)
+                : MoverPasswordEnvelope.sealTransfer(assignment, delivery, approval.endpoint(), approval.revision(),
+                        password, receiptKey);
     }
 
     private static Approved approvedEndpoint(final long host) {

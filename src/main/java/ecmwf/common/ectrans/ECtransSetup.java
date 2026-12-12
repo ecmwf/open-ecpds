@@ -2016,6 +2016,10 @@ public final class ECtransSetup implements Serializable {
         return java.util.Set.copyOf(dataContent.keySet());
     }
 
+    public void disableDebugLogging() {
+        debug = false;
+    }
+
     /**
      * Gets the script if the engine exists.
      *

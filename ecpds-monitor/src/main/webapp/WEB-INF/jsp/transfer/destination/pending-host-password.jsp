@@ -2,9 +2,30 @@
 <div class="modal fade" id="pendingHostPasswordModal" tabindex="-1" aria-labelledby="pendingHostPasswordTitle"
   data-destination="<c:out value="${destination.name}"/>" data-context="<c:out value="${pageContext.request.contextPath}"/>">
   <div class="modal-dialog"><div class="modal-content">
-    <div class="modal-header"><h5 class="modal-title" id="pendingHostPasswordTitle">Pending transfer credential</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-header"><h5 class="modal-title" id="pendingHostPasswordTitle">Rotate transfer credential</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
     <div class="modal-body">
       <p>Staging and testing a replacement does not change the credential used by transfers.</p>
+      <p data-approval-summary role="status" aria-live="polite"></p>
+      <p data-approval-host hidden>Current Host: <strong data-approval-address></strong>, port <strong data-approval-port></strong>,
+        account <strong data-approval-login></strong>.</p>
+      <section data-approval-section hidden aria-labelledby="endpointApprovalTitle">
+        <h6 id="endpointApprovalTitle">Approve Host endpoint for testing</h6>
+        <p>Currently approved fingerprint: <span class="text-break" data-approval-current></span></p>
+        <label class="form-label" for="approvalFingerprint">SSH host-key fingerprint (SHA-256)</label>
+        <input id="approvalFingerprint" class="form-control" data-approval-fingerprint maxlength="128" autocomplete="off">
+        <div class="form-text">Manually verify this fingerprint using an independent trusted source.
+          A fingerprint presented by a network connection is not automatically trusted.</div>
+        <label class="form-label mt-2" for="approvalDirectory">Existing probe directory</label>
+        <input id="approvalDirectory" class="form-control" data-approval-directory maxlength="1024" autocomplete="off">
+        <div class="form-text">Use an absolute, non-root path with letters, numbers, underscores, hyphens or dots, without dot or dot-dot segments. Testing creates and removes a probe file in this directory.</div>
+        <div class="form-check mt-2">
+          <input type="checkbox" class="form-check-input" id="approvalVerified" data-approval-verified>
+          <label class="form-check-label" for="approvalVerified">I independently verified this SSH fingerprint using a trusted source.</label>
+        </div>
+        <button type="button" class="btn btn-outline-primary mt-2" data-approval-submit>Approve endpoint</button>
+        <p data-approval-status role="status" aria-live="polite"></p>
+        <hr>
+      </section>
       <p data-rotation-status role="status" aria-live="polite"></p>
       <div data-rotation-input hidden>
         <label class="form-label" for="pendingTransferPassword" data-rotation-label>Replacement transfer credential</label>
@@ -23,10 +44,10 @@
       <button type="button" class="btn btn-primary" data-operation="PROBE" hidden>Test</button>
       <button type="button" class="btn btn-outline-danger" data-operation="DISCARD" hidden>Discard</button>
       <button type="button" class="btn btn-outline-secondary" data-operation="RECONCILE" hidden>Reconcile</button>
-      <button type="button" class="btn btn-outline-warning" data-operation="DRAIN" hidden>Prepare online cutover</button>
       <button type="button" class="btn btn-primary" data-operation="BEGIN_ACTIVATION" hidden>Activate</button>
       <button type="button" class="btn btn-danger" data-operation="ACTIVATE" hidden>Confirm activation</button>
     </div>
   </div></div>
 </div>
+<script src="<c:out value="${pageContext.request.contextPath}"/>/assets/js/host-password-approval.js"></script>
 <script src="<c:out value="${pageContext.request.contextPath}"/>/assets/js/pending-host-password.js"></script>

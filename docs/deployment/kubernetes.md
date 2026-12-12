@@ -58,7 +58,7 @@ For example, the development configuration uses `ecpds-mover`, not its
 StatefulSet ordinal or Pod IP. The native workloads bind Monitor and Mover
 listeners to their Pod IP and use stable per-Pod DNS for callback addresses.
 Check site-specific bind/advertise overrides, Master identity, registration
-records, TLS SANs and Mover delivery keys against those addresses. Replace
+records and TLS SANs against those addresses. Replace
 loopback `java.rmi.server.hostname` overrides in mounted Java argfiles.
 
 If importing fresh data or configuration from local directories, run
@@ -111,7 +111,7 @@ node but can use another node if resources or volume placement require it. It
 has no NodePort or ingress. Use a cluster network plugin that enforces
 NetworkPolicy: the policy permits application traffic to port 8200 only from
 Master pods in the same namespace. The Monitor and Movers do not need access.
-Master credential rotation is opt-in. Hosts that have not begun cutover can
+Hosts that have not begun cutover can
 continue using their configured credentials without OpenBao. Disabling OpenBao
 does not revert a fenced Host or a Host with an active vault credential.
 
@@ -179,7 +179,7 @@ retains a pending discard until OpenBao confirms that the password version
 was permanently destroyed. The scoped policy allows reading version metadata
 for this confirmation but not listing keys or deleting their metadata.
 Staging cannot change the credential used by a transfer. The self-service
-workflow is opt-in. The deployment does not configure the vault's
+workflow requires endpoint approval and user grants. The deployment does not configure the vault's
 Kubernetes auth backend or role automatically.
 
 When a Data Mover registers, the Master inspects the RMI callback stub and
@@ -208,7 +208,11 @@ not interoperate on that listener. This does not enable password rotation.
 For deployments that cannot match the internal addresses to certificate
 names, use the [trusted callback TLS configuration](../use-cases/data-portal.md#direct-upload-data-path)
 instead. It verifies certificate trust but does not check hostnames and does
-not enable credential rotation.
+not restrict a peer to a particular hostname. Credential rotation supports
+either mutual-TLS policy. In trusted mode, any appropriately trusted peer
+certificate can authenticate, so restrict the internal trust store to authorized
+services. The plaintext alternative and its risks are described
+under [credential rotation enablement](#credential-rotation-enablement).
 
 For credential rotation, Host credentials must not be assigned to a
 fixed Mover. The Master selects an eligible Mover for each transfer attempt.
@@ -218,53 +222,40 @@ alone does not authorize password retrieval: the Master must authorize the
 specific attempt and its current assignment. OpenBao access remains on the
 Master.
 
-Credential rotation requires a distinct RSA delivery key for each final Mover,
-independent of its TLS identity, and a separate Master signing key. The Master needs only the
-Mover public keys, and each Mover needs only its own delivery private key and
-the Master signing public key. An encrypted envelope is signed by the Master
-and bound to the Mover, Host, purpose, transport route and short-lived attempt.
-A retry assigned to another Mover needs a new envelope.
+Credential handoffs are bound to the Mover, Host, purpose, transport route and
+short-lived attempt. They rely on the configured transport for confidentiality
+and peer authentication; use mutual TLS when these protections are required.
 
-[Continental Movers](../architecture/continental-data-movers.md) are in scope.
-Their HTTPS control relay requires verified HTTPS and
+[Continental Movers](../architecture/continental-data-movers.md) can deliver
+rotated credentials. Their HTTPS control relay requires verified HTTPS and
 [control-channel signing](../administration/mover-control-channel-security.md).
-The relay forwards only ciphertext encrypted to the final Continental Mover;
-it cannot decrypt it and does not have OpenBao access. A retry on a direct
-Mover needs its own envelope for the RMI route.
+The relay handles the credential and must be trusted. It does not have OpenBao access.
 
-The probe endpoints are opt-in. Enable them only for explicitly approved
-Hosts after configuring the prerequisites below. A Mover loads
-its RSA delivery private key as PKCS#8 DER and the
-Master signing public key as X.509 SubjectPublicKeyInfo DER from absolute paths.
-Only explicitly listed Hosts can be probed. Each entry starts with the module
+Probe endpoints require explicitly approved Hosts and the prerequisites below.
+With static approvals, only
+explicitly listed Hosts can be probed. Each entry starts with the module
 implementation class, followed by its approved endpoint configuration.
 For example, a pinned-SSH password endpoint is configured as:
 
 ```ini
 [PasswordProbe]
 enabled=true
-masterSigningPublicKey=/run/ecpds/probe/master-signing.der
-deliveryPrivateKey=/run/ecpds/probe/mover-delivery.der
 
 [PasswordProbeHosts]
 42=ecmwf.common.ectrans.module.JSftpModule sftp.example.org 22 feed SHA256:<base64-fingerprint> /ecpds-probe
 ```
 
-Mount the private key read-only and make it readable only by the Mover process.
-On a direct Mover acting as a relay, `[PasswordProbe] relayEnabled=true`
-requires strict mutual TLS on RMI. In `[PasswordProbeRelayOrigins]`, map each
+For Continental delivery, on a direct Mover acting as a relay, `[PasswordProbe] relayEnabled=true`
+requires the configured rotation callback transport on RMI. In `[PasswordProbeRelayOrigins]`, map each
 approved Proxy Host ID to one HTTPS origin. The relay also requires
 `[MoverProxy] trustAllCerts=false` and control-channel signing.
 
 On the Master, `[PasswordProbe] dispatchEnabled=true` permits internal probe
-dispatch with `masterSigningPrivateKey` set to an absolute PKCS#8 DER path.
-`[PasswordProbeMoverKeys]` maps each final Mover's `[Login] root` to its
-approved RSA public key file (X.509 SubjectPublicKeyInfo DER). The probe
-requires matching `[PasswordProbeHosts]` entries on the Master and final
-Mover. Differences in the approved module, archive, address, port, account,
+dispatch. Static approvals require matching `[PasswordProbeHosts]` entries on
+the Master and the selected local Mover; delivery Movers need matching entries
+too. Differences in the approved module, archive, address, port, account,
 server identity or resource configuration cause rejection before the Mover
-connects. The probe response includes an authentication code bound to the exact encrypted
-request, so the relay cannot change the result. A verified pass records the
+connects. A successful probe records the
 tested endpoint fingerprint, live Host configuration fingerprint, and timestamp
 against the exact staged password reference. Before dispatch and again before
 recording a pass, the Master requires an active dissemination Host linked to
@@ -276,171 +267,158 @@ Monitor **Destination Operations** access for the exact destination and a
 separate, revocable per-user rotation grant for that destination. Both
 [reauthentication policies](../administration/openid-connect.md#credential-rotation-and-fresh-mfa)
 bind the challenge to the exact pending reference.
-The current Monitor and API do not provide management of the separate rotation
-grants. If the required grant is missing, activation remains unavailable; do not
-edit the database to bypass this requirement. A rotation grant does not add
-Operations access, and removing either permission blocks subsequent requests
-and promotion. The pending-password dialog cannot grant itself access.
+Manage separate grants in Monitor under **Access Control → Rotation Grants**
+or through the [Client REST API](../rest-api.md#host-password-rotation-grants).
+The Monitor administrator needs the dedicated `/do/user/rotationGrants/`
+resource, assigned through a Web Category. It is not assigned automatically.
+Grant administrators can grant their own account access. A rotation grant does
+not add Operations access. New grants require an eligible dedicated SFTP Host;
+shared Hosts cannot be rotated. A destination with both shared and eligible
+dedicated Hosts can be granted, but only the dedicated Hosts can be rotated.
+Self-service approval requires the SFTP module, an active, unrestricted,
+resolved SFTP method and an active dissemination Host without automatic
+location. The selected Mover loads the configured module and uses the Host's
+connection settings for the probe. Password rotation does not support dynamic
+SFTP allocation, overridden Host login or password, or private-key authentication.
+The probe writes only in the approved probe directory; it does not create or
+verify the delivery working directory.
+Bulk granting covers only currently visible and eligible destinations. Removing either permission blocks subsequent
+requests and promotion. The pending-password dialog cannot grant itself access.
 The database promotion transaction checks the current probe proof, Operations
 access and explicit grant under lock. It consumes the pending reference,
-records a password-free audit entry and retains the previous vault reference
+records a password-free audit entry and retains the previous secret reference
 until retirement. Monitor invokes it only through the gated, reauthenticated
 activation RPC.
-Switching a Host from configured credentials to OpenBao requires a persistent
-configured-credential fence, a confirmed drain, and no open
-admissions on the configured-credential path. The Master rejects operations
-that would use the configured credential for a fenced Host or one with an active
-vault reference. The fence does not cancel requests admitted before it was set
-or close existing Mover sessions. Use **Prepare online cutover** rather than
-setting fences manually.
-`trackSynchronousLegacyAdmissions=true` journals known
-Host size, list, delete, mkdir, rmdir, and move commands before dispatch and
-clears the admission only after a successful response. Errors can leave
-unresolved admissions. `drainEnabled=true` additionally journals scheduled
-uploads and streaming dispatch. A confirmed dispatch acknowledgement clears
-the Master admission; actual session closure must still be certified on the
-final Mover. Neither journal expiry nor transport failure certifies a drain.
-
-Configure session tracking on every participating final Mover:
-
-```ini
-[PasswordDelivery]
-enabled=true
-trackLegacySessions=true
-legacySessionHosts=42,43
-legacySessionStateDirectory=/var/lib/ecpds/legacy-password-sessions
-```
-
-Enable tracking from process startup for the explicit
-Host set. It requires the `[PasswordProbe]` identity keys and
-approved Hosts. Use an absolute, persistent, process-owned private directory.
-The directory must support shared file locks and belong to exactly one active
-Mover; a second process using it is refused. An empty directory cannot prove
-that sessions from a previous process have closed.
-Tracked sessions using configured credentials bypass connection pooling. Their
-admission is recorded durably before connecting and remains open until actual
-disconnection is confirmed, including asynchronous close. If a Mover restarts
-with outstanding admission evidence and no durable zero record, even before a
-cutover is enrolled, it refuses drain evidence for that Host. Unfenced
-transfers may continue, but closing new sessions does not clear uncertainty
-about the predecessor.
-Execution timeouts, failed close, and modules that cannot confirm
-disconnection retain uncertain admissions rather than reporting a false zero.
-Other Hosts retain their ordinary pooling behavior.
-
-A signed Master command can persist a per-Host fence that rejects subsequent
-connections using the configured credential on that Mover. The direct mutual-TLS
-RMI and signed, verified Continental HTTPS paths return Mover-signed receipts
-bound to the Host, route, cutover, one-use challenge, tracking incarnation, and
-session count. Retrying the same cutover requires a fresh challenge; a different
-cutover is rejected. There is deliberately no unfence API. Do not remove
-Hosts with tracking evidence from the configuration or delete or replace the
-lock, admission, fence, or drain-evidence files. Once the fenced process has
-confirmed that all tracked sessions closed, it durably records zero-session
-evidence. A subsequent process holding the directory lock can retain that Host's
-tracking incarnation and issue fresh signed evidence. Without the durable zero
-record, the new process cannot prove that its predecessor drained: outstanding
-admission evidence blocks challenges, and otherwise the incarnation changes.
-
-The opt-in Master coordinator persists route coverage, approved keys and
-tracking incarnations before sending fences. Configure `[PasswordDrainFleet]`
-entries as `relay-root proxy-host-id final-mover-root`; direct routes use
-proxy `0` and the same root twice. Coverage conservatively includes **every**
-registered Data Mover and every Proxy Host, including inactive records.
-Historical records can therefore block preparation: inventory them rather
-than assuming an unreachable route has zero sessions. Continental final
-roots must match `[PasswordDeliveryRelayMovers]`.
-
-The coordinator limits each request to 20 seconds, four concurrent Hosts,
-and one outstanding collection per Host. An interrupted or timed-out
-collection never promotes a credential; any persistent fences already
-written remain in force. Activation atomically rechecks the full fleet,
-current Host configuration, zero Master admissions and fresh, signed zero
-session receipts received within 30 seconds. The coordinator can reconcile
-outstanding Master dispatch acknowledgements only after every enrolled process
-is persistently fenced and confirms that no configured-credential sessions remain. It
-atomically retains an audit record of the exact admission IDs and signed receipts
-before removing those admissions.
-Timeout alone never reconciles them. Changed keys, changed tracking
-incarnations and unreachable routes fail closed; an unknown session or a
-predecessor lost before recording a confirmed drain still requires operator
-investigation.
-
-An interrupted first cutover with an uncertain session or a changed tracking
-incarnation has no supported force-clear operation. Restore any unavailable
-route and collect fresh evidence from the originally enrolled processes where
-possible. If predecessor evidence has been lost, keep the Host fenced and
-escalate for operator investigation; do not delete marker files or edit journal
-rows to force activation. The `RECONCILE` action described below does not
-override this protection.
+Activation requires the Host's unique eligible destination to be stopped and
+its scheduler shutdown to have completed. A STOP request alone is not enough.
+Scheduler shutdown and restart coordination is local to the Master; it assumes
+that this Master is the only active transfer scheduler for the database.
+The activation transaction rechecks STOP, the current proof, configuration and
+permissions, and blocks a local restart until it commits. The Master blocks new
+configured-credential dispatches after activation, but existing or pooled
+connections may continue using the old credential. Plan remote credential
+revocation accordingly.
 
 The database limits probes to three attempts
 per Host per rolling hour, even if a pending password is replaced.
 
 ### Credential rotation enablement
 
-Credential rotation is an opt-in feature. Complete these prerequisites:
+Credential rotation settings default to enabled. Complete these prerequisites:
 
-1. Use the supplied database installation schema, configure Master-only OpenBao access,
-   and establish vault backup, unseal and application-token replacement procedures.
-2. Require mutual TLS between Monitor, Master and direct Movers. For Continental
-   routes, additionally configure verified HTTPS and control-channel signing.
-3. Install distinct delivery keys for final Movers, the Master signing key, and
-   identical module/endpoint approvals on the Master and final Movers.
-4. Inventory every registered Mover and Proxy Host, configure complete
-   `[PasswordDrainFleet]` coverage and probe/relay routing, and enable persistent
-   session tracking from Mover startup for every enrolled Host.
+1. Use the supplied database installation schema. Select `openbao` or `database`
+   as the Master secret store. For OpenBao, configure Master-only vault access,
+   backup, unseal and application-token replacement procedures. Database storage
+   follows the ordinary Host password policy and stores the password in plaintext.
+2. Configure the rotation callback transport between Monitor, Master and direct
+   Movers. Mutual TLS is recommended; the plaintext alternative below is insecure.
+   For Continental routes, additionally configure verified HTTPS and control-channel signing.
+3. Configure identical static module/endpoint approvals on the Master and final
+   Movers, or enable self-service approvals.
+4. Configure relay routing where Continental Movers are used.
 5. Verify the exact Destination Operations permission and destination-specific
    rotation grant. Configure local reauthentication or fresh IdP MFA as required.
-6. Enable the Master settings shown below, the Monitor's `monitorEnabled`, and
-   `[PasswordProbe] enabled` / `[PasswordDelivery] enabled` on final Movers.
-   Keep the default disabled settings for deployments that do not use rotation.
+6. Confirm the Master, Monitor and Mover settings shown below and an approved
+   callback transport. Explicit settings can disable rotation.
+
+For a plaintext configuration, set the following on the Monitor, Master and
+every participating Mover:
+
+```ini
+[CallBack]
+requireMutualTls=no
+requireTrustedTls=no
+clientFactory=ecmwf.common.rmi.RMIClientSocketFactory
+serverFactory=ecmwf.common.rmi.RMIServerSocketFactory
+
+[HostPasswordRotation]
+allowPlaintextCallbacks=yes
+```
+
+`allowPlaintextCallbacks` defaults to `yes` for rotation and is independent of
+the Data Portal's direct upload setting. Set it to `no` to prohibit plaintext
+rotation callbacks. It does not override an enabled TLS policy or allow an unknown
+callback factory. **Plaintext RMI does not authenticate peers or protect traffic.**
+Passwords, activation credentials, session tokens and other control data can be
+observed or modified, and an attacker with network access can impersonate a
+service. Use it only when these risks are explicitly accepted and the network is
+appropriately isolated. Credentials are also exposed on plaintext Master-to-Mover
+callbacks. Continental relays require verified HTTPS and control-channel signing,
+but can read the credentials. The Monitor web page itself still requires HTTPS.
 
 ```ini
 [HostPasswordRotation]
+secretStore=database
 monitorEnabled=true
-trackSynchronousLegacyAdmissions=true
 deliveryEnabled=true
-drainEnabled=true
 activationEnabled=true
 retirementEnabled=true
 reauthentication=LOCAL_PASSWORD
 ```
 
+The default database storage does not require OpenBao or a database-encryption
+key. To use the vault instead, set `secretStore=openbao` and configure `[OpenBao]`.
+The active credential remains in the rotation store, not the configured Host
+password field. Database backups and transaction logs may retain plaintext
+passwords after retirement; protect them and their access. Deleting a database
+value is not secure erasure.
+
+The selected backend must remain available for all pending, active and previous
+credentials. Changing it does not migrate secrets; a reference unavailable in
+the selected backend fails closed. Do not change backend for enrolled Hosts
+without a separately planned migration and reconciliation.
+
 Changing configuration or module approvals invalidates existing probe evidence.
-Use **Stage**, **Test**, **Prepare online cutover** and **Activate** for an enrolled Host.
+Use **Stage** and **Test**, stop the destination and wait for shutdown to
+complete, then **Activate** for an enrolled Host.
 Verify the scheduled transfer reaches its intended endpoint and that its final
 Mover reports confirmed closure; only that delivery evidence starts the grace
-period. Exercise the configured direct and Continental routes before enrolling
+period. Exercise the configured delivery routes before enrolling
 additional Hosts. Enabling the vault alone does not enable these actions.
 
 `[HostPasswordRotation] monitorEnabled=true` enables
 the HTTPS pending-password API at
 `/do/transfer/destination/passwordRotation/<destination>/<Host-ID>`. This
-requires strict mutual-TLS Monitor-to-Master RMI, OpenBao on the Master, and a
+requires the configured Monitor-to-Master callback transport, the selected secret store on the Master, and a
 new Monitor login after enabling the API. Each request requires both the
 exact Destination Operations ACL and an active rotation grant. Set the same
-flag in the Monitor process to show **Pending password** beside active
+flag in the Monitor process to show **Rotate credential** beside active
 dissemination Hosts in the HTTPS Destination view. The dialog supports staging,
-testing, discard, reconciliation, online cutover preparation and guarded
-activation. Activation additionally requires `drainEnabled`,
-`deliveryEnabled`, `activationEnabled`, and `retirementEnabled` on the Master;
-all default to false. The Master
-selects the probe route from `[PasswordProbeDispatchMovers]` (Host ID to
-connected Mover root) and optionally `[PasswordProbeDispatchProxyHosts]`
-(Host ID to Continental Proxy Host ID). For Continental probes, use the
-relay root in the first mapping and configure the final Mover separately
-in `[PasswordDeliveryRelayMovers]`.
+testing, discard, reconciliation and guarded
+activation. Activation additionally requires `deliveryEnabled`,
+`activationEnabled` and `retirementEnabled` on the Master;
+all default to true. The Master
+automatically selects a direct probe Mover using the Host's transfer group and
+the dissemination Mover selection rules. Since a probe has no DataFile, it
+cannot apply file-specific placement or retry preferences, and the Mover used
+for a later transfer can differ. The selected Mover needs network access to the approved endpoint.
+Endpoint approval and transport checks remain mandatory.
+
+Tests run only on a directly connected local Mover; they do not use Continental
+routes or require relay configuration.
+
+Self-service approval mutation defaults to enabled. The Master requires
+`[HostPasswordRotation] selfServiceApprovalEnabled=true`, a fresh authenticated
+Monitor session and a current destination rotation grant. The final Mover's
+`[PasswordProbe] dynamicApprovals=true` (enabled by default)
+accepts independently verified approvals over the configured transport; it
+does not replace the rotation transport policy. Existing static endpoint
+approvals remain supported. An approval does not revoke already issued in-flight
+requests.
+
+The Host editor rejects password changes while a rotation is pending or active,
+and when its rotation state cannot be checked. Other Host configuration changes
+can invalidate the bound configuration and block rotated delivery.
 
 An authenticated `GET` returns the pending reference and state, along
 with an `X-ECPDS-Rotation-CSRF` response header. For `POST`, send that
 header and `Content-Type: application/json`. Use `operation: "STAGE"`
 with a `password` field and optional integral `retirementGraceHours`
 (1–720, default 24), or `operation: "PROBE"`, `"DISCARD"`,
-`"RECONCILE"`, or `"DRAIN"` with the current `reference`. Keep passwords out of URLs,
+or `"RECONCILE"` with the current `reference`. Keep passwords out of URLs,
 command lines and request-body logs. Reconcile only confirms an existing
-staged vault version or retries destruction already in progress. A missing
-or unconfirmed vault version leaves the journal intact for operator
+staged secret or retries destruction already in progress. A missing
+or unconfirmed secret leaves the journal intact for operator
 investigation.
 
 `BEGIN_ACTIVATION` creates a one-use challenge bound to the current Monitor
@@ -456,12 +434,12 @@ without an IdP or MFA requirement.
 
 The internal scheduled-delivery path is gated by
 `[HostPasswordRotation] deliveryEnabled` on the Master and
-`[PasswordDelivery] enabled` on the final Mover. Both default to false.
+`[PasswordDelivery] enabled` on the final Mover. Both default to true.
 The Master maps an assigned Continental Proxy Host ID to the final Mover
 root in `[PasswordDeliveryRelayMovers]`; the relay still uses
 `[PasswordProbeRelayOrigins]` for the verified HTTPS origin. The final
 Mover uses a fresh, module-owned encrypted connection for each size check and upload.
-Every upload is durably bound to its final Mover, key, credential reference and
+Every upload is durably bound to its final Mover, credential reference and
 complete delivery context before dispatch. An unconfirmed upload stops;
 the journal also blocks subsequent attempts for that transfer, including
 reassignment after a Master restart, until a verified final-Mover terminal
@@ -470,19 +448,21 @@ insufficient. A confirmed, closed failure permits a new attempt but does not
 start retirement. Timeouts and uncertain disconnection produce no terminal
 receipt. Non-empty resume targets are rejected instead of overwritten.
 
-The staging user chooses the previous vault version's destruction grace in
+The staging user chooses the previous credential's destruction grace in
 whole hours, from 1 to 720, default 24. The grace starts at the Master's first
 verified successful-delivery receipt, after confirmed transfer-session closure,
 not at staging, probing, activation or dispatch. A retrying worker durably
-records destruction intent, asks OpenBao to permanently destroy the previous
-immutable version, and clears its pointer only after confirmed destruction.
+records destruction intent, destroys the previous secret in the selected backend,
+and clears its pointer only after confirmed destruction. Database storage clears
+the ciphertext and retains a destruction marker; older database backups and logs
+may still contain ciphertext.
 Unavailable or unverifiable evidence never starts grace; ambiguous
 destruction retains both the previous pointer and intent for recovery.
-A further rotation is blocked until the preceding vault credential has been
-retired. The first cutover from a configured credential has no vault version to
+A further rotation is blocked until the preceding credential has been
+retired. The first cutover from a configured credential has no stored version to
 retire; activation does not overwrite the Host password field.
 
-Credential rotation is an opt-in `TransferModule.passwordRotation()` capability.
+Credential rotation uses the `TransferModule.passwordRotation()` capability.
 The module defines its approved endpoint, credential format, probe, isolated
 connection and confirmed-close behavior. Modules without the complete
 capability are not eligible. Supported encrypted adapters include SFTP, FTPS,

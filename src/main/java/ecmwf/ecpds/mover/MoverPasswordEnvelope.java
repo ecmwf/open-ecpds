@@ -19,8 +19,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
-import java.security.interfaces.RSAPrivateKey;
-import java.security.interfaces.RSAPublicKey;
 import java.text.ParseException;
 import java.time.Instant;
 import java.util.Arrays;
@@ -32,29 +30,16 @@ import java.util.function.BooleanSupplier;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
-import com.nimbusds.jose.EncryptionMethod;
-import com.nimbusds.jose.JOSEException;
-import com.nimbusds.jose.JOSEObjectType;
-import com.nimbusds.jose.JWEAlgorithm;
-import com.nimbusds.jose.JWEHeader;
-import com.nimbusds.jose.JWSAlgorithm;
-import com.nimbusds.jose.JWSHeader;
-import com.nimbusds.jose.JWSObject;
-import com.nimbusds.jose.Payload;
-import com.nimbusds.jose.crypto.RSADecrypter;
-import com.nimbusds.jose.crypto.RSAEncrypter;
-import com.nimbusds.jose.crypto.RSASSASigner;
-import com.nimbusds.jose.crypto.RSASSAVerifier;
-import com.nimbusds.jwt.EncryptedJWT;
 import com.nimbusds.jwt.JWTClaimsSet;
 
 import ecmwf.common.ectrans.CredentialProbe.Endpoint;
 import ecmwf.common.ectrans.CredentialProbe.Result;
+import ecmwf.common.ectrans.PasswordRotation.Approved;
+import ecmwf.common.ectrans.module.JSftpModule;
+import ecmwf.common.ectrans.module.JSftpModule.PasswordProbeEndpoint;
 
-/** Application-level recipient binding for credential delivery over mutual TLS RMI or the HTTPS control relay. */
+/** Bounded credential handoff over the configured RMI or HTTPS control transport. */
 public final class MoverPasswordEnvelope {
-    private static final JOSEObjectType TYPE = new JOSEObjectType("ecpds-mover-password+jose");
-    private static final JOSEObjectType SUCCESS = new JOSEObjectType("ecpds-password-delivery-terminal+jwt");
     static final int VALID_SECONDS = 60;
     private static final int MAX_PASSWORD = 4096;
     public static final int MAX_ENVELOPE = 64 * 1024;
@@ -191,9 +176,10 @@ public final class MoverPasswordEnvelope {
     }
 
     static String signSuccessfulDelivery(final Assignment assignment, final Delivery delivery, final boolean successful,
-            final RSAPrivateKey moverKey) throws IOException {
+            final String receiptKey) throws IOException {
         if (assignment.purpose() != Purpose.PASSWORD_TRANSFER || delivery.operation() != Operation.PUT
-                || delivery.credentialReference() == null || moverKey.getModulus().bitLength() < 2048) {
+                || delivery.credentialReference() == null || receiptKey == null
+                || !receiptKey.matches("[0-9a-f]{64}")) {
             throw rejected();
         }
         try {
@@ -204,11 +190,10 @@ public final class MoverPasswordEnvelope {
                     .claim("route", assignment.route().name()).claim("context", delivery.fingerprint())
                     .claim("outcome", successful ? "SUCCEEDED" : "FAILED").issueTime(Date.from(now))
                     .expirationTime(Date.from(now.plusSeconds(7 * 86400))).build();
-            final var signed = new JWSObject(new JWSHeader.Builder(JWSAlgorithm.PS256).type(SUCCESS).build(),
-                    new Payload(claims.toJSONObject()));
-            signed.sign(new RSASSASigner(moverKey));
-            return signed.serialize();
-        } catch (final JOSEException | RuntimeException _) {
+            final var payload = encode(claims);
+            return payload + "." + Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(mac(java.util.HexFormat.of().parseHex(receiptKey), payload));
+        } catch (final RuntimeException _) {
             throw rejected();
         }
     }
@@ -218,26 +203,27 @@ public final class MoverPasswordEnvelope {
             if (receipt == null || receipt.length() > 8192) {
                 throw rejected();
             }
-            return UUID.fromString(JWTClaimsSet.parse(JWSObject.parse(receipt).getPayload().toJSONObject()).getJWTID());
+            final var parts = receipt.split("\\.", -1);
+            if (parts.length != 2) {
+                throw rejected();
+            }
+            return UUID.fromString(decode(parts[0]).getJWTID());
         } catch (final ParseException | RuntimeException _) {
             throw rejected();
         }
     }
 
-    public static SuccessfulDelivery verifySuccessfulDelivery(final String receipt, final RSAPublicKey moverKey,
+    public static SuccessfulDelivery verifySuccessfulDelivery(final String receipt, final String receiptKey,
             final Assignment expected, final UUID reference, final String context) throws IOException {
         try {
             final var attempt = successfulDeliveryAttempt(receipt);
-            final var signed = JWSObject.parse(receipt);
-            if (moverKey == null || moverKey.getModulus().bitLength() < 2048
-                    || !JWSAlgorithm.PS256.equals(signed.getHeader().getAlgorithm())
-                    || !SUCCESS.equals(signed.getHeader().getType())
-                    || signed.getHeader().getCriticalParams() != null
-                            && !signed.getHeader().getCriticalParams().isEmpty()
-                    || !signed.verify(new RSASSAVerifier(moverKey))) {
+            final var parts = receipt.split("\\.", -1);
+            if (receiptKey == null || !receiptKey.matches("[0-9a-f]{64}")
+                    || !MessageDigest.isEqual(mac(java.util.HexFormat.of().parseHex(receiptKey), parts[0]),
+                            Base64.getUrlDecoder().decode(parts[1]))) {
                 throw rejected();
             }
-            final var claims = JWTClaimsSet.parse(signed.getPayload().toJSONObject());
+            final var claims = decode(parts[0]);
             final var now = Instant.now();
             if (claims.getIssueTime() == null || claims.getExpirationTime() == null
                     || claims.getIssueTime().toInstant().isAfter(now)
@@ -259,28 +245,38 @@ public final class MoverPasswordEnvelope {
                 throw rejected();
             }
             return verified;
-        } catch (final JOSEException | ParseException | RuntimeException _) {
+        } catch (final ParseException | RuntimeException _) {
             throw rejected();
         }
     }
 
     public static String sealTransfer(final Assignment assignment, final Delivery delivery, final String password,
-            final RSAPublicKey moverKey, final RSAPrivateKey masterKey) throws IOException {
+            final String receiptKey) throws IOException {
         if (assignment.purpose() != Purpose.PASSWORD_TRANSFER || delivery == null) {
             throw rejected();
         }
-        return seal(assignment, password, moverKey, masterKey, null, delivery.endpointFingerprint(), delivery);
+        return seal(assignment, password, null, delivery.endpointFingerprint(), delivery, null, null, receiptKey);
     }
 
-    public static SealedProbe sealProbe(final Assignment assignment, final Endpoint endpoint, final String password,
-            final RSAPublicKey moverKey, final RSAPrivateKey masterKey) throws IOException {
+    public static String sealTransfer(final Assignment assignment, final Delivery delivery, final Approved endpoint,
+            final UUID approvalRevision, final String password, final String receiptKey) throws IOException {
+        if (assignment.purpose() != Purpose.PASSWORD_TRANSFER || delivery == null || endpoint == null
+                || !endpoint.fingerprint().equals(delivery.endpointFingerprint())) {
+            throw rejected();
+        }
+        return seal(assignment, password, null, delivery.endpointFingerprint(), delivery, endpoint, approvalRevision,
+                receiptKey);
+    }
+
+    public static SealedProbe sealProbe(final Assignment assignment, final Endpoint endpoint, final String password)
+            throws IOException {
         if (assignment.purpose() != Purpose.PASSWORD_PROBE) {
             throw rejected();
         }
         final var key = new byte[RECEIPT_KEY_BYTES];
         RANDOM.nextBytes(key);
         try {
-            return new SealedProbe(seal(assignment, password, moverKey, masterKey, key, endpoint.fingerprint(), null),
+            return new SealedProbe(seal(assignment, password, key, endpoint.fingerprint(), null, null, null, null),
                     key);
         } catch (final IOException e) {
             Arrays.fill(key, (byte) 0);
@@ -288,11 +284,38 @@ public final class MoverPasswordEnvelope {
         }
     }
 
-    private static String seal(final Assignment assignment, final String password, final RSAPublicKey moverKey,
-            final RSAPrivateKey masterKey, final byte[] receiptKey, final String endpointFingerprint,
-            final Delivery delivery) throws IOException {
+    public static SealedProbe sealProbe(final Assignment assignment, final Approved endpoint,
+            final UUID approvalRevision, final String password) throws IOException {
+        if (assignment.purpose() != Purpose.PASSWORD_PROBE || endpoint == null) {
+            throw rejected();
+        }
+        final var key = new byte[RECEIPT_KEY_BYTES];
+        RANDOM.nextBytes(key);
+        try {
+            return new SealedProbe(
+                    seal(assignment, password, key, endpoint.fingerprint(), null, endpoint, approvalRevision, null),
+                    key);
+        } catch (final IOException e) {
+            Arrays.fill(key, (byte) 0);
+            throw e;
+        }
+    }
+
+    private static String seal(final Assignment assignment, final String password, final byte[] receiptKey,
+            final String endpointFingerprint, final Delivery delivery, final Approved endpoint,
+            final UUID approvalRevision, final String deliveryReceiptKey) throws IOException {
         if (!validPassword(password)) {
             throw rejected();
+        }
+        final PasswordProbeEndpoint dynamic;
+        if (endpoint != null) {
+            if (approvalRevision == null || !JSftpModule.class.getName().equals(endpoint.moduleClass())
+                    || !(endpoint.endpoint() instanceof PasswordProbeEndpoint)) {
+                throw rejected();
+            }
+            dynamic = (PasswordProbeEndpoint) endpoint.endpoint();
+        } else {
+            dynamic = null;
         }
         try {
             final var now = Instant.now();
@@ -301,10 +324,20 @@ public final class MoverPasswordEnvelope {
                     .expirationTime(Date.from(now.plusSeconds(VALID_SECONDS))).claim("host", assignment.host())
                     .claim("purpose", assignment.purpose().name()).claim("route", assignment.route().name())
                     .claim("password", password).claim("endpoint", endpointFingerprint);
+            if (dynamic != null) {
+                claims.claim("approval_revision", approvalRevision.toString()).claim("approval_host", dynamic.host())
+                        .claim("approval_port", dynamic.port()).claim("approval_login", dynamic.login())
+                        .claim("approval_pin", dynamic.pin()).claim("approval_directory", dynamic.directory())
+                        .claim("approval_archive", endpoint.archive())
+                        .claim("approval_options", endpoint.hostData() == null ? "" : endpoint.hostData());
+            }
             if (receiptKey != null) {
                 claims.claim("receipt_key", Base64.getUrlEncoder().withoutPadding().encodeToString(receiptKey));
             }
             if (delivery != null) {
+                if (deliveryReceiptKey == null || !deliveryReceiptKey.matches("[0-9a-f]{64}")) {
+                    throw rejected();
+                }
                 claims.claim("transfer_id", delivery.transferId()).claim("file_id", delivery.fileId())
                         .claim("file_size", delivery.fileSize()).claim("destination", delivery.destination())
                         .claim("target", delivery.target()).claim("local_offset", delivery.localOffset())
@@ -313,21 +346,15 @@ public final class MoverPasswordEnvelope {
                         .claim("credential_reference",
                                 delivery.credentialReference() == null ? null
                                         : delivery.credentialReference().toString())
-                        .claim("operation", delivery.operation().name());
+                        .claim("operation", delivery.operation().name())
+                        .claim("delivery_receipt_key", deliveryReceiptKey);
             }
-            final var encrypted = new EncryptedJWT(
-                    new JWEHeader.Builder(JWEAlgorithm.RSA_OAEP_256, EncryptionMethod.A256GCM).type(TYPE).build(),
-                    claims.build());
-            encrypted.encrypt(new RSAEncrypter(moverKey));
-            final var signed = new JWSObject(new JWSHeader.Builder(JWSAlgorithm.PS256).type(TYPE).build(),
-                    new Payload(encrypted.serialize()));
-            signed.sign(new RSASSASigner(masterKey));
-            final var compact = signed.serialize();
+            final var compact = encode(claims.build());
             if (compact.length() > MAX_ENVELOPE) {
                 throw rejected();
             }
             return compact;
-        } catch (final JOSEException | RuntimeException _) {
+        } catch (final RuntimeException _) {
             throw rejected();
         }
     }
@@ -338,12 +365,11 @@ public final class MoverPasswordEnvelope {
      * the password is released; assignments outstanding when the Mover restarts must not be re-created.
      */
     static String openTransfer(final String compact, final Assignment expected, final Delivery delivery,
-            final RSAPrivateKey moverKey, final RSAPublicKey masterKey, final BooleanSupplier consumeAssignment)
-            throws IOException {
+            final BooleanSupplier consumeAssignment) throws IOException {
         if (expected.purpose() != Purpose.PASSWORD_TRANSFER || delivery == null) {
             throw rejected();
         }
-        final var claims = open(compact, expected, moverKey, masterKey);
+        final var claims = open(compact, expected);
         try {
             if (!delivery.matches(claims) || !consumeAssignment.getAsBoolean()) {
                 throw rejected();
@@ -354,13 +380,68 @@ public final class MoverPasswordEnvelope {
         return (String) claims.getClaim("password");
     }
 
+    record OpenedTransfer(Approved endpoint, String password, String receiptKey) {
+        @Override
+        public String toString() {
+            return "OpenedTransfer";
+        }
+    }
+
+    static OpenedTransfer openTransfer(final String compact, final Assignment expected, final Delivery delivery,
+            final Approved configured, final boolean dynamicAllowed, final BooleanSupplier consumeAssignment)
+            throws IOException {
+        if (expected.purpose() != Purpose.PASSWORD_TRANSFER || delivery == null) {
+            throw rejected();
+        }
+        final var claims = open(compact, expected);
+        final var endpoint = approvedEndpoint(claims, configured, dynamicAllowed);
+        try {
+            if (!delivery.matches(claims) || !endpoint.fingerprint().equals(delivery.endpointFingerprint())
+                    || !consumeAssignment.getAsBoolean()) {
+                throw rejected();
+            }
+            final var receiptKey = claims.getStringClaim("delivery_receipt_key");
+            if (receiptKey == null || !receiptKey.matches("[0-9a-f]{64}")) {
+                throw rejected();
+            }
+            return new OpenedTransfer(endpoint, claims.getStringClaim("password"), receiptKey);
+        } catch (final ParseException _) {
+            throw rejected();
+        }
+    }
+
     static ProbeReceipt runProbe(final String compact, final Assignment expected, final Endpoint endpoint,
-            final RSAPrivateKey moverKey, final RSAPublicKey masterKey, final BooleanSupplier consumeAssignment,
-            final ProbeAction action) throws IOException {
+            final BooleanSupplier consumeAssignment, final ProbeAction action) throws IOException {
         if (expected.purpose() != Purpose.PASSWORD_PROBE) {
             throw rejected();
         }
-        final var claims = open(compact, expected, moverKey, masterKey);
+        final var claims = open(compact, expected);
+        return runProbe(claims, endpoint, consumeAssignment, action);
+    }
+
+    @FunctionalInterface
+    interface ApprovedProbeAction {
+        Result run(Approved endpoint, String password) throws IOException;
+    }
+
+    static ProbeReceipt runProbe(final String compact, final Assignment expected, final Approved configured,
+            final boolean dynamicAllowed, final BooleanSupplier consumeAssignment) throws IOException {
+        return runProbe(compact, expected, configured, dynamicAllowed, consumeAssignment, Approved::probe);
+    }
+
+    static ProbeReceipt runProbe(final String compact, final Assignment expected, final Approved configured,
+            final boolean dynamicAllowed, final BooleanSupplier consumeAssignment, final ApprovedProbeAction action)
+            throws IOException {
+        if (expected.purpose() != Purpose.PASSWORD_PROBE) {
+            throw rejected();
+        }
+        final var claims = open(compact, expected);
+        final var endpoint = approvedEndpoint(claims, configured, dynamicAllowed);
+        return runProbe(claims, endpoint, consumeAssignment, password -> action.run(endpoint, password));
+    }
+
+    private static ProbeReceipt runProbe(final JWTClaimsSet claims, final Endpoint endpoint,
+            final BooleanSupplier consumeAssignment, final ProbeAction action) throws IOException {
         if (!endpoint.fingerprint().equals(claims.getClaim("endpoint"))) {
             throw rejected();
         }
@@ -385,6 +466,42 @@ public final class MoverPasswordEnvelope {
         }
     }
 
+    private static Approved approvedEndpoint(final JWTClaimsSet claims, final Approved configured,
+            final boolean dynamicAllowed) throws IOException {
+        if (claims.getClaim("approval_revision") == null) {
+            if (configured == null || claims.getClaim("approval_host") != null
+                    || claims.getClaim("approval_port") != null || claims.getClaim("approval_login") != null
+                    || claims.getClaim("approval_pin") != null || claims.getClaim("approval_directory") != null
+                    || claims.getClaim("approval_archive") != null || claims.getClaim("approval_options") != null) {
+                throw rejected();
+            }
+            return configured;
+        }
+        try {
+            if (!dynamicAllowed) {
+                throw rejected();
+            }
+            UUID.fromString(claims.getStringClaim("approval_revision"));
+            final var endpoint = new PasswordProbeEndpoint(claims.getStringClaim("approval_host"),
+                    claims.getIntegerClaim("approval_port"), claims.getStringClaim("approval_login"),
+                    claims.getStringClaim("approval_pin"), claims.getStringClaim("approval_directory"));
+            final var archive = claims.getStringClaim("approval_archive") == null ? ""
+                    : claims.getStringClaim("approval_archive");
+            final var options = claims.getStringClaim("approval_options") == null ? ""
+                    : claims.getStringClaim("approval_options");
+            final var definition = new ecmwf.common.database.ECtransModule("password-rotation");
+            definition.setClasse(JSftpModule.class.getName());
+            definition.setArchive(archive);
+            final var module = ecmwf.common.ectrans.RemoteProvider.createTransferModule(definition);
+            final var capability = module.passwordRotation().orElseThrow();
+            final var parsed = capability.parseEndpoint(endpoint.host() + " " + endpoint.port() + " " + endpoint.login()
+                    + " " + endpoint.pin() + " " + endpoint.directory());
+            return new Approved(JSftpModule.class.getName(), archive, capability, parsed, options);
+        } catch (final Exception _) {
+            throw rejected();
+        }
+    }
+
     private static byte[] proof(final byte[] key, final Result result) throws IOException {
         if (result == null) {
             throw rejected();
@@ -399,27 +516,12 @@ public final class MoverPasswordEnvelope {
         }
     }
 
-    private static JWTClaimsSet open(final String compact, final Assignment expected, final RSAPrivateKey moverKey,
-            final RSAPublicKey masterKey) throws IOException {
+    private static JWTClaimsSet open(final String compact, final Assignment expected) throws IOException {
         if (compact == null || compact.length() > MAX_ENVELOPE) {
             throw rejected();
         }
         try {
-            final var signed = JWSObject.parse(compact);
-            if (!TYPE.equals(signed.getHeader().getType())
-                    || !JWSAlgorithm.PS256.equals(signed.getHeader().getAlgorithm())
-                    || !signed.verify(new RSASSAVerifier(masterKey))) {
-                throw rejected();
-            }
-            final var encrypted = EncryptedJWT.parse(signed.getPayload().toString());
-            final var header = encrypted.getHeader();
-            if (!TYPE.equals(header.getType()) || !JWEAlgorithm.RSA_OAEP_256.equals(header.getAlgorithm())
-                    || !EncryptionMethod.A256GCM.equals(header.getEncryptionMethod())
-                    || header.getCompressionAlgorithm() != null) {
-                throw rejected();
-            }
-            encrypted.decrypt(new RSADecrypter(moverKey));
-            final var claims = encrypted.getJWTClaimsSet();
+            final var claims = decode(compact);
             final var now = Instant.now();
             final var issued = claims.getIssueTime().toInstant();
             final var expires = claims.getExpirationTime().toInstant();
@@ -433,8 +535,29 @@ public final class MoverPasswordEnvelope {
                 throw rejected();
             }
             return claims;
-        } catch (final JOSEException | ParseException | RuntimeException _) {
+        } catch (final ParseException | RuntimeException _) {
             throw rejected();
+        }
+    }
+
+    private static String encode(final JWTClaimsSet claims) {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(com.nimbusds.jose.util.JSONObjectUtils
+                .toJSONString(claims.toJSONObject()).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static JWTClaimsSet decode(final String value) throws ParseException {
+        return JWTClaimsSet.parse(new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8));
+    }
+
+    private static byte[] mac(final byte[] key, final String value) throws IOException {
+        try {
+            final var mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(key, "HmacSHA256"));
+            return mac.doFinal(value.getBytes(StandardCharsets.US_ASCII));
+        } catch (final GeneralSecurityException _) {
+            throw rejected();
+        } finally {
+            Arrays.fill(key, (byte) 0);
         }
     }
 

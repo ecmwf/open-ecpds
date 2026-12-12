@@ -478,9 +478,8 @@ final class ManagementProxy implements ManagementInterface {
     public HostPasswordRotationStatus pendingHostPassword(final ECpdsSession session, final String destination,
             final long host, final HostPasswordRotationStatus.Operation operation, final java.util.UUID reference,
             final String password, final long retirementGraceSeconds) throws MasterException, RemoteException {
-        if (ecmwf.common.rmi.RmiStubTransport
-                .inspect(managementInterface) != ecmwf.common.rmi.RmiStubTransport.Kind.MUTUAL_TLS_FACTORY) {
-            throw new MasterException("Pending password operations require strict mutual TLS");
+        if (!ecmwf.common.rmi.RmiStubTransport.allowsPasswordRotation(managementInterface)) {
+            throw new MasterException("Pending password operations require a configured rotation callback transport");
         }
         return managementInterface.pendingHostPassword(session, destination, host, operation, reference, password,
                 retirementGraceSeconds);
@@ -489,11 +488,46 @@ final class ManagementProxy implements ManagementInterface {
     @Override
     public HostPasswordActivation activateHostPassword(final ECpdsSession session, final String destination,
             final long host, final HostPasswordActivation.Request request) throws MasterException, RemoteException {
-        if (ecmwf.common.rmi.RmiStubTransport
-                .inspect(managementInterface) != ecmwf.common.rmi.RmiStubTransport.Kind.MUTUAL_TLS_FACTORY) {
-            throw new MasterException("Password activation requires strict mutual TLS");
+        if (!ecmwf.common.rmi.RmiStubTransport.allowsPasswordRotation(managementInterface)) {
+            throw new MasterException("Password activation requires a configured rotation callback transport");
         }
         return managementInterface.activateHostPassword(session, destination, host, request);
+    }
+
+    @Override
+    public ecmwf.common.database.HostPasswordApprovalStore.View getHostPasswordApproval(final ECpdsSession session,
+            final String destination, final long host) throws MasterException, RemoteException {
+        if (!ecmwf.common.rmi.RmiStubTransport.allowsPasswordRotation(managementInterface)) {
+            throw new MasterException("Host approval requires a configured rotation callback transport");
+        }
+        return managementInterface.getHostPasswordApproval(session, destination, host);
+    }
+
+    @Override
+    public ecmwf.common.database.HostPasswordApprovalStore.View approveHostPasswordEndpoint(final ECpdsSession session,
+            final String destination, final long host, final String expectedSnapshot, final String fingerprint,
+            final String directory) throws MasterException, RemoteException {
+        if (!ecmwf.common.rmi.RmiStubTransport.allowsPasswordRotation(managementInterface)) {
+            throw new MasterException("Host approval requires a configured rotation callback transport");
+        }
+        return managementInterface.approveHostPasswordEndpoint(session, destination, host, expectedSnapshot,
+                fingerprint, directory);
+    }
+
+    @Override
+    public String[] getOwnHostPasswordGrants(final ECpdsSession session) throws MasterException, RemoteException {
+        if (!ecmwf.common.rmi.RmiStubTransport.allowsPasswordRotation(managementInterface))
+            throw new MasterException("Rotation grants require a configured rotation callback transport");
+        return managementInterface.getOwnHostPasswordGrants(session);
+    }
+
+    @Override
+    public String[] manageHostPasswordGrants(final ECpdsSession session, final String user, final String destination,
+            final ecmwf.common.database.HostPasswordGrantStore.Operation operation)
+            throws MasterException, RemoteException {
+        if (!ecmwf.common.rmi.RmiStubTransport.allowsPasswordRotation(managementInterface))
+            throw new MasterException("Grant management requires a configured rotation callback transport");
+        return managementInterface.manageHostPasswordGrants(session, user, destination, operation);
     }
 
     /**

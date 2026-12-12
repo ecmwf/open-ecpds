@@ -5,7 +5,7 @@ It requires the repository, Docker Compose and OpenSSL. The ordinary
 single-container [`docker run` quick start](../getting-started/standalone.md)
 instead starts an embedded evaluation vault that unseals automatically by default.
 
-Standalone uses configured Host credentials by default. This alternative
+Standalone enables database-backed Host password rotation. This alternative
 uses a separate OpenBao container with persistent Raft storage and
 TLS; OpenBao has no published host port and is reachable only over the Compose
 network. The standalone Master runs under its own Linux identity. Mover and
@@ -15,10 +15,10 @@ the Master process environment/file descriptors. The root-owned supervisor and
 container administrator remain trusted.
 
 The standalone authentication flow uses local-password reauthentication only;
-standalone does not provide the identity-provider MFA option. Enabling this
-backend does **not** enable credential rotation by itself. Configure the
-[rotation prerequisites and feature settings](kubernetes.md#credential-rotation-enablement)
-on the Master, Monitor and participating Movers before enabling the action.
+standalone does not provide the identity-provider MFA option. Selecting OpenBao
+does not approve endpoints or grant users access. See the
+[rotation prerequisites](kubernetes.md#credential-rotation-enablement) for
+approvals, permissions and participating Mover configuration.
 
 1. Build the optional OpenBao image and standalone image. From the repository's
    `docker` directory, stage the normal standalone inputs and build

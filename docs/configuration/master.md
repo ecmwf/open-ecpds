@@ -46,14 +46,19 @@ password writes. `[LocalPasswords] allowEmptyDataUserPasswords` defaults to `no`
 rejecting empty local Data User passwords and empty passwords used as S3 signing
 secrets. Setting it to `yes` permits authentication without a secret.
 See the security warning in [Local account passwords](../administration/local-passwords.md).
-`[DatabaseEncryption]`
-configures the external PKCS#12 key used for separate S3 signing secrets. See
+`[DatabaseEncryption] enabled` defaults to `no`; enabling it encrypts newly
+saved separate S3 signing secrets with the configured external PKCS#12 key.
+It does not encrypt Host passwords. See
 [Local account passwords](../administration/local-passwords.md) for the settings
 and key backup requirements.
 
 `[OpenBao]` configures the optional Master vault client. Host password rotation
-uses additional opt-in Master and Mover settings; enabling the vault alone does
-not enable rotation. See [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement)
+uses either OpenBao or database storage, selected by
+`[HostPasswordRotation] secretStore` (`database` by default, or `openbao`).
+Database-backed rotated passwords follow the ordinary Host password storage policy
+and are stored in plaintext. Protect database access and backups accordingly.
+Rotation settings default to enabled; authorization, endpoint approval and an
+allowed callback transport remain required. See [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement)
 and, for the evaluation container, [Standalone vault modes](../deployment/standalone-vault.md).
 
 ## File location and configuration layers
@@ -180,7 +185,7 @@ duplicated here:
 | Section | Purpose | Detailed reference |
 |---------|---------|--------------------|
 | `[OperationalApi]` | Optional read-only API used by the MCP service. | [Configure the integrated issuer](../mcp.md#configure-the-integrated-issuer) |
-| `[HostPasswordRotation]`, `[PasswordDrainFleet]` | Opt-in credential rotation and the Mover/Proxy routes included in a confirmed fleet drain. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
+| `[HostPasswordRotation]` | Stopped-destination credential rotation settings. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
 | `[NotificationHistory]` | Native notification history, retention, replay and MQTT CloudEvents. | [Notification history and replay](../notifications/history.md#enable-history) |
 
 <!-- BEGIN PROPERTY CATALOGUE -->

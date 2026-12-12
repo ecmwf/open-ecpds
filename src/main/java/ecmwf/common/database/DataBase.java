@@ -134,6 +134,14 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
             }
         }
 
+        int executeUpdates(final String name, final Map<String, ?> parameters) throws SQLException {
+            try {
+                return scripts.executeAtomicUpdates(transaction, menu, name, parameters);
+            } catch (final IOException failure) {
+                throw new SQLException("Database script unavailable: " + name, failure);
+            }
+        }
+
         int[] executeBatch(final String name, final List<? extends Map<String, ?>> rows) throws SQLException {
             try {
                 return scripts.executeBatch(transaction, menu, name, rows);
@@ -144,6 +152,10 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
 
         <T extends DataBaseObject> T get(final T object) {
             return transaction.get(object);
+        }
+
+        <T extends DataBaseObject> T merge(final T object) {
+            return transaction.merge(object);
         }
 
         void persist(final DataBaseObject object) {
@@ -1662,6 +1674,20 @@ public class DataBase extends DataGet implements MBeanService, Closeable {
      *             the data base exception
      */
     public void update(final DataBaseObject object) throws DataBaseException {
+        if (object instanceof final Host host) {
+            try {
+                scriptTransaction("ECpdsBase", transaction -> {
+                    HostPasswordRotationStore.requireLegacyPasswordWriteAllowed(transaction, host);
+                    transaction.merge(host);
+                    return null;
+                });
+                return;
+            } catch (final RuntimeException failure) {
+                throw DataBaseException.withCause(
+                        "Host update rejected or unavailable; a password rotation may be active or in progress",
+                        failure);
+            }
+        }
         if (object instanceof Destination) {
             try (var current = brokerFactory.getBroker()) {
                 current.store(object, true);

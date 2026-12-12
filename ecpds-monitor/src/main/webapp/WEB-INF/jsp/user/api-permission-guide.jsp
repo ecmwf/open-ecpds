@@ -73,6 +73,9 @@
           <tr><td><code>webUserAdd2</code></td><td>Web Users</td><td>Create a new web (admin console) user with a generated password. Fails if the id already exists. Grants no ACL category.</td></tr>
           <tr><td><code>webUserList</code></td><td>Web Users</td><td>List all active web (admin console) user accounts, optionally filtered by ACL category.</td></tr>
           <tr><td><code>webUserDel</code></td><td>Web Users</td><td>Delete a web (admin console) user account.</td></tr>
+          <tr><td><code>hostPasswordGrantList</code></td><td>Rotation Grants</td><td>List a Web User's destination-specific rotation grants.</td></tr>
+          <tr><td><code>hostPasswordGrantAdd</code></td><td>Rotation Grants</td><td>Grant rotation access for any Web User and destination; does not grant Destination Operations access.</td></tr>
+          <tr><td><code>hostPasswordGrantDelete</code></td><td>Rotation Grants</td><td>Revoke a destination-specific rotation grant.</td></tr>
         </tbody>
       </table>
     </div>

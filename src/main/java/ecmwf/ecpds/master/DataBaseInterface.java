@@ -2470,6 +2470,9 @@ public interface DataBaseInterface extends Remote {
      */
     Collection<WebUser> webUserList(String user, String category) throws DataBaseException, RemoteException;
 
+    String[] manageHostPasswordGrants(String credentials, String user, String destination,
+            ecmwf.common.database.HostPasswordGrantStore.Operation operation) throws DataBaseException, RemoteException;
+
     /**
      * Web user del. Deletes an existing web (admin console) user.
      *

@@ -40,6 +40,11 @@ public final class HostPasswordRetirementStore {
                 throw new IllegalArgumentException("Invalid password delivery attempt");
             }
         }
+
+        @Override
+        public String toString() {
+            return "PasswordDeliveryAttempt[" + id + "]";
+        }
     }
 
     public record Retirement(long host, UUID reference, UUID successor) {
@@ -119,7 +124,7 @@ public final class HostPasswordRetirementStore {
         }
     }
 
-    /** Called only after final-Mover signature and the complete durable attempt binding have been verified. */
+    /** Called only after the delivery receipt and complete durable attempt binding have been verified. */
     public void recordSuccessfulDelivery(final Attempt attempt, final String receipt) throws IOException {
         recordDeliveryOutcome(attempt, receipt, true);
     }

@@ -44,11 +44,6 @@ public interface RESTInterface {
 
     java.util.UUID beginPasswordProbe(long host) throws Exception;
 
-    MoverPasswordDrain.Challenge beginLegacyPasswordFence(long host) throws Exception;
-
-    String fenceLegacyPassword(long host, java.util.UUID cutover, MoverPasswordDrain.Challenge challenge,
-            String command) throws Exception;
-
     java.util.UUID beginPinnedPassword(long host, MoverPasswordEnvelope.Delivery delivery) throws Exception;
 
     long sizePinnedPassword(long host, java.util.UUID nonce, MoverPasswordEnvelope.Delivery delivery, String ciphertext,

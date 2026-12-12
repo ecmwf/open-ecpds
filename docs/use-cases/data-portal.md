@@ -153,17 +153,22 @@ Workflow steps:
 The client connects to the User Data Mover. When direct streaming is available,
 that Mover sends the file to the Target Data Mover selected by the Master,
 without sending the file data through the Master. The Master still handles
-authorization, preflight and transfer accounting.
+authorization, preflight and transfer accounting. Its preflight response supplies
+the advertised ECpds control address, so the User Data Mover does not need a
+separate Master address for direct uploads.
 
 FTP, FTPS, SFTP, S3, HTTPS REST and WebDAV uploads can use direct streaming
 when eligible. The `directPortalUpload` and `directRestUpload` options default
-to enabled. Direct streaming requires the Master and Movers to authenticate
-each other with mutual TLS. Set `directPortalUpload=no` to use the relay for these uploads;
+to enabled. Direct streaming requires mutual TLS, or explicit
+`[DirectUpload] allowPlaintextCallbacks=yes` on the Master and User Data Mover
+with both callback TLS policies disabled. Plaintext callbacks do not authenticate
+peers or protect their traffic and should only be used on a trusted network.
+Set `directPortalUpload=no` to use the relay for these uploads;
 `directRestUpload=no` switches REST and WebDAV uploads to the relay. Requests
 that append or resume data, or use unsupported offsets, also use the relay.
 
-Mutual TLS protects control messages, but does not encrypt the file data
-between Movers. The file-data connection uses the Target Data Mover's ECproxy
+Mutual TLS protects callback messages, but does not encrypt the ECpds control
+connection or file data between Movers. The file-data connection uses the Target Data Mover's ECproxy
 listener. Allow the User Data Mover to reach it over TCP; the Kubernetes
 default port is `4640`, but other deployments may use a different port. See
 the [Mover configuration](../configuration/mover.md#ecproxyplugin).
@@ -195,9 +200,11 @@ The password file must be readable by the service account and contain only
 the password. Alternatively, configure the JVM's standard JSSE key and trust
 stores. The TLS handshake verifies certificate trust but not the hostname;
 any peer with a certificate trusted for the required purpose can authenticate.
-For credential rotation, set `requireTrustedTls=no` and configure
-`requireMutualTls=yes` with the strict factories on every participant. This
-mode also verifies hostnames. The two policy settings cannot be combined.
+Credential rotation supports this same trusted policy, or
+`requireMutualTls=yes` with the strict factories on every participant to
+verify hostnames. The two policy settings cannot be combined. Plaintext
+rotation callbacks are allowed by default when TLS is not required and expose
+sensitive traffic; see [credential rotation](../deployment/kubernetes.md#credential-rotation-enablement).
 
 If a direct upload fails after data transfer starts, it is not automatically
 retried through the relay. If the connection or completion response is lost,

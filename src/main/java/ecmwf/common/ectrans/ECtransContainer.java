@@ -1155,6 +1155,9 @@ public final class ECtransContainer implements MBeanService {
             this.msuser = msuser;
             this.pinned = pinned;
             setup = new ECtransSetup(this.destination.getECtransModuleName(), provider.decrypt(msuser.getData()));
+            if (pinned != null) {
+                setup.disableDebugLogging();
+            }
         }
 
         /**
@@ -1364,6 +1367,9 @@ public final class ECtransContainer implements MBeanService {
                     pinned == null);
             setup = new ECtransSetup(url.getECtransDestination().getECtransModuleName(),
                     associations.decrypt(url.getMSUser().getData()));
+            if (pinned != null) {
+                setup.disableDebugLogging();
+            }
         }
 
         /**
@@ -1606,6 +1612,10 @@ public final class ECtransContainer implements MBeanService {
                 this.callback = callback;
             }
             final var setup = this.callback.getECtransSetup();
+            final var passwordRotation = finder instanceof LocalFinder local && local.pinned != null;
+            if (passwordRotation) {
+                setup.disableDebugLogging();
+            }
             history = action.getECtransHistory();
             connectTimeout = setup.getDuration(HOST_ECTRANS_CONNECT_TIME_OUT).toMillis();
             Optional.ofNullable(getECtransOptions(action.getName())).ifPresent(ectransOption -> {
@@ -1615,12 +1625,11 @@ public final class ECtransContainer implements MBeanService {
                 }
             });
             closeTimeout = setup.getDuration(HOST_ECTRANS_CLOSE_TIME_OUT).toMillis();
-            retryCount = finder instanceof LocalFinder local && local.pinned != null ? 1
-                    : setup.getInteger(HOST_ECTRANS_RETRY_COUNT) + 1;
+            retryCount = passwordRotation ? 1 : setup.getInteger(HOST_ECTRANS_RETRY_COUNT) + 1;
             retryFrequency = setup.getDuration(HOST_ECTRANS_RETRY_FREQUENCY).toMillis();
             asynchronous = setup.getBoolean(HOST_ECTRANS_CLOSE_ASYNCHRONOUS);
             _log.debug(getLogMessage(action.getName(), cookie, finder.getECUserName(), location));
-            if (setup.getBoolean(HOST_ECTRANS_DEBUG)) {
+            if (!passwordRotation && setup.getBoolean(HOST_ECTRANS_DEBUG)) {
                 _log.debug("Association data: {}", setup.getData());
             }
         }

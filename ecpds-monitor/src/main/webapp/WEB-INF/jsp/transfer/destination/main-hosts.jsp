@@ -22,8 +22,13 @@
         </c:if>
         <c:set var="hostLimitWarning" value="${destination.maxConnections eq 0 or pair.name.maxConnections eq 0 or (pair.name.maxConnections ge 0 and (destination.maxConnections lt 0 or pair.name.maxConnections lt destination.maxConnections))}"/>
         <i class="bi ${hostLimitWarning ? 'bi-exclamation-triangle-fill text-warning' : 'bi-info-circle-fill text-info'} ms-1" tabindex="0" title="<c:out value="${pair.name.connectionLimitDescription(destination.maxConnections)}"/>" aria-label="File-transfer connection limits"></i>
-        <c:if test="${destinationHostType == 'dissemination' and ecpdsCanOpenPendingPassword and pair.name.active}">
-          <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-bs-toggle="modal" data-bs-target="#pendingHostPasswordModal" data-rotation-host="<c:out value="${pair.name.name}"/>">Pending password</button>
+        <c:if test="${destinationHostType == 'dissemination' and ecpdsCanOpenPendingPassword}">
+          <monitor:hostRotationEligibility host="${pair.name}" destinationName="${destination.name}" var="rotationReason"/>
+          <c:choose><c:when test="${rotationReason != null and rotationReason == ''}">
+            <button type="button" class="btn btn-link p-0 border-0 text-info host-rotation-action" title="Rotate credential" aria-label="Rotate credential" data-bs-toggle="modal" data-bs-target="#pendingHostPasswordModal" data-rotation-host="<c:out value="${pair.name.name}"/>"><i class="bi bi-key-fill" aria-hidden="true"></i></button>
+          </c:when><c:otherwise>
+            <span class="d-inline-block host-rotation-action text-body-secondary" role="button" aria-disabled="true" tabindex="0" title="<c:out value="${empty rotationReason ? 'Credential rotation is unavailable because Host eligibility could not be determined.' : rotationReason}"/>" aria-label="Rotate credential unavailable: <c:out value="${empty rotationReason ? 'Host eligibility could not be determined.' : rotationReason}"/>"><i class="bi bi-key-fill" aria-hidden="true"></i></span>
+          </c:otherwise></c:choose>
         </c:if>
         </div>
         <c:if test="${not empty pair.name.host}"><div class="host-addr"><c:out value="${pair.name.host}"/></div></c:if>

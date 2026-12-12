@@ -1145,10 +1145,10 @@ final class BrokerHibernate implements Broker {
                 }
                 try {
                     copy.INU_S3_SECRET = user.disableS3Secret() ? ""
-                            : S3SigningSecret.encrypt(user.getId(), user.newS3Secret());
+                            : S3SigningSecret.store(user.getId(), user.newS3Secret());
                 } catch (final Exception _) {
                     throw new IllegalArgumentException(
-                            "Cannot encrypt S3 secret: check the keystore and enter a valid secret");
+                            "Cannot store S3 secret: enter a valid secret and check the encryption configuration");
                 }
                 copy.INU_PASSWORD = null;
             }

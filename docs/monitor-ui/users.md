@@ -115,6 +115,19 @@ Policies group destinations for assignment to Data Portal users. Instead of assi
 
 Resources map URL path patterns to access-control entries. They are assigned to categories to grant Web Users access to specific monitoring pages or management actions.
 
+The dedicated `/do/user/rotationGrants/` resource permits managing Host password
+rotation grants through **Rotation Grants**. Assign it only to trusted grant
+administrators; they can grant any Web User, including themselves, rotation for
+destinations that user can view when they have an eligible dedicated SFTP Host.
+**Grant all eligible visible destinations** grants the current eligible set only.
+Losing destination visibility permanently removes the grant;
+restoring visibility does not restore it. Rotation still requires the destination's
+Operations permission and its separate activation safeguards. The Monitor and Master connection must
+use a configured callback policy, and the Monitor page requires HTTPS. Plaintext
+rotation callbacks are allowed by default when TLS is not required; they do not
+protect credentials or authenticate callback peers. Set
+`[HostPasswordRotation] allowPlaintextCallbacks=no` to prohibit them.
+
 
 ![Resources](img/resources.png)
 

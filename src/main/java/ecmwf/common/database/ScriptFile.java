@@ -204,6 +204,38 @@ public abstract class ScriptFile {
         return transaction.prepare(request.sql(), request.parameters().toArray(), request.timeout());
     }
 
+    final int executeAtomicUpdates(final Broker.Transaction transaction, final String menu, final String name,
+            final Map<String, ?> values) throws SQLException, IOException {
+        final var request = executeRequest(values, transactionScript(menu, name), true);
+        if (request == null || !request.bound()) {
+            throw new SQLException("Bound database script unavailable: " + name);
+        }
+        int changed = 0;
+        for (final var statement : request.statements()) {
+            final var loop = java.util.regex.Pattern.compile("(?is)^\\s*LOOP\\s+(\\d+)\\s+(.+)$")
+                    .matcher(statement.sql());
+            final var looping = loop.matches();
+            final int limit;
+            try {
+                limit = looping ? Integer.parseInt(loop.group(1)) : 0;
+            } catch (final NumberFormatException failure) {
+                throw new SQLException("Invalid maintenance batch size", failure);
+            }
+            if (looping && limit <= 0) {
+                throw new SQLException("Invalid maintenance batch size");
+            }
+            final var sql = looping ? loop.group(2) : statement.sql();
+            try (final var query = transaction.prepare(sql, statement.parameters().toArray(), request.timeout())) {
+                int count;
+                do {
+                    count = query.executeUpdate();
+                    changed += count;
+                } while (limit > 0 && count >= limit);
+            }
+        }
+        return changed;
+    }
+
     final int[] executeBatch(final Broker.Transaction transaction, final String menu, final String name,
             final List<? extends Map<String, ?>> rows) throws SQLException, IOException {
         if (rows.isEmpty()) {

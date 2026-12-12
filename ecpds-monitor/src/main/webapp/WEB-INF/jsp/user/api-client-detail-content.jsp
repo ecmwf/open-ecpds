@@ -178,7 +178,8 @@ $(function() {
       'incomingUserAdd','incomingUserAdd2','incomingUserList','incomingUserDel',
       'incomingAssociationAdd','incomingAssociationDel','incomingAssociationList',
       'incomingCategoryAdd','updateHostOption','monitoringSummaryList','monitoringContactsList','showSensitiveInfo',
-      'webUserAdd','webUserAdd2','webUserList','webUserDel'
+      'webUserAdd','webUserAdd2','webUserList','webUserDel',
+      'hostPasswordGrantList','hostPasswordGrantAdd','hostPasswordGrantDelete'
     ];
 
     function _apiPermSelectAll(checked) {
@@ -372,6 +373,19 @@ $(function() {
             <div class="form-check mb-0"><input class="form-check-input api-perm-chk" type="checkbox" id="apc-webUserAdd2" data-group="webuser" value="webUserAdd2"><label class="form-check-label small font-monospace" for="apc-webUserAdd2">webUserAdd2</label></div>
             <div class="form-check mb-0"><input class="form-check-input api-perm-chk" type="checkbox" id="apc-webUserList" data-group="webuser" value="webUserList"><label class="form-check-label small font-monospace" for="apc-webUserList">webUserList</label></div>
             <div class="form-check mb-0"><input class="form-check-input api-perm-chk" type="checkbox" id="apc-webUserDel" data-group="webuser" value="webUserDel"><label class="form-check-label small font-monospace" for="apc-webUserDel">webUserDel</label></div>
+          </div>
+        </div>
+
+        <%-- Host password rotation grants --%>
+        <div class="col-md-6 col-xl-4">
+          <div class="d-flex align-items-center gap-1 mb-1">
+            <i class="bi bi-shield-lock text-primary" style="font-size:0.8rem"></i>
+            <span class="small fw-semibold">Rotation Grants</span>
+          </div>
+          <div class="d-flex flex-column gap-1 ps-1">
+            <div class="form-check mb-0"><input class="form-check-input api-perm-chk" type="checkbox" id="apc-hostPasswordGrantList" data-group="rotationgrant" value="hostPasswordGrantList"><label class="form-check-label small font-monospace" for="apc-hostPasswordGrantList">hostPasswordGrantList</label></div>
+            <div class="form-check mb-0"><input class="form-check-input api-perm-chk" type="checkbox" id="apc-hostPasswordGrantAdd" data-group="rotationgrant" value="hostPasswordGrantAdd"><label class="form-check-label small font-monospace" for="apc-hostPasswordGrantAdd">hostPasswordGrantAdd</label></div>
+            <div class="form-check mb-0"><input class="form-check-input api-perm-chk" type="checkbox" id="apc-hostPasswordGrantDelete" data-group="rotationgrant" value="hostPasswordGrantDelete"><label class="form-check-label small font-monospace" for="apc-hostPasswordGrantDelete">hostPasswordGrantDelete</label></div>
           </div>
         </div>
 

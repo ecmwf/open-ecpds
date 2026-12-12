@@ -150,6 +150,13 @@ saved credentials without prompting; they never select regeneration implicitly.
 Do not publish that directory or the resolved output of `make config`, which
 contains runtime credentials.
 
+The helper also creates an AES-256 database encryption keystore under
+`run/etc/ecpds/development-secrets/database-encryption/`. The development Master
+uses it when no database encryption keystore is explicitly configured, and it is
+preserved even when other credentials are regenerated.
+Back up the development-secrets directory securely, including its fingerprint:
+losing or replacing the key makes encrypted values unreadable.
+
 For a new development database, the helper also generates independent passwords
 for the Monitor accounts `admin`, `monitor` and `operator`, and the Data Portal
 account `test`. Read them locally from the private

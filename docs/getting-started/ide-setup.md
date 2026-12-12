@@ -37,6 +37,11 @@ normal generated registration credentials. Run IDE launches with the checkout
 root as the working directory so the shared paths resolve on both host and
 container.
 
+The development Master also uses the private database encryption keystore in
+`run/etc/ecpds/development-secrets/database-encryption/`. The helper creates it
+once and preserves it when other credentials are regenerated; keep a secure backup.
+An explicitly configured database encryption keystore takes precedence.
+
 The same preparation creates a shared development-only internal RMI identity and
 trust store in `run/etc/ecpds/development-secrets/internal-rmi/`. Eclipse and
 VS Code resolve their absolute paths from the current workspace for authenticated
@@ -44,6 +49,12 @@ TLS without hostname matching.
 It is preserved on subsequent setup runs. Keep it private and do not use it in
 production; production services require administrator-provided identity and trust
 material as described in the [Data Portal guide](../use-cases/data-portal.md#direct-upload-data-path).
+
+The helper also creates distinct development-only signing and delivery identities
+in `run/etc/ecpds/development-secrets/password-rotation/` for credential rotation.
+It requires OpenSSL and preserves these identities on subsequent runs, including
+credential regeneration. Keep a secure backup; missing or changed identities must
+be restored rather than silently replaced.
 
 For a newly initialized development database, the helper also prepares random
 passwords for the Monitor accounts `admin`, `monitor` and `operator`, and the

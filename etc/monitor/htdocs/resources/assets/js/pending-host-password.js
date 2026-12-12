@@ -50,7 +50,7 @@
                 return;
             }
             const warning = operation === 'DISCARD' ? 'Discard this pending replacement?'
-                : operation === 'DRAIN' ? 'Fence legacy connections for this Host across the fleet? This persists across restart and cannot be undone here.'
+                : operation === 'BEGIN_ACTIVATION' ? 'The destination must be fully stopped before activation. A stop request alone is not enough: wait for shutdown to complete. Existing or pooled connections may continue to use the previous credential after activation. Continue?'
                 : null;
             if (warning) {
                 context.confirming = true;
@@ -115,25 +115,16 @@
                 if (!context.csrf) throw new Error();
             }
             if (result.state === null && result.reference === null) {
-                render(result.activeReference ? 'A vault-backed credential is active. No pending replacement.'
+                render(result.activeReference ? 'A rotated credential is active. No pending replacement.'
                     : 'No pending replacement.', ['STAGE', 'REFRESH']);
             } else if (Object.hasOwn(states, result.state) && typeof result.reference === 'string') {
                 context.reference = result.reference;
                 let [message, ...actions] = states[result.state];
                 const probe = Object.hasOwn(probeResults, result.probe) ? ' ' + probeResults[result.probe] : '';
                 if (result.state === 'TESTED' && result.activationEnabled === true) {
-                    message = 'Replacement passed a probe. Prepare cutover, then reauthenticate to activate.';
-                    const drain = result.drain;
-                    if (result.activeReference || drain && drain.routes > 0
-                        && drain.routes === drain.freshReceipts && drain.sessions === 0 && drain.unresolvedAdmissions === 0) {
-                        actions.push('BEGIN_ACTIVATION');
-                    }
-                    if (!result.activeReference) actions.push('DRAIN');
-                }
-                if (result.drain?.routes > 0) {
-                    const drain = result.drain;
-                    message += ` Drain: ${drain.freshReceipts}/${drain.routes} fresh receipts, `
-                        + `${drain.sessions} sessions, ${drain.unresolvedAdmissions} unresolved admissions.`;
+                    message = 'Replacement passed a probe. Fully stop the destination and wait for shutdown to complete before activation; requesting a stop is not enough. '
+                        + 'Existing or pooled connections may continue using the previous credential after activation.';
+                    actions.push('BEGIN_ACTIVATION');
                 }
                 if (Number.isInteger(result.retirementGraceSeconds)) {
                     message += ` Retirement grace: ${result.retirementGraceSeconds / 3600} hours after confirmed delivery.`;
@@ -146,7 +137,9 @@
             if (active === context) {
                 context.csrf = null;
                 render(operation === 'REFRESH'
-                    ? 'Pending credential status is unavailable. Check access or sign in again.'
+                    ? 'Pending credential status is unavailable. Approve an endpoint and probe directory first. If already approved, check your access, sign in again, or ask an operator to check the Master log.'
+                    : operation === 'BEGIN_ACTIVATION' || operation === 'ACTIVATE'
+                        ? 'Activation could not be confirmed. Ensure the destination is fully stopped and shutdown has completed, then refresh before trying again.'
                     : 'Operation could not be confirmed. Refresh before trying again.', ['REFRESH']);
             }
         } finally {

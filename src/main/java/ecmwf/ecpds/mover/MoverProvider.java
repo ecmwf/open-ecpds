@@ -1717,10 +1717,6 @@ public final class MoverProvider extends NativeAuthenticationProvider {
                             || "sftp".equals(_protocol) || "s3".equals(_protocol))) {
                 return null;
             }
-            final var host = Cnf.at("ECpdsPlugin", "host", Cnf.at("Login", "masterServer", ""));
-            if (host == null || host.isBlank()) {
-                return null;
-            }
             final var element = prepareUploadTarget(target);
             if (!(element instanceof final DataFileElement file)) {
                 return null;
@@ -1744,7 +1740,7 @@ public final class MoverProvider extends NativeAuthenticationProvider {
             final var rate = DESTINATION_INCOMING.getECtransSetup(file._destination.getData())
                     .getOptionalByteSize(ECtransOptions.DESTINATION_INCOMING_MAX_BYTES_PER_SEC_FOR_OUTPUT)
                     .map(size -> size.size()).orElse(0L);
-            final var transport = ECpdsClient.openDirectPut(host, preflight.masterPort(),
+            final var transport = ECpdsClient.openDirectPut(preflight.masterHost(), preflight.masterPort(),
                     "Via Data Portal on DataMover=" + _mover.getRoot() + " protocol=" + _protocol, file._destination,
                     preflight.target(), preflight.timeFile(), preflight.timeBase(), declaredLength);
             return new DirectUploadRoute(file, access, transport, target, rate);

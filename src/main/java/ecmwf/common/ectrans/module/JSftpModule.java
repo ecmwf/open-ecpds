@@ -360,13 +360,55 @@ public class JSftpModule extends TransferModule {
 
         @Override
         public boolean supports(final String method, final String hostData, final int port) {
-            return port == 22 && (hostData == null || hostData.isBlank())
-                    && "$msuser[login]:$msuser[passwd]@$msuser[host]/$msuser[dir]$target".equals(method);
+            try {
+                final var setup = new ECtransSetup("sftp", hostData);
+                setup.disableDebugLogging();
+                final var authentication = setup.getString(HOST_SFTP_PREFERRED_AUTHENTICATIONS);
+                return port > 0 && port <= 65535 && port == setup.getInteger(HOST_SFTP_PORT)
+                        && "$msuser[login]:$msuser[passwd]@$msuser[host]/$msuser[dir]$target".equals(method)
+                        && setup.getOptions(HOST_SFTP_ALLOCATE).isEmpty() && setup.get(HOST_SFTP_LOGIN, "").isEmpty()
+                        && setup.get(HOST_SFTP_PASSWORD, "").isEmpty()
+                        && setup.getString(HOST_SFTP_PRIVATE_KEY).isEmpty()
+                        && setup.getString(HOST_SFTP_PRIVATE_KEY_FILE).isEmpty()
+                        && (ECtransConstants.DEFAULT.equals(authentication)
+                                || java.util.Arrays.stream(authentication.split(","))
+                                        .anyMatch(value -> "password".equalsIgnoreCase(value.trim())));
+            } catch (final RuntimeException failure) {
+                return false;
+            }
+        }
+
+        @Override
+        public Result probe(final Endpoint endpoint, final String password, final String hostData) throws IOException {
+            if (hostData == null) {
+                return probe(endpoint, password);
+            }
+            final var approved = (PasswordProbeEndpoint) endpoint;
+            if (!supports("$msuser[login]:$msuser[passwd]@$msuser[host]/$msuser[dir]$target", hostData,
+                    approved.port())) {
+                return Result.CONNECTION_OR_AUTH_FAILED;
+            }
+            final var module = new JSftpModule();
+            try {
+                final var setup = new ECtransSetup("sftp", hostData);
+                setup.disableDebugLogging();
+                module.connectPinned(approved, null, setup, password, true);
+                return writePasswordProbe(module.sftp, approved.directory());
+            } catch (final IOException | RuntimeException failure) {
+                return Result.CONNECTION_OR_AUTH_FAILED;
+            } finally {
+                try {
+                    module.close();
+                } catch (final IOException ignored) {
+                    // The probe result already reflects file cleanup.
+                }
+            }
         }
 
         @Override
         public void connect(final TransferModule module, final Endpoint endpoint, final String directory,
                 final ECtransSetup setup, final String password) throws IOException {
+            setup.disableDebugLogging();
             ((JSftpModule) module).connectPinned((PasswordProbeEndpoint) endpoint, directory, setup, password);
         }
     };
@@ -570,12 +612,18 @@ public class JSftpModule extends TransferModule {
 
     public void connectPinned(final PasswordProbeEndpoint endpoint, final String directory, final ECtransSetup setup,
             final String password) throws IOException {
+        connectPinned(endpoint, directory, setup, password, false);
+    }
+
+    private void connectPinned(final PasswordProbeEndpoint endpoint, final String directory, final ECtransSetup setup,
+            final String password, final boolean probe) throws IOException {
         if (session != null || endpoint == null || password == null || password.isEmpty() || password.length() > 4096) {
             throw new IOException("Invalid vault-backed password connection");
         }
         setStatus("CONNECT");
         user = endpoint.login();
-        connect(endpoint.host(), endpoint.port(), directoryWithSeparator(directory), setup, password, endpoint);
+        final var remoteDirectory = probe ? null : setup.get(HOST_SFTP_CWD, directoryWithSeparator(directory));
+        connect(endpoint.host(), endpoint.port(), remoteDirectory, setup, password, endpoint);
     }
 
     private static String directoryWithSeparator(final String directory) {
@@ -666,7 +714,7 @@ public class JSftpModule extends TransferModule {
                 if (index > 0) {
                     final var name = line.substring(0, index);
                     final var value = line.substring(index + 1);
-                    _log.debug("Adding option {}={}", name, value);
+                    _log.debug("Adding SFTP option {}", name);
                     config.put(name, value);
                 }
             }

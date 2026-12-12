@@ -35,6 +35,10 @@ public interface PasswordRotation extends CredentialProbe<PasswordRotation.Endpo
     /** Checks the exact method and Host options without connecting or performing external I/O. */
     boolean supports(String method, String hostData, int port);
 
+    default Result probe(final Endpoint endpoint, final String credential, final String hostData) throws IOException {
+        return probe(endpoint, credential);
+    }
+
     /** A configuration binding safe to include in relay metadata; implementations must omit embedded credentials. */
     default String snapshotHostData(final String hostData) {
         return hostData;
@@ -44,8 +48,18 @@ public interface PasswordRotation extends CredentialProbe<PasswordRotation.Endpo
     void connect(TransferModule module, Endpoint endpoint, String directory, ECtransSetup setup, String password)
             throws IOException;
 
-    record Approved(String moduleClass, String archive, PasswordRotation capability, Endpoint endpoint)
+    record Approved(String moduleClass, String archive, PasswordRotation capability, Endpoint endpoint, String hostData)
             implements Endpoint {
+        public Approved(final String moduleClass, final String archive, final PasswordRotation capability,
+                final Endpoint endpoint) {
+            this(moduleClass, archive, capability, endpoint, null);
+        }
+
+        @Override
+        public String toString() {
+            return "Approved";
+        }
+
         @Override
         public String host() {
             return endpoint.host();
@@ -78,11 +92,11 @@ public interface PasswordRotation extends CredentialProbe<PasswordRotation.Endpo
         }
 
         public boolean matches(final String implementation, final String moduleArchive) {
-            return moduleClass.equals(implementation) && archive.equals(archiveValue(moduleArchive));
+            return moduleClass.equals(implementation) && archiveValue(archive).equals(archiveValue(moduleArchive));
         }
 
         public Result probe(final String password) throws IOException {
-            return capability.probe(endpoint, password);
+            return capability.probe(endpoint, password, hostData);
         }
     }
 

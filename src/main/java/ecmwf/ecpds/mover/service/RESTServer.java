@@ -1548,45 +1548,6 @@ public final class RESTServer {
 
     private static final ObjectMapper PINNED_PASSWORD_MAPPER = RESTProvider.controlMapper();
 
-    @GET
-    @Produces(MediaType.APPLICATION_JSON)
-    @Path("mover/legacyPasswordFence/{host}/challenge")
-    public Response legacyPasswordFenceChallenge(@Context final jakarta.ws.rs.core.SecurityContext security,
-            @PathParam("host") final long host) {
-        requirePasswordProbeChannel(security);
-        try {
-            final var message = RESTMessage.getSuccessMessage();
-            message.put("result", mover
-                    .beginLegacyPasswordFence(ecmwf.ecpds.mover.MoverPasswordEnvelope.Route.CONTINENTAL_HTTPS, host));
-            return Response.fromResponse(message.getResponse()).header("Cache-Control", "no-store").build();
-        } catch (final IOException _) {
-            throw new WebApplicationException("Legacy session fence rejected", Response.Status.FORBIDDEN);
-        }
-    }
-
-    @POST
-    @Consumes(MediaType.APPLICATION_JSON)
-    @Produces(MediaType.APPLICATION_JSON)
-    @Path("mover/legacyPasswordFence/{host}/fence")
-    public Response legacyPasswordFence(@Context final jakarta.ws.rs.core.SecurityContext security,
-            @PathParam("host") final long host, final InputStream body) {
-        requirePasswordProbeChannel(security);
-        try {
-            final var bytes = body.readNBytes(16 * 1024 + 1);
-            if (bytes.length > 16 * 1024) {
-                throw new IOException("Legacy session fence request too large");
-            }
-            final var request = PINNED_PASSWORD_MAPPER.readValue(bytes, RESTClient.LegacyFenceRequest.class);
-            final var message = RESTMessage.getSuccessMessage();
-            message.put("result",
-                    mover.fenceLegacyPassword(ecmwf.ecpds.mover.MoverPasswordEnvelope.Route.CONTINENTAL_HTTPS, host,
-                            request.cutover(), request.challenge(), request.command()));
-            return Response.fromResponse(message.getResponse()).header("Cache-Control", "no-store").build();
-        } catch (final IOException | RuntimeException _) {
-            throw new WebApplicationException("Legacy session fence rejected", Response.Status.FORBIDDEN);
-        }
-    }
-
     @POST
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)

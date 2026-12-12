@@ -56,16 +56,6 @@ public interface MoverInterface extends ClientInterface {
 
     ProxySocket openGribSnapshot(String artifactId, boolean index, long offset, long length) throws RemoteException;
 
-    MoverPasswordDrain.Challenge beginLegacyPasswordFence(long host) throws RemoteException;
-
-    String fenceLegacyPassword(long host, java.util.UUID cutover, MoverPasswordDrain.Challenge challenge,
-            String command) throws RemoteException;
-
-    MoverPasswordDrain.Challenge beginContinentalLegacyPasswordFence(long proxy, long host) throws RemoteException;
-
-    String fenceContinentalLegacyPassword(long proxy, long host, java.util.UUID cutover,
-            MoverPasswordDrain.Challenge challenge, String command) throws RemoteException;
-
     java.util.UUID beginPasswordProbe(long host) throws RemoteException;
 
     MoverPasswordEnvelope.ProbeReceipt runPasswordProbe(long host, java.util.UUID nonce, String envelope)

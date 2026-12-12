@@ -101,11 +101,6 @@ final class MoverECtransProvider extends ECtransProvider {
         return _mover.getRoot();
     }
 
-    @Override
-    public java.io.Closeable openTransferSession(final MSUser msuser) throws IOException {
-        return pinnedPassword || _mover.legacySessions == null ? null : _mover.legacySessions.admit(msuser.getName());
-    }
-
     /**
      * Gets the allocate interface.
      *

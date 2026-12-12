@@ -44,7 +44,7 @@ import ecmwf.common.technical.Cnf;
  * Master-side KV v2 storage. Each rotation has a separate, create-only key. The caller must persist the reference
  * before staging, and separately authorise and track which reference is active for each Host.
  */
-final class OpenBaoPasswordStore implements AutoCloseable {
+final class OpenBaoPasswordStore implements HostPasswordSecretStore.External {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int PASSWORD_MAX_LENGTH = 4096;
     private static final int MAX_TOKEN_BYTES = 4096;
@@ -103,7 +103,8 @@ final class OpenBaoPasswordStore implements AutoCloseable {
                 .proxy(ProxySelector.of(null)).build();
     }
 
-    void stage(final UUID reference, final String password) throws IOException {
+    @Override
+    public void stage(final UUID reference, final String password) throws IOException {
         validatePassword(password);
         final var payload = JSON.createObjectNode();
         payload.putObject("options").put("cas", 0);
@@ -120,7 +121,8 @@ final class OpenBaoPasswordStore implements AutoCloseable {
         }
     }
 
-    String read(final UUID reference) throws IOException {
+    @Override
+    public String read(final UUID reference) throws IOException {
         final var reply = send("read", "GET", "data/" + key(reference) + "?version=1", null, 200);
         final var metadata = reply.path("metadata");
         final var destroyed = metadata.path("destroyed");
@@ -134,7 +136,8 @@ final class OpenBaoPasswordStore implements AutoCloseable {
         return password.textValue();
     }
 
-    void destroy(final UUID reference) throws IOException {
+    @Override
+    public void destroy(final UUID reference) throws IOException {
         final var payload = JSON.createObjectNode();
         payload.putArray("versions").add(1);
         send("destroy", "PUT", "destroy/" + key(reference), payload, 204);

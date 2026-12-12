@@ -239,6 +239,10 @@ public final class ECpdsBase extends DataBase {
         executeUpdate("ECpdsBase", "touchPersonalToken", parameters("id", id, "now", now, "before", before));
     }
 
+    public void touchApiClientLastUsed(final String client, final long used) throws SQLException, IOException {
+        executeUpdate("ECpdsBase", "touchApiClientLastUsed", parameters("client", client, "used", used));
+    }
+
     public boolean isOperationalSubjectActive(final String subject) throws SQLException, IOException {
         try (var rows = executeSelect("ECpdsBase", "getOperationalSubject", parameters("subject", subject))) {
             return rows.next() && rows.getBoolean("WEU_ACTIVE");
@@ -334,6 +338,8 @@ public final class ECpdsBase extends DataBase {
 
     private final HostPasswordRotationStore hostPasswordRotations = new HostPasswordRotationStore(this);
     private final HostPasswordRetirementStore hostPasswordRetirements = new HostPasswordRetirementStore(this);
+    private final HostPasswordGrantStore hostPasswordGrants = new HostPasswordGrantStore(this);
+    private final HostPasswordApprovalStore hostPasswordApprovals = new HostPasswordApprovalStore(this);
 
     public HostPasswordRotationStore getHostPasswordRotationStore() {
         return hostPasswordRotations;
@@ -341,6 +347,14 @@ public final class ECpdsBase extends DataBase {
 
     public HostPasswordRetirementStore getHostPasswordRetirementStore() {
         return hostPasswordRetirements;
+    }
+
+    public HostPasswordGrantStore getHostPasswordGrantStore() {
+        return hostPasswordGrants;
+    }
+
+    public HostPasswordApprovalStore getHostPasswordApprovalStore() {
+        return hostPasswordApprovals;
     }
 
     /** Load bounded MQTT dashboard metadata, newest first; independent of publication processing. */
@@ -5519,12 +5533,33 @@ public final class ECpdsBase extends DataBase {
      *             the data base exception
      */
     public int removeHost(final Host host) throws DataBaseException {
+        final var wasActive = host.getActive();
+        final Integer changed;
         try {
-            return ecpds.removeHost(host.getName());
-        } catch (SQLException | IOException e) {
+            final var id = Long.parseLong(host.getName());
+            changed = scriptTransactionOnce("ECpdsBase", transaction -> {
+                if (!HostPasswordRotationStore.lockHost(transaction, id)) {
+                    throw new SQLException("Host not found");
+                }
+                try (final var query = transaction.prepare("getHostPasswordDeletionBlocker", parameters("host", id));
+                        final var rows = query.executeQuery()) {
+                    if (rows.next()) {
+                        return null;
+                    }
+                }
+                host.setActive(false);
+                return transaction.executeUpdates("removeHost", parameters("hostName", id));
+            });
+        } catch (SQLException | RuntimeException e) {
+            host.setActive(wasActive);
             _log.warn("removeHost", e);
-            throw new DataBaseException("removeHost", e);
+            throw DataBaseException.withCause("Host deletion failed; check password rotation and related records", e);
         }
+        if (changed == null) {
+            throw new HostDeletionBlockedException();
+        }
+        clearCache();
+        return changed;
     }
 
     /**

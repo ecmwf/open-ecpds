@@ -113,16 +113,16 @@ and durable MQTT CloudEvents delivery.
 
 | Table | Purpose |
 |---|---|
-| `HOST_PASSWORD_ROTATION` | Pending vault credential references, staging state and probe results per Host. |
+| `HOST_PASSWORD_ROTATION` | Pending credential references, staging state and probe results per Host. |
+| `HOST_PASSWORD_SECRET` | Rotation secrets and destruction markers when database secret storage is selected; passwords follow the ordinary Host storage policy. |
 | `HOST_PASSWORD_PROBE_ATTEMPT` | Credential probe attempt timestamps used to enforce per-Host rate limits. |
 | `HOST_PASSWORD_ACTIVATION` | Credential activation history, including the operator, endpoint and first confirmed delivery. |
 | `HOST_PASSWORD_ACTIVE` | Active and previous vault credential references per Host. |
+| `HOST_PASSWORD_APPROVAL` | Immutable endpoint approval revisions; the self-service workflow remains disabled pending end-to-end verification. |
+| `HOST_PASSWORD_APPROVAL_CURRENT` | Current self-service approval revision per Host; mutation requires the explicit self-service flag and a currently authorized Monitor session. |
+| `HOST_PASSWORD_APPROVAL_PROBE` | Revision bound to a passed pending-credential probe, consumed during activation. |
 | `HOST_PASSWORD_ROTATION_GRANT` | Credential rotation permissions granted to Monitor users for specific destinations. |
-| `HOST_PASSWORD_LEGACY_FENCE` | Per-Host blocks on new configured-credential operations and their drain status. |
-| `HOST_PASSWORD_LEGACY_ADMISSION` | Configured-credential operations admitted before cutover and not yet confirmed closed. |
-| `HOST_PASSWORD_LEGACY_CUTOVER` | Per-Host cutover records linking the staged credential to the approved endpoint and configuration. |
-| `HOST_PASSWORD_LEGACY_ROUTE` | Mover routes enrolled in a cutover and their signed drain receipts. |
-| `HOST_PASSWORD_LEGACY_RECONCILIATION` | Audit records for resolving uncertain cutovers using admission records and drain receipts. |
+| `HOST_PASSWORD_GRANT_LOCK` | Serialization and capability marker for destination visibility and rotation grants. |
 | `HOST_PASSWORD_DELIVERY` | Vault-backed transfer dispatches, their assigned Movers and delivery outcomes. |
 | `HOST_PASSWORD_RETIREMENT` | Destruction status of superseded vault credential versions and references to their replacements. |
 

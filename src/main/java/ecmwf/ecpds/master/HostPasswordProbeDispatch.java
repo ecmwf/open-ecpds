@@ -15,20 +15,15 @@
 package ecmwf.ecpds.master;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.security.GeneralSecurityException;
-import java.security.KeyFactory;
-import java.security.interfaces.RSAPrivateKey;
-import java.security.interfaces.RSAPublicKey;
-import java.security.spec.PKCS8EncodedKeySpec;
-import java.security.spec.X509EncodedKeySpec;
-import java.util.Arrays;
 
+import ecmwf.common.database.DataBaseException;
+import ecmwf.common.database.ECpdsBase;
 import ecmwf.common.ectrans.CredentialProbe.Endpoint;
 import ecmwf.common.ectrans.CredentialProbe.Result;
 import ecmwf.common.rmi.RmiStubTransport;
 import ecmwf.common.technical.Cnf;
+import ecmwf.ecpds.master.transfer.TransferScheduler;
+import ecmwf.ecpds.master.transfer.TransferServerProvider.TransferServerException;
 import ecmwf.ecpds.mover.MoverInterface;
 import ecmwf.ecpds.mover.MoverPasswordEnvelope;
 import ecmwf.ecpds.mover.MoverPasswordEnvelope.Assignment;
@@ -36,66 +31,49 @@ import ecmwf.ecpds.mover.MoverPasswordEnvelope.Purpose;
 import ecmwf.ecpds.mover.MoverPasswordEnvelope.Route;
 
 final class HostPasswordProbeDispatch {
-    record Keys(RSAPublicKey recipient, RSAPrivateKey signing) {
+    record ProbeRoute(String mover, long proxy, String recipient) {
     }
 
     private HostPasswordProbeDispatch() {
     }
 
+    static ProbeRoute route(final long host, final String destination, final ECpdsBase database) throws IOException {
+        final var key = Long.toString(host);
+        try {
+            final var target = database.getHost(key);
+            final var server = TransferScheduler.getTransferServerForProbe(target, destination);
+            final var mover = server.getName();
+            if (mover == null || mover.isBlank() || mover.length() > 255) {
+                throw new IOException("Password probe route is unavailable");
+            }
+            return new ProbeRoute(mover, 0, mover);
+        } catch (final DataBaseException | TransferServerException e) {
+            throw new IOException("Password probe Mover is unavailable", e);
+        }
+    }
+
     static Result probe(final MoverInterface relay, final String recipient, final long proxyHost, final long host,
             final Endpoint endpoint, final String password) throws IOException {
-        if (!Cnf.at("PasswordProbe", "dispatchEnabled", false) || !Cnf.at("CallBack", "requireMutualTls", false)
-                || RmiStubTransport.inspect(relay) != RmiStubTransport.Kind.MUTUAL_TLS_FACTORY || host <= 0
-                || proxyHost < 0 || recipient == null || recipient.isBlank()) {
+        return probe(relay, recipient, proxyHost, host, endpoint, null, password);
+    }
+
+    static Result probe(final MoverInterface relay, final String recipient, final long proxyHost, final long host,
+            final Endpoint endpoint, final ecmwf.common.database.HostPasswordApprovalStore.Pinned approval,
+            final String password) throws IOException {
+        if (!Cnf.at("PasswordProbe", "dispatchEnabled", true) || !RmiStubTransport.allowsPasswordRotation(relay)
+                || host <= 0 || proxyHost != 0 || recipient == null || recipient.isBlank()) {
             throw new IOException("Password probe dispatch unavailable");
         }
         try {
-            final var keys = keys(recipient);
-            final var nonce = proxyHost == 0 ? relay.beginPasswordProbe(host)
-                    : relay.beginContinentalPasswordProbe(proxyHost, host);
-            final var route = proxyHost == 0 ? Route.DIRECT_RMI : Route.CONTINENTAL_HTTPS;
-            try (final var sealed = MoverPasswordEnvelope.sealProbe(
-                    new Assignment(Purpose.PASSWORD_PROBE, route, recipient, host, nonce), endpoint, password,
-                    keys.recipient(), keys.signing())) {
-                final var receipt = proxyHost == 0 ? relay.runPasswordProbe(host, nonce, sealed.ciphertext())
-                        : relay.runContinentalPasswordProbe(proxyHost, host, nonce, sealed.ciphertext());
+            final var nonce = relay.beginPasswordProbe(host);
+            final var assignment = new Assignment(Purpose.PASSWORD_PROBE, Route.DIRECT_RMI, recipient, host, nonce);
+            try (final var sealed = approval == null ? MoverPasswordEnvelope.sealProbe(assignment, endpoint, password)
+                    : MoverPasswordEnvelope.sealProbe(assignment, approval.endpoint(), approval.revision(), password)) {
+                final var receipt = relay.runPasswordProbe(host, nonce, sealed.ciphertext());
                 return sealed.verify(receipt);
             }
-        } catch (final GeneralSecurityException | IOException | RuntimeException _) {
+        } catch (final IOException | RuntimeException _) {
             throw new IOException("Password probe dispatch or result verification failed");
-        }
-    }
-
-    static Keys keys(final String recipient) throws GeneralSecurityException, IOException {
-        final var factory = KeyFactory.getInstance("RSA");
-        final var recipientKey = (RSAPublicKey) factory
-                .generatePublic(new X509EncodedKeySpec(readKey(Cnf.at("PasswordProbeMoverKeys", recipient, ""))));
-        final var signingBytes = readKey(Cnf.at("PasswordProbe", "masterSigningPrivateKey", ""));
-        final RSAPrivateKey signingKey;
-        try {
-            signingKey = (RSAPrivateKey) factory.generatePrivate(new PKCS8EncodedKeySpec(signingBytes));
-        } finally {
-            Arrays.fill(signingBytes, (byte) 0);
-        }
-        if (signingKey.getModulus().equals(recipientKey.getModulus())) {
-            throw new IOException("Credential handoff requires independent signing and delivery keys");
-        }
-        return new Keys(recipientKey, signingKey);
-    }
-
-    private static byte[] readKey(final String configured) throws IOException {
-        final var path = Path.of(configured);
-        final int limit = 16_384;
-        if (!path.isAbsolute() || !Files.isRegularFile(path)) {
-            throw new IOException("Invalid password probe key file");
-        }
-        try (final var input = Files.newInputStream(path)) {
-            final var bytes = input.readNBytes(limit + 1);
-            if (bytes.length == 0 || bytes.length > limit) {
-                Arrays.fill(bytes, (byte) 0);
-                throw new IOException("Invalid password probe key file");
-            }
-            return bytes;
         }
     }
 }

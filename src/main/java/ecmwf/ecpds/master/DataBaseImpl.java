@@ -3932,6 +3932,44 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
         return monitor.done(result);
     }
 
+    @Override
+    public String[] manageHostPasswordGrants(final String credentials, final String user, final String destination,
+            final ecmwf.common.database.HostPasswordGrantStore.Operation operation) throws DataBaseException {
+        if (operation == null)
+            throw new DataBaseException("Invalid grant operation");
+        var success = false;
+        try {
+            final var result = ecpds.getHostPasswordGrantStore().forApi(credentials, user, destination, operation);
+            success = true;
+            if (operation != ecmwf.common.database.HostPasswordGrantStore.Operation.LIST)
+                _log.info("Host password rotation grant {}: API client={}, user={}, destination={}", operation,
+                        credentials.substring(0, credentials.indexOf(':')), user, destination);
+            return result;
+        } catch (final Exception e) {
+            throw new DataBaseException("Host password grant operation failed");
+        } finally {
+            recordHostPasswordGrantApiEvent(credentials, operation.service(), success);
+        }
+    }
+
+    private void recordHostPasswordGrantApiEvent(final String credentials, final String service,
+            final boolean success) {
+        final var separator = credentials == null ? -1 : credentials.indexOf(':');
+        if (separator <= 0 || separator > 64)
+            return;
+        try {
+            final var event = new ApiEvent();
+            event.setClientId(credentials.substring(0, separator));
+            event.setService(service);
+            event.setDate(new java.sql.Timestamp(System.currentTimeMillis()));
+            event.setSuccess(success);
+            event.setMessage(success ? null : "Grant administration denied");
+            ecpds.insert(event, false);
+        } catch (final Exception e) {
+            _log.warn("Failed to record rotation grant API event");
+        }
+    }
+
     /**
      * Allow checking if the user is allowed to use the ECPDS API service.
      *
@@ -4052,8 +4090,7 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
                     }
                     if (authorized) {
                         try {
-                            client.setLastUsed(new java.sql.Timestamp(System.currentTimeMillis()));
-                            ecpds.update(client);
+                            ecpds.touchApiClientLastUsed(clientId, System.currentTimeMillis());
                         } catch (final Exception updateEx) {
                             _log.warn("Failed to update ApiClient last used", updateEx);
                         }

@@ -35,15 +35,17 @@ final class HostPasswordStaging implements AutoCloseable {
     private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager
             .getLogger(HostPasswordStaging.class);
     private final HostPasswordRotationStore journal;
+    private final ecmwf.common.database.HostPasswordApprovalStore approvals;
     private final ecmwf.common.database.HostPasswordRetirementStore retirements;
-    private final OpenBaoPasswordStore vault;
+    private final HostPasswordSecretStore vault;
     private final java.util.concurrent.ScheduledExecutorService retirement;
 
-    HostPasswordStaging(final ecmwf.common.database.ECpdsBase database, final OpenBaoPasswordStore vault) {
+    HostPasswordStaging(final ecmwf.common.database.ECpdsBase database, final HostPasswordSecretStore vault) {
         journal = database.getHostPasswordRotationStore();
+        approvals = database.getHostPasswordApprovalStore();
         retirements = database.getHostPasswordRetirementStore();
         this.vault = vault;
-        retirement = Cnf.at("HostPasswordRotation", "retirementEnabled", false)
+        retirement = Cnf.at("HostPasswordRotation", "retirementEnabled", true)
                 ? java.util.concurrent.Executors.newSingleThreadScheduledExecutor(
                         Thread.ofPlatform().daemon(true).name("host-password-retirement").factory())
                 : null;
@@ -52,18 +54,28 @@ final class HostPasswordStaging implements AutoCloseable {
         }
     }
 
-    OpenBaoPasswordStore vault() {
+    HostPasswordSecretStore vault() {
         return vault;
     }
 
     UUID stage(final Access access, final String password, final long retirementGraceSeconds) throws IOException {
         OpenBaoPasswordStore.validatePassword(password);
+        final var active = activeForDelivery(access);
+        if (active.isPresent()) {
+            vault.read(active.orElseThrow());
+        }
+        if (vault instanceof DatabaseHostPasswordStore database) {
+            return database.stageNew(access, password, retirementGraceSeconds);
+        }
+        if (!(vault instanceof HostPasswordSecretStore.External external)) {
+            throw new IOException("Host password store does not support staging");
+        }
         final var reference = UUID.randomUUID();
         if (!journal.reserve(access, reference, retirementGraceSeconds)) {
             throw new IOException("Unable to reserve a pending password for this Host");
         }
         // On any ambiguous failure retain the reference; the vault may already have written it.
-        vault.stage(reference, password);
+        external.stage(reference, password);
         confirmStaged(access, reference);
         return reference;
     }
@@ -80,13 +92,28 @@ final class HostPasswordStaging implements AutoCloseable {
         }
     }
 
+    void requireTestedSecret(final Access access, final UUID reference) throws IOException {
+        journal.find(access).filter(pending -> reference.equals(pending.reference()) && pending.state() == State.TESTED)
+                .orElseThrow(() -> new IOException("No matching tested Host password"));
+        vault.read(reference);
+    }
+
     Result probe(final Access access, final UUID reference, final Approved endpoint, final MoverInterface relay,
             final String recipient, final long proxyHost) throws IOException {
-        final var snapshot = journal.reserveEligibleProbe(access, reference);
+        return probe(access, reference, endpoint, null, relay, recipient, proxyHost);
+    }
+
+    Result probe(final Access access, final UUID reference, final Approved endpoint,
+            final ecmwf.common.database.HostPasswordApprovalStore.Pinned approval, final MoverInterface relay,
+            final String recipient, final long proxyHost) throws IOException {
+        final var snapshot = approval == null ? journal.reserveEligibleProbe(access, reference)
+                : journal.reserveEligibleProbe(access, reference, approval);
         final var result = HostPasswordProbeDispatch.probe(relay, recipient, proxyHost, access.host(), endpoint,
-                vault.read(reference));
-        if (result == Result.PASSED && !journal.recordPassedProbe(access.host(), reference, endpoint.fingerprint(),
-                snapshot, endpoint.host(), endpoint.port(), endpoint.login())) {
+                approval, vault.read(reference));
+        if (result == Result.PASSED && !(approval == null
+                ? journal.recordPassedProbe(access.host(), reference, endpoint.fingerprint(), snapshot, endpoint.host(),
+                        endpoint.port(), endpoint.login())
+                : journal.recordPassedProbe(access, reference, approval, snapshot))) {
             throw new IOException("Host configuration or pending password changed during probe");
         }
         return result;
@@ -107,21 +134,38 @@ final class HostPasswordStaging implements AutoCloseable {
         if (expectedReference != null && (pending == null || !expectedReference.equals(pending.reference()))) {
             throw new IOException("Pending Host password changed");
         }
-        final var endpoint = approvedEndpoint(access.host());
-        final var active = journal.findActiveForDelivery(access.host(), access.destination(), endpoint.fingerprint(),
-                access.address(), access.port(), access.login());
-        final var draining = Cnf.at("HostPasswordRotation", "drainEnabled", false);
+        final var active = activeForDelivery(access);
         return new HostPasswordRotationStatus(pending == null ? null : pending.reference(),
                 pending == null ? null : pending.state(), probe, active.orElse(null),
-                draining ? journal.legacyDrainProgress(access) : null,
-                draining && Cnf.at("HostPasswordRotation", "activationEnabled", false)
-                        && Cnf.at("HostPasswordRotation", "retirementEnabled", false)
-                        && Cnf.at("HostPasswordRotation", "deliveryEnabled", false),
+                Cnf.at("HostPasswordRotation", "activationEnabled", true)
+                        && Cnf.at("HostPasswordRotation", "retirementEnabled", true)
+                        && Cnf.at("HostPasswordRotation", "deliveryEnabled", true),
                 pending == null ? null : pending.retirementGraceSeconds());
     }
 
     static Approved approvedEndpoint(final long host) {
         return PasswordRotation.approved(host);
+    }
+
+    private java.util.Optional<UUID> activeForDelivery(final Access access) throws IOException {
+        final Approved endpoint;
+        UUID expected = null;
+        if (Cnf.at("HostPasswordRotation", "selfServiceApprovalEnabled", true)) {
+            final var active = approvals.activeForDelivery(access.destination(), access.host()).orElse(null);
+            if (active == null) {
+                return java.util.Optional.empty();
+            }
+            expected = active.reference();
+            endpoint = active.approval() == null ? approvedEndpoint(access.host()) : active.approval().endpoint();
+        } else {
+            endpoint = approvedEndpoint(access.host());
+        }
+        final var active = journal.findActiveForDelivery(access.host(), access.destination(), endpoint.fingerprint(),
+                endpoint.host(), endpoint.port(), endpoint.login());
+        if (expected != null && !active.filter(expected::equals).isPresent()) {
+            throw new IOException("Active Host credential changed");
+        }
+        return active;
     }
 
     private void confirmStaged(final Access access, final UUID reference) throws IOException {
