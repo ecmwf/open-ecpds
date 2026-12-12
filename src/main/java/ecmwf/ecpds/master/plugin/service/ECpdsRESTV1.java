@@ -396,6 +396,60 @@ public final class ECpdsRESTV1 {
         }
     }
 
+    @GET
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("web/user/rotation-grants")
+    public Response listHostPasswordGrants(@HeaderParam("authorization") final String auth,
+            @Context final HttpServletRequest request, @QueryParam("user") final String user) {
+        return hostPasswordGrants(auth, request, user, null,
+                ecmwf.common.database.HostPasswordGrantStore.Operation.LIST);
+    }
+
+    @POST
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("web/user/rotation-grants")
+    public Response addHostPasswordGrant(@HeaderParam("authorization") final String auth,
+            @Context final HttpServletRequest request, @QueryParam("user") final String user,
+            @QueryParam("destination") final String destination) {
+        return hostPasswordGrants(auth, request, user, destination,
+                ecmwf.common.database.HostPasswordGrantStore.Operation.ADD);
+    }
+
+    @DELETE
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("web/user/rotation-grants")
+    public Response deleteHostPasswordGrant(@HeaderParam("authorization") final String auth,
+            @Context final HttpServletRequest request, @QueryParam("user") final String user,
+            @QueryParam("destination") final String destination) {
+        return hostPasswordGrants(auth, request, user, destination,
+                ecmwf.common.database.HostPasswordGrantStore.Operation.DELETE);
+    }
+
+    private Response hostPasswordGrants(final String auth, final HttpServletRequest request, final String user,
+            final String destination, final ecmwf.common.database.HostPasswordGrantStore.Operation operation) {
+        try {
+            final var credentials = _getUserNameAndPassword(auth, request);
+            _checkParameter("user", user);
+            if (operation != ecmwf.common.database.HostPasswordGrantStore.Operation.LIST)
+                _checkParameter("destination", destination);
+            final var grants = MasterManager.getDB().manageHostPasswordGrants(credentials, user, destination,
+                    operation);
+            final var message = RESTMessage.getSuccessMessage();
+            if (operation == ecmwf.common.database.HostPasswordGrantStore.Operation.LIST)
+                message.put("destinations", grants);
+            return Response.fromResponse(message.getResponse()).header("Cache-Control", "no-store").build();
+        } catch (final WebApplicationException e) {
+            throw e;
+        } catch (final Throwable t) {
+            _log.warn("Host password grant operation failed");
+            final var message = operation == ecmwf.common.database.HostPasswordGrantStore.Operation.ADD
+                    ? "Host password grant failed; the destination must be visible to the user and have an eligible "
+                            + "dedicated SFTP Host. Shared Hosts cannot be rotated."
+                    : "Host password grant operation failed";
+            return RESTMessage.getErrorMessage(new IllegalStateException(message)).getResponse();
+        }
+    }
+
     /**
      * Web user del.
      *

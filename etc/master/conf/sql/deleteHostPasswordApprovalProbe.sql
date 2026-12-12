@@ -1,0 +1,9 @@
+#menu "ECpdsBase"
+#name "deleteHostPasswordApprovalProbe"
+#group "update"
+#timeout "5"
+#prompt "host;Host;;"
+#bind "host;LONG"
+#prompt "reference;Reference;;"
+#bind "reference;STRING"
+DELETE FROM HOST_PASSWORD_APPROVAL_PROBE WHERE HOS_NAME=:host AND HPR_REF=:reference

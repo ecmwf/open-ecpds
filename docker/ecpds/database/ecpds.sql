@@ -1,5 +1,6 @@
+-- Initialize a fresh database; do not run this file against an existing installation.
 -- Create users for the Master (master)
-CREATE OR REPLACE USER master@'%';
+CREATE USER IF NOT EXISTS master@'%';
 GRANT ALL PRIVILEGES ON ecpds.* TO 'master'@'%';
 FLUSH PRIVILEGES;
 
@@ -35,7 +36,6 @@ USE `ecpds`;
 -- Table structure for table `ACTIVITY`
 --
 
-DROP TABLE IF EXISTS `ACTIVITY`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `ACTIVITY` (
@@ -54,7 +54,6 @@ CREATE TABLE `ACTIVITY` (
 -- Table structure for table `ALIAS`
 --
 
-DROP TABLE IF EXISTS `ALIAS`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `ALIAS` (
@@ -71,7 +70,6 @@ CREATE TABLE `ALIAS` (
 -- Table structure for table `ASSOCIATION`
 --
 
-DROP TABLE IF EXISTS `ASSOCIATION`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `ASSOCIATION` (
@@ -113,7 +111,6 @@ UNLOCK TABLES;
 -- Table structure for table `PORTAL_TRAFFIC`
 --
 
-DROP TABLE IF EXISTS `PORTAL_TRAFFIC`;
 CREATE TABLE `PORTAL_TRAFFIC` (
   `PTR_USER`         varchar(64)   CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT '',
   `PTR_TIME`         datetime      NOT NULL,
@@ -131,7 +128,6 @@ CREATE TABLE `PORTAL_TRAFFIC` (
 -- Table structure for table `PORTAL_TRAFFIC_DAILY`
 --
 
-DROP TABLE IF EXISTS `PORTAL_TRAFFIC_DAILY`;
 CREATE TABLE `PORTAL_TRAFFIC_DAILY` (
   `PTD_USER`         varchar(64)   CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT '',
   `PTD_DATE`         date          NOT NULL,
@@ -149,7 +145,6 @@ CREATE TABLE `PORTAL_TRAFFIC_DAILY` (
 -- Table structure for table `PORTAL_BYTES_SNAPSHOT`
 --
 
-DROP TABLE IF EXISTS `PORTAL_BYTES_SNAPSHOT`;
 CREATE TABLE `PORTAL_BYTES_SNAPSHOT` (
   `PBS_USER`           varchar(64)  CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT '',
   `PBS_MINUTE`         datetime     NOT NULL,
@@ -163,7 +158,6 @@ CREATE TABLE `PORTAL_BYTES_SNAPSHOT` (
 -- Table structure for table `DESTINATION_BYTES_SNAPSHOT`
 --
 
-DROP TABLE IF EXISTS `DESTINATION_BYTES_SNAPSHOT`;
 CREATE TABLE `DESTINATION_BYTES_SNAPSHOT` (
   `DBS_DESTINATION`    varchar(64)  CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT '',
   `DBS_MINUTE`         datetime     NOT NULL,
@@ -177,7 +171,6 @@ CREATE TABLE `DESTINATION_BYTES_SNAPSHOT` (
 -- Table structure for table `MOVER_AVAILABILITY_SNAPSHOT`
 --
 
-DROP TABLE IF EXISTS `MOVER_AVAILABILITY_SNAPSHOT`;
 CREATE TABLE `MOVER_AVAILABILITY_SNAPSHOT` (
   `MAS_MOVER`      varchar(32)  CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT '',
   `MAS_MINUTE`     datetime     NOT NULL,
@@ -190,7 +183,6 @@ CREATE TABLE `MOVER_AVAILABILITY_SNAPSHOT` (
 -- Table structure for table `BANDWIDTH`
 --
 
-DROP TABLE IF EXISTS `BANDWIDTH`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `BANDWIDTH` (
@@ -207,7 +199,6 @@ CREATE TABLE `BANDWIDTH` (
 -- Table structure for table `CATEGORY`
 --
 
-DROP TABLE IF EXISTS `CATEGORY`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `CATEGORY` (
@@ -250,7 +241,6 @@ UNLOCK TABLES;
 -- Table structure for table `CAT_URL`
 --
 
-DROP TABLE IF EXISTS `CAT_URL`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `CAT_URL` (
@@ -407,6 +397,7 @@ INSERT INTO `CAT_URL` VALUES
 (103,'/do/user/api/events'),
 (1002,'/do/user/api/events'),
 (104,'/do/user/api/edit/'),
+(1002,'/do/user/rotationGrants/'),
 (104,'/do/user/category/edit/'),
 (104,'/do/user/event/edit/'),
 (104,'/do/user/resource/edit/'),
@@ -418,7 +409,6 @@ UNLOCK TABLES;
 -- Table structure for table `CHANGE_LOG`
 --
 
-DROP TABLE IF EXISTS `CHANGE_LOG`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `CHANGE_LOG` (
@@ -437,7 +427,6 @@ CREATE TABLE `CHANGE_LOG` (
 -- Table structure for table `COUNTRY`
 --
 
-DROP TABLE IF EXISTS `COUNTRY`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `COUNTRY` (
@@ -708,7 +697,6 @@ UNLOCK TABLES;
 -- Table structure for table `DATA_FILE`
 --
 
-DROP TABLE IF EXISTS `DATA_FILE`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `DATA_FILE` (
@@ -765,7 +753,6 @@ CREATE TABLE `DATA_FILE` (
 -- Table structure for table `DATA_TRANSFER`
 --
 
-DROP TABLE IF EXISTS `DATA_TRANSFER`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `DATA_TRANSFER` (
@@ -854,7 +841,6 @@ SET NEW.DAT_NOTIFICATION_REVISION =
 -- Table structure for table `DESTINATION`
 --
 
-DROP TABLE IF EXISTS `DESTINATION`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `DESTINATION` (
@@ -932,7 +918,6 @@ INSERT INTO `DESTINATION` VALUES
 /*!40000 ALTER TABLE `DESTINATION` ENABLE KEYS */;
 UNLOCK TABLES;
 
-DROP TABLE IF EXISTS `GRIB_DESTINATION`;
 CREATE TABLE `GRIB_DESTINATION` (
   `DES_NAME` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
   `GDS_ENABLED` smallint NOT NULL DEFAULT 0,
@@ -940,10 +925,6 @@ CREATE TABLE `GRIB_DESTINATION` (
   PRIMARY KEY (`DES_NAME`)
 ) ENGINE=InnoDB;
 INSERT INTO GRIB_DESTINATION SELECT DES_NAME, 0, REPLACE(UUID(),'-','') FROM DESTINATION;
-DROP TABLE IF EXISTS `GRIB_SNAPSHOT_HEAD`;
-DROP TABLE IF EXISTS `GRIB_SNAPSHOT_CHUNK`;
-DROP TABLE IF EXISTS `GRIB_SNAPSHOT`;
-DROP TABLE IF EXISTS `GRIB_SNAPSHOT_JOB`;
 CREATE TABLE `GRIB_SNAPSHOT_JOB` (
   `DES_NAME` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
   `DAT_ID` decimal(20,0) NOT NULL,
@@ -1033,7 +1014,6 @@ DELIMITER ;
 -- Table structure for table `DES_ECU`
 --
 
-DROP TABLE IF EXISTS `DES_ECU`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `DES_ECU` (
@@ -1050,7 +1030,6 @@ CREATE TABLE `DES_ECU` (
 -- Table structure for table `ECTRANS_MODULE`
 --
 
-DROP TABLE IF EXISTS `ECTRANS_MODULE`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `ECTRANS_MODULE` (
@@ -1087,7 +1066,6 @@ UNLOCK TABLES;
 -- Table structure for table `ECUSER`
 --
 
-DROP TABLE IF EXISTS `ECUSER`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `ECUSER` (
@@ -1119,7 +1097,6 @@ UNLOCK TABLES;
 -- Table structure for table `EVENT`
 --
 
-DROP TABLE IF EXISTS `EVENT`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `EVENT` (
@@ -1141,7 +1118,6 @@ CREATE TABLE `EVENT` (
 -- Table structure for table `HOST`
 --
 
-DROP TABLE IF EXISTS `HOST`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `HOST` (
@@ -1219,7 +1195,6 @@ UNLOCK TABLES;
 -- Table structure for table `HOST_LOCATION`
 --
 
-DROP TABLE IF EXISTS `HOST_LOCATION`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `HOST_LOCATION` (
@@ -1260,7 +1235,6 @@ UNLOCK TABLES;
 -- Table structure for table `HOST_OUTPUT`
 --
 
-DROP TABLE IF EXISTS `HOST_OUTPUT`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `HOST_OUTPUT` (
@@ -1300,7 +1274,6 @@ UNLOCK TABLES;
 -- Table structure for table `HOST_STATS`
 --
 
-DROP TABLE IF EXISTS `HOST_STATS`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `HOST_STATS` (
@@ -1343,7 +1316,6 @@ UNLOCK TABLES;
 -- Table structure for table `HOS_ECU`
 --
 
-DROP TABLE IF EXISTS `HOS_ECU`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `HOS_ECU` (
@@ -1360,7 +1332,6 @@ CREATE TABLE `HOS_ECU` (
 -- Table structure for table `INCOMING_ASSOCIATION`
 --
 
-DROP TABLE IF EXISTS `INCOMING_ASSOCIATION`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `INCOMING_ASSOCIATION` (
@@ -1378,7 +1349,6 @@ CREATE TABLE `INCOMING_ASSOCIATION` (
 -- Table structure for table `INCOMING_HISTORY`
 --
 
-DROP TABLE IF EXISTS `INCOMING_HISTORY`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `INCOMING_HISTORY` (
@@ -1414,7 +1384,6 @@ CREATE TABLE `INCOMING_HISTORY` (
 -- Table structure for table `INCOMING_PERMISSION`
 --
 
-DROP TABLE IF EXISTS `INCOMING_PERMISSION`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `INCOMING_PERMISSION` (
@@ -1450,7 +1419,6 @@ UNLOCK TABLES;
 -- Table structure for table `INCOMING_POLICY`
 --
 
-DROP TABLE IF EXISTS `INCOMING_POLICY`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `INCOMING_POLICY` (
@@ -1477,7 +1445,6 @@ UNLOCK TABLES;
 -- Table structure for table `INCOMING_USER`
 --
 
-DROP TABLE IF EXISTS `INCOMING_USER`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `INCOMING_USER` (
@@ -1502,7 +1469,6 @@ CREATE TABLE `INCOMING_USER` (
 -- Table structure for table `PORTAL_SUBSCRIBER`
 --
 
-DROP TABLE IF EXISTS `PORTAL_SUBSCRIBER`;
 CREATE TABLE `PORTAL_SUBSCRIBER` (
   `PSB_ID`           bigint(20) NOT NULL AUTO_INCREMENT,
   `PSB_INU_ID`       varchar(128) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
@@ -1535,7 +1501,6 @@ UNLOCK TABLES;
 -- Table structure for table `METADATA_ATTRIBUTE`
 --
 
-DROP TABLE IF EXISTS `METADATA_ATTRIBUTE`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `METADATA_ATTRIBUTE` (
@@ -1548,7 +1513,6 @@ CREATE TABLE `METADATA_ATTRIBUTE` (
 -- Table structure for table `METADATA_VALUE`
 --
 
-DROP TABLE IF EXISTS `METADATA_VALUE`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `METADATA_VALUE` (
@@ -1569,7 +1533,6 @@ CREATE TABLE `METADATA_VALUE` (
 -- Table structure for table `MONITORING_VALUE`
 --
 
-DROP TABLE IF EXISTS `MONITORING_VALUE`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `MONITORING_VALUE` (
@@ -1586,7 +1549,6 @@ CREATE TABLE `MONITORING_VALUE` (
 -- Table structure for table `OPERATION`
 --
 
-DROP TABLE IF EXISTS `OPERATION`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `OPERATION` (
@@ -1620,7 +1582,6 @@ UNLOCK TABLES;
 -- Table structure for table `POLICY_ASSOCIATION`
 --
 
-DROP TABLE IF EXISTS `POLICY_ASSOCIATION`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `POLICY_ASSOCIATION` (
@@ -1656,7 +1617,6 @@ UNLOCK TABLES;
 -- Table structure for table `POLICY_USER`
 --
 
-DROP TABLE IF EXISTS `POLICY_USER`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `POLICY_USER` (
@@ -1685,7 +1645,6 @@ UNLOCK TABLES;
 -- Table structure for table `PRODUCT_METADATA`
 --
 
-DROP TABLE IF EXISTS `PRODUCT_METADATA`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `PRODUCT_METADATA` (
@@ -1704,7 +1663,6 @@ CREATE TABLE `PRODUCT_METADATA` (
 -- Table structure for table `DELAY_NOTICE`
 --
 
-DROP TABLE IF EXISTS `DELAY_NOTICE`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `DELAY_NOTICE` (
@@ -1723,7 +1681,6 @@ CREATE TABLE `DELAY_NOTICE` (
 --
 -- Table structure for table `OPERATIONAL_EVENT`
 --
-DROP TABLE IF EXISTS `OPERATIONAL_EVENT`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `OPERATIONAL_EVENT` (
@@ -1742,7 +1699,6 @@ CREATE TABLE `OPERATIONAL_EVENT` (
 -- Table structure for table `NOTIFICATION_HISTORY_STATE`
 --
 
-DROP TABLE IF EXISTS `NOTIFICATION_HISTORY_STATE`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `NOTIFICATION_HISTORY_STATE` (
@@ -1768,7 +1724,6 @@ UNLOCK TABLES;
 -- Table structure for table `NOTIFICATION_HISTORY_STREAM`
 --
 
-DROP TABLE IF EXISTS `NOTIFICATION_HISTORY_STREAM`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `NOTIFICATION_HISTORY_STREAM` (
@@ -1785,7 +1740,6 @@ CREATE TABLE `NOTIFICATION_HISTORY_STREAM` (
 -- Table structure for table `NOTIFICATION_HISTORY`
 --
 
-DROP TABLE IF EXISTS `NOTIFICATION_HISTORY`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `NOTIFICATION_HISTORY` (
@@ -1810,7 +1764,6 @@ CREATE TABLE `NOTIFICATION_HISTORY` (
 -- Table structure for table `ACQUISITION_CHECKPOINT`
 --
 
-DROP TABLE IF EXISTS `ACQUISITION_CHECKPOINT`;
 CREATE TABLE `ACQUISITION_CHECKPOINT` (
   `ACP_KEY` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `ACP_SEQUENCE` bigint NOT NULL,
@@ -1821,6 +1774,13 @@ CREATE TABLE `ACQUISITION_CHECKPOINT` (
 --
 -- Table structure for table `HOST_PASSWORD_ROTATION`
 --
+
+CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_SECRET` (
+  `HPS_REF` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `HPS_CIPHERTEXT` text CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `HPS_DESTROYED` boolean NOT NULL DEFAULT 0,
+  PRIMARY KEY (`HPS_REF`)
+) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_ROTATION` (
   `HOS_NAME` decimal(10,0) NOT NULL,
@@ -1854,6 +1814,7 @@ CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_ACTIVATION` (
   `WEU_ID` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
   `HPA_ENDPOINT` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `HPA_HOST_CONFIG` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `HPA_APPROVAL_REV` char(36) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
   `HPA_AT` timestamp(6) NOT NULL DEFAULT current_timestamp(6),
   PRIMARY KEY (`HPA_REF`),
   KEY `HPA_HOST_TIME` (`HOS_NAME`,`HPA_AT`)
@@ -1869,11 +1830,45 @@ CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_ACTIVE` (
   CONSTRAINT `HPA_PREVIOUS_FK` FOREIGN KEY (`HPA_PREVIOUS_REF`) REFERENCES `HOST_PASSWORD_ACTIVATION` (`HPA_REF`)
 ) ENGINE=InnoDB;
 
+CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_APPROVAL` (
+  `HOS_NAME` decimal(10,0) NOT NULL,
+  `HAP_REV` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `DES_NAME` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
+  `WEU_ID` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
+  `HAP_ADDRESS` varchar(253) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `HAP_PORT` smallint unsigned NOT NULL,
+  `HAP_LOGIN` varchar(255) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `HAP_MODULE` varchar(255) NOT NULL,
+  `HAP_ARCHIVE` text NOT NULL,
+  `HAP_HOST_CONFIG` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `HAP_FINGERPRINT` char(50) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `HAP_DIRECTORY` varchar(1024) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `HAP_CREATED_AT` timestamp(6) NOT NULL DEFAULT current_timestamp(6),
+  PRIMARY KEY (`HOS_NAME`,`HAP_REV`),
+  CONSTRAINT `HAP_HOST_FK` FOREIGN KEY (`HOS_NAME`) REFERENCES `HOST` (`HOS_NAME`) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_APPROVAL_CURRENT` (
+  `HOS_NAME` decimal(10,0) NOT NULL,
+  `HAP_REV` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY (`HOS_NAME`),
+  CONSTRAINT `HAC_REV_FK` FOREIGN KEY (`HOS_NAME`,`HAP_REV`)
+    REFERENCES `HOST_PASSWORD_APPROVAL` (`HOS_NAME`,`HAP_REV`) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_APPROVAL_PROBE` (
+  `HOS_NAME` decimal(10,0) NOT NULL,
+  `HPR_REF` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `HAP_REV` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  PRIMARY KEY (`HOS_NAME`,`HPR_REF`),
+  CONSTRAINT `HAB_REV_FK` FOREIGN KEY (`HOS_NAME`,`HAP_REV`)
+    REFERENCES `HOST_PASSWORD_APPROVAL` (`HOS_NAME`,`HAP_REV`) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
 --
 -- Table structure for table `NOTIFICATION_CHECKPOINT`
 --
 
-DROP TABLE IF EXISTS `NOTIFICATION_CHECKPOINT`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `NOTIFICATION_CHECKPOINT` (
@@ -1890,7 +1885,6 @@ CREATE TABLE `NOTIFICATION_CHECKPOINT` (
 -- Table structure for table `NOTIFICATION_OUTBOX_STATE`
 --
 
-DROP TABLE IF EXISTS `NOTIFICATION_OUTBOX_STATE`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `NOTIFICATION_OUTBOX_STATE` (
@@ -1915,7 +1909,6 @@ UNLOCK TABLES;
 -- Table structure for table `NOTIFICATION_OUTBOX`
 --
 
-DROP TABLE IF EXISTS `NOTIFICATION_OUTBOX`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `NOTIFICATION_OUTBOX` (
@@ -1931,7 +1924,6 @@ CREATE TABLE `NOTIFICATION_OUTBOX` (
 -- Table structure for table `NOTIFICATION_OUTBOX_TARGET`
 --
 
-DROP TABLE IF EXISTS `NOTIFICATION_OUTBOX_TARGET`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `NOTIFICATION_OUTBOX_TARGET` (
@@ -1951,7 +1943,6 @@ CREATE TABLE `NOTIFICATION_OUTBOX_TARGET` (
 -- Table structure for table `STORAGE_POLICY`
 --
 
-DROP TABLE IF EXISTS `STORAGE_POLICY`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `STORAGE_POLICY` (
@@ -1984,7 +1975,6 @@ CREATE TABLE `STORAGE_POLICY` (
 -- Table structure for table `STORAGE_LIFECYCLE`
 --
 
-DROP TABLE IF EXISTS STORAGE_LIFECYCLE;
 CREATE TABLE STORAGE_LIFECYCLE (
   DAF_ID decimal(10,0) NOT NULL,
   SLC_INSTANCE int NOT NULL DEFAULT 0,
@@ -2005,7 +1995,6 @@ CREATE TABLE STORAGE_LIFECYCLE (
   CONSTRAINT STORAGE_LIFECYCLE_FILE_FK FOREIGN KEY (DAF_ID) REFERENCES DATA_FILE (DAF_ID) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
-DROP TABLE IF EXISTS STORAGE_POLICY_METRIC;
 CREATE TABLE STORAGE_POLICY_METRIC (
   SPO_NAME varchar(32) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
   SPM_RECLAIMED_BYTES bigint NOT NULL DEFAULT 0,
@@ -2018,7 +2007,6 @@ CREATE TABLE STORAGE_POLICY_METRIC (
 -- Table structure for table `SYSTEM_MESSAGE`
 --
 
-DROP TABLE IF EXISTS `SYSTEM_MESSAGE`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `SYSTEM_MESSAGE` (
@@ -2038,7 +2026,6 @@ CREATE TABLE `SYSTEM_MESSAGE` (
 -- Table structure for table `PRODUCT_STATUS`
 --
 
-DROP TABLE IF EXISTS `PRODUCT_STATUS`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `PRODUCT_STATUS` (
@@ -2063,7 +2050,6 @@ CREATE TABLE `PRODUCT_STATUS` (
 -- Table structure for table `PUBLICATION`
 --
 
-DROP TABLE IF EXISTS `PUBLICATION`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `PUBLICATION` (
@@ -2082,7 +2068,6 @@ CREATE TABLE `PUBLICATION` (
 --
 -- Table structure for table `MQTT_ACTIVITY`
 --
-DROP TABLE IF EXISTS `MQTT_ACTIVITY`;
 CREATE TABLE `MQTT_ACTIVITY` (
   `MQA_OWNER` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
   `MQA_ID` bigint NOT NULL,
@@ -2098,7 +2083,6 @@ CREATE TABLE `MQTT_ACTIVITY` (
 -- Table structure for table `SYSTEM_PHYSICAL_LOCATION`
 --
 
-DROP TABLE IF EXISTS `SYSTEM_PHYSICAL_LOCATION`;
 CREATE TABLE `SYSTEM_PHYSICAL_LOCATION` (
   `SPL_MACHINE_ID` varchar(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `SPL_TARGET_KEY` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -2115,7 +2099,6 @@ CREATE TABLE `SYSTEM_PHYSICAL_LOCATION` (
 -- Table structure for table `SYS_CONFIG`
 --
 
-DROP TABLE IF EXISTS `SYS_CONFIG`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `SYS_CONFIG` (
@@ -2241,7 +2224,6 @@ Kind regards,
 -- Table structure for table `SCHEDULER_VALUE`
 --
 
-DROP TABLE IF EXISTS `SCHEDULER_VALUE`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `SCHEDULER_VALUE` (
@@ -2278,7 +2260,6 @@ UNLOCK TABLES;
 -- Table structure for table `TRANSFER_GROUP`
 --
 
-DROP TABLE IF EXISTS `TRANSFER_GROUP`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `TRANSFER_GROUP` (
@@ -2315,7 +2296,6 @@ UNLOCK TABLES;
 -- Table structure for table `TRANSFER_HISTORY`
 --
 
-DROP TABLE IF EXISTS `TRANSFER_HISTORY`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `TRANSFER_HISTORY` (
@@ -2342,7 +2322,6 @@ CREATE TABLE `TRANSFER_HISTORY` (
 -- Table structure for table `TRANSFER_METHOD`
 --
 
-DROP TABLE IF EXISTS `TRANSFER_METHOD`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `TRANSFER_METHOD` (
@@ -2384,7 +2363,6 @@ UNLOCK TABLES;
 -- Table structure for table `TRANSFER_SERVER`
 --
 
-DROP TABLE IF EXISTS `TRANSFER_SERVER`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `TRANSFER_SERVER` (
@@ -2422,7 +2400,6 @@ UNLOCK TABLES;
 -- Table structure for table `UPLOAD_HISTORY`
 --
 
-DROP TABLE IF EXISTS `UPLOAD_HISTORY`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `UPLOAD_HISTORY` (
@@ -2534,7 +2511,6 @@ CREATE TABLE `WEATHER_CONNECTION` (
 -- Table structure for table `URL`
 --
 
-DROP TABLE IF EXISTS `URL`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `URL` (
@@ -2626,6 +2602,7 @@ INSERT INTO `URL` VALUES
 ('/do/user/api/'),
 ('/do/user/api/events'),
 ('/do/user/api/edit/'),
+('/do/user/rotationGrants/'),
 ('/do/user/category/edit/'),
 ('/do/user/event/edit/'),
 ('/do/user/resource/edit/'),
@@ -2637,7 +2614,6 @@ UNLOCK TABLES;
 -- Table structure for table `FEEDBACK`
 --
 
-DROP TABLE IF EXISTS `FEEDBACK`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `FEEDBACK` (
@@ -2662,7 +2638,6 @@ CREATE TABLE `FEEDBACK` (
 -- Table structure for table `WEB_USER`
 --
 
-DROP TABLE IF EXISTS `WEB_USER`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `WEB_USER` (
@@ -2710,69 +2685,12 @@ CREATE TABLE IF NOT EXISTS PERSONAL_TOKEN (
   CONSTRAINT PAT_OWNER_FK FOREIGN KEY (PAT_OWNER) REFERENCES WEB_USER (WEU_ID) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
-CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_LEGACY_FENCE` (
-  `HOS_NAME` decimal(10,0) NOT NULL,
-  `HPL_FENCED_AT` timestamp(6) NOT NULL DEFAULT current_timestamp(6),
-  `HPL_DRAINED_AT` timestamp(6) NULL DEFAULT NULL,
-  PRIMARY KEY (`HOS_NAME`),
-  CONSTRAINT `HPL_HOST_FK` FOREIGN KEY (`HOS_NAME`) REFERENCES `HOST` (`HOS_NAME`) ON DELETE RESTRICT
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_LEGACY_ADMISSION` (
-  `HOS_NAME` decimal(10,0) NOT NULL,
-  `HLA_ID` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `HLA_MOVER` varchar(255) NOT NULL,
-  `HLA_OPERATION` varchar(32) NOT NULL,
-  `HLA_AT` timestamp(6) NOT NULL DEFAULT current_timestamp(6),
-  PRIMARY KEY (`HOS_NAME`,`HLA_ID`),
-  CONSTRAINT `HLA_HOST_FK` FOREIGN KEY (`HOS_NAME`) REFERENCES `HOST` (`HOS_NAME`) ON DELETE RESTRICT
-) ENGINE=InnoDB;
-
 CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_ROTATION_GRANT` (
   `DES_NAME` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
   `WEU_ID` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL,
   PRIMARY KEY (`DES_NAME`,`WEU_ID`),
   CONSTRAINT `HPRG_DESTINATION_FK` FOREIGN KEY (`DES_NAME`) REFERENCES `DESTINATION` (`DES_NAME`) ON DELETE CASCADE,
   CONSTRAINT `HPRG_USER_FK` FOREIGN KEY (`WEU_ID`) REFERENCES `WEB_USER` (`WEU_ID`) ON DELETE CASCADE
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_LEGACY_CUTOVER` (
-  `HOS_NAME` decimal(10,0) NOT NULL,
-  `HLC_ID` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `HLC_REFERENCE` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `HLC_ENDPOINT` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `HLC_CONFIGURATION` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `HLC_AT` timestamp(6) NOT NULL DEFAULT current_timestamp(6),
-  PRIMARY KEY (`HOS_NAME`),
-  UNIQUE KEY `HLC_ID_UNIQUE` (`HLC_ID`),
-  CONSTRAINT `HLC_HOST_FK` FOREIGN KEY (`HOS_NAME`) REFERENCES `HOST` (`HOS_NAME`) ON DELETE RESTRICT
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_LEGACY_ROUTE` (
-  `HOS_NAME` decimal(10,0) NOT NULL,
-  `HLR_ID` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `HLR_RELAY` varchar(255) NOT NULL,
-  `HLR_PROXY` decimal(10,0) NOT NULL,
-  `HLR_MOVER` varchar(255) NOT NULL,
-  `HLR_KEY` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `HLR_INCARNATION` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `HLR_RECEIPT` text CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
-  `HLR_NONCE` char(36) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
-  `HLR_SESSIONS` int unsigned DEFAULT NULL,
-  `HLR_SEEN_AT` timestamp(6) NULL DEFAULT NULL,
-  PRIMARY KEY (`HOS_NAME`,`HLR_ID`),
-  CONSTRAINT `HLR_CUTOVER_FK` FOREIGN KEY (`HOS_NAME`) REFERENCES `HOST_PASSWORD_LEGACY_CUTOVER` (`HOS_NAME`) ON DELETE RESTRICT
-) ENGINE=InnoDB;
-
-CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_LEGACY_RECONCILIATION` (
-  `HRC_ID` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `HOS_NAME` decimal(10,0) NOT NULL,
-  `HLC_ID` char(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `HRC_ADMISSIONS` mediumtext CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `HRC_RECEIPTS` mediumtext CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  `HRC_AT` timestamp(6) NOT NULL DEFAULT current_timestamp(6),
-  PRIMARY KEY (`HRC_ID`),
-  CONSTRAINT `HRC_HOST_FK` FOREIGN KEY (`HOS_NAME`) REFERENCES `HOST` (`HOS_NAME`)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_DELIVERY` (
@@ -2810,7 +2728,6 @@ CREATE TABLE IF NOT EXISTS `HOST_PASSWORD_RETIREMENT` (
 -- Table structure for table `WEU_CAT`
 --
 
-DROP TABLE IF EXISTS `WEU_CAT`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!40101 SET character_set_client = utf8mb4 */;
 CREATE TABLE `WEU_CAT` (
@@ -2973,9 +2890,6 @@ SELECT DMF_ID, 0 FROM DESTINATION_META_FIELD WHERE DMF_NAME IN (
 
 -- API access tables
 
-DROP TABLE IF EXISTS `API_EVENT`;
-DROP TABLE IF EXISTS `API_PERMISSION`;
-DROP TABLE IF EXISTS `API_CLIENT`;
 
 CREATE TABLE `API_CLIENT` (
   `APU_ID` varchar(64) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT '',
@@ -3010,3 +2924,91 @@ CREATE TABLE `API_EVENT` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+-- Rotation grants must follow destination visibility.
+CREATE TABLE HOST_PASSWORD_GRANT_LOCK (
+  ID integer NOT NULL PRIMARY KEY
+) ENGINE=InnoDB;
+
+DELIMITER //
+CREATE FUNCTION host_password_destination_visible(
+  p_user varchar(32) CHARACTER SET latin1 COLLATE latin1_bin,
+  p_destination varchar(32) CHARACTER SET latin1 COLLATE latin1_bin)
+RETURNS integer READS SQL DATA
+BEGIN
+  DECLARE path varchar(255) CHARACTER SET latin1 COLLATE latin1_bin;
+  DECLARE resource varchar(255) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL;
+  DECLARE permitted integer DEFAULT 0;
+  DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
+  IF p_destination IS NULL OR p_destination = '' OR
+     LOCATE('/',p_destination) > 0 OR LOCATE(CHAR(92),p_destination) > 0 OR
+     LOCATE('?',p_destination) > 0 OR LOCATE('#',p_destination) > 0 THEN
+    RETURN 0;
+  END IF;
+  SET path = CONCAT('/do/transfer/destination/', REPLACE(p_destination, '-', '/'));
+  SELECT URL_NAME INTO resource FROM URL WHERE URL_NAME=path LIMIT 1 LOCK IN SHARE MODE;
+  IF resource IS NULL THEN
+    SELECT URL_NAME INTO resource FROM CAT_URL
+      WHERE RIGHT(URL_NAME, 1)='/' AND LEFT(path, CHAR_LENGTH(URL_NAME))=URL_NAME
+      ORDER BY CHAR_LENGTH(URL_NAME) DESC LIMIT 1 LOCK IN SHARE MODE;
+  END IF;
+  IF resource IS NOT NULL THEN
+    SELECT 1 INTO permitted FROM WEU_CAT W JOIN CAT_URL C ON C.CAT_ID=W.CAT_ID
+      WHERE W.WEU_ID=p_user AND C.URL_NAME=resource LIMIT 1 LOCK IN SHARE MODE;
+  END IF;
+  RETURN permitted;
+END//
+
+CREATE PROCEDURE hpr_lock() READS SQL DATA
+BEGIN
+  DECLARE gate_id integer DEFAULT NULL;
+  DECLARE CONTINUE HANDLER FOR NOT FOUND BEGIN END;
+  SELECT ID INTO gate_id FROM HOST_PASSWORD_GRANT_LOCK WHERE ID=1 FOR UPDATE;
+  IF gate_id IS NULL THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Rotation grant lock unavailable'; END IF;
+END//
+CREATE PROCEDURE hpr_revoke_invisible() MODIFIES SQL DATA
+BEGIN
+  DELETE FROM HOST_PASSWORD_ROTATION_GRANT WHERE host_password_destination_visible(WEU_ID, DES_NAME)=0;
+END//
+
+CREATE TRIGGER hpr_grant_before_insert BEFORE INSERT ON HOST_PASSWORD_ROTATION_GRANT FOR EACH ROW
+BEGIN
+  CALL hpr_lock();
+  IF host_password_destination_visible(NEW.WEU_ID, NEW.DES_NAME)=0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Rotation grant requires destination visibility';
+  END IF;
+END//
+CREATE TRIGGER hpr_grant_before_update BEFORE UPDATE ON HOST_PASSWORD_ROTATION_GRANT FOR EACH ROW
+BEGIN
+  CALL hpr_lock();
+  IF host_password_destination_visible(NEW.WEU_ID, NEW.DES_NAME)=0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Rotation grant requires destination visibility';
+  END IF;
+END//
+CREATE TRIGGER hpr_weu_cat_before_delete BEFORE DELETE ON WEU_CAT FOR EACH ROW CALL hpr_lock()//
+CREATE TRIGGER hpr_weu_cat_after_delete AFTER DELETE ON WEU_CAT FOR EACH ROW
+BEGIN
+  DELETE FROM HOST_PASSWORD_ROTATION_GRANT
+    WHERE WEU_ID=OLD.WEU_ID AND host_password_destination_visible(WEU_ID, DES_NAME)=0;
+END//
+CREATE TRIGGER hpr_weu_cat_before_update BEFORE UPDATE ON WEU_CAT FOR EACH ROW CALL hpr_lock()//
+CREATE TRIGGER hpr_weu_cat_after_update AFTER UPDATE ON WEU_CAT FOR EACH ROW
+BEGIN
+  DELETE FROM HOST_PASSWORD_ROTATION_GRANT
+    WHERE WEU_ID=OLD.WEU_ID AND host_password_destination_visible(WEU_ID, DES_NAME)=0;
+END//
+CREATE TRIGGER hpr_cat_url_before_insert BEFORE INSERT ON CAT_URL FOR EACH ROW CALL hpr_lock()//
+CREATE TRIGGER hpr_cat_url_after_insert AFTER INSERT ON CAT_URL FOR EACH ROW CALL hpr_revoke_invisible()//
+CREATE TRIGGER hpr_cat_url_before_delete BEFORE DELETE ON CAT_URL FOR EACH ROW CALL hpr_lock()//
+CREATE TRIGGER hpr_cat_url_after_delete AFTER DELETE ON CAT_URL FOR EACH ROW CALL hpr_revoke_invisible()//
+CREATE TRIGGER hpr_cat_url_before_update BEFORE UPDATE ON CAT_URL FOR EACH ROW CALL hpr_lock()//
+CREATE TRIGGER hpr_cat_url_after_update AFTER UPDATE ON CAT_URL FOR EACH ROW CALL hpr_revoke_invisible()//
+CREATE TRIGGER hpr_url_before_insert BEFORE INSERT ON URL FOR EACH ROW CALL hpr_lock()//
+CREATE TRIGGER hpr_url_after_insert AFTER INSERT ON URL FOR EACH ROW CALL hpr_revoke_invisible()//
+CREATE TRIGGER hpr_url_before_delete BEFORE DELETE ON URL FOR EACH ROW CALL hpr_lock()//
+CREATE TRIGGER hpr_url_after_delete AFTER DELETE ON URL FOR EACH ROW CALL hpr_revoke_invisible()//
+CREATE TRIGGER hpr_url_before_update BEFORE UPDATE ON URL FOR EACH ROW CALL hpr_lock()//
+CREATE TRIGGER hpr_url_after_update AFTER UPDATE ON URL FOR EACH ROW CALL hpr_revoke_invisible()//
+DELIMITER ;
+
+INSERT INTO HOST_PASSWORD_GRANT_LOCK VALUES (1);

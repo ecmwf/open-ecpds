@@ -16,7 +16,9 @@ ready to use. No build step, no manual database setup, no separate compose file 
 The Master schedules transfers, the Data Mover handles data protocols, and the
 Monitor provides the UI and REST API. MariaDB stores the database; a local FDB
 catalogue and store support the [FDB integration example](#ecmwf-open-data-and-local-fdb).
-OpenBao is the credential vault and is enabled by default. OpenECPDS transfers
+OpenBao is an optional credential vault and starts by default. Host password
+rotation uses database storage by default, following the ordinary Host password
+storage policy. OpenECPDS transfers
 files from any domain; the FDB example illustrates one specialized backend, not
 a requirement for general file transfer. The arrows show data flow, not which
 side initiates a network connection.
@@ -741,12 +743,31 @@ OpenBao starts and unseals automatically, without extra setup.
     production credentials. For an independently protected key or manual
     unsealing, see [Standalone vault modes](../deployment/standalone-vault.md).
 
-Host password rotation remains opt-in; see the
-[credential rotation guide](../deployment/kubernetes.md#credential-rotation-enablement).
+### Host password rotation
+
+The standalone Master and Monitor enable database-backed rotation, with private
+Master signing and Mover delivery identities created once under `/data/lib`.
+Self-service approval and the direct Mover route are enabled. No endpoint is
+approved automatically, and rotation grants remain separate from Destination
+Operations access. An operator must independently verify each SFTP fingerprint
+and approve an existing probe directory before staging and testing.
+
+Stop the destination and wait for scheduler shutdown before activation. Existing or pooled
+connections may continue using the old password. The Master, Mover, and Monitor
+need their existing mutual TLS.
+
+The initial `admin` account can manage Rotation Grants. Administrators may
+assign that resource to other trusted users and must give each operator the
+destination's Operations access and rotation grant.
+See the [credential rotation guide](../deployment/kubernetes.md#credential-rotation-enablement)
+for endpoint formats, permissions, tracking, cutover and recovery requirements.
+Back up `/data`, including both rotation identities and the database key. The
+standalone configuration covers its one direct Mover, not additional Movers or
+Continental routes.
 
 ## Database encryption key
 
-By default the database-encryption key and its password are generated under
+Database encryption is disabled by default. A database-encryption key and its password are generated under
 `/data/lib/master/database-encryption`. A backup of `/data` therefore contains
 both the database and its key. Protect the entire backup as sensitive material.
 
@@ -761,7 +782,7 @@ export ECPDS_DATABASE_KEY_PASSWORD="$(openssl rand -hex 24)"
 keytool -genseckey -alias database-encryption -keyalg AES -keysize 256 \
   -storetype PKCS12 -keystore /secure/ecpds-database-key/key.p12 \
   -storepass:env ECPDS_DATABASE_KEY_PASSWORD -keypass:env ECPDS_DATABASE_KEY_PASSWORD
-printf '[DatabaseEncryption]\nkeyStore=/run/ecpds/database-key/key.p12\nkeyStorePassword=%s\nkeyAlias=database-encryption\n' \
+printf '[DatabaseEncryption]\nenabled=yes\nkeyStore=/run/ecpds/database-key/key.p12\nkeyStorePassword=%s\nkeyAlias=database-encryption\n' \
   "$ECPDS_DATABASE_KEY_PASSWORD" > /secure/ecpds-database-key/ecmwf.properties
 unset ECPDS_DATABASE_KEY_PASSWORD
 chown root:12001 /secure/ecpds-database-key/key.p12 /secure/ecpds-database-key/ecmwf.properties

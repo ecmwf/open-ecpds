@@ -145,6 +145,23 @@ public final class TransferScheduler extends MBeanScheduler {
     /** The _threads. */
     private final Map<String, DestinationThread> _threads = new ConcurrentHashMap<>();
 
+    private final DestinationLifecycle destinationLifecycle = new DestinationLifecycle();
+
+    @FunctionalInterface
+    public interface StoppedDestinationOperation {
+        void run() throws IOException;
+    }
+
+    /**
+     * Run a cutover while no local scheduler start or restart can race it. A STOP request is not sufficient until its
+     * asynchronous shutdown has finished.
+     */
+    public void withStoppedDestination(final String destinationName, final StoppedDestinationOperation operation)
+            throws IOException {
+        destinationLifecycle.withStopped(() -> isRunning() && isInitialized(),
+                () -> _threads.containsKey(destinationName), operation);
+    }
+
     /** The _pendings. */
     private final Map<String, Integer> _pendings = new ConcurrentHashMap<>();
 
@@ -459,17 +476,19 @@ public final class TransferScheduler extends MBeanScheduler {
      */
     public void holdDestination(final String userName, final String destinationName, final String status,
             final boolean graceful) throws DataBaseException {
-        final var destination = BASE.getDestination(destinationName);
-        _log.debug("Status update request from " + userName + " for Destination " + destinationName + " ("
-                + StatusFactory.getDestinationStatusName(destination.getStatusCode()) + " -> "
-                + StatusFactory.getDestinationStatusName(status) + ")");
-        destination.setStatusCode(status);
-        destination.setUserStatus(userName);
-        BASE.update(destination);
-        final var thread = _threads.get(destinationName);
-        if (thread != null) {
-            thread._destination = destination;
-            thread.shutdown(graceful ? Timer.ONE_HOUR : 0, false, userName);
+        synchronized (destinationLifecycle) {
+            final var destination = BASE.getDestination(destinationName);
+            _log.debug("Status update request from " + userName + " for Destination " + destinationName + " ("
+                    + StatusFactory.getDestinationStatusName(destination.getStatusCode()) + " -> "
+                    + StatusFactory.getDestinationStatusName(status) + ")");
+            destination.setStatusCode(status);
+            destination.setUserStatus(userName);
+            BASE.update(destination);
+            final var thread = _threads.get(destinationName);
+            if (thread != null) {
+                thread._destination = destination;
+                thread.shutdown(graceful ? Timer.ONE_HOUR : 0, false, userName);
+            }
         }
     }
 
@@ -552,17 +571,19 @@ public final class TransferScheduler extends MBeanScheduler {
      */
     public void restartDestination(final String userName, final String comment, final String destinationName,
             final boolean graceful, final boolean reset) throws DataBaseException {
-        final var destination = BASE.getDestination(destinationName);
-        _log.debug("Restart requested" + (isNotEmpty(userName) ? " from " + userName : "") + " for Destination "
-                + destinationName + " (" + StatusFactory.getDestinationStatusName(destination.getStatusCode()) + " -> "
-                + StatusFactory.getDestinationStatusName(StatusFactory.WAIT) + ")");
-        destination.setStatusCode(StatusFactory.WAIT);
-        destination.setUserStatus(userName);
-        BASE.update(destination);
-        final var thread = _threads.get(destinationName);
-        if (thread != null) {
-            thread._destination = destination;
-            thread.shutdown(graceful ? Timer.ONE_HOUR : 0, reset, comment);
+        synchronized (destinationLifecycle) {
+            final var destination = BASE.getDestination(destinationName);
+            _log.debug("Restart requested" + (isNotEmpty(userName) ? " from " + userName : "") + " for Destination "
+                    + destinationName + " (" + StatusFactory.getDestinationStatusName(destination.getStatusCode())
+                    + " -> " + StatusFactory.getDestinationStatusName(StatusFactory.WAIT) + ")");
+            destination.setStatusCode(StatusFactory.WAIT);
+            destination.setUserStatus(userName);
+            BASE.update(destination);
+            final var thread = _threads.get(destinationName);
+            if (thread != null) {
+                thread._destination = destination;
+                thread.shutdown(graceful ? Timer.ONE_HOUR : 0, reset, comment);
+            }
         }
     }
 
@@ -605,6 +626,12 @@ public final class TransferScheduler extends MBeanScheduler {
      */
     @Override
     public int nextStep() {
+        synchronized (destinationLifecycle) {
+            return nextDestinationStep();
+        }
+    }
+
+    private int nextDestinationStep() {
         _notified = false;
         final List<String> remainingDestination = new ArrayList<>(_pendings.keySet());
         final var referenceTime = System.currentTimeMillis() + 2 * Timer.ONE_MINUTE;
@@ -815,6 +842,40 @@ public final class TransferScheduler extends MBeanScheduler {
         }
         // Not a single DataMover found!
         return originalMover;
+    }
+
+    /**
+     * Select a probe Mover using dissemination's group, availability and Host Mover-list rules. A probe has no
+     * DataFile, so file-specific placement and retry preferences cannot be applied.
+     *
+     * @param host
+     *            the target Host
+     * @param destination
+     *            the destination name
+     *
+     * @return an available transfer server
+     *
+     * @throws DataBaseException
+     *             if the Host's group cannot be resolved
+     * @throws TransferServerException
+     *             if no suitable Mover is available
+     */
+    public static TransferServer getTransferServerForProbe(final Host host, final String destination)
+            throws DataBaseException, TransferServerException {
+        final var group = host == null ? null : host.getTransferGroupName();
+        if (group == null || group.isBlank()) {
+            throw new DataBaseException("No TransferGroup defined for probe Host");
+        }
+        final var provider = new TransferServerProvider("disseminate", group, destination);
+        final var server = provider.getTransferServersByLeastActivity().get(0);
+        try {
+            final var setup = HOST_ECPDS.getECtransSetup(host.getData());
+            return getTransferServerName(setup.getBoolean(HOST_ECTRANS_DEBUG), group, server,
+                    setup.getString(HOST_ECPDS_MOVER_LIST_FOR_SOURCE));
+        } catch (final Throwable t) {
+            _log.warn("Could not find alternative TransferServer name (use default: " + server.getName() + ")", t);
+            return server;
+        }
     }
 
     /**

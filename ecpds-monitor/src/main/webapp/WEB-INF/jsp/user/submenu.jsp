@@ -6,6 +6,7 @@
 <tr><td style="padding:1px 32px 1px 22px;"><hr style="margin:1px 0;opacity:0.15;border-top:1px solid currentColor;"/></td></tr>
 
 <auth:authorizedLink basePathKey="user.basepath" href="" wrappingTags="tr,td"><i class="bi bi-people"></i> Web Users</auth:authorizedLink>
+<auth:authorizedLink basePathKey="rotationgrants.basepath" href="" wrappingTags="tr,td"><i class="bi bi-shield-lock"></i> Rotation Grants</auth:authorizedLink>
 <auth:authorizedLink basePathKey="category.basepath" href="" wrappingTags="tr,td"><i class="bi bi-folder"></i> Web Categories</auth:authorizedLink>
 <auth:authorizedLink basePathKey="resource.basepath" href="" wrappingTags="tr,td"><i class="bi bi-files"></i> Web Resources</auth:authorizedLink>
 <auth:authorizedLink basePathKey="event.basepath" href="" wrappingTags="tr,td"><i class="bi bi-journal-text"></i> Web Events Log</auth:authorizedLink>

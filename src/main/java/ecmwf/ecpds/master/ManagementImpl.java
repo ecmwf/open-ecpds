@@ -580,6 +580,31 @@ final class ManagementImpl extends CallBackObject implements ManagementInterface
         return master.activateHostPassword(session, interactiveOrigin(), destination, host, request);
     }
 
+    @Override
+    public ecmwf.common.database.HostPasswordApprovalStore.View getHostPasswordApproval(final ECpdsSession session,
+            final String destination, final long host) throws MasterException {
+        return master.getHostPasswordApproval(session, interactiveOrigin(), destination, host);
+    }
+
+    @Override
+    public ecmwf.common.database.HostPasswordApprovalStore.View approveHostPasswordEndpoint(final ECpdsSession session,
+            final String destination, final long host, final String expectedSnapshot, final String fingerprint,
+            final String directory) throws MasterException {
+        return master.approveHostPasswordEndpoint(session, interactiveOrigin(), destination, host, expectedSnapshot,
+                fingerprint, directory);
+    }
+
+    @Override
+    public String[] getOwnHostPasswordGrants(final ECpdsSession session) throws MasterException {
+        return master.getOwnHostPasswordGrants(session, interactiveOrigin());
+    }
+
+    @Override
+    public String[] manageHostPasswordGrants(final ECpdsSession session, final String user, final String destination,
+            final ecmwf.common.database.HostPasswordGrantStore.Operation operation) throws MasterException {
+        return master.manageHostPasswordGrants(session, interactiveOrigin(), user, destination, operation);
+    }
+
     /**
      * Save web user.
      *
@@ -1533,10 +1558,8 @@ final class ManagementImpl extends CallBackObject implements ManagementInterface
         Exception exception = null;
         try {
             synchronized (host) {
-                host.setActive(false);
-                base.update(host);
+                base.removeHost(host);
             }
-            base.removeHost(host);
             monitor.done();
         } catch (final DataBaseException e) {
             exception = e;

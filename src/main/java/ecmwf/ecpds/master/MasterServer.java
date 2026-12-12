@@ -688,6 +688,14 @@ public final class MasterServer extends ECaccessProvider
     /** The MQTT token used in the connect parameters. */
     static final String MQTT_TOKEN = ";notification=mqtt";
 
+    private static HostPasswordSecretStore configureHostPasswordStore(final ECpdsBase database) {
+        return switch (Cnf.at("HostPasswordRotation", "secretStore", "database")) {
+        case "openbao" -> OpenBaoPasswordStore.configured();
+        case "database" -> new DatabaseHostPasswordStore(database);
+        default -> throw new IllegalArgumentException("Invalid Host password secret store");
+        };
+    }
+
     /**
      * Instantiates a new master server.
      *
@@ -729,10 +737,11 @@ public final class MasterServer extends ECaccessProvider
                 Cnf.at("UserDirectoryExtension", Map.of()), Cnf.at("InteractiveLoginExtension", Map.of()),
                 Cnf.at("InteractiveLoginMapping", Map.of()));
         try {
-            final var openBaoPasswordStore = OpenBaoPasswordStore.configured();
-            if (openBaoPasswordStore != null) {
-                hostPasswordStaging = new HostPasswordStaging(getDataBase(ECpdsBase.class), openBaoPasswordStore);
+            final var passwordStore = configureHostPasswordStore(getDataBase(ECpdsBase.class));
+            if (passwordStore != null) {
+                hostPasswordStaging = new HostPasswordStaging(getDataBase(ECpdsBase.class), passwordStore);
             }
+
             remoteServices = RemoteServices.load(getRoot(), Cnf.at("RemoteServiceExtensions", Map.of()),
                     section -> Cnf.at(section, Map.of()));
             _log.info("MasterServer-version: {}", Version.getFullVersion());
@@ -6299,10 +6308,17 @@ public final class MasterServer extends ECaccessProvider
                     final var setup = HOST_ECTRANS.getECtransSetup(host.getData());
                     setup.set(HOST_ECTRANS_LASTUPDATE, System.currentTimeMillis());
                     host.setData(setup.getData());
-                    // Deal with the Acquisition
-                    interruptAquisitionFor(host);
                     _log.debug("Data update requested for Host-{} (monitoring)", hostName);
                     getDataBase().update(host);
+                } catch (final DataBaseException e) {
+                    throw e;
+                } catch (final Throwable t) {
+                    _log.warn("Updating Host-{}", hostName, t);
+                    return host;
+                }
+                try {
+                    // Deal with the Acquisition only after the update has succeeded.
+                    interruptAquisitionFor(host);
                     if (theTransferScheduler != null) {
                         // The configuration might have been changed by the user, so
                         // the update must be propagated to the transfer scheduler!
@@ -6677,18 +6693,122 @@ public final class MasterServer extends ECaccessProvider
         return new ECpdsSession(webUser.withoutCredentials(), root, activity, token);
     }
 
-    private static boolean rotationMonitorEnabled() {
-        return Cnf.at("HostPasswordRotation", "monitorEnabled", false) && Cnf.at("CallBack", "requireMutualTls", false);
+    private boolean rotationMonitorEnabled() {
+        return Cnf.at("HostPasswordRotation", "monitorEnabled", true) && hasPasswordRotationTransport();
+    }
+
+    ecmwf.common.database.HostPasswordApprovalStore.View getHostPasswordApproval(final ECpdsSession session,
+            final String origin, final String destination, final long host) throws MasterException {
+        if (!rotationMonitorEnabled()) {
+            _log.warn("Host password approval unavailable: Monitor rotation or callback transport is disabled");
+            throw new MasterException("Host approval is unavailable");
+        }
+        try {
+            final var user = rotationMonitorSessions.verify(session, origin);
+            checkLoginOrigin(user, origin);
+            return approvalAvailability(getECpdsBase().getHostPasswordApprovalStore().read(user, destination, host),
+                    Cnf.at("HostPasswordRotation", "selfServiceApprovalEnabled", true));
+        } catch (final IOException | MasterException | RuntimeException failure) {
+            _log.warn("Host password approval unavailable: Host={}, failure={}; check Host eligibility and grants",
+                    host, failure.getClass().getSimpleName());
+            throw new MasterException("Host approval was denied or could not be read");
+        }
+    }
+
+    ecmwf.common.database.HostPasswordApprovalStore.View approveHostPasswordEndpoint(final ECpdsSession session,
+            final String origin, final String destination, final long host, final String snapshot,
+            final String fingerprint, final String directory) throws MasterException {
+        if (!rotationMonitorEnabled() || !Cnf.at("HostPasswordRotation", "selfServiceApprovalEnabled", true)) {
+            throw new MasterException("Host approval is unavailable");
+        }
+        try {
+            final var user = rotationMonitorSessions.verify(session, origin);
+            checkLoginOrigin(user, origin);
+            final var approved = getECpdsBase().getHostPasswordApprovalStore().approve(user, destination, host,
+                    snapshot, fingerprint, directory);
+            _log.info("Host endpoint approval updated: Host={}, account={}", host, user);
+            return approvalAvailability(approved, true);
+        } catch (final IOException | MasterException | RuntimeException _) {
+            throw new MasterException("Host approval was denied or could not be updated");
+        }
+    }
+
+    private static ecmwf.common.database.HostPasswordApprovalStore.View approvalAvailability(
+            final ecmwf.common.database.HostPasswordApprovalStore.View view, final boolean available) {
+        return new ecmwf.common.database.HostPasswordApprovalStore.View(view.address(), view.port(), view.login(),
+                view.moduleClass(), view.fingerprint(), view.directory(), view.snapshot(), available);
+    }
+
+    String[] getOwnHostPasswordGrants(final ECpdsSession session, final String origin) throws MasterException {
+        if (!rotationMonitorEnabled())
+            throw new MasterException("Host password rotation is unavailable");
+        try {
+            final var user = rotationMonitorSessions.verify(session, origin);
+            checkLoginOrigin(user, origin);
+            return getECpdsBase().getHostPasswordGrantStore().forSelf(user);
+        } catch (final IOException | MasterException | RuntimeException failure) {
+            _log.warn("Unable to read current user's rotation grants: {}", failure.getClass().getSimpleName());
+            throw new MasterException("Host password grants are unavailable");
+        }
+    }
+
+    String[] manageHostPasswordGrants(final ECpdsSession session, final String origin, final String user,
+            final String destination, final ecmwf.common.database.HostPasswordGrantStore.Operation operation)
+            throws MasterException {
+        if (!hasPasswordRotationTransport()) {
+            _log.warn("Grant management unavailable: an approved rotation callback transport is required");
+            throw new MasterException("Grant management requires a configured rotation callback transport");
+        }
+        final String actor;
+        try {
+            actor = rotationMonitorSessions.verify(session, origin);
+        } catch (final MasterException e) {
+            _log.warn("Grant management unavailable: a fresh authenticated Monitor session is required");
+            throw e;
+        }
+        try {
+            checkLoginOrigin(actor, origin);
+            final var result = getECpdsBase().getHostPasswordGrantStore().forMonitor(actor, user, destination,
+                    operation);
+            if (operation != ecmwf.common.database.HostPasswordGrantStore.Operation.LIST
+                    && operation != ecmwf.common.database.HostPasswordGrantStore.Operation.AVAILABLE)
+                _log.info("Host password rotation grant {}: actor={}, user={}, destination={}", operation, actor, user,
+                        destination);
+            return result;
+        } catch (final Exception e) {
+            logHostPasswordGrantFailure(e);
+            throw new MasterException("Host password grant operation failed");
+        }
+    }
+
+    private static void logHostPasswordGrantFailure(final Exception exception) {
+        Throwable cause = exception;
+        for (int depth = 0; cause != null && !(cause instanceof java.sql.SQLException) && depth < 16; depth++) {
+            cause = cause.getCause();
+        }
+        if (cause instanceof final java.sql.SQLException sql) {
+            if ("ECP02".equals(sql.getSQLState())) {
+                _log.warn("Host password grant rejected: destination has no eligible dedicated SFTP Host");
+            } else if ("42S02".equals(sql.getSQLState()) || "ECP01".equals(sql.getSQLState())
+                    || sql.getErrorCode() == 1146 || sql.getErrorCode() == 1305) {
+                _log.warn("Host password grant operation failed: database schema missing or incomplete "
+                        + "(SQLState {}, code {})", sql.getSQLState(), sql.getErrorCode());
+            } else {
+                _log.warn("Host password grant operation failed: database error (SQLState {}, code {})",
+                        sql.getSQLState(), sql.getErrorCode());
+            }
+        } else {
+            _log.warn("Host password grant operation failed: {}", exception.getClass().getSimpleName());
+        }
     }
 
     HostPasswordActivation activateHostPassword(final ECpdsSession session, final String origin,
             final String destination, final long host, final HostPasswordActivation.Request request)
             throws MasterException {
         if (!rotationMonitorEnabled() || hostPasswordStaging == null
-                || !Cnf.at("HostPasswordRotation", "activationEnabled", false)
-                || !Cnf.at("HostPasswordRotation", "drainEnabled", false)
-                || !Cnf.at("HostPasswordRotation", "retirementEnabled", false)
-                || !Cnf.at("HostPasswordRotation", "deliveryEnabled", false)) {
+                || !Cnf.at("HostPasswordRotation", "activationEnabled", true)
+                || !Cnf.at("HostPasswordRotation", "retirementEnabled", true)
+                || !Cnf.at("HostPasswordRotation", "deliveryEnabled", true)) {
             throw new MasterException("Password activation is disabled");
         }
         final var user = rotationMonitorSessions.verify(session, origin);
@@ -6701,7 +6821,9 @@ public final class MasterServer extends ECaccessProvider
                     || request.localPassword() != null && request.localPassword().length() > 4096) {
                 throw new IllegalArgumentException();
             }
-            final var endpoint = HostPasswordStaging.approvedEndpoint(host);
+            final var approval = Cnf.at("HostPasswordRotation", "selfServiceApprovalEnabled", true) ? getECpdsBase()
+                    .getHostPasswordApprovalStore().currentForRotation(user, destination, host).orElse(null) : null;
+            final var endpoint = approval == null ? HostPasswordStaging.approvedEndpoint(host) : approval.endpoint();
             final var access = new ecmwf.common.database.HostPasswordRotationStore.Access(host, destination, user,
                     endpoint.host(), endpoint.port(), endpoint.login());
             final var journal = getDataBase(ECpdsBase.class).getHostPasswordRotationStore();
@@ -6719,19 +6841,15 @@ public final class MasterServer extends ECaccessProvider
             }
             verifyRotationReauthentication(request.state(), session.rotationToken(), origin, request.code(), activation,
                     request.localPassword());
-            // Confirm the immutable vault version still exists; do not promote an unconfirmed reference.
+            // Confirm the immutable secret still exists; do not promote an unconfirmed reference.
             hostPasswordStaging.vault().read(request.reference());
-            final var active = journal.findActiveForDelivery(host, destination, endpoint.fingerprint(), endpoint.host(),
-                    endpoint.port(), endpoint.login());
-            ecmwf.common.database.HostPasswordRotationStore.LegacyCutover enrolled = null;
-            if (active.isEmpty()) {
-                if (!HostPasswordLegacyDrain.drain(this, access, request.reference()).ready()) {
-                    throw new IOException("Online drain is not yet complete");
+            getTransferScheduler().withStoppedDestination(destination, () -> {
+                if (approval == null) {
+                    journal.activateTested(access, request.reference(), endpoint.fingerprint(), snapshot.fingerprint());
+                } else {
+                    journal.activateTested(access, request.reference(), approval, snapshot.fingerprint());
                 }
-                enrolled = journal.findLegacyCutover(access).orElseThrow();
-            }
-            journal.activateTested(access, request.reference(), endpoint.fingerprint(), snapshot.fingerprint(),
-                    enrolled);
+            });
             _log.info("Host password activation completed: Host={}, account={}, reference={}", host, user,
                     request.reference());
             return new HostPasswordActivation(null, null, false, true);
@@ -6745,6 +6863,8 @@ public final class MasterServer extends ECaccessProvider
             final java.util.UUID reference, final String password, final long retirementGraceSeconds)
             throws MasterException {
         if (!rotationMonitorEnabled() || hostPasswordStaging == null) {
+            _log.warn(
+                    "Pending Host password unavailable: Monitor rotation, callback transport, or secret store is disabled");
             throw new MasterException("Pending password workflow is disabled");
         }
         final var user = rotationMonitorSessions.verify(session, origin);
@@ -6757,7 +6877,13 @@ public final class MasterServer extends ECaccessProvider
                             && operation != HostPasswordRotationStatus.Operation.STAGE) != (reference != null)) {
                 throw new IllegalArgumentException();
             }
-            final var endpoint = HostPasswordStaging.approvedEndpoint(host);
+            final var approval = Cnf.at("HostPasswordRotation", "selfServiceApprovalEnabled", true) ? getECpdsBase()
+                    .getHostPasswordApprovalStore().currentForRotation(user, destination, host).orElse(null) : null;
+            if (approval == null && Cnf.at("PasswordProbeHosts", Long.toString(host), "").isBlank()) {
+                _log.warn("Pending Host password unavailable: Host={} has no approved endpoint", host);
+                throw new IOException("Host endpoint approval required");
+            }
+            final var endpoint = approval == null ? HostPasswordStaging.approvedEndpoint(host) : approval.endpoint();
             final var access = new ecmwf.common.database.HostPasswordRotationStore.Access(host, destination, user,
                     endpoint.host(), endpoint.port(), endpoint.login());
             ecmwf.common.ectrans.CredentialProbe.Result result = null;
@@ -6768,21 +6894,10 @@ public final class MasterServer extends ECaccessProvider
             case STAGE -> expectedReference = hostPasswordStaging.stage(access, password, retirementGraceSeconds);
             case DISCARD -> hostPasswordStaging.discard(access, reference);
             case RECONCILE -> hostPasswordStaging.reconcile(access, reference);
-            case DRAIN -> {
-                HostPasswordLegacyDrain.drain(this, access, reference);
-                expectedReference = reference;
-            }
             case PROBE -> {
-                final var key = Long.toString(host);
-                final var moverName = Cnf.at("PasswordProbeDispatchMovers", key, "");
-                final var proxy = Long.parseLong(Cnf.at("PasswordProbeDispatchProxyHosts", key, "0"));
-                final var recipient = proxy == 0 ? moverName
-                        : Cnf.at("PasswordDeliveryRelayMovers", Long.toString(proxy), "");
-                if (moverName.isBlank() || proxy < 0 || recipient.isBlank()) {
-                    throw new IOException("Password probe route is unavailable");
-                }
-                result = hostPasswordStaging.probe(access, reference, endpoint, getDataMoverInterface(moverName),
-                        recipient, proxy);
+                final var route = HostPasswordProbeDispatch.route(host, destination, getECpdsBase());
+                result = hostPasswordStaging.probe(access, reference, endpoint, approval,
+                        getDataMoverInterface(route.mover()), route.recipient(), route.proxy());
                 expectedReference = reference;
             }
             }
@@ -6792,7 +6907,9 @@ public final class MasterServer extends ECaccessProvider
                         user);
             }
             return status;
-        } catch (final IOException | MasterException | RuntimeException _) {
+        } catch (final IOException | MasterException | RuntimeException failure) {
+            _log.warn("Pending Host password operation failed: Host={}, operation={}, failure={}", host, operation,
+                    failure.getClass().getSimpleName());
             throw new MasterException("Pending password operation was denied or could not be completed");
         }
     }
@@ -6851,7 +6968,7 @@ public final class MasterServer extends ECaccessProvider
 
     public static final class PinnedPasswordDispatchUnconfirmed extends RuntimeException {
         PinnedPasswordDispatchUnconfirmed() {
-            super("Vault-backed password dispatch could not be confirmed; reconcile before retrying");
+            super("Rotated password dispatch could not be confirmed; reconcile before retrying");
         }
     }
 

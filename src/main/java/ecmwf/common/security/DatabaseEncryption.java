@@ -56,12 +56,17 @@ public final class DatabaseEncryption {
                 result = encryptionKey;
                 if (result == null) {
                     var file = Cnf.at("DatabaseEncryption", "keyStore", "");
-                    final String password;
-                    final String alias;
+                    String password;
+                    String alias;
                     if (file.isBlank()) {
                         file = Cnf.at("LocalPasswords", "s3EncryptionKeyStore", "");
                         password = Cnf.at("LocalPasswords", "s3EncryptionKeyStorePassword", "");
                         alias = Cnf.at("LocalPasswords", "s3EncryptionKeyAlias", "s3-signing");
+                        if (file.isBlank()) {
+                            file = Cnf.at("DevelopmentDatabaseEncryption", "keyStore", "");
+                            password = Cnf.at("DevelopmentDatabaseEncryption", "keyStorePassword", "");
+                            alias = Cnf.at("DevelopmentDatabaseEncryption", "keyAlias", "database-encryption");
+                        }
                     } else {
                         password = Cnf.at("DatabaseEncryption", "keyStorePassword", "");
                         alias = Cnf.at("DatabaseEncryption", "keyAlias", "database-encryption");

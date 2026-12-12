@@ -73,7 +73,7 @@ Values commonly accept human-friendly notation:
 
 ## Password rotation capability
 
-Password rotation is opt-in and available for the modules listed below.
+Password rotation is available for the modules listed below.
 
 | Module | Rotated credential | Encrypted connection |
 |---|---|---|
@@ -86,8 +86,10 @@ Password rotation is opt-in and available for the modules listed below.
 | `GcsModule` | Complete service-account key or OAuth access token | Verified HTTPS, fixed API origin/project/bucket and approved token endpoint |
 
 These are opt-in connection paths that accept only supported module options.
-SSH pinning, password-only authentication, port 22 and empty
-Host-options restrictions remain specific to `JSftpModule`. The other adapters
+`JSftpModule` uses the Host's SFTP connection settings, the configured port,
+SSH pinning and password-only authentication. Dynamic allocation, login or
+password overrides, and private-key authentication are not supported for
+password rotation. The other adapters
 use dedicated clients, bypass reusable session caches and configured credential
 overrides, reject scripts/unsupported Host options, and require confirmed
 resource closure before releasing a tracked session. Redirects and resumable
@@ -181,8 +183,8 @@ class/archive must match the Host's declared module, and both are bound into
 the endpoint fingerprint. Probe proofs also bind the current method template
 and Host options, so changing a protocol or its configuration invalidates them.
 
-Credential rotation is disabled by default. It requires authorization, explicit
-endpoint approval, fleet draining and evidence-based retirement.
+Credential rotation settings are enabled by default. It requires authorization, explicit
+endpoint approval, stopped-destination activation and evidence-based retirement.
 Hosts that are not enrolled in rotation can continue using their configured
 credentials. This workflow stages and switches credentials;
 it does not create replacement cloud keys or revoke them at the remote service.

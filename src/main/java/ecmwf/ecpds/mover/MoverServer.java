@@ -237,69 +237,9 @@ public final class MoverServer extends StarterServer implements MoverInterface {
     final transient WeatherNegotiationScheduler weatherNegotiationScheduler;
     private final transient MoverPasswordProbe passwordProbe;
     private final transient MoverPasswordDelivery passwordDelivery;
-    final transient MoverLegacySessions legacySessions;
-    private final transient MoverPasswordDrain passwordDrain;
-
-    @Override
-    public MoverPasswordDrain.Challenge beginLegacyPasswordFence(final long host) throws RemoteException {
-        return beginLegacyPasswordFence(MoverPasswordEnvelope.Route.DIRECT_RMI, host);
-    }
-
-    public MoverPasswordDrain.Challenge beginLegacyPasswordFence(final MoverPasswordEnvelope.Route route,
-            final long host) throws RemoteException {
-        try {
-            requirePasswordProbe(route);
-            if (passwordDrain == null) {
-                throw new IOException("Session tracking is disabled");
-            }
-            return passwordDrain.challenge(route, host);
-        } catch (final IOException _) {
-            throw new RemoteException("Legacy session fence unavailable");
-        }
-    }
-
-    @Override
-    public String fenceLegacyPassword(final long host, final java.util.UUID cutover,
-            final MoverPasswordDrain.Challenge challenge, final String command) throws RemoteException {
-        return fenceLegacyPassword(MoverPasswordEnvelope.Route.DIRECT_RMI, host, cutover, challenge, command);
-    }
-
-    public String fenceLegacyPassword(final MoverPasswordEnvelope.Route route, final long host,
-            final java.util.UUID cutover, final MoverPasswordDrain.Challenge challenge, final String command)
-            throws RemoteException {
-        try {
-            requirePasswordProbe(route);
-            if (passwordDrain == null) {
-                throw new IOException("Session tracking is disabled");
-            }
-            return passwordDrain.fence(route, host, cutover, challenge, command);
-        } catch (final IOException | RuntimeException _) {
-            throw new RemoteException("Legacy session fence unavailable");
-        }
-    }
-
-    @Override
-    public MoverPasswordDrain.Challenge beginContinentalLegacyPasswordFence(final long proxy, final long host)
-            throws RemoteException {
-        try {
-            return passwordProbeRelay(proxy).beginLegacyPasswordFence(host);
-        } catch (final Exception _) {
-            throw new RemoteException("Continental legacy session fence unavailable");
-        }
-    }
-
-    @Override
-    public String fenceContinentalLegacyPassword(final long proxy, final long host, final java.util.UUID cutover,
-            final MoverPasswordDrain.Challenge challenge, final String command) throws RemoteException {
-        try {
-            return passwordProbeRelay(proxy).fenceLegacyPassword(host, cutover, challenge, command);
-        } catch (final Exception _) {
-            throw new RemoteException("Continental legacy session fence unavailable");
-        }
-    }
 
     private record PinnedPassword(Approved endpoint, java.util.concurrent.atomic.AtomicReference<String> secret,
-            long host, java.util.UUID nonce, MoverPasswordEnvelope.Delivery delivery) {
+            long host, java.util.UUID nonce, MoverPasswordEnvelope.Delivery delivery, String receiptKey) {
         String consume() {
             return secret.getAndSet(null);
         }
@@ -428,7 +368,8 @@ public final class MoverServer extends StarterServer implements MoverInterface {
             final DataTransfer transfer, final MoverPasswordEnvelope.Operation operation) throws RemoteException {
         try {
             final var receiver = requirePasswordDelivery(route);
-            final var endpoint = receiver.endpoint(route, hostId, delivery);
+            final var opened = receiver.open(route, hostId, nonce, delivery, ciphertext);
+            final var endpoint = opened.endpoint();
             final var host = transfer.getHost();
             final var file = transfer.getDataFile();
             final var hostConfig = ecmwf.common.database.HostPasswordRotationStore.ProbeHost
@@ -439,14 +380,14 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                     || !delivery.destination().equals(transfer.getDestinationName())
                     || !Long.toString(hostId).equals(host.getName()) || !host.getName().equals(transfer.getHostName())
                     || !HostOption.DISSEMINATION.equals(host.getType()) || !host.getActive()
-                    || host.getAutomaticLocation() || !endpoint.matches(hostConfig.moduleClass(), hostConfig.archive())
+                    || !endpoint.matches(hostConfig.moduleClass(), hostConfig.archive())
                     || !endpoint.capability().supports(hostConfig.methodValue(), hostConfig.hostData(), endpoint.port())
                     || !endpoint.host().equals(host.getHost()) || !endpoint.login().equals(host.getLogin())
                     || !delivery.hostConfiguration().equals(hostConfig.fingerprint())) {
                 throw new IOException("Vault-backed password transfer context changed");
             }
-            return new PinnedPassword(endpoint, new java.util.concurrent.atomic.AtomicReference<>(
-                    receiver.open(route, hostId, nonce, delivery, ciphertext)), hostId, nonce, delivery);
+            return new PinnedPassword(endpoint, new java.util.concurrent.atomic.AtomicReference<>(opened.password()),
+                    hostId, nonce, delivery, opened.receiptKey());
         } catch (final IOException | RuntimeException _) {
             throw new RemoteException("Vault-backed password delivery not permitted");
         }
@@ -466,6 +407,9 @@ public final class MoverServer extends StarterServer implements MoverInterface {
     public java.util.UUID beginPasswordProbe(final MoverPasswordEnvelope.Route route, final long host)
             throws RemoteException {
         try {
+            if (route != MoverPasswordEnvelope.Route.DIRECT_RMI) {
+                throw new IOException("Password probes require a local Mover");
+            }
             return requirePasswordProbe(route).challenge(route, host);
         } catch (final IOException _) {
             throw new RemoteException("Password probe not permitted");
@@ -475,6 +419,9 @@ public final class MoverServer extends StarterServer implements MoverInterface {
     public MoverPasswordEnvelope.ProbeReceipt runPasswordProbe(final MoverPasswordEnvelope.Route route, final long host,
             final java.util.UUID nonce, final String envelope) throws RemoteException {
         try {
+            if (route != MoverPasswordEnvelope.Route.DIRECT_RMI) {
+                throw new IOException("Password probes require a local Mover");
+            }
             return requirePasswordProbe(route).probe(route, host, nonce, envelope);
         } catch (final IOException _) {
             throw new RemoteException("Password probe not permitted");
@@ -483,7 +430,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
 
     private MoverPasswordProbe requirePasswordProbe(final MoverPasswordEnvelope.Route route) throws IOException {
         if (passwordProbe == null
-                || route == MoverPasswordEnvelope.Route.DIRECT_RMI && !Cnf.at("CallBack", "requireMutualTls", false)) {
+                || route == MoverPasswordEnvelope.Route.DIRECT_RMI && !hasPasswordRotationTransport()) {
             throw new IOException("Password probe transport is disabled");
         }
         return passwordProbe;
@@ -526,26 +473,18 @@ public final class MoverServer extends StarterServer implements MoverInterface {
 
     @Override
     public java.util.UUID beginContinentalPasswordProbe(final long proxyHost, final long host) throws RemoteException {
-        try {
-            return passwordProbeRelay(proxyHost).beginPasswordProbe(host);
-        } catch (final Exception _) {
-            throw new RemoteException("Continental password probe unavailable");
-        }
+        throw new RemoteException("Continental password probes are not supported");
     }
 
     @Override
     public MoverPasswordEnvelope.ProbeReceipt runContinentalPasswordProbe(final long proxyHost, final long host,
             final java.util.UUID nonce, final String ciphertext) throws RemoteException {
-        try {
-            return passwordProbeRelay(proxyHost).runPasswordProbe(host, nonce, ciphertext);
-        } catch (final Exception _) {
-            throw new RemoteException("Continental password probe unavailable");
-        }
+        throw new RemoteException("Continental password probes are not supported");
     }
 
     private RESTInterface passwordProbeRelay(final long proxyHost) throws Exception {
-        if (masterManager == null || !Cnf.at("PasswordProbe", "relayEnabled", false)
-                || !Cnf.at("CallBack", "requireMutualTls", false) || proxyHost <= 0) {
+        if (masterManager == null || !Cnf.at("PasswordProbe", "relayEnabled", false) || !hasPasswordRotationTransport()
+                || proxyHost <= 0) {
             throw new IOException("Continental password probe relay disabled");
         }
         final var origin = Cnf.at("PasswordProbeRelayOrigins", Long.toString(proxyHost), "");
@@ -974,13 +913,8 @@ public final class MoverServer extends StarterServer implements MoverInterface {
         super(starter);
         passwordProbe = MoverPasswordProbe.configured(getRoot(), Cnf.has("MasterServer")
                 ? MoverPasswordEnvelope.Route.DIRECT_RMI : MoverPasswordEnvelope.Route.CONTINENTAL_HTTPS);
-        if (Cnf.at("PasswordDelivery", "trackLegacySessions", false) && passwordProbe == null) {
-            throw new IOException("Legacy session tracking requires configured password probe identity keys");
-        }
-        legacySessions = MoverLegacySessions.configured();
-        passwordDelivery = passwordProbe != null && Cnf.at("PasswordDelivery", "enabled", false)
+        passwordDelivery = passwordProbe != null && Cnf.at("PasswordDelivery", "enabled", true)
                 ? passwordProbe.delivery() : null;
-        passwordDrain = legacySessions == null ? null : passwordProbe.drain(legacySessions);
         MoverTracing.start(spans -> getMasterProxy().exportTransferSpans(spans), getRoot());
         trafficAccounting.load(trafficAccountingPath);
         _log.info("MoverServer-version: {}", (Supplier<Object>) Version::getFullVersion);
@@ -2956,7 +2890,7 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                 callBack.setConfirmedPasswordDelivery(successful -> {
                     try {
                         transfer.setPasswordDeliveryReceipt(passwordDelivery.successful(pinned.host(), pinned.nonce(),
-                                pinned.delivery(), successful));
+                                pinned.delivery(), successful, pinned.receiptKey()));
                     } catch (final IOException _) {
                         _log.warn("Could not certify password delivery for transfer {}", transfer.getId());
                     }
@@ -3773,13 +3707,6 @@ public final class MoverServer extends StarterServer implements MoverInterface {
             masterProxy.shutdown();
         }
         MoverTracing.shutdown();
-        if (legacySessions != null) {
-            try {
-                legacySessions.close();
-            } catch (final IOException e) {
-                _log.warn("Legacy session tracking remains locked until process exit", e);
-            }
-        }
         super.shutdown();
     }
 

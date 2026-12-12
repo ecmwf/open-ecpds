@@ -19,6 +19,7 @@ package ecmwf.ecpds.master.plugin.http.spring;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -30,6 +31,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.servlet.ModelAndView;
 
+import ecmwf.common.technical.Cnf;
 import ecmwf.ecpds.master.plugin.http.ECMWFException;
 import ecmwf.ecpds.master.plugin.http.home.transfer.EcTransModuleHome;
 import ecmwf.ecpds.master.plugin.http.home.transfer.HostHome;
@@ -101,6 +103,10 @@ public class HostDetailController {
                     HostFormattedOutput.render(host.getFormattedLastOutput(), request.getContextPath()));
         view.addObject("hostRestricted", !full);
         view.addObject("visibleDestinations", visible);
+        view.addObject("hostRotationReason", HostRotationEligibility.reason(host, null));
+        final var rotationEnabled = Cnf.at("HostPasswordRotation", "monitorEnabled", true) && request.isSecure();
+        view.addObject("rotationDestinations", rotationDestinations(user, visible, request, destBase,
+                rotationEnabled ? HostRotationGrants.forUser(user) : Set.of()));
         view.addObject("hostCsrf", HostActionController.token(request.getSession()));
         final var groupBase = messages.getMessage("transfergroup.basepath", null, "", request.getLocale());
         view.addObject("canViewHostGroup", access(user, request, groupBase, "/" + host.getTransferGroupName()));
@@ -128,5 +134,18 @@ public class HostDetailController {
     private static boolean access(final User user, final HttpServletRequest request, final String base,
             final String suffix) {
         return !base.isEmpty() && MonitorNavigation.canAccess(user, request.getServerName(), base + suffix);
+    }
+
+    static List<String> rotationDestinations(final User user, final List<Destination> visible,
+            final HttpServletRequest request, final String base, final Set<String> grants) {
+        final var result = new ArrayList<String>();
+        if (request.isSecure()) {
+            for (final var destination : visible) {
+                if (grants.contains(destination.getName())
+                        && access(user, request, base, "/operations/" + destination.getName() + "/"))
+                    result.add(destination.getName());
+            }
+        }
+        return result;
     }
 }

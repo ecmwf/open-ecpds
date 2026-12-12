@@ -17,7 +17,7 @@ import sys
 import tempfile
 import warnings
 
-from dev_rmi_tls import ensure_development_rmi_tls
+from dev_rmi_tls import ensure_development_database_encryption, ensure_development_rmi_tls
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -468,6 +468,7 @@ def prepare(options):
     cleanup_started = False
     try:
         ensure_development_rmi_tls(DIRECTORY)
+        ensure_development_database_encryption(DIRECTORY)
         if reset_paths:
             check_regeneration(options, allow_runtime_reset=True)
         if (paths and recreate) or regenerate:
@@ -516,6 +517,8 @@ def prepare(options):
     print(f"Development credentials ready in {DIRECTORY.relative_to(ROOT)} "
           f"(private; relative to the project root; "
           f"{'credentials regenerated' if regenerate else 'existing values preserved'}).")
+    print("Database encryption key is preserved in "
+          f"{(DIRECTORY / 'database-encryption').relative_to(ROOT)} (private; back it up separately).")
     if accounts is not None:
         print(f"Initial Monitor accounts (admin, monitor, operator) and Data Portal account (test): "
               f"{(DIRECTORY / 'initial-accounts').relative_to(ROOT)} "

@@ -106,7 +106,8 @@ administration workflows:
 |---------|---------|--------------------|
 | `[FdbModule]` | Defaults for Mover connections to remote FDB catalogues and stores. | [FDB transfer module](../transfer-modules/fdb.md) |
 | `[NotificationHistorySSE]` | Limits for the Mover's notification-history event stream. | [Aviso client API](../notifications/history.md#aviso-client-api) |
-| `[PasswordDelivery]` | Optional final-Mover configuration for credential-rotation delivery and session tracking. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
+| `[PasswordProbe]` | `dynamicApprovals=true` (the default) accepts Master-approved, per-request SFTP endpoints. Existing static Host approvals remain supported. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
+| `[PasswordDelivery]` | Optional final-Mover configuration for credential-rotation delivery and legacy evidence recovery. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
 
 <!-- BEGIN PROPERTY CATALOGUE -->
 

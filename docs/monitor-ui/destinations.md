@@ -133,6 +133,11 @@ Options provides a separate **Properties Reference** for supported option keys
 and defaults. Guide buttons retain their full accessible names when displayed
 as book-only controls on small screens.
 
+Host deletion removes its endpoint approval history. It is rejected while a
+password rotation, active rotated credential, unresolved delivery or credential
+retirement is present. Other retained records can also prevent deletion; a
+failed deletion leaves the Host and its associations unchanged.
+
 ### Change Log
 
 The **Change Log** records Destination settings and Host changes made through

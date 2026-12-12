@@ -46,7 +46,7 @@
             <td class="text-break"><c:out value="${row.name}"/></td><td><c:out value="${row.created}"/></td>
             <td><c:out value="${row.expires}"/></td><td><c:out value="${row.lastUsed}"/></td>
             <td><c:out value="${row.status}"/></td><td>
-              <c:if test="${row.status == 'Active'}"><form method="post" action="<c:out value='${pageContext.request.contextPath}'/>/do/mcptokens" onsubmit="return confirm('Revoke this token?');">
+              <c:if test="${row.status == 'Active'}"><form method="post" action="<c:out value='${pageContext.request.contextPath}'/>/do/mcptokens" data-confirm="Revoke this token?">
                 <input type="hidden" name="operation" value="revoke">
                 <input type="hidden" name="csrf" value="<c:out value='${tokenCsrf}'/>">
                 <input type="hidden" name="id" value="<c:out value='${row.id}'/>">

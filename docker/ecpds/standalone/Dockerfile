@@ -271,7 +271,7 @@ RUN mkdir -p /opt/hawtio/classes && \
         -e 's#chmod 0755 /run/hawtio$#chmod 0700 /run/hawtio#' /entrypoint.sh && \
     chmod 0755 /entrypoint.sh
 COPY supervisord.conf /etc/supervisord.conf
-COPY entrypoint.sh check-data-version.sh data-lock.sh configure-ftps.sh healthcheck.sh internal-rmi-tls.sh renew-internal-rmi-tls.sh start-master.sh start-mover.sh start-monitor.sh start-hawtio.sh start-openbao.sh openbao-operator.sh \
+COPY entrypoint.sh check-data-version.sh data-lock.sh configure-ftps.sh configure-password-rotation.sh healthcheck.sh internal-rmi-tls.sh renew-internal-rmi-tls.sh start-master.sh start-mover.sh start-monitor.sh start-hawtio.sh start-openbao.sh openbao-operator.sh \
      /usr/local/ecpds/standalone/
 COPY start-fdb.sh retain-fdb.sh /usr/local/ecpds/standalone/
 COPY openbao.hcl openbao-policy.hcl /etc/ecpds/

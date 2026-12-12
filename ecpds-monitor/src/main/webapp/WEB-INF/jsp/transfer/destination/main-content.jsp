@@ -9,6 +9,7 @@
 .host-pills:empty { display:none; }
 .host-cell { line-height:1.25; }
 .host-cell .host-line { display:flex; align-items:center; gap:.35rem; }
+.host-cell .host-rotation-action { font-size:inherit; line-height:inherit; }
 .host-cell .host-dot { flex:0 0 1rem; width:1rem; text-align:center; font-size:.7rem; }
 .host-cell .host-addr, .host-cell .host-pills { margin-left:1.35rem; }
 .host-cell .host-addr { font-size:.75rem; color:var(--bs-secondary-color); }

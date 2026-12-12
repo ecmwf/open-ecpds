@@ -663,8 +663,9 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
         }
         final var result = UploadTicketFactory.normalize(getDestination(destinationName), target, offset,
                 System.currentTimeMillis(), (name, period) -> MasterServer._sumDestinationBytes(name, true, period));
+        final var socketConfig = new SocketConfig("ECpdsPlugin");
         return new DirectUploadPreflight(result.target(), result.timeFile(), result.timeBase(),
-                Cnf.at("ECpdsPlugin", "port", Cnf.at("Ports", "ecpds", 6640)));
+                Cnf.at("ECpdsPlugin", "port", Cnf.at("Ports", "ecpds", 6640)), socketConfig.getPublicAddress());
     }
 
     @Override

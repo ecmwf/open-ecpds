@@ -21,14 +21,13 @@ import ecmwf.common.database.HostPasswordRotationStore.State;
 import ecmwf.common.ectrans.CredentialProbe.Result;
 
 public record HostPasswordRotationStatus(UUID reference, State state, Result probe, UUID activeReference,
-        ecmwf.common.database.HostPasswordRotationStore.LegacyDrainProgress drain, boolean activationEnabled,
-        Long retirementGraceSeconds) implements Serializable {
+        boolean activationEnabled, Long retirementGraceSeconds) implements Serializable {
 
     public HostPasswordRotationStatus(final UUID reference, final State state, final Result probe) {
-        this(reference, state, probe, null, null, false, null);
+        this(reference, state, probe, null, false, null);
     }
 
     public enum Operation {
-        STATUS, STAGE, PROBE, DISCARD, RECONCILE, DRAIN
+        STATUS, STAGE, PROBE, DISCARD, RECONCILE
     }
 }

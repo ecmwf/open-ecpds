@@ -35,6 +35,18 @@
     </div>
     </auth:authorizedLink>
 
+    <auth:authorizedLink basePathKey="rotationgrants.basepath" href="">
+    <div class="col">
+    <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
+        <i class="bi bi-shield-lock text-secondary flex-shrink-0" style="font-size:1.6rem; margin-top:0.1rem;"></i>
+        <div>
+            <span class="tool-title">Rotation Grants</span>
+            <p class="tool-desc">Manage destination-specific Host password rotation grants for Web Users.</p>
+        </div>
+    </div>
+    </div>
+    </auth:authorizedLink>
+
     <auth:authorizedLink basePathKey="category.basepath" href="">
     <div class="col">
     <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">

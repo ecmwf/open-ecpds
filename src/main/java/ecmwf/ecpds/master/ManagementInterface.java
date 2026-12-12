@@ -370,6 +370,18 @@ public interface ManagementInterface extends Remote {
     HostPasswordActivation activateHostPassword(ECpdsSession session, String destination, long host,
             HostPasswordActivation.Request request) throws MasterException, RemoteException;
 
+    ecmwf.common.database.HostPasswordApprovalStore.View getHostPasswordApproval(ECpdsSession session,
+            String destination, long host) throws MasterException, RemoteException;
+
+    ecmwf.common.database.HostPasswordApprovalStore.View approveHostPasswordEndpoint(ECpdsSession session,
+            String destination, long host, String expectedSnapshot, String fingerprint, String directory)
+            throws MasterException, RemoteException;
+
+    String[] getOwnHostPasswordGrants(ECpdsSession session) throws MasterException, RemoteException;
+
+    String[] manageHostPasswordGrants(ECpdsSession session, String user, String destination,
+            ecmwf.common.database.HostPasswordGrantStore.Operation operation) throws MasterException, RemoteException;
+
     /**
      * Creates the web user.
      *

@@ -26,7 +26,6 @@ import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +36,8 @@ import java.util.UUID;
 
 /** Persistent, secret-free state for Host password rotation. */
 public final class HostPasswordRotationStore {
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager
+            .getLogger(HostPasswordRotationStore.class);
     private final ECpdsBase database;
 
     HostPasswordRotationStore(final ECpdsBase database) {
@@ -54,34 +55,6 @@ public final class HostPasswordRotationStore {
     public record Access(long host, String destination, String user, String address, int port, String login) {
     }
 
-    public record LegacyAdmission(long host, UUID id) {
-    }
-
-    public record LegacyRoute(String id, String relay, long proxy, String mover, String key, UUID incarnation) {
-        public LegacyRoute {
-            if (id == null || !id.matches("[0-9a-f]{64}") || relay == null || relay.isBlank() || relay.length() > 255
-                    || proxy < 0 || mover == null || mover.isBlank() || mover.length() > 255
-                    || proxy == 0 && !relay.equals(mover) || key == null || !key.matches("[0-9a-f]{64}")
-                    || incarnation == null) {
-                throw new IllegalArgumentException("Invalid legacy drain enrollment");
-            }
-        }
-    }
-
-    public record LegacyCutover(UUID id, UUID reference, String endpoint, String configuration,
-            List<LegacyRoute> routes) {
-        public LegacyCutover {
-            routes = routes.stream().sorted(java.util.Comparator.comparing(LegacyRoute::id)).toList();
-        }
-    }
-
-    public record LegacyDrainProgress(int routes, int freshReceipts, int sessions, int unresolvedAdmissions)
-            implements java.io.Serializable {
-        public boolean ready() {
-            return routes > 0 && routes == freshReceipts && sessions == 0 && unresolvedAdmissions == 0;
-        }
-    }
-
     public ProbeHost activationSnapshot(final Access access, final UUID reference, final String endpoint)
             throws IOException {
         return work(transaction -> {
@@ -95,269 +68,54 @@ public final class HostPasswordRotationStore {
     }
 
     public void activateTested(final Access access, final UUID reference, final String endpoint,
-            final String expectedConfiguration, final LegacyCutover enrolled) throws IOException {
+            final String expectedConfiguration) throws IOException {
         work(transaction -> {
-            activateTested(transaction, access, reference, endpoint, expectedConfiguration, enrolled);
+            activateTested(transaction, access, reference, endpoint, expectedConfiguration);
+            return null;
+        });
+    }
+
+    public void activateTested(final Access access, final UUID reference,
+            final HostPasswordApprovalStore.Pinned approval, final String expectedConfiguration) throws IOException {
+        work(transaction -> {
+            final var snapshot = requireAccess(transaction, access, approval);
+            if (!snapshot.fingerprint().equals(expectedConfiguration)) {
+                throw new SQLException("Host configuration changed during activation");
+            }
+            try (final var query = transaction.prepare("lockHostPasswordStoppedDestination",
+                    Map.of("destination", access.destination())); final var rows = query.executeQuery()) {
+                if (!rows.next()) {
+                    throw new SQLException("Destination is not stopped");
+                }
+            }
+            final var endpoint = approval.endpoint().fingerprint();
+            if (!promoteTestedPassword(transaction, access.host(), reference, access.destination(), access.user(),
+                    endpoint, access.address(), access.port(), access.login(), Duration.ofMinutes(5), approval)) {
+                throw new SQLException("Tested password could not be activated");
+            }
+            HostPasswordApprovalStore.bindTestedRevision(transaction, access.host(), access.destination(), reference,
+                    approval.revision(), endpoint);
             return null;
         });
     }
 
     static void activateTested(final DataBase.ScriptTransaction transaction, final Access access, final UUID reference,
-            final String endpoint, final String expectedConfiguration, final LegacyCutover enrolled)
-            throws SQLException {
+            final String endpoint, final String expectedConfiguration) throws SQLException {
         final var snapshot = requireAccess(transaction, access);
         if (!snapshot.fingerprint().equals(expectedConfiguration)) {
             throw new SQLException("Host configuration changed during activation");
         }
-        if (!hasActive(transaction, access.host(), false)) {
-            final var current = findLegacyCutover(transaction, access.host())
-                    .orElseThrow(() -> new SQLException("Legacy drain is not enrolled"));
-            if (!current.equals(enrolled) || !current.reference().equals(reference)
-                    || !current.endpoint().equals(endpoint) || !current.configuration().equals(snapshot.fingerprint())
-                    || !legacyDrainProgress(transaction, access.host()).ready()) {
-                throw new SQLException("Legacy drain is not confirmed");
-            }
-            requireLegacyFleetCoverage(transaction, current.routes());
-            try (final var update = transaction.prepare("updateHostPasswordLegacyDrained",
-                    Map.of("host", access.host()))) {
-                if (update.executeUpdate() != 1) {
-                    throw new SQLException("Legacy fence is unavailable");
+        try (final var query = transaction.prepare("lockHostPasswordStoppedDestination",
+                Map.of("destination", access.destination()))) {
+            try (final var rows = query.executeQuery()) {
+                if (!rows.next()) {
+                    throw new SQLException("Destination is not stopped");
                 }
             }
         }
         if (!promoteTestedPassword(transaction, access.host(), reference, access.destination(), access.user(), endpoint,
                 access.address(), access.port(), access.login(), Duration.ofMinutes(5))) {
             throw new SQLException("Tested password could not be activated");
-        }
-    }
-
-    public Optional<LegacyCutover> findLegacyCutover(final Access access) throws IOException {
-        return work(transaction -> {
-            requireAccess(transaction, access);
-            return findLegacyCutover(transaction, access.host());
-        });
-    }
-
-    public LegacyCutover prepareLegacyDrain(final Access access, final UUID reference, final String endpoint,
-            final List<LegacyRoute> routes) throws IOException {
-        return work(transaction -> prepareLegacyDrain(transaction, access, reference, endpoint, routes));
-    }
-
-    static LegacyCutover prepareLegacyDrain(final DataBase.ScriptTransaction transaction, final Access access,
-            final UUID reference, final String endpoint, final List<LegacyRoute> routes) throws SQLException {
-        final var configuration = requireAccess(transaction, access).fingerprint();
-        if (!hasActivationPrerequisites(transaction, access.host(), reference, access.destination(), access.user(),
-                endpoint, access.address(), access.port(), access.login(), Duration.ofMinutes(5))) {
-            throw new SQLException("A current tested password is required before draining");
-        }
-        requireLegacyFleetCoverage(transaction, routes);
-        final var existing = findLegacyCutover(transaction, access.host());
-        if (existing.isPresent()) {
-            final var cutover = existing.orElseThrow();
-            if (!cutover.endpoint().equals(endpoint) || !cutover.configuration().equals(configuration)
-                    || !new HashSet<>(cutover.routes()).equals(new HashSet<>(routes))) {
-                throw new SQLException("Legacy drain enrollment changed");
-            }
-            if (!cutover.reference().equals(reference)) {
-                try (final var update = transaction.prepare("updateHostPasswordLegacyCutoverReference",
-                        Map.of("reference", reference.toString(), "host", access.host(), "cutover",
-                                cutover.id().toString()))) {
-                    update.executeUpdate();
-                }
-            }
-            return new LegacyCutover(cutover.id(), reference, endpoint, configuration, routes);
-        }
-        // The Host row lock also orders this fence with every tracked Master admission.
-        fenceLegacy(transaction, access.host());
-        final var cutover = new LegacyCutover(UUID.randomUUID(), reference, endpoint, configuration, routes);
-        try (final var insert = transaction.prepare("insertHostPasswordLegacyCutover",
-                Map.of("host", access.host(), "cutover", cutover.id().toString(), "reference", reference.toString(),
-                        "endpoint", endpoint, "configuration", configuration))) {
-            insert.executeUpdate();
-        }
-        transaction.executeBatch("insertHostPasswordLegacyRoute",
-                routes.stream()
-                        .map(route -> Map.of("host", access.host(), "routeId", route.id(), "relay", route.relay(),
-                                "proxy", route.proxy(), "mover", route.mover(), "key", route.key(), "incarnation",
-                                route.incarnation().toString()))
-                        .toList());
-        return cutover;
-    }
-
-    static Optional<LegacyCutover> findLegacyCutover(final DataBase.ScriptTransaction transaction, final long host)
-            throws SQLException {
-        final UUID id, reference;
-        final String endpoint, configuration;
-        try (final var query = transaction.prepare("getHostPasswordLegacyCutover", Map.of("host", host))) {
-            try (final var rows = query.executeQuery()) {
-                if (!rows.next()) {
-                    return Optional.empty();
-                }
-                id = UUID.fromString(rows.getString(1));
-                reference = UUID.fromString(rows.getString(2));
-                endpoint = rows.getString(3);
-                configuration = rows.getString(4);
-            }
-        }
-        final var routes = new ArrayList<LegacyRoute>();
-        try (final var query = transaction.prepare("getHostPasswordLegacyRoutes", Map.of("host", host))) {
-            try (final var rows = query.executeQuery()) {
-                while (rows.next()) {
-                    routes.add(new LegacyRoute(rows.getString(1), rows.getString(2), rows.getLong(3), rows.getString(4),
-                            rows.getString(5), UUID.fromString(rows.getString(6))));
-                }
-            }
-        }
-        return Optional.of(new LegacyCutover(id, reference, endpoint, configuration, routes));
-    }
-
-    static void requireLegacyFleetCoverage(final DataBase.ScriptTransaction transaction, final List<LegacyRoute> routes)
-            throws SQLException {
-        if (routes.isEmpty() || routes.size() > 64
-                || routes.stream().map(LegacyRoute::id).distinct().count() != routes.size()) {
-            throw new SQLException("Invalid legacy drain fleet");
-        }
-        final var direct = new HashSet<String>();
-        final var proxies = new HashSet<Long>();
-        for (final var route : routes) {
-            if (route.proxy() == 0 ? !direct.add(route.relay()) : !proxies.add(route.proxy())) {
-                throw new SQLException("Duplicate legacy drain route");
-            }
-        }
-        final var servers = new HashSet<String>();
-        try (final var query = transaction.prepare("lockHostPasswordFleetServers")) {
-            try (final var rows = query.executeQuery()) {
-                while (rows.next()) {
-                    servers.add(rows.getString(1));
-                }
-            }
-        }
-        final var knownProxies = new HashSet<Long>();
-        try (final var query = transaction.prepare("lockHostPasswordFleetProxies")) {
-            try (final var rows = query.executeQuery()) {
-                while (rows.next()) {
-                    knownProxies.add(rows.getLong(1));
-                }
-            }
-        }
-        // Include inactive records: inactivity does not prove that an old session has ended.
-        if (!servers.equals(direct) || !knownProxies.equals(proxies)
-                || routes.stream().anyMatch(route -> !servers.contains(route.relay()))) {
-            throw new SQLException("Legacy drain does not cover the complete registered fleet");
-        }
-    }
-
-    public void recordLegacyDrainEvidence(final Access access, final LegacyCutover cutover, final LegacyRoute route,
-            final UUID nonce, final String receipt, final int sessions) throws IOException {
-        work(transaction -> {
-            recordLegacyDrainEvidence(transaction, access, cutover, route, nonce, receipt, sessions);
-            return null;
-        });
-    }
-
-    static void recordLegacyDrainEvidence(final DataBase.ScriptTransaction transaction, final Access access,
-            final LegacyCutover cutover, final LegacyRoute route, final UUID nonce, final String receipt,
-            final int sessions) throws SQLException {
-        requireAccess(transaction, access);
-        final var current = findLegacyCutover(transaction, access.host())
-                .orElseThrow(() -> new SQLException("Legacy drain is not enrolled"));
-        if (!current.equals(cutover) || !current.routes().contains(route) || nonce == null || receipt == null
-                || receipt.isBlank() || receipt.length() > 8192 || sessions < 0 || sessions > 16384) {
-            throw new SQLException("Legacy drain evidence changed");
-        }
-        requireLegacyFleetCoverage(transaction, current.routes());
-        try (final var update = transaction.prepare("updateHostPasswordLegacyEvidence",
-                Map.of("nonce", nonce.toString(), "receipt", receipt, "sessions", sessions, "host", access.host(),
-                        "routeId", route.id(), "incarnation", route.incarnation().toString(), "key", route.key()))) {
-            if (update.executeUpdate() != 1) {
-                throw new SQLException("Legacy drain evidence could not be recorded");
-            }
-        }
-    }
-
-    public LegacyDrainProgress reconcileLegacyAdmissions(final Access access, final LegacyCutover cutover)
-            throws IOException {
-        return work(transaction -> reconcileLegacyAdmissions(transaction, access, cutover));
-    }
-
-    static LegacyDrainProgress reconcileLegacyAdmissions(final DataBase.ScriptTransaction transaction,
-            final Access access, final LegacyCutover cutover) throws SQLException {
-        final var configuration = requireAccess(transaction, access).fingerprint();
-        final var current = findLegacyCutover(transaction, access.host())
-                .orElseThrow(() -> new SQLException("Legacy drain is not enrolled"));
-        final var progress = legacyDrainProgress(transaction, access.host());
-        if (!current.equals(cutover) || !current.configuration().equals(configuration)
-                || !hasLegacyFence(transaction, access.host(), false) || progress.routes() == 0
-                || progress.routes() != progress.freshReceipts() || progress.sessions() != 0) {
-            throw new SQLException("Complete fresh fenced-session evidence is required for reconciliation");
-        }
-        requireLegacyFleetCoverage(transaction, current.routes());
-        if (progress.unresolvedAdmissions() == 0) {
-            return progress;
-        }
-        final var admissions = new ArrayList<String>();
-        final var receipts = new ArrayList<String>();
-        try (final var query = transaction.prepare("getHostPasswordLegacyAdmissions", Map.of("host", access.host()))) {
-            try (final var rows = query.executeQuery()) {
-                while (rows.next()) {
-                    final var relay = rows.getString(2);
-                    if (current.routes().stream().noneMatch(route -> route.relay().equals(relay))) {
-                        throw new SQLException("An admission used an unenrolled route");
-                    }
-                    admissions.add(UUID.fromString(rows.getString(1)).toString());
-                }
-            }
-        }
-        try (final var query = transaction.prepare("getHostPasswordLegacyReceipts", Map.of("host", access.host()))) {
-            try (final var rows = query.executeQuery()) {
-                while (rows.next()) {
-                    receipts.add(rows.getString(1));
-                }
-            }
-        }
-        try {
-            final var json = new com.fasterxml.jackson.databind.ObjectMapper();
-            try (final var insert = transaction.prepare("insertHostPasswordLegacyReconciliation",
-                    Map.of("reconciliationId", UUID.randomUUID().toString(), "host", access.host(), "cutover",
-                            current.id().toString(), "admissions", json.writeValueAsString(admissions), "receipts",
-                            json.writeValueAsString(receipts)))) {
-                insert.executeUpdate();
-            }
-        } catch (final com.fasterxml.jackson.core.JsonProcessingException e) {
-            throw new SQLException("Legacy reconciliation evidence could not be encoded");
-        }
-        // All final processes are persistently fenced and attest zero actual legacy sessions.
-        // A delayed request cannot open another session; this is evidence-based reconciliation, not expiry.
-        try (final var delete = transaction.prepare("deleteHostPasswordLegacyAdmissions",
-                Map.of("host", access.host()))) {
-            delete.executeUpdate();
-        }
-        return legacyDrainProgress(transaction, access.host());
-    }
-
-    public LegacyDrainProgress legacyDrainProgress(final Access access) throws IOException {
-        return work(transaction -> {
-            requireAccess(transaction, access);
-            return legacyDrainProgress(transaction, access.host());
-        });
-    }
-
-    static LegacyDrainProgress legacyDrainProgress(final DataBase.ScriptTransaction transaction, final long host)
-            throws SQLException {
-        int routes, fresh, sessions;
-        try (final var query = transaction.prepare("getHostPasswordLegacyProgress", Map.of("host", host))) {
-            try (final var rows = query.executeQuery()) {
-                rows.next();
-                routes = rows.getInt(1);
-                fresh = rows.getInt(2);
-                sessions = rows.getInt(3);
-            }
-        }
-        try (final var query = transaction.prepare("countHostPasswordLegacyAdmissions", Map.of("host", host))) {
-            try (final var rows = query.executeQuery()) {
-                rows.next();
-                return new LegacyDrainProgress(routes, fresh, sessions, rows.getInt(1));
-            }
         }
     }
 
@@ -415,10 +173,36 @@ public final class HostPasswordRotationStore {
         return result;
     }
 
+    public ProbeHost reserveEligibleProbe(final Access access, final UUID reference,
+            final HostPasswordApprovalStore.Pinned approval) throws IOException {
+        final var result = work(transaction -> {
+            final var snapshot = requireAccess(transaction, access, approval);
+            return reserveProbe(transaction, access.host(), reference) ? snapshot : null;
+        });
+        if (result == null) {
+            throw new IOException("Host is ineligible or its probe limit was reached");
+        }
+        return result;
+    }
+
     static ProbeHost requireAccess(final DataBase.ScriptTransaction transaction, final Access access)
             throws SQLException {
         final var snapshot = eligibleProbeHost(transaction, access.host(), access.address(), access.port(),
                 access.login());
+        if (snapshot == null || !snapshot.destination().equals(access.destination())
+                || !hasRotationGrant(transaction, access.destination(), access.user())
+                || !hasDestinationOperations(transaction, access.destination(), access.user())) {
+            throw new SQLException("Host rotation not permitted");
+        }
+        return snapshot;
+    }
+
+    static ProbeHost requireAccess(final DataBase.ScriptTransaction transaction, final Access access,
+            final HostPasswordApprovalStore.Pinned approval) throws SQLException {
+        HostPasswordApprovalStore.requireCurrentRevision(transaction, access.host(), access.destination(),
+                approval.revision(), approval.endpoint().fingerprint());
+        final var snapshot = eligibleProbeHostLocked(transaction, access.host(), access.address(), access.port(),
+                access.login(), approval.endpoint());
         if (snapshot == null || !snapshot.destination().equals(access.destination())
                 || !hasRotationGrant(transaction, access.destination(), access.user())
                 || !hasDestinationOperations(transaction, access.destination(), access.user())) {
@@ -483,85 +267,19 @@ public final class HostPasswordRotationStore {
                 if (!allowUnmigrated || !isMissingTable(e)) {
                     throw e;
                 }
+                return Set.of();
             }
-            // Either marker table may still exist in a partially provisioned schema.
-            blocked.clear();
-            for (final var host : hosts) {
-                if (hasActive(transaction, host, true) || hasLegacyFence(transaction, host, true)) {
-                    blocked.add(host);
-                }
-            }
-            return blocked;
         });
     }
 
     static boolean rejectsLegacyDispatch(final DataBase.ScriptTransaction transaction, final long host,
             final boolean allowUnmigrated) throws SQLException {
-        try {
-            return hasHostMarker(transaction, host, false, "getHostPasswordLegacyDispatchBlock");
-        } catch (final SQLException e) {
-            if (!allowUnmigrated || !isMissingTable(e)) {
-                throw e;
-            }
-        }
-        // A missing table does not mean the other table has no marker.
-        return hasActive(transaction, host, allowUnmigrated) || hasLegacyFence(transaction, host, allowUnmigrated);
-    }
-
-    public LegacyAdmission admitLegacy(final long host, final String mover, final String operation) throws IOException {
-        final var admission = new LegacyAdmission(host, UUID.randomUUID());
-        work(transaction -> {
-            admitLegacy(transaction, admission, mover, operation);
-            return null;
-        });
-        return admission;
-    }
-
-    static void admitLegacy(final DataBase.ScriptTransaction transaction, final LegacyAdmission admission,
-            final String mover, final String operation) throws SQLException {
-        final var host = admission.host();
-        if (!lockHost(transaction, host) || hasHostMarker(transaction, host, false, "lockHostPasswordLegacyFence")
-                || hasHostMarker(transaction, host, false, "lockHostPasswordActive")) {
-            throw new SQLException("Legacy credential admission refused");
-        }
-        try (final var insert = transaction.prepare("insertHostPasswordLegacyAdmission", Map.of("host", host,
-                "admissionId", admission.id().toString(), "mover", mover, "operation", operation))) {
-            insert.executeUpdate();
-        }
-    }
-
-    public void finishLegacy(final LegacyAdmission admission) throws IOException {
-        work(transaction -> {
-            finishLegacy(transaction, admission);
-            return null;
-        });
-    }
-
-    static void finishLegacy(final DataBase.ScriptTransaction transaction, final LegacyAdmission admission)
-            throws SQLException {
-        try (final var delete = transaction.prepare("deleteHostPasswordLegacyAdmission",
-                Map.of("host", admission.host(), "admissionId", admission.id().toString()))) {
-            delete.executeUpdate();
-        }
-    }
-
-    static boolean fenceLegacy(final DataBase.ScriptTransaction transaction, final long host) throws SQLException {
-        if (!lockHost(transaction, host)) {
-            throw new SQLException("Host is unavailable for legacy fencing");
-        }
-        try (final var insert = transaction.prepare("insertHostPasswordLegacyFence", Map.of("host", host))) {
-            return insert.executeUpdate() == 1;
-        }
+        return hasHostMarker(transaction, host, allowUnmigrated, "getHostPasswordLegacyDispatchBlock");
     }
 
     private static boolean hasActive(final DataBase.ScriptTransaction transaction, final long host,
             final boolean allowUnmigrated) throws SQLException {
         return hasHostMarker(transaction, host, allowUnmigrated, "getHostPasswordActiveMarker");
-    }
-
-    private static boolean hasLegacyFence(final DataBase.ScriptTransaction transaction, final long host,
-            final boolean allowUnmigrated) throws SQLException {
-        return hasHostMarker(transaction, host, allowUnmigrated, "getHostPasswordLegacyFenceMarker");
     }
 
     private static boolean hasHostMarker(final DataBase.ScriptTransaction transaction, final long host,
@@ -599,15 +317,22 @@ public final class HostPasswordRotationStore {
                 if (!rows.next()) {
                     return Optional.empty();
                 }
+                final var reference = UUID.fromString(rows.getString(1));
+                final var bound = ecmwf.common.technical.Cnf
+                        .at("HostPasswordRotation", "selfServiceApprovalEnabled", true)
+                                ? HostPasswordApprovalStore.activeForDelivery(transaction, destination, host, reference)
+                                        .orElse(null)
+                                : null;
                 final var current = address == null || login == null ? null
-                        : eligibleProbeHostLocked(transaction, host, address, port, login);
+                        : bound == null ? eligibleProbeHostStatic(transaction, host, address, port, login)
+                                : eligibleProbeHostLocked(transaction, host, address, port, login, bound.endpoint());
                 if (current == null || !current.destination().equals(destination)
                         || !current.destination().equals(rows.getString(2)) || endpoint == null
                         || !endpoint.equals(rows.getString(3)) || !current.fingerprint().equals(rows.getString(4))
                         || selectedHost != null && !selectedHost.equals(current)) {
                     throw new SQLException("Activated credential does not match the delivery configuration");
                 }
-                return Optional.of(UUID.fromString(rows.getString(1)));
+                return Optional.of(reference);
             }
         }
     }
@@ -622,16 +347,41 @@ public final class HostPasswordRotationStore {
 
     private static ProbeHost eligibleProbeHostLocked(final DataBase.ScriptTransaction transaction, final long host,
             final String address, final int port, final String login) throws SQLException {
+        if (ecmwf.common.technical.Cnf.at("HostPasswordRotation", "selfServiceApprovalEnabled", true)) {
+            try (final var query = transaction.prepare("getHostPasswordEligibleProbeHost", Map.of("host", host));
+                    final var rows = query.executeQuery()) {
+                if (!rows.next()) {
+                    return null;
+                }
+                final var destination = rows.getString(5);
+                final var approval = HostPasswordApprovalStore.currentForRotation(transaction, destination, host)
+                        .orElse(null);
+                if (approval != null) {
+                    return eligibleProbeHostLocked(transaction, host, address, port, login, approval.endpoint());
+                }
+            }
+        }
+        return eligibleProbeHostStatic(transaction, host, address, port, login);
+    }
+
+    private static ProbeHost eligibleProbeHostStatic(final DataBase.ScriptTransaction transaction, final long host,
+            final String address, final int port, final String login) throws SQLException {
+        final ecmwf.common.ectrans.PasswordRotation.Approved approved;
+        try {
+            approved = ecmwf.common.ectrans.PasswordRotation.approved(host);
+        } catch (final IllegalArgumentException failure) {
+            return null;
+        }
+        return eligibleProbeHostLocked(transaction, host, address, port, login, approved);
+    }
+
+    private static ProbeHost eligibleProbeHostLocked(final DataBase.ScriptTransaction transaction, final long host,
+            final String address, final int port, final String login,
+            final ecmwf.common.ectrans.PasswordRotation.Approved approved) throws SQLException {
         try (final var query = transaction.prepare("getHostPasswordEligibleProbeHost", Map.of("host", host))) {
             try (final var rows = query.executeQuery()) {
                 if (!rows.next() || !address.equals(rows.getString(1)) || !login.equals(rows.getString(2))
                         || rows.getInt(6) != 1) {
-                    return null;
-                }
-                final ecmwf.common.ectrans.PasswordRotation.Approved approved;
-                try {
-                    approved = ecmwf.common.ectrans.PasswordRotation.approved(host);
-                } catch (final IllegalArgumentException failure) {
                     return null;
                 }
                 if (!approved.matches(rows.getString(7), rows.getString(8)) || !address.equals(approved.host())
@@ -650,8 +400,24 @@ public final class HostPasswordRotationStore {
     <T> T work(final DataBase.ScriptWork<T> work) throws IOException {
         try {
             return database.scriptTransaction("ECpdsBase", work);
-        } catch (final RuntimeException _) {
+        } catch (final RuntimeException failure) {
+            Throwable cause = failure;
+            for (var depth = 0; cause != null && !(cause instanceof SQLException) && depth < 16; depth++)
+                cause = cause.getCause();
+            if (cause instanceof final SQLException sql && sql.getSQLState() != null)
+                LOG.warn("Host password rotation database operation failed: SQLState {}, code {}", sql.getSQLState(),
+                        sql.getErrorCode());
+            else
+                LOG.warn("Host password rotation operation failed; check Host eligibility, grants and configuration");
             throw new IOException("Host password rotation database operation failed");
+        }
+    }
+
+    <T> T grantWork(final DataBase.ScriptWork<T> work) throws IOException {
+        try {
+            return database.scriptTransaction("ECpdsBase", work);
+        } catch (final RuntimeException failure) {
+            throw new IOException("Host password grant database operation failed", failure);
         }
     }
 
@@ -671,6 +437,28 @@ public final class HostPasswordRotationStore {
                     retirementGraceSeconds, "host", access.host(), "reference", reference.toString()))) {
                 return update.executeUpdate() == 1;
             }
+        });
+    }
+
+    public void stageDatabaseSecret(final Access access, final UUID reference, final long retirementGraceSeconds,
+            final String secret) throws IOException {
+        validateRetirementGrace(retirementGraceSeconds);
+        work(transaction -> {
+            requireAccess(transaction, access);
+            if (!reserve(transaction, access.host(), reference)) {
+                throw new SQLException("Host password reservation is unavailable");
+            }
+            try (final var grace = transaction.prepare("updateHostPasswordRetirementGrace",
+                    Map.of("graceSeconds", retirementGraceSeconds, "host", access.host(), "reference",
+                            reference.toString()));
+                    final var insert = transaction.prepare("insertHostPasswordSecret",
+                            Map.of("reference", reference.toString(), "secret", secret))) {
+                if (grace.executeUpdate() != 1 || insert.executeUpdate() != 1
+                        || !transition(transaction, access.host(), reference, State.STAGING, State.STAGED)) {
+                    throw new SQLException("Host password secret could not be staged");
+                }
+            }
+            return null;
         });
     }
 
@@ -732,8 +520,21 @@ public final class HostPasswordRotationStore {
     static boolean promoteTestedPassword(final DataBase.ScriptTransaction transaction, final long host,
             final UUID reference, final String destination, final String user, final String endpoint,
             final String address, final int port, final String login, final Duration maxAge) throws SQLException {
-        if (!hasActivationPrerequisites(transaction, host, reference, destination, user, endpoint, address, port, login,
-                maxAge)) {
+        return promoteTestedPassword(transaction, host, reference, destination, user, endpoint, address, port, login,
+                maxAge, null);
+    }
+
+    private static boolean promoteTestedPassword(final DataBase.ScriptTransaction transaction, final long host,
+            final UUID reference, final String destination, final String user, final String endpoint,
+            final String address, final int port, final String login, final Duration maxAge,
+            final HostPasswordApprovalStore.Pinned approval) throws SQLException {
+        final var eligible = approval == null
+                ? hasActivationPrerequisites(transaction, host, reference, destination, user, endpoint, address, port,
+                        login, maxAge)
+                : hasCurrentProbeProof(transaction, host, reference, destination, endpoint, address, port, login,
+                        maxAge, approval) && hasRotationGrant(transaction, destination, user)
+                        && hasDestinationOperations(transaction, destination, user);
+        if (!eligible) {
             return false;
         }
         final String active;
@@ -749,10 +550,6 @@ public final class HostPasswordRotationStore {
                     active = null;
                 }
             }
-        }
-        if (active == null && (!hasHostMarker(transaction, host, false, "lockHostPasswordDrainedFence")
-                || hasHostMarker(transaction, host, false, "lockHostPasswordLegacyAdmission"))) {
-            return false;
         }
         try (final var audit = transaction.prepare("insertHostPasswordActivation",
                 Map.of("destination", destination, "user", user, "host", host, "reference", reference.toString(),
@@ -803,11 +600,20 @@ public final class HostPasswordRotationStore {
     static boolean hasCurrentProbeProof(final DataBase.ScriptTransaction transaction, final long host,
             final UUID reference, final String destination, final String endpoint, final String address, final int port,
             final String login, final Duration maxAge) throws SQLException {
+        return hasCurrentProbeProof(transaction, host, reference, destination, endpoint, address, port, login, maxAge,
+                null);
+    }
+
+    private static boolean hasCurrentProbeProof(final DataBase.ScriptTransaction transaction, final long host,
+            final UUID reference, final String destination, final String endpoint, final String address, final int port,
+            final String login, final Duration maxAge, final HostPasswordApprovalStore.Pinned approval)
+            throws SQLException {
         final long seconds = maxAge.toSeconds();
         if (seconds <= 0) {
             throw new IllegalArgumentException("Invalid probe proof lifetime");
         }
-        final var current = eligibleProbeHost(transaction, host, address, port, login);
+        final var current = approval == null ? eligibleProbeHost(transaction, host, address, port, login)
+                : eligibleProbeHostLocked(transaction, host, address, port, login, approval.endpoint());
         if (current == null || !current.destination().equals(destination)) {
             return false;
         }
@@ -825,6 +631,26 @@ public final class HostPasswordRotationStore {
             final ProbeHost expected, final String address, final int port, final String login) throws IOException {
         return work(transaction -> recordPassedProbe(transaction, host, reference, endpoint, expected, address, port,
                 login));
+    }
+
+    public boolean recordPassedProbe(final Access access, final UUID reference,
+            final HostPasswordApprovalStore.Pinned approval, final ProbeHost expected) throws IOException {
+        return work(transaction -> {
+            if (!expected.equals(requireAccess(transaction, access, approval))) {
+                return false;
+            }
+            final var endpoint = approval.endpoint().fingerprint();
+            try (final var update = transaction.prepare("updateHostPasswordPassedProbe",
+                    Map.of("endpoint", endpoint, "configuration", expected.fingerprint(), "host", access.host(),
+                            "reference", reference.toString()))) {
+                if (update.executeUpdate() != 1) {
+                    return false;
+                }
+            }
+            HostPasswordApprovalStore.recordTestedRevision(transaction, access.host(), access.destination(), reference,
+                    approval.revision(), endpoint);
+            return true;
+        });
     }
 
     static boolean recordPassedProbe(final DataBase.ScriptTransaction transaction, final long host,
@@ -884,6 +710,28 @@ public final class HostPasswordRotationStore {
         }
     }
 
+    static void requireLegacyPasswordWriteAllowed(final DataBase.ScriptTransaction transaction, final Host host)
+            throws SQLException {
+        final long id;
+        try {
+            id = Long.parseLong(host.getName());
+        } catch (final RuntimeException invalid) {
+            throw new SQLException("Host is unavailable for update", invalid);
+        }
+        if (!lockHost(transaction, id)) {
+            throw new SQLException("Host is unavailable for update");
+        }
+        final var current = transaction.get(new Host(host.getName()));
+        if (current == null) {
+            throw new SQLException("Host is unavailable for update");
+        }
+        if (!Objects.equals(current.getPasswd(), host.getPasswd())
+                && (hasHostMarker(transaction, id, false, "getHostPasswordActiveMarker")
+                        || hasHostMarker(transaction, id, false, "getHostPasswordRotation"))) {
+            throw new SQLException("Host password cannot be changed while rotation is active or in progress");
+        }
+    }
+
     public boolean beginDiscard(final Access access, final UUID reference) throws IOException {
         return work(transaction -> {
             requireAccess(transaction, access);
@@ -901,8 +749,14 @@ public final class HostPasswordRotationStore {
             try (final var delete = transaction.prepare("deleteHostPasswordDiscardedRotation",
                     Map.of("host", host, "reference", reference.toString()))) {
                 delete.executeUpdate();
-                return null;
             }
+            if (ecmwf.common.technical.Cnf.at("HostPasswordRotation", "selfServiceApprovalEnabled", true)) {
+                try (final var delete = transaction.prepare("deleteHostPasswordApprovalProbe",
+                        Map.of("host", host, "reference", reference.toString()))) {
+                    delete.executeUpdate();
+                }
+            }
+            return null;
         });
     }
 

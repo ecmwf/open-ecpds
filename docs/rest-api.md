@@ -77,6 +77,9 @@ remove those entries from the deployed properties file: they contain plaintext
 secrets and can be used as a fallback if a database lookup fails. Rotate the
 imported secrets through the Monitor UI.
 
+Existing broad regular-expression permissions can match new service names;
+review them when restricting access.
+
 **Service names** are the internal method names listed in each endpoint's description below.
 
 !!! note "No permissions = no access"
@@ -1094,6 +1097,19 @@ Deletes a data file from the system by its internal ID.
 ```
 
 ---
+
+## Host Password Rotation Grants
+
+`GET /v1/web/user/rotation-grants?user=<login>` lists destination names for a
+Web User and requires `hostPasswordGrantList`. `POST` to the same path with
+`user` and `destination` parameters grants access and requires
+`hostPasswordGrantAdd`. `DELETE` with both parameters revokes access and
+requires `hostPasswordGrantDelete`. Repeating an eligible grant or a revoke is harmless.
+Both the Web User and destination must exist, and a new grant requires the user
+to see the destination and the destination to have at least one eligible,
+dedicated SFTP Host. Shared Hosts cannot be rotated. These permissions apply to all
+destinations and require an enabled database-managed API client; they do not
+grant Destination Operations access or bypass rotation safeguards.
 
 ## Error Reference
 

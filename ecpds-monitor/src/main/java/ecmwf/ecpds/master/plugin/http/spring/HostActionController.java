@@ -47,6 +47,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 
 import ecmwf.ecpds.master.plugin.http.ECMWFException;
 import ecmwf.ecpds.master.MasterManager;
+import ecmwf.common.database.HostDeletionBlockedException;
 import ecmwf.common.text.Format;
 import ecmwf.ecpds.master.plugin.http.dao.Util;
 import ecmwf.ecpds.master.plugin.http.home.transfer.DestinationHome;
@@ -405,12 +406,8 @@ public class HostActionController {
         response.setHeader("Cache-Control", "no-store");
         try {
             final var host = backend.host(id);
-            host.setUser(user(request));
-            final var view = new ModelAndView("transfer/host-delete");
-            view.addObject("title", "Delete Host");
-            view.addObject("host", host);
+            final var view = deleteView(host, request);
             view.addObject("hostDestinations", host.getDestinations());
-            view.addObject("hostCsrf", token(request.getSession()));
             return view;
         } catch (final Exception e) {
             throw new ECMWFException("Could not load host", e);
@@ -429,11 +426,40 @@ public class HostActionController {
             return null;
         }
         try {
-            backend.host(id).delete(user(request));
+            final var host = backend.host(id);
+            try {
+                host.delete(user(request));
+            } catch (final Exception failure) {
+                if (!deletionBlocked(failure))
+                    throw failure;
+                final var view = deleteView(host, request);
+                view.addObject("hostDeleteError", "This Host cannot be deleted while password rotation or other "
+                        + "credential work is active or pending. Resolve that work before deleting the Host.");
+                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                return view;
+            }
             return new ModelAndView("redirect:/do/transfer/host");
         } catch (final Exception e) {
             throw new ECMWFException("Could not delete host", e);
         }
+    }
+
+    private static ModelAndView deleteView(final Host host, final HttpServletRequest request) {
+        host.setUser(user(request));
+        final var view = new ModelAndView("transfer/host-delete");
+        view.addObject("title", "Delete Host");
+        view.addObject("host", host);
+        view.addObject("hostCsrf", token(request.getSession()));
+        return view;
+    }
+
+    private static boolean deletionBlocked(final Throwable failure) {
+        var current = failure;
+        for (var depth = 0; current != null && depth < 32; depth++, current = current.getCause()) {
+            if (current instanceof HostDeletionBlockedException)
+                return true;
+        }
+        return false;
     }
 
     @PostMapping("/transfer/host/edit/resolveDirText/{id}")

@@ -25,6 +25,8 @@ import java.rmi.server.RemoteRef;
 
 import javax.rmi.ssl.SslRMIClientSocketFactory;
 
+import ecmwf.common.technical.Cnf;
+
 /** Diagnostic for the socket factory carried by a standard JDK JRMP stub, not a peer-authentication check. */
 public final class RmiStubTransport {
     public enum Kind {
@@ -32,6 +34,36 @@ public final class RmiStubTransport {
     }
 
     private RmiStubTransport() {
+    }
+
+    /** Accept only an explicitly configured mutual-TLS policy and a compatible callback factory. */
+    public static boolean allowsMutualTls(final Object stub) {
+        return allowsMutualTls(inspect(stub), Cnf.at("CallBack", "requireMutualTls", false),
+                Cnf.at("CallBack", "requireTrustedTls", false));
+    }
+
+    static boolean allowsMutualTls(final Kind kind, final boolean strict, final boolean trusted) {
+        return strict != trusted && (kind == Kind.MUTUAL_TLS_FACTORY || trusted && kind == Kind.TRUSTED_TLS_FACTORY);
+    }
+
+    /** Plaintext rotation callbacks must never override a TLS policy. */
+    public static boolean allowsPasswordRotation(final Object stub) {
+        return allowsPasswordRotation(inspect(stub), Cnf.at("CallBack", "requireMutualTls", false),
+                Cnf.at("CallBack", "requireTrustedTls", false),
+                Cnf.at("HostPasswordRotation", "allowPlaintextCallbacks", true));
+    }
+
+    static boolean allowsPasswordRotation(final Kind kind, final boolean strict, final boolean trusted,
+            final boolean plaintext) {
+        return allowsMutualTls(kind, strict, trusted)
+                || !strict && !trusted && plaintext && kind == Kind.NON_TLS_FACTORY;
+    }
+
+    public static boolean passwordRotationPolicyConfigured() {
+        final var strict = Cnf.at("CallBack", "requireMutualTls", false);
+        final var trusted = Cnf.at("CallBack", "requireTrustedTls", false);
+        return strict != trusted
+                || !strict && !trusted && Cnf.at("HostPasswordRotation", "allowPlaintextCallbacks", true);
     }
 
     public static Kind inspect(final Object stub) {

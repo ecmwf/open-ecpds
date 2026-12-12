@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -47,6 +48,8 @@ import ecmwf.ecpds.master.plugin.http.model.users.User;
 
 @Controller
 public class DestinationPasswordRotationController {
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager
+            .getLogger(DestinationPasswordRotationController.class);
     private static final String CSRF = DestinationPasswordRotationController.class.getName() + ".csrf";
     private static final String ACTIVATION = DestinationPasswordRotationController.class.getName() + ".activation";
     private static final int MAX_BODY = 32 * 1024;
@@ -59,6 +62,13 @@ public class DestinationPasswordRotationController {
 
         HostPasswordActivation activate(User user, String destination, long host,
                 HostPasswordActivation.Request request) throws Exception;
+
+        ApprovalView approval(User user, String destination, long host, String snapshot, String fingerprint,
+                String directory) throws Exception;
+    }
+
+    record ApprovalView(String address, int port, String login, String moduleClass, String fingerprint,
+            String directory, String snapshot, boolean available) {
     }
 
     private record Pending(String destination, long host, UUID reference, HostPasswordActivation challenge, String code,
@@ -92,6 +102,17 @@ public class DestinationPasswordRotationController {
                 return MasterManager.getPasswordRotationMI().activateHostPassword(Util.getECpdsSessionFromObject(user),
                         destination, host, request);
             }
+
+            public ApprovalView approval(final User user, final String destination, final long host,
+                    final String snapshot, final String fingerprint, final String directory) throws Exception {
+                final var session = Util.getECpdsSessionFromObject(user);
+                final var result = snapshot == null
+                        ? MasterManager.getPasswordRotationMI().getHostPasswordApproval(session, destination, host)
+                        : MasterManager.getPasswordRotationMI().approveHostPasswordEndpoint(session, destination, host,
+                                snapshot, fingerprint, directory);
+                return new ApprovalView(result.address(), result.port(), result.login(), result.moduleClass(),
+                        result.fingerprint(), result.directory(), result.snapshot(), result.available());
+            }
         });
     }
 
@@ -112,6 +133,78 @@ public class DestinationPasswordRotationController {
         return handle(id, host, false, request, response);
     }
 
+    @GetMapping("/transfer/destination/passwordRotationApproval/{id}/{host}")
+    public ModelAndView approvalStatus(@PathVariable("id") final String id, @PathVariable("host") final long host,
+            final HttpServletRequest request, final HttpServletResponse response) throws ECMWFException, IOException {
+        return approval(id, host, true, request, response);
+    }
+
+    @PostMapping("/transfer/destination/passwordRotationApproval/{id}/{host}")
+    public ModelAndView approve(@PathVariable("id") final String id, @PathVariable("host") final long host,
+            final HttpServletRequest request, final HttpServletResponse response) throws ECMWFException, IOException {
+        return approval(id, host, false, request, response);
+    }
+
+    private ModelAndView approval(final String id, final long host, final boolean status,
+            final HttpServletRequest request, final HttpServletResponse response) throws ECMWFException, IOException {
+        response.setHeader("Cache-Control", "no-store");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        final var auth = MonitorAuthorization.check(request, response, request.getPathInfo(), (user, path) -> true);
+        if (auth != MonitorAuthorization.Result.ALLOWED)
+            return denial(auth);
+        final var session = request.getSession(false);
+        final var user = (User) session.getAttribute(User.SESSION_KEY);
+        if (!request.isSecure() || host <= 0 || request.getQueryString() != null
+                || !DestinationSelectionController.canRead(id, request, messages) || !canOperate(user, id)
+                || !status && !validToken(request, session.getAttribute(CSRF))) {
+            LOG.warn(
+                    "Host password approval rejected: check HTTPS, request, destination access and Operations permission");
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+            return null;
+        }
+        response.setContentType("application/json; charset=UTF-8");
+        try {
+            ApprovalView result;
+            if (status) {
+                result = backend.approval(user, id, host, null, null, null);
+                synchronized (session) {
+                    if (!(session.getAttribute(CSRF) instanceof String))
+                        session.setAttribute(CSRF, InteractiveLogins.random());
+                    response.setHeader("X-ECPDS-Rotation-CSRF", (String) session.getAttribute(CSRF));
+                }
+            } else {
+                if (!"application/json".equalsIgnoreCase(request.getContentType())) {
+                    response.setStatus(HttpServletResponse.SC_UNSUPPORTED_MEDIA_TYPE);
+                    return null;
+                }
+                final var bytes = request.getInputStream().readNBytes(MAX_BODY + 1);
+                if (bytes.length > MAX_BODY) {
+                    response.setStatus(HttpServletResponse.SC_REQUEST_ENTITY_TOO_LARGE);
+                    return null;
+                }
+                final var json = JSON.readTree(bytes);
+                if (json == null || !json.isObject() || json.size() != 4 || !json.properties().stream().allMatch(
+                        entry -> Set.of("snapshot", "fingerprint", "directory", "verified").contains(entry.getKey()))
+                        || !json.path("verified").isBoolean() || !json.path("verified").booleanValue())
+                    throw new IllegalArgumentException();
+                final var snapshot = json.path("snapshot").textValue();
+                final var fingerprint = json.path("fingerprint").textValue();
+                final var directory = json.path("directory").textValue();
+                if (snapshot == null || !snapshot.matches("[0-9a-f]{64}") || fingerprint == null
+                        || fingerprint.length() > 128 || directory == null || directory.length() > 1024)
+                    throw new IllegalArgumentException();
+                if (!backend.approval(user, id, host, null, null, null).available())
+                    throw new IllegalStateException();
+                result = backend.approval(user, id, host, snapshot, fingerprint, directory);
+            }
+            JSON.writeValue(response.getWriter(), result);
+        } catch (final Exception e) {
+            response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            JSON.writeValue(response.getWriter(), Map.of("error", "Host endpoint approval unavailable or failed"));
+        }
+        return null;
+    }
+
     private ModelAndView handle(final String id, final long host, final boolean status,
             final HttpServletRequest request, final HttpServletResponse response) throws ECMWFException, IOException {
         response.setHeader("Cache-Control", "no-store");
@@ -124,6 +217,8 @@ public class DestinationPasswordRotationController {
         if (!request.isSecure() || host <= 0 || request.getQueryString() != null
                 || !DestinationSelectionController.canRead(id, request, messages) || !canOperate(user, id)
                 || !status && !validToken(request, session.getAttribute(CSRF))) {
+            LOG.warn(
+                    "Host password rotation rejected: check HTTPS, request, destination access and Operations permission");
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             return null;
         }

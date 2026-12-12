@@ -417,6 +417,10 @@ public final class RESTClient implements RESTInterface {
     }
 
     private record ProbeCiphertext(String value) {
+        @Override
+        public String toString() {
+            return "ProbeCredential";
+        }
     }
 
     static final int PINNED_PASSWORD_BODY_LIMIT = 256 * 1024;
@@ -458,27 +462,6 @@ public final class RESTClient implements RESTInterface {
                 false).transfer;
         copy.setConnectOptions(transfer.getConnectOptions());
         return new PinnedPasswordRequest(nonce, delivery, ciphertext, copy);
-    }
-
-    record LegacyFenceRequest(java.util.UUID cutover, ecmwf.ecpds.mover.MoverPasswordDrain.Challenge challenge,
-            String command) {
-    }
-
-    @Override
-    public ecmwf.ecpds.mover.MoverPasswordDrain.Challenge beginLegacyPasswordFence(final long host)
-            throws RestException {
-        return credentialRequest("legacyPasswordFence", host, "challenge", "GET", null,
-                ecmwf.ecpds.mover.MoverPasswordDrain.Challenge.class);
-    }
-
-    @Override
-    public String fenceLegacyPassword(final long host, final java.util.UUID cutover,
-            final ecmwf.ecpds.mover.MoverPasswordDrain.Challenge challenge, final String command) throws RestException {
-        if (command == null || command.length() > ecmwf.ecpds.mover.MoverPasswordDrain.MAX_MESSAGE) {
-            throw new RestException("Invalid legacy session fence request");
-        }
-        return credentialRequest("legacyPasswordFence", host, "fence", "POST",
-                new LegacyFenceRequest(cutover, challenge, command), String.class);
     }
 
     private <T> T passwordProbeRequest(final long host, final String operation, final String method,

@@ -2928,23 +2928,6 @@ final class ECpdsGet {
     }
 
     /**
-     * Removes the host.
-     *
-     * @param paramHostName
-     *            the param host name
-     *
-     * @return the int
-     *
-     * @throws SQLException
-     *             the SQL exception
-     * @throws IOException
-     *             Signals that an I/O exception has occurred.
-     */
-    int removeHost(final String paramHostName) throws SQLException, IOException {
-        return _database.executeUpdate("ECpdsBase", "removeHost", ECpdsBase.parameters("hostName", paramHostName));
-    }
-
-    /**
      * Removes the transfer group (nullifies dependent references before deletion).
      *
      * @param paramGroupName

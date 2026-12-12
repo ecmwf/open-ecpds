@@ -144,8 +144,9 @@ public class DestinationMainController {
             view.addObject("ecpdsCanHandleHosts", !base.isEmpty() && MonitorNavigation.canAccess(user,
                     request.getServerName(), base + "/operations/" + id + "/activateHost/"));
             view.addObject("ecpdsCanOpenPendingPassword",
-                    request.isSecure() && Cnf.at("HostPasswordRotation", "monitorEnabled", false)
-                            && user.hasAccess("/do/transfer/destination/operations/" + id + "/"));
+                    request.isSecure() && Cnf.at("HostPasswordRotation", "monitorEnabled", true)
+                            && user.hasAccess("/do/transfer/destination/operations/" + id + "/")
+                            && HostRotationGrants.forUser(user).contains(destination.getName()));
             try {
                 view.addObject("transferServerNames", backend.movers());
             } catch (final Exception e) {

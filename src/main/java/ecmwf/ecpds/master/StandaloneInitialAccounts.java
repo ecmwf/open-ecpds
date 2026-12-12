@@ -46,7 +46,7 @@ public final class StandaloneInitialAccounts {
         passwords.put("hawtio", LocalPassword.generate());
         passwords.put("jolokia", LocalPassword.generate());
         final var s3Secret = LocalPassword.generate();
-        final var encryptedS3 = S3SigningSecret.encrypt("test", s3Secret);
+        final var storedS3 = S3SigningSecret.store("test", s3Secret);
         final var credentials = new StringBuilder();
         passwords.forEach((name, password) -> credentials.append(name).append('=').append(password).append('\n'));
         credentials.append("test_s3=").append(s3Secret).append('\n');
@@ -58,7 +58,7 @@ public final class StandaloneInitialAccounts {
                     .append("';\n");
         }
         sql.append("UPDATE INCOMING_USER SET INU_PASSWORD=NULL, INU_PASSWORD_HASH='")
-                .append(LocalPassword.hash(passwords.get("test"))).append("', INU_S3_SECRET='").append(encryptedS3)
+                .append(LocalPassword.hash(passwords.get("test"))).append("', INU_S3_SECRET='").append(storedS3)
                 .append("' WHERE INU_ID='test';\nCOMMIT;\n");
         Files.writeString(Path.of(args[0]), credentials, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW);
         Files.writeString(Path.of(args[1]), sql, StandardCharsets.US_ASCII, StandardOpenOption.CREATE_NEW);

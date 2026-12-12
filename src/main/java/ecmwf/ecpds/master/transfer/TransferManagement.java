@@ -98,8 +98,8 @@ public final class TransferManagement {
     }
 
     private static boolean allowUnmigratedRotationSchema() {
-        return !Cnf.at("HostPasswordRotation", "deliveryEnabled", false)
-                && !Cnf.at("HostPasswordRotation", "monitorEnabled", false);
+        return !Cnf.at("HostPasswordRotation", "deliveryEnabled", true)
+                && !Cnf.at("HostPasswordRotation", "monitorEnabled", true);
     }
 
     @FunctionalInterface
@@ -109,36 +109,8 @@ public final class TransferManagement {
 
     private static <T> T dispatchSynchronousLegacy(final Host host, final String mover, final String operation,
             final LegacyCall<T> call) throws ECtransException, IOException {
-        final var admission = admitLegacy(host, mover, 0, operation);
-        // An exception is not evidence that the remote operation has ended.
-        final var result = call.run();
-        finishLegacy(admission);
-        return result;
-    }
-
-    private static ecmwf.common.database.HostPasswordRotationStore.LegacyAdmission admitLegacy(final Host host,
-            final String mover, final long proxy, final String operation) throws IOException {
-        final var id = legacyHostId(host);
-        if (id <= 0
-                || !(Cnf.at("HostPasswordRotation", "trackSynchronousLegacyAdmissions", false)
-                        || Cnf.at("HostPasswordRotation", "drainEnabled", false))
-                || Cnf.at("PasswordProbeHosts", Long.toString(id), "").isBlank()) {
-            requireLegacyDispatchAllowed(host);
-            return null;
-        }
-        ecmwf.ecpds.master.HostPasswordLegacyDrain.requireLegacyRoute(id, mover, proxy);
-        return passwordRotations.admitLegacy(id, mover, operation);
-    }
-
-    private static void finishLegacy(final ecmwf.common.database.HostPasswordRotationStore.LegacyAdmission admission) {
-        if (admission == null) {
-            return;
-        }
-        try {
-            passwordRotations.finishLegacy(admission);
-        } catch (final IOException _) {
-            _log.warn("Could not clear completed legacy admission {} for Host {}", admission.id(), admission.host());
-        }
+        requireLegacyDispatchAllowed(host);
+        return call.run();
     }
 
     public static void requireLegacySourcesAllowed(final Host[] sources) throws IOException {
@@ -588,9 +560,7 @@ public final class TransferManagement {
         final var prepared = preparePut(moverName, transfer, template, true);
         final var opt = new DestinationOption(transfer.getDestination());
         var posn = 0L;
-        final var proxy = transfer.getProxyHost();
-        final var admission = admitLegacy(transfer.getHost(), moverName, proxy == null ? 0 : legacyHostId(proxy),
-                "PUT");
+        requireLegacyDispatchAllowed(transfer.getHost());
         transfer.setConnectOptions(prepared.connectOptions());
         final var targetName = prepared.targetName();
         try {
@@ -605,9 +575,7 @@ public final class TransferManagement {
                     posn = originalSize;
                 }
             }
-            final var result = mover.put(hostsForSource, transfer, targetName, posn, posn);
-            finishLegacy(admission);
-            return result;
+            return mover.put(hostsForSource, transfer, targetName, posn, posn);
         } catch (final RemoteException e) {
             if (e.getCause() instanceof NoSuchObjectException || e.getCause() instanceof ConnectException
                     || e.getCause() instanceof ConnectIOException || e.getCause() instanceof UnmarshalException) {
@@ -667,11 +635,8 @@ public final class TransferManagement {
     public static ProxySocket put(final String moverName, final MoverInterface mover, final Host host,
             final String target, final long remotePosn, final long size) throws ECtransException, IOException {
         requireLegacyDispatchAllowed(host);
-        final var admission = admitLegacy(host, moverName, 0, "STREAM_PUT");
         try {
-            final var result = mover.put(host, target, remotePosn, size);
-            finishLegacy(admission);
-            return result;
+            return mover.put(host, target, remotePosn, size);
         } catch (final RemoteException e) {
             _log.warn("Connection issue with {}", moverName, e);
             if (e.getCause() instanceof NoSuchObjectException || e.getCause() instanceof ConnectException
@@ -709,11 +674,8 @@ public final class TransferManagement {
             final String source, final long remotePosn, final boolean removeOriginal)
             throws ECtransException, IOException {
         requireLegacyDispatchAllowed(host);
-        final var admission = admitLegacy(host, moverName, 0, "STREAM_GET");
         try {
-            final var result = mover.get(host, source, remotePosn, removeOriginal);
-            finishLegacy(admission);
-            return result;
+            return mover.get(host, source, remotePosn, removeOriginal);
         } catch (final RemoteException e) {
             _log.warn("Connection issue with {}", moverName, e);
             if (e.getCause() instanceof NoSuchObjectException || e.getCause() instanceof ConnectException

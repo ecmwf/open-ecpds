@@ -1,5 +1,8 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib tagdir="/WEB-INF/tags" prefix="monitor" %>
+<c:if test="${not empty hostDeleteError}">
+  <div class="alert alert-danger" role="alert"><c:out value="${hostDeleteError}"/></div>
+</c:if>
 <div class="alert alert-warning">
   <p>This operation will remove the Host <strong><c:out value="${host.nickName}"/></strong>.</p>
   <c:if test="${not empty hostDestinations}">

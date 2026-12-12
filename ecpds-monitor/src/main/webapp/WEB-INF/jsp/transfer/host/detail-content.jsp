@@ -389,6 +389,13 @@ JavaScript
 				          <c:forEach var="destination" items="${visibleDestinations}">
 				                <span class="assoc-chip">
 				                  <a href="<c:out value="${pageContext.request.contextPath}"/>/do/transfer/destination/<monitor:pathSegment value="${destination.id}"/>" title="<c:out value="${destination.comment}"/>" class="text-decoration-none text-body"><c:out value="${destination.name}"/></a>
+                                  <c:if test="${rotationDestinations.contains(destination.name)}">
+                                    <c:choose><c:when test="${hostRotationReason != null and hostRotationReason == ''}">
+                                    <a class="text-info host-rotation-action" href="<c:out value="${pageContext.request.contextPath}"/>/do/transfer/destination/<monitor:pathSegment value="${destination.id}"/>#password-rotation-<monitor:pathSegment value="${host.id}"/>" title="Rotate credential" aria-label="Rotate credential for <c:out value="${destination.name}"/>"><i class="bi bi-key-fill" aria-hidden="true"></i></a>
+                                    </c:when><c:otherwise>
+                                      <span class="host-rotation-action text-body-secondary" role="button" aria-disabled="true" tabindex="0" title="<c:out value="${empty hostRotationReason ? 'Credential rotation is unavailable because Host eligibility could not be determined.' : hostRotationReason}"/>" aria-label="Rotate credential unavailable: <c:out value="${empty hostRotationReason ? 'Host eligibility could not be determined.' : hostRotationReason}"/>"><i class="bi bi-key-fill" aria-hidden="true"></i></span>
+                                    </c:otherwise></c:choose>
+                                  </c:if>
 				                </span>
 				          </c:forEach>
 				        </div>

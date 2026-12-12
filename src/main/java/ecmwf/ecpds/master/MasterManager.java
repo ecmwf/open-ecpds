@@ -192,14 +192,24 @@ public final class MasterManager {
     public static ManagementInterface getPasswordRotationMI() throws MasterException {
         try {
             final var mi = getECaccessInterface().getManagementInterface();
-            if (ecmwf.common.rmi.RmiStubTransport
-                    .inspect(mi) == ecmwf.common.rmi.RmiStubTransport.Kind.MUTUAL_TLS_FACTORY) {
+            if (ecmwf.common.rmi.RmiStubTransport.allowsPasswordRotation(mi)) {
                 return mi;
             }
+            _log.warn(
+                    "Password rotation unavailable: Master RMI factory {} is incompatible with"
+                            + " [CallBack] requireMutualTls={}, requireTrustedTls={},"
+                            + " and [HostPasswordRotation] allowPlaintextCallbacks={}",
+                    ecmwf.common.rmi.RmiStubTransport.inspect(mi), Cnf.at("CallBack", "requireMutualTls", false),
+                    Cnf.at("CallBack", "requireTrustedTls", false),
+                    Cnf.at("HostPasswordRotation", "allowPlaintextCallbacks", true));
         } catch (final RemoteException _) {
+            _log.warn("Password rotation unavailable: cannot obtain the Master management connection");
+            throw new MasterException("Pending password management connection is unavailable");
+        } catch (final MasterException _) {
+            _log.warn("Password rotation unavailable: Master connection is not ready");
             throw new MasterException("Pending password management connection is unavailable");
         }
-        throw new MasterException("Pending password operations require strict mutual TLS");
+        throw new MasterException("Pending password operations require a configured rotation callback transport");
     }
 
     /**

@@ -456,5 +456,6 @@ rm -f "${master_config}.standalone"
 
 # ── Hand off to supervisord (becomes PID 1 replacement) ────────────────────────
 /usr/local/ecpds/standalone/internal-rmi-tls.sh
+/usr/local/ecpds/standalone/configure-password-rotation.sh /data /usr/local/ecpds
 echo "[standalone] Starting all OpenECPDS services..."
 exec /usr/bin/supervisord -c /etc/supervisord.conf
