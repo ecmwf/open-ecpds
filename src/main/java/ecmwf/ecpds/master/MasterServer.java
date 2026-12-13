@@ -6794,11 +6794,12 @@ public final class MasterServer extends ECaccessProvider
                 _log.warn("Host password grant operation failed: database schema missing or incomplete "
                         + "(SQLState {}, code {})", sql.getSQLState(), sql.getErrorCode());
             } else {
-                _log.warn("Host password grant operation failed: database error (SQLState {}, code {})",
-                        sql.getSQLState(), sql.getErrorCode());
+                _log.warn("Host password grant operation failed: database error (SQLState {}, code {}): {}",
+                        sql.getSQLState(), sql.getErrorCode(), sql.getMessage());
             }
         } else {
-            _log.warn("Host password grant operation failed: {}", exception.getClass().getSimpleName());
+            _log.warn("Host password grant operation failed: {}: {}", exception.getClass().getSimpleName(),
+                    exception.getMessage());
         }
     }
 
