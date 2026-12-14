@@ -42,7 +42,7 @@ These tables support optional [immutable GRIB/index pairs](../use-cases/data-por
 
 Acquisition SHA-256 is stored as an explicitly tagged content checksum in
 `DATA_FILE.DAF_CHECKSUM`, which also accommodates original and filtered-content
-checksums. Legacy untagged checksums retain their Adler-32 interpretation.
+checksums. A checksum value without an algorithm tag is read as Adler-32.
 Snapshot eligibility requires an explicit SHA-256 checksum; an untagged value
 is not treated as SHA-256 based on its length.
 

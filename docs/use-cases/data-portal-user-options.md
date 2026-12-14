@@ -26,6 +26,24 @@
 | `portal.maxConnections` | Integer | `[Server] maxIncomingConnections`, or `10` if unset | Maximum number of concurrent connections allowed for this user |
 | `portal.maxConnectionsSchedule` | String | *none* | Time-based connection limit, overriding `portal.maxConnections` for given UTC time windows. Comma-separated entries in the format `HH:MM-HH:MM=N`. Example: `00:00-08:00=200,08:00-20:00=50,20:00-24:00=100`. The `maxConnections` value is used as fallback when no range matches |
 
+#### Why does a user keep all its connection slots?
+
+Every SFTP/SCP session holds one connection slot until the SSH session ends.
+Some clients close their SFTP channel after each file but never disconnect, and
+others keep one channel open in a pool. To see which case you have, look in the
+Data Mover log for the session id (`Authenticated … session: <id>`). The SSH
+plugin writes these lines for each session:
+
+| Log line | Meaning |
+|----------|---------|
+| `channel N closed, X channel(s) still open, session kept` | A channel closed but others are open, so the session stays. `portal.closeAfterLastChannel` cannot help; use `portal.idleTimeout`. |
+| `last channel closed, closing in 10s unless a channel opens` | The last channel closed and the timer started. The session is closed when it expires. |
+| `last channel closed, closeAfterLastChannel not set, session kept until the client disconnects or the idle timeout` | The option is not set for this user, so only the client or the idle timeout ends the session. |
+| `Closing SSH session <id> of <user>: no channel open for 10s` | The timer expired and the session was closed. |
+| `Session closed for <user>@<ip> (session: <id>, open for N s, X channel(s) still open)` | The session ended. A non-zero channel count means it was closed by the idle timeout or the client while channels were open. |
+
+Channel open events (`channel N opened (X open)`) appear at debug level.
+
 ### Quick-start example
 
 ```properties

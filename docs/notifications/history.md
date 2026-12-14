@@ -17,6 +17,7 @@ The Master's default configuration is:
 enabled=yes
 revisionFencing=yes
 retention=7d
+checkpointRetention=30d
 maxPayloadBytes=1073741824
 maxOutboxBytes=1073741824
 mqttTopicPrefix=open-ecpds/notifications
@@ -40,6 +41,9 @@ The default retention is seven days, and the default cap is 1 GiB of UTF-8 event
 payloads. At the cap, the oldest events are removed first, potentially shortening
 the replay window.
 Indexes, table overhead and cluster replicas use additional database space.
+`checkpointRetention` (default 30 days) sets how long the saved subscription
+position of a Data User and destination is kept without being updated; older
+positions are removed. It must be greater than zero.
 Expired events are unavailable to replay even if background deletion has not
 yet removed them from disk. History operations contend over a shared database
 row; Galera can abort conflicting writes, which are retried a limited number
@@ -228,9 +232,15 @@ events while streaming, the stream sends an Aviso `error` frame and closes.
 Clients should persist an ID only after successfully processing its event;
 reconnects can repeat events, and SSE receipt is not an acknowledgement.
 
-The Mover's `[NotificationHistorySSE]` settings default to 16 simultaneous
-streams, a two-second database polling interval and a five-minute connection
-duration. Each active stream uses a request thread and queries history; size
+The Mover's `[NotificationHistorySSE]` settings control the event stream:
+
+| Option | Default | Meaning |
+|--------|---------|---------|
+| `maxStreams` | `16` | Maximum number of streams open at the same time on one Mover (minimum 1). |
+| `pollInterval` | `2s` | How often an open stream reads new events from the database (minimum 250 ms). |
+| `maxDuration` | `5m` | Longest time a stream stays open before the Mover closes it (between 1 second and 1 hour). Clients reconnect from their last event ID. |
+
+Each active stream uses a request thread and queries history; size
 these limits for the Mover and database. Authorization is checked on each
 replay page. The duration limit is checked between frames and database reads;
 a blocked write or Master call can delay closure. History retention and capture

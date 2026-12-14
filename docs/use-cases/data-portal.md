@@ -59,6 +59,11 @@ ordinary downloads remain available.
   duration, dimensions and an estimated average frame rate when available.
   Media samples are not decoded, and fragmented files are partial.
 
+While a scan runs, the window shows a spinner, the elapsed time and a moving
+bar, and the summary is marked as not final. If no data arrives for 30 seconds a
+warning is shown. When the scan ends, a badge reads **Complete**, **Incomplete**
+(a limit was reached or part of the file is unsupported) or **Cancelled**.
+
 The summary groups reported identities in a chart and searchable table. Choose
 a group to filter the table and use the selector to navigate records or messages.
 The number of retained identities and cached records is bounded; omitted identities
@@ -120,6 +125,29 @@ file is renamed or removed. Keeping an index uses additional Mover storage, and 
 download can fail if the Mover holding that generation is unavailable. Direct
 pushes and files acquired before indexing was enabled are not indexed
 automatically.
+
+### Supported ECMWF GRIB2 products
+
+For GRIB2 files, the inspector and the index name each field the same way
+ecCodes does (the `class`, `type`, `stream`, `param`, `step`, `levtype` and
+`levelist` keys). This was checked against ecCodes 2.50.2 on ECMWF open-data
+forecasts. Only the products below are recognized; any other field is reported
+as unsupported instead of being guessed.
+
+| Model | Stream: types |
+|-------|---------------|
+| IFS (`class=od`) | `oper`: `fc`. `enfo`: `pf`, `em`, `es`, `ep`. `wave`: `fc`. `waef`: `pf`, `ep`. |
+| AIFS single (`class=ai`) | `oper`: `fc`. `wave`: `fc` (domain `unknown`, as in ecCodes). |
+| AIFS ensemble (`class=ai`) | `enfo`: `cf`, `pf`, `em`, `es`, `ep`. `waef`: `cf`, `pf`, `ep`. |
+
+Types: `fc` forecast, `cf` control forecast, `pf` perturbed forecast, `em`
+ensemble mean, `es` ensemble standard deviation, `ep` probability. The fields
+must use CCSDS packing on a 0.25 or 0.1 degree regular grid, or on a reduced
+Gaussian grid. `ep` fields take their parameter name from the probability type
+and threshold, for example `tpg25` (total precipitation of at least 25 mm); a
+probability over a time interval that starts at step 0 is reported as
+unsupported. Accumulated, maximum, minimum and average fields are recognized
+only with the time-increment settings these products use.
 
 An index is available only when the file's metadata is supported and
 unambiguous. Unsupported fields are not guessed, so an index may be incomplete
