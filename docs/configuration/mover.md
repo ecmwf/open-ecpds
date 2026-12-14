@@ -117,14 +117,14 @@ Exported callback endpoint. `serverFactory` and `clientFactory` are Java socket-
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `clientFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:150](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L150) |
+| `clientFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:115](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L115) |
 | `requireTrustedTls` | `false` | `yes` | [CallBackObject](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java) |
-| `keepAlive` | Inherits `[SocketConfig] keepAlive` | `yes` | [Template:89](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L89) |
-| `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:84](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L84) |
+| `keepAlive` | Inherits `[SocketConfig] keepAlive` | `yes` | [Template:90](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L90) |
+| `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:85](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L85) |
 | `port` | `9000` | `${Ports[callBack]}` | [CallBackObject:54](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L54) |
-| `publicAddress` | Inherits `[SocketConfig] publicAddress` | `${Login[internalAddress]}` | [Template:85](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L85) |
+| `publicAddress` | Inherits `[SocketConfig] publicAddress` | `${Login[internalAddress]}` | [Template:86](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L86) |
 | `requireMutualTls` | `false` | - | [CallBackObject:66](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L66); [ConnectionManager:190](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ConnectionManager.java#L190) |
-| `serverFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L116) |
+| `serverFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:117](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L117) |
 
 ### [Command]
 
@@ -140,19 +140,19 @@ Public endpoint hints and protocol visibility in portal pages. Empty public URLs
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `ftpEnabled` | `true`, gated by running listener permitting plaintext login | - | [RESTServer:3117](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3117) |
-| `ftpPublicHost` | Empty string | - | [RESTServer:3107](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3107) |
-| `ftpPublicPort` | Empty string | - | [RESTServer:3108](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3108) |
-| `ftpsEnabled` | `true`, gated by running TLS listener | - | [RESTServer:3119](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3119) |
-| `ftpsPublicHost` | Empty string | - | [RESTServer:3109](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3109) |
-| `ftpsPublicPort` | Empty string | - | [RESTServer:3110](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3110) |
-| `httpsPublicBaseUrl` | Empty string | - | [RESTServer:2671](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2671) |
-| `registrationAdminEmail` | Empty string | - | [RESTServer:1986](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L1986); [RESTServer:2181](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2181) |
-| `s3Enabled` | `true` | - | [RESTServer:2677](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2677) |
-| `s3PublicEndpointUrl` | Empty string | - | [RESTServer:2672](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2672) |
-| `sftpEnabled` | `true` | - | [RESTServer:2679](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2679) |
-| `sftpPublicHost` | Empty string | - | [RESTServer:2675](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2675) |
-| `sftpPublicPort` | Empty string | - | [RESTServer:2676](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2676) |
+| `ftpEnabled` | `true`, gated by running listener permitting plaintext login | - | [RESTServer:3794](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3794) |
+| `ftpPublicHost` | Empty string | - | [RESTServer:3784](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3784) |
+| `ftpPublicPort` | Empty string | - | [RESTServer:3785](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3785) |
+| `ftpsEnabled` | `true`, gated by running TLS listener | - | [RESTServer:3796](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3796) |
+| `ftpsPublicHost` | Empty string | - | [RESTServer:3786](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3786) |
+| `ftpsPublicPort` | Empty string | - | [RESTServer:3787](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3787) |
+| `httpsPublicBaseUrl` | Empty string | - | [RESTServer:3782](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3782) |
+| `registrationAdminEmail` | Empty string | - | [RESTServer:3055](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3055); [RESTServer:3055](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3055) |
+| `s3Enabled` | `true` | - | [RESTServer:3790](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3790) |
+| `s3PublicEndpointUrl` | Empty string | - | [RESTServer:3783](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3783) |
+| `sftpEnabled` | `true` | - | [RESTServer:3798](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3798) |
+| `sftpPublicHost` | Empty string | - | [RESTServer:3788](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3788) |
+| `sftpPublicPort` | Empty string | - | [RESTServer:3789](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3789) |
 
 ### [ECauthModule]
 
@@ -161,13 +161,13 @@ ECauth connection and host-list cache. Durations control connection timeout, ref
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `connectionTimeout` | `10000` ms (duration fallback) | `30s` | [Tools:163](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/Tools.java#L163); [Tools:253](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/Tools.java#L253); [Tools:359](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/Tools.java#L359) |
-| `hostListManagerDelay` | `10000` ms (duration fallback) | `10s` | [ECauthModule:1258](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L1258) |
-| `hostListManagerFrequency` | `params.length > 2 ? Format.getDuration(params[2]) : 5 * Timer.ONE_MINUTE` ms (duration fallback) | `5m` | [ECauthModule:431](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L431) |
-| `hostListManagerLifeTime` | `3600000` ms (duration fallback) | `1h` | [ECauthModule:430](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L430) |
-| `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:181](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L181) |
-| `pass` | `ecauth` | `Protected value/reference` | [ECauthModule:300](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L300) |
-| `protocol` | `ssh` | `ssh` | [ECauthModule:253](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L253); [ECauthModule:301](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L301) |
-| `user` | `ecauth` | `ecauth` | [ECauthModule:299](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L299) |
+| `hostListManagerDelay` | `10000` ms (duration fallback) | `10s` | [ECauthModule:1271](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L1271) |
+| `hostListManagerFrequency` | `params.length > 2 ? Format.getDuration(params[2]) : 5 * Timer.ONE_MINUTE` ms (duration fallback) | `5m` | [ECauthModule:444](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L444) |
+| `hostListManagerLifeTime` | `3600000` ms (duration fallback) | `1h` | [ECauthModule:443](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L443) |
+| `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:177](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L177) |
+| `pass` | `ecauth` | `Protected value/reference` | [ECauthModule:310](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L310) |
+| `protocol` | `ssh` | `ssh` | [ECauthModule:263](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L263); [ECauthModule:311](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L311) |
+| `user` | `ecauth` | `ecauth` | [ECauthModule:309](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L309) |
 
 ### [ECios]
 
@@ -188,7 +188,7 @@ for details.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `soTimeOut` | `60000` | - | [ECpdsClient:95](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L95) |
+| `soTimeOut` | `60000` | - | [ECpdsClient:103](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L103) |
 | `verifiedUpload` | `false` | - | [ECpdsClient](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java) |
 
 ### [ECpdsPlugin]
@@ -197,8 +197,8 @@ Master ECpds listener and request-processing behaviour. `checkPort` requires a p
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `host` | `Cnf.at("Login", "hostName", "localhost")` | - | [ECpdsClient:83](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L83) |
-| `port` | `Cnf.at("Ports", "ecpds", 6640)` | - | [ECpdsClient:86](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L86) |
+| `host` | `Cnf.at("Login", "hostName", "localhost")` | - | [ECpdsClient:91](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L91) |
+| `port` | `Cnf.at("Ports", "ecpds", 6640)` | - | [ECpdsClient:94](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L94) |
 
 ### [ECproxyPlugin]
 
@@ -210,17 +210,17 @@ for verified framing and timeout behavior.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `SocketSoTimeout` | `60000` | - | [ECproxyPlugin:423](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L423) |
-| `keepAlive` | `socket.getKeepAlive()` | - | [ECproxyPlugin:175](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L175) |
-| `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[externalAddress]}` | [Template:155](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L155) |
-| `port` | `null` (no reader fallback) | `${Ports[ecproxy]}` | [ECproxyPlugin:147](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L147) |
-| `publicAddress` | Inherits `[SocketConfig] publicAddress` | `${Login[externalAddress]}` | [Template:156](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L156) |
-| `receiveBufferSize` | `-1` | - | [ECproxyPlugin:171](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L171) |
-| `repository` | `/tmp` | `${mover.data}` | [RegularFile:102](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L102) |
-| `repository` | `null` (no reader fallback) | `${mover.data}` | [MoverServer:1476](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1476) |
-| `sendBufferSize` | `-1` | - | [ECproxyPlugin:167](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L167) |
-| `soTimeOut` | Inherits `[SocketConfig] soTimeOut` | `600000` | [Template:158](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L158) |
-| `tcpNoDelay` | `socket.getTcpNoDelay()` | - | [ECproxyPlugin:176](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L176) |
+| `SocketSoTimeout` | `60000` | - | [ECproxyPlugin:471](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L471) |
+| `keepAlive` | `socket.getKeepAlive()` | - | [ECproxyPlugin:177](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L177) |
+| `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[externalAddress]}` | [Template:159](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L159) |
+| `port` | `null` (no reader fallback) | `${Ports[ecproxy]}` | [ECproxyPlugin:149](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L149) |
+| `publicAddress` | Inherits `[SocketConfig] publicAddress` | `${Login[externalAddress]}` | [Template:178](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L178) |
+| `receiveBufferSize` | `-1` | - | [ECproxyPlugin:173](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L173) |
+| `repository` | `/tmp` | `${mover.data}` | [RegularFile:109](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L109) |
+| `repository` | `null` (no reader fallback) | `${mover.data}` | [MoverServer:1328](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1328) |
+| `sendBufferSize` | `-1` | - | [ECproxyPlugin:169](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L169) |
+| `soTimeOut` | Inherits `[SocketConfig] soTimeOut` | `600000` | [Template:180](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L180) |
+| `tcpNoDelay` | `socket.getTcpNoDelay()` | - | [ECproxyPlugin:178](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L178) |
 | `verifiedUploadSoTimeout` | `0` (preserve socket timeout); positive values are milliseconds | - | [ECproxyPlugin](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java) |
 
 ### [ExecModule]
@@ -256,7 +256,7 @@ the named-socket port-range settings.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `listenAddress` | `[FtpPlugin] listenAddress` | - | [FtpPlugin:353](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L353) |
+| `listenAddress` | `[FtpPlugin] listenAddress` | - | [FtpPlugin:354](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L354) |
 
 ### [FTPPassiveSocket]
 
@@ -266,7 +266,7 @@ are controlled by `[FtpPlugin] passiveAddress` and `passivePorts`.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `boundAddress` | No configured advertised address | - | [FtpPlugin:349](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L349) |
+| `boundAddress` | No configured advertised address | - | [FtpPlugin:350](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L350) |
 
 ### [Filter]
 
@@ -274,13 +274,13 @@ Streaming compression/decompression command definitions. The four `fly.*` keys a
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `fly.in.lbzip2` | Empty command list | `lbzip2 -d` | [StreamManagerImp:234](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/StreamManagerImp.java#L234) |
-| `fly.in.zstd` | Empty command list | `zstd -d --no-progress -c` | [StreamManagerImp:242](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/StreamManagerImp.java#L242) |
-| `fly.out.lbzip2` | Empty command list | `lbzip2 -c` | [StreamManagerImp:136](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/StreamManagerImp.java#L136) |
-| `fly.out.zstd` | Empty command list | `zstd -6 -T0 --no-progress -c` | [StreamManagerImp:144](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/StreamManagerImp.java#L144) |
-| `pre.out.bzip2a` | No direct literal reader; template entry | `${mover.sh}/bzip2 $1 $2` | [Template:194](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L194) |
-| `pre.out.gzip` | No direct literal reader; template entry | `${mover.sh}/gzip $1 $2` | [Template:193](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L193) |
-| `pre.out.lbzip2` | No direct literal reader; template entry | `${mover.sh}/lbzip2 $1 $2` | [Template:195](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L195) |
+| `fly.in.lbzip2` | Empty command list | `lbzip2 -d` | [StreamManagerImp](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/StreamManagerImp.java) |
+| `fly.in.zstd` | Empty command list | `zstd -d --no-progress -c` | [StreamManagerImp](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/StreamManagerImp.java) |
+| `fly.out.lbzip2` | Empty command list | `lbzip2 -c` | [StreamManagerImp](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/StreamManagerImp.java) |
+| `fly.out.zstd` | Empty command list | `zstd -6 -T0 --no-progress -c` | [StreamManagerImp](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/StreamManagerImp.java) |
+| `pre.out.bzip2a` | No direct literal reader; template entry | `${mover.sh}/bzip2 $1 $2` | [Template](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties) |
+| `pre.out.gzip` | No direct literal reader; template entry | `${mover.sh}/gzip $1 $2` | [Template](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties) |
+| `pre.out.lbzip2` | No direct literal reader; template entry | `${mover.sh}/lbzip2 $1 $2` | [Template](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties) |
 
 ### [FtpDomainList]
 
@@ -289,7 +289,7 @@ Virtual FTP/SFTP domain mappings; arbitrary domain names are supported. `*` is t
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `*` | `null` (no reader fallback) | `*` | [DOMAIN:47](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DOMAIN.java#L47); [MinaFileSystemAccessor:781](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L781) |
-| `data` | No mapping; uses `*` fallback | `data:` | [Template:235](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L235) |
+| `data` | No mapping; uses `*` fallback | `data:` | [Template:278](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L278) |
 
 ### [FtpModuleList]
 
@@ -309,33 +309,33 @@ port ranges do not configure this listener. See
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `activeEnabled` | `true` | `yes` | [FtpPlugin:350](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L350) |
-| `activeLocalPort` | `0` (automatic) | `0` | [FtpPlugin:354](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L354) |
-| `browser` | Empty content | `${mover.conf}/ftp/browser.txt` | [FtpPlugin:449](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L449) |
-| `dataTimeOut` | `600000` ms | `600000` | [FtpPlugin:345](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L345) |
-| `enabledProtocols` | `TLSv1.3,TLSv1.2` | `TLSv1.3,TLSv1.2` | [FtpPlugin:398](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L398) |
-| `extended` | `true` | `yes` | [FtpPlugin:328](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L328) |
+| `activeEnabled` | `true` | `yes` | [FtpPlugin:351](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L351) |
+| `activeLocalPort` | `0` (automatic) | `0` | [FtpPlugin:355](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L355) |
+| `browser` | Empty content | `${mover.conf}/ftp/browser.txt` | [FtpPlugin:457](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L457) |
+| `dataTimeOut` | `600000` ms | `600000` | [FtpPlugin:346](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L346) |
+| `enabledProtocols` | `TLSv1.3,TLSv1.2` | `TLSv1.3,TLSv1.2` | [FtpPlugin:406](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L406) |
+| `extended` | `true` | `yes` | [FtpPlugin:329](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L329) |
 | `hidden` | Empty list | Empty string | [DOMAIN:53](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DOMAIN.java#L53) |
-| `implicitTlsPort` | `0` (disabled) | `0` | [FtpPlugin:194](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L194) |
-| `keyStore` | `[HttpPluginSSL] keyStorePath`, then `[HttpPlugin] keyStore`, then `[Security] SSLKeyStore` | - | [FtpPlugin:366](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L366) |
-| `keyStorePassword` | Matching HTTPS/Security password setting | - | [FtpPlugin:368](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L368) |
-| `keyPassword` | Effective keystore password | - | [FtpPlugin:375](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L375) |
-| `keyStoreType` | HTTPS type, then `PKCS12` | - | [FtpPlugin:373](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L373) |
-| `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [FtpPlugin:339](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L339) |
-| `maxLoginFailures` | `3` | - | [FtpPlugin:213](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L213) |
-| `maxThreads` | `64` | - | [FtpPlugin:212](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L212) |
-| `passive` | `true` | `yes` | [FtpPlugin:325](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L325) |
+| `implicitTlsPort` | `0` (disabled) | `0` | [FtpPlugin:195](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L195) |
+| `keyStore` | `[HttpPluginSSL] keyStorePath`, then `[HttpPlugin] keyStore`, then `[Security] SSLKeyStore` | - | [FtpPlugin:367](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L367) |
+| `keyStorePassword` | Matching HTTPS/Security password setting | - | [FtpPlugin:369](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L369) |
+| `keyPassword` | Effective keystore password | - | [FtpPlugin:383](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L383) |
+| `keyStoreType` | HTTPS type, then `PKCS12` | - | [FtpPlugin:374](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L374) |
+| `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [FtpPlugin:340](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L340) |
+| `maxLoginFailures` | `3` | - | [FtpPlugin:214](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L214) |
+| `maxThreads` | `64` | - | [FtpPlugin:213](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L213) |
+| `passive` | `true` | `yes` | [FtpPlugin:326](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L326) |
 | `passiveAddress` | Control connection's local address | - | [FtpPlugin:348](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L348) |
-| `passiveExternalAddress` | `[FTPPassiveSocket] boundAddress`, otherwise passive bind address | - | [FtpPlugin:349](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L349) |
-| `passivePorts` | `0` (automatic) | `0` | [FtpPlugin:346](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L346) |
-| `port` | `21` | `${Ports[ftp]}` | [FtpPlugin:96](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L96) |
-| `requirePrivateData` | `true` | `yes` | [FtpPlugin:315](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L315) |
-| `requireTls` | `false` | `no` | [FtpPlugin:310](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L310) |
-| `rest` | `true` | - | [FtpPlugin:329](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L329) |
-| `soTimeOut` | `600000` ms | `600000` | [FtpPlugin:341](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L341) |
-| `tlsEnabled` | `false` | `yes` | [FtpPlugin:193](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L193) |
+| `passiveExternalAddress` | `[FTPPassiveSocket] boundAddress`, otherwise passive bind address | - | [FtpPlugin:350](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L350) |
+| `passivePorts` | `0` (automatic) | `0` | [FtpPlugin:347](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L347) |
+| `port` | `21` | `${Ports[ftp]}` | [FtpPlugin:97](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L97) |
+| `requirePrivateData` | `true` | `yes` | [FtpPlugin:316](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L316) |
+| `requireTls` | `false` | `no` | [FtpPlugin:311](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L311) |
+| `rest` | `true` | - | [FtpPlugin:330](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L330) |
+| `soTimeOut` | `600000` ms | `600000` | [FtpPlugin:342](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L342) |
+| `tlsEnabled` | `false` | `yes` | [FtpPlugin:194](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L194) |
 | `tail` | `Direct comments to ecaccess@ecmwf.int` | `${mover.title}` | [ALIAS:86](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/ALIAS.java#L86); [CHMOD:90](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/CHMOD.java#L90); [DOMAIN:89](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DOMAIN.java#L89); [UMASK:69](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/UMASK.java#L69) |
-| `welcome` | Empty content | `${mover.conf}/ftp/welcome.txt` | [FtpPlugin:449](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L449) |
+| `welcome` | Empty content | `${mover.conf}/ftp/welcome.txt` | [FtpPlugin:457](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L457) |
 
 The template's `help`, `ext` and `alwaysCheckOnRETR` entries do not control
 the native listener's built-in HELP, extension dispatch or retrieval checks.
@@ -388,37 +388,37 @@ compiled pages.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `checkControlChannelIsSecure` | `false` | - | [RESTServer:3519](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3519) |
-| `compression` | `true` | - | [HttpPlugin:393](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L393) |
-| `corsAllowOrigin` | Empty string | - | [HttpPlugin:274](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L274) |
-| `dnsPathList` | Empty list | - | [HttpPlugin:287](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L287) |
-| `enabledProtocols` | `TLSv1.3,TLSv1.2` | `TLSv1.3,TLSv1.2` | [HttpPlugin:446](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L446) |
-| `excludeCipherSuites` | `"SSL_RSA_WITH_DES_CBC_SHA", "SSL_DHE_RSA_WITH_DES_CBC_SHA", "SSL_DHE_DSS_WITH_DES_CBC_SHA", "SSL_RSA_EXPORT_WITH_RC4_40_MD5", "SSL_RSA_EXPORT_WITH_DES40_CBC_SHA", "SSL_DHE_RSA_EXPORT_WITH_DES40_CBC_SHA", "SSL_DHE_DSS_EXPORT_WITH_DES40_CBC_SHA"` | - | [HttpPlugin:459](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L459) |
-| `htdocs` | `null` (no reader fallback) | `${mover.htdocs}` | [HttpPlugin:188](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L188) |
-| `http` | `-1` | `${Ports[http]}` | [HttpPlugin:181](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L181) |
-| `http2Enabled` | `true` | - | [HttpPlugin:474](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L474) |
-| `https` | `-1` | `${Ports[https]}` | [HttpPlugin:182](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L182) |
-| `idleThreadsTimeout` | `60000` | - | [HttpPlugin:193](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L193) |
-| `idleTimeout` | `120000` | - | [HttpPlugin:488](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L488); [HttpPlugin:497](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L497) |
+| `checkControlChannelIsSecure` | `false` | - | [RESTServer:4701](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L4701) |
+| `compression` | `true` | - | [HttpPlugin:586](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L586) |
+| `corsAllowOrigin` | Empty string | - | [HttpPlugin:467](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L467) |
+| `dnsPathList` | Empty list | - | [HttpPlugin:480](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L480) |
+| `enabledProtocols` | `TLSv1.3,TLSv1.2` | `TLSv1.3,TLSv1.2` | [HttpPlugin:639](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L639) |
+| `excludeCipherSuites` | `"SSL_RSA_WITH_DES_CBC_SHA", "SSL_DHE_RSA_WITH_DES_CBC_SHA", "SSL_DHE_DSS_WITH_DES_CBC_SHA", "SSL_RSA_EXPORT_WITH_RC4_40_MD5", "SSL_RSA_EXPORT_WITH_DES40_CBC_SHA", "SSL_DHE_RSA_EXPORT_WITH_DES40_CBC_SHA", "SSL_DHE_DSS_EXPORT_WITH_DES40_CBC_SHA"` | - | [HttpPlugin:652](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L652) |
+| `htdocs` | `null` (no reader fallback) | `${mover.htdocs}` | [HttpPlugin:383](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L383) |
+| `http` | `-1` | `${Ports[http]}` | [HttpPlugin:376](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L376) |
+| `http2Enabled` | `true` | - | [HttpPlugin:667](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L667) |
+| `https` | `-1` | `${Ports[https]}` | [HttpPlugin:377](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L377) |
+| `idleThreadsTimeout` | `60000` | - | [HttpPlugin:388](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L388) |
+| `idleTimeout` | `120000` | - | [HttpPlugin:681](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L681); [HttpPlugin:681](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L681) |
 | `jspTempDirectory` | `${mover.tmp}/portal-jsp`, or `portal-jsp` under the Java temporary directory if `mover.tmp` is unset | - | [HttpPlugin](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java) |
-| `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [HttpPlugin:186](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L186) |
-| `logHeadersAndUri` | `false` | - | [RESTServer:3156](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3156); [RESTServer:3524](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3524) |
-| `loginFile` | `null` (no reader fallback) | `${mover.conf}/http/login.html` | [RESTServer:136](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L136) |
-| `maxThreads` | `400` | - | [HttpPlugin:192](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L192) |
-| `minThreads` | `40` | - | [HttpPlugin:193](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L193) |
-| `outputBufferSize` | `32768` | - | [HttpPlugin:202](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L202) |
-| `registerFile` | `null` (no reader fallback) | `${mover.conf}/http/register.html` | [RESTServer:133](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L133) |
-| `requestHeaderSize` | `8192` | - | [HttpPlugin:203](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L203) |
-| `responseHeaderSize` | `8192` | - | [HttpPlugin:204](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L204) |
-| `s3AuthenticationType` | `AWS_V2_OR_V4` | - | [HttpPlugin:258](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L258) |
-| `s3Enabled` | `true` | - | [HttpPlugin:251](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L251) |
-| `s3IgnoreUnknownHeaders` | `true` | - | [HttpPlugin:260](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L260) |
-| `s3MaximumTimeSkew` | `900` | - | [HttpPlugin:261](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L261) |
-| `s3ServicePath` | `/s3` | - | [HttpPlugin:253](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L253); [HttpPlugin:394](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L394); [RESTServer:2668](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2668) |
-| `s3V4MaxNonChunkedRequestSize` | `33554432` | - | [HttpPlugin:259](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L259) |
-| `wantClientAuth` | `false` | - | [HttpPlugin:443](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L443) |
-| `webdavEnabled` | `true` | - | [HttpPlugin:350](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L350); [RESTServer:2680](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2680) |
-| `webdavPath` | `/webdav` | - | [HttpPlugin:352](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L352); [HttpPlugin:395](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L395); [RESTServer:2669](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2669) |
+| `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [HttpPlugin:381](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L381) |
+| `logHeadersAndUri` | `false` | - | [RESTServer:4338](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L4338); [RESTServer:4338](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L4338) |
+| `loginFile` | `null` (no reader fallback) | `${mover.conf}/http/login.html` | [RESTServer:146](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L146) |
+| `maxThreads` | `400` | - | [HttpPlugin:387](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L387) |
+| `minThreads` | `40` | - | [HttpPlugin:388](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L388) |
+| `outputBufferSize` | `32768` | - | [HttpPlugin:397](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L397) |
+| `registerFile` | `null` (no reader fallback) | `${mover.conf}/http/register.html` | [RESTServer:143](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L143) |
+| `requestHeaderSize` | `8192` | - | [HttpPlugin:398](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L398) |
+| `responseHeaderSize` | `8192` | - | [HttpPlugin:399](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L399) |
+| `s3AuthenticationType` | `AWS_V2_OR_V4` | - | [HttpPlugin:451](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L451) |
+| `s3Enabled` | `true` | - | [HttpPlugin:444](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L444) |
+| `s3IgnoreUnknownHeaders` | `true` | - | [HttpPlugin:453](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L453) |
+| `s3MaximumTimeSkew` | `900` | - | [HttpPlugin:454](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L454) |
+| `s3ServicePath` | `/s3` | - | [HttpPlugin:446](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L446); [HttpPlugin:446](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L446); [RESTServer:3779](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3779) |
+| `s3V4MaxNonChunkedRequestSize` | `33554432` | - | [HttpPlugin:452](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L452) |
+| `wantClientAuth` | `false` | - | [HttpPlugin:636](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L636) |
+| `webdavEnabled` | `true` | - | [HttpPlugin:543](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L543); [RESTServer:3799](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3799) |
+| `webdavPath` | `/webdav` | - | [HttpPlugin:545](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L545); [HttpPlugin:545](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L545); [RESTServer:3780](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3780) |
 
 ### [HttpPluginSSL]
 
@@ -426,12 +426,12 @@ Optional explicit HTTPS store configuration. If this section exists, `keyStorePa
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `keyStorePassword` | `null` (no reader fallback) | - | [HttpPlugin:421](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L421) |
-| `keyStorePath` | `null` (no reader fallback) | - | [HttpPlugin:420](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L420) |
-| `keyStoreType` | `PKCS12` | - | [HttpPlugin:422](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L422) |
-| `trustStorePassword` | `storePassword` | - | [HttpPlugin:452](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L452) |
-| `trustStorePath` | `storePath` | - | [HttpPlugin:451](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L451) |
-| `trustStoreType` | `storeType` | - | [HttpPlugin:453](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L453) |
+| `keyStorePassword` | `null` (no reader fallback) | - | [HttpPlugin:614](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L614) |
+| `keyStorePath` | `null` (no reader fallback) | - | [HttpPlugin:613](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L613) |
+| `keyStoreType` | `PKCS12` | - | [HttpPlugin:615](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L615) |
+| `trustStorePassword` | `storePassword` | - | [HttpPlugin:645](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L645) |
+| `trustStorePath` | `storePath` | - | [HttpPlugin:644](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L644) |
+| `trustStoreType` | `storeType` | - | [HttpPlugin:646](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L646) |
 
 ### [IO]
 
@@ -439,14 +439,14 @@ Local repository I/O implementation. `byteBufferSizeInMb` sets the buffer size i
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `byteBufferDirect` | `true` | - | [RegularFile:76](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L76) |
-| `byteBufferPool` | `true` | - | [RegularFile:70](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L70) |
-| `byteBufferPoolMaxIdleSec` | `60` | - | [RegularFile:86](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L86) |
-| `byteBufferSizeInMb` | `1` | - | [RegularFile:79](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L79) |
-| `byteBufferUse` | `true` | - | [RegularFile:73](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L73) |
-| `channelForce` | `true` | - | [RegularFile:67](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L67) |
-| `channelForceMetadata` | `true` | - | [RegularFile:82](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L82) |
-| `fdSync` | `true` | - | [RegularFile:64](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L64) |
+| `byteBufferDirect` | `true` | - | [RegularFile:83](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L83) |
+| `byteBufferPool` | `true` | - | [RegularFile:77](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L77) |
+| `byteBufferPoolMaxIdleSec` | `60` | - | [RegularFile:93](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L93) |
+| `byteBufferSizeInMb` | `1` | - | [RegularFile:86](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L86) |
+| `byteBufferUse` | `true` | - | [RegularFile:80](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L80) |
+| `channelForce` | `true` | - | [RegularFile:74](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L74) |
+| `channelForceMetadata` | `true` | - | [RegularFile:89](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L89) |
+| `fdSync` | `true` | - | [RegularFile:71](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/RegularFile.java#L71) |
 
 ### [IncomingUsersManagementThread]
 
@@ -454,8 +454,8 @@ Incoming-user synchronization polling (`delay`, milliseconds) and maximum wait d
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `delay` | `2000` | - | [MoverServer:325](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L325) |
-| `maxWaitTime` | `120000` ms (duration fallback) | - | [MoverServer:306](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L306) |
+| `delay` | `2000` | - | [MoverServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java) |
+| `maxWaitTime` | `120000` ms (duration fallback) | - | [MoverServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java) |
 
 ### [InterruptibleRMIServerSideSocket]
 
@@ -473,7 +473,7 @@ Interruptible RMI stream-buffer pooling. Buffer size is bytes and buffer TTL is 
 |--------|---------------------------|---------------|--------|
 | `bufferSize` | `65536` | - | [InterruptibleRMISocket:160](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/rmi/interruptible/InterruptibleRMISocket.java#L160) |
 | `bufferTTLInMinutes` | `5` | - | [InterruptibleRMISocket:164](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/rmi/interruptible/InterruptibleRMISocket.java#L164) |
-| `usePooledBufferedStreams` | `true` | - | [InterruptibleRMISocket:65](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/rmi/interruptible/InterruptibleRMISocket.java#L65) |
+| `usePooledBufferedStreams` | `true` | - | [InterruptibleRMISocket:66](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/rmi/interruptible/InterruptibleRMISocket.java#L66) |
 
 ### [Login]
 
@@ -482,14 +482,14 @@ Component identity, registration credential and addresses. `root` defaults to th
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `externalAddress` | No direct literal reader; template entry | `${Login[hostName]}` | [Template:21](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L21) |
-| `hostName` | `InetAddress.getLocalHost().getHostName()` | `${ecmwf.common.ecaccess.ECaccessInit.getHostName()}` | [PluginContainer:149](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/plugin/PluginContainer.java#L149); [MoverServer:592](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L592) |
-| `hostName` | `localhost` | `${ecmwf.common.ecaccess.ECaccessInit.getHostName()}` | [ECpdsClient:83](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L83) |
-| `hostName` | `null` (no reader fallback) | `${ecmwf.common.ecaccess.ECaccessInit.getHostName()}` | [MoverServer:1501](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1501) |
+| `hostName` | `InetAddress.getLocalHost().getHostName()` | `${ecmwf.common.ecaccess.ECaccessInit.getHostName()}` | [PluginContainer:149](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/plugin/PluginContainer.java#L149); [MoverServer:1353](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1353) |
+| `hostName` | `localhost` | `${ecmwf.common.ecaccess.ECaccessInit.getHostName()}` | [ECpdsClient:91](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L91) |
+| `hostName` | `null` (no reader fallback) | `${ecmwf.common.ecaccess.ECaccessInit.getHostName()}` | [MoverServer:1353](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1353) |
 | `internalAddress` | No direct literal reader; template entry | `${mover.internalAddress}` | [Template:23](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L23) |
 | `masterServer` | No direct literal reader; template entry | `${master.address}` | [Template:19](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L19) |
-| `password` | `null` (no reader fallback) | `Protected value/reference` | [MoverServer:1526](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1526) |
-| `root` | `Cnf.at("Login", "hostName")` | - | [MoverServer:1501](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1501) |
-| `service` | `Cnf.at("Login", "hostName", InetAddress.getLocalHost().getHostName())` | - | [PluginContainer:149](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/plugin/PluginContainer.java#L149); [MoverServer:591](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L591) |
+| `password` | `null` (no reader fallback) | `Protected value/reference` | [MoverServer:1378](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1378) |
+| `root` | `Cnf.at("Login", "hostName")` | - | [MoverServer:1353](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1353) |
+| `service` | `Cnf.at("Login", "hostName", InetAddress.getLocalHost().getHostName())` | - | [PluginContainer:149](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/plugin/PluginContainer.java#L149); [MoverServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java) |
 
 ### [LoginManagement]
 
@@ -519,8 +519,8 @@ Master host and RMI registry port used by a regular Mover.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `host` | `null` (no reader fallback) | `${Login[masterServer]}` | [MoverServer:1116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1116) |
-| `port` | `6601` | `${Ports[master]}` | [MoverServer:1117](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1117) |
+| `host` | `null` (no reader fallback) | `${Login[masterServer]}` | [MoverServer:929](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L929) |
+| `port` | `6601` | `${Ports[master]}` | [MoverServer:1037](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1037) |
 
 ### [Monitor]
 
@@ -539,8 +539,8 @@ Operational availability and whether successful processing removes the uncompres
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `operational` | `true` | `${mover.operation}` | [MoverServer:196](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L196) |
-| `unlinkUncompressedFileOnSuccess` | `false` | - | [MoverServer:4954](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L4954) |
+| `operational` | `true` | `${mover.operation}` | [MoverServer:211](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L211) |
+| `unlinkUncompressedFileOnSuccess` | `false` | - | [MoverServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java) |
 
 ### [MoverProvider]
 
@@ -551,11 +551,11 @@ for direct-routing options and requirements.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `cacheTimeout` | `900000` | - | [MoverProvider:89](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L89) |
-| `debug` | `false` | - | [MoverProvider:395](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L395); [MoverProvider:430](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L430) |
+| `cacheTimeout` | `900000` | - | [MoverProvider:103](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L103) |
+| `debug` | `false` | - | [MoverProvider:409](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L409); [MoverProvider:444](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L444) |
 | `directPortalUpload` | `true` | - | [MoverProvider](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java) |
 | `directRestUpload` | `true` | - | [MoverProvider](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java) |
-| `portalSessionTtlMs` | `3600000` | - | [MoverProvider:94](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L94) |
+| `portalSessionTtlMs` | `3600000` | - | [MoverProvider:108](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L108) |
 
 ### [MoverProxy]
 
@@ -563,10 +563,10 @@ HTTP control-plane tunnel endpoints and connection timeout in milliseconds. `tru
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `connectTimeout` | `-1` | - | [MoverServer:3642](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L3642) |
-| `httpMover` | Empty string | - | [MoverServer:3642](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L3642) |
-| `httpProxy` | Empty string | - | [MoverServer:3641](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L3641) |
-| `trustAllCerts` | `true` | - | [RESTClient:110](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTClient.java#L110) |
+| `connectTimeout` | `-1` | - | [MoverServer:3606](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L3606) |
+| `httpMover` | Empty string | - | [MoverServer:3606](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L3606) |
+| `httpProxy` | Empty string | - | [MoverServer:3605](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L3605) |
+| `trustAllCerts` | `true` | - | [RESTClient:116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTClient.java#L116) |
 
 ### [MqttPlugin]
 
@@ -590,7 +590,7 @@ Network Weather admission/control limits. Values are counts except `maxConfigura
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `maxControlResponseBytes` | `65536` | - | [WeatherLimits:35](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/weather/WeatherLimits.java#L35) |
+| `maxControlResponseBytes` | `65536` | - | [WeatherLimits:53](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/weather/WeatherLimits.java#L53) |
 
 ### [Other]
 
@@ -599,8 +599,8 @@ Shared utilities. `buffer` is an I/O buffer size in bytes; `ticketWaitDuration` 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `buffer` | `65536` | `131072` | [CurrentContext:132](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/CurrentContext.java#L132) |
-| `ticketWaitDuration` | `120000` | - | [MoverServer:1713](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1713) |
-| `tmp` | No direct literal reader; template entry | `${mover.tmp}` | [Template:273](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L273) |
+| `ticketWaitDuration` | `120000` | - | [MoverServer:1565](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1565) |
+| `tmp` | No direct literal reader; template entry | `${mover.tmp}` | [Template:322](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L322) |
 
 ### [PluginList]
 
@@ -621,7 +621,7 @@ Template port substitutions. Most keys are only referenced by listener sections 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `callBack` | No direct literal reader; template entry | `${port.callback}` | [Template:37](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L37) |
-| `ecpds` | `6640` | - | [ECpdsClient:86](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L86) |
+| `ecpds` | `6640` | - | [ECpdsClient:94](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L94) |
 | `ecproxy` | No direct literal reader; template entry | `${port.ecproxy}` | [Template:33](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L33) |
 | `ftp` | No direct literal reader; template entry | `${port.ftp}` | [Template:34](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L34) |
 | `http` | No direct literal reader; template entry | `${port.http}` | [Template:29](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L29) |
@@ -637,15 +637,15 @@ Proxy data/control socket settings. `plainText` chooses non-TLS transport and ot
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `cipherSuites` | Empty list | - | [ProxySocket:396](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L396) |
-| `cipherSuites` | `null` (no reader fallback) | - | [ProxySocket:400](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L400) |
-| `dataHost` | `Cnf.at("ProxySocket", "host", socketConfig.getPublicAddress())` | - | [ProxySocket:485](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L485); [ProxySocket:567](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L567) |
-| `dataHost` | `null` (no reader fallback) | - | [ProxySocket:487](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L487); [ProxySocket:569](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L569) |
-| `dataPort` | `Cnf.at("ProxySocket", "port", 646)` | - | [ProxySocket:486](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L486); [ProxySocket:568](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L568) |
-| `host` | `localName` | - | [ProxySocket:156](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L156) |
-| `host` | `socketConfig.getPublicAddress()` | - | [ProxySocket:206](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L206); [ProxySocket:485](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L485); [ProxySocket:518](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L518); [ProxySocket:567](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L567); [ProxySocket:602](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L602); [ProxySocket:679](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L679); [ProxySocket:729](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L729) |
-| `plainText` | `localAddress.equals(definedAddress)` | `yes` | [ProxySocket:163](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L163) |
-| `port` | `646` | - | [ProxySocket:207](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L207); [ProxySocket:486](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L486); [ProxySocket:519](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L519); [ProxySocket:568](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L568); [ProxySocket:603](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L603); [ProxySocket:680](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L680); [ProxySocket:730](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L730) |
+| `cipherSuites` | Empty list | - | [ProxySocket:447](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L447) |
+| `cipherSuites` | `null` (no reader fallback) | - | [ProxySocket:447](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L447) |
+| `dataHost` | `Cnf.at("ProxySocket", "host", socketConfig.getPublicAddress())` | - | [ProxySocket:544](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L544); [ProxySocket:546](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L546) |
+| `dataHost` | `null` (no reader fallback) | - | [ProxySocket:544](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L544); [ProxySocket:546](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L546) |
+| `dataPort` | `Cnf.at("ProxySocket", "port", 646)` | - | [ProxySocket:545](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L545); [ProxySocket:545](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L545) |
+| `host` | `localName` | - | [ProxySocket:188](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L188) |
+| `host` | `socketConfig.getPublicAddress()` | - | [ProxySocket:188](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L188); [ProxySocket:544](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L544); [ProxySocket:544](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L544); [ProxySocket:577](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L577); [ProxySocket:599](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L599); [ProxySocket:714](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L714); [ProxySocket:714](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L714) |
+| `plainText` | `localAddress.equals(definedAddress)` | `yes` | [ProxySocket:195](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L195) |
+| `port` | `646` | - | [ProxySocket:239](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L239); [ProxySocket:545](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L545); [ProxySocket:545](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L545); [ProxySocket:578](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L578); [ProxySocket:600](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L600); [ProxySocket:680](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L680); [ProxySocket:715](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L715) |
 
 ### [RESTClient]
 
@@ -653,7 +653,7 @@ REST client diagnostics. Debug logging can expose request metadata; enable only 
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `debug` | `false` | - | [RESTClient:98](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTClient.java#L98) |
+| `debug` | `false` | - | [RESTClient:104](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTClient.java#L104) |
 
 ### [RMIClientSocketFactory]
 
@@ -661,10 +661,10 @@ Template-defined configuration; see the reader links for its consuming component
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `interruptible` | Inherits `[SocketConfig] interruptible` | `yes` | [Template:102](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L102) |
-| `keepAlive` | Inherits `[SocketConfig] keepAlive` | `yes` | [Template:103](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L103) |
-| `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:100](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L100) |
-| `publicAddress` | Inherits `[SocketConfig] publicAddress` | `${Login[internalAddress]}` | [Template:101](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L101) |
+| `interruptible` | Inherits `[SocketConfig] interruptible` | `yes` | [Template:111](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L111) |
+| `keepAlive` | Inherits `[SocketConfig] keepAlive` | `yes` | [Template:112](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L112) |
+| `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:109](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L109) |
+| `publicAddress` | Inherits `[SocketConfig] publicAddress` | `${Login[internalAddress]}` | [Template:110](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L110) |
 
 ### [RMIServerSocketFactory]
 
@@ -672,10 +672,10 @@ Template-defined configuration; see the reader links for its consuming component
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `interruptible` | Inherits `[SocketConfig] interruptible` | `yes` | [Template:95](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L95) |
-| `keepAlive` | Inherits `[SocketConfig] keepAlive` | `yes` | [Template:96](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L96) |
-| `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:93](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L93) |
-| `publicAddress` | Inherits `[SocketConfig] publicAddress` | `${Login[internalAddress]}` | [Template:94](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L94) |
+| `interruptible` | Inherits `[SocketConfig] interruptible` | `yes` | [Template:111](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L111) |
+| `keepAlive` | Inherits `[SocketConfig] keepAlive` | `yes` | [Template:90](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L90) |
+| `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:85](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L85) |
+| `publicAddress` | Inherits `[SocketConfig] publicAddress` | `${Login[internalAddress]}` | [Template:86](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L86) |
 
 ### [ReplicationHost]
 
@@ -683,7 +683,7 @@ Template-defined configuration; see the reader links for its consuming component
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `listenAddress` | No direct literal reader; template entry | `${Login[internalAddress]}` | [Template:176](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L176) |
+| `listenAddress` | No direct literal reader; template entry | `${Login[internalAddress]}` | [Template:177](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L177) |
 
 ### [ReportCommand]
 
@@ -691,8 +691,8 @@ Executable commands for Mover and remote-Host reports. Host commands expand `$ho
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `host` | `host-report` | `${mover.sh}/report $host $port $listenAddress` | [MoverServer:2166](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2166) |
-| `mover` | `mover-report` | `${mover.sh}/report` | [MoverServer:2131](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2131) |
+| `host` | `host-report` | `${mover.sh}/report $host $port $listenAddress` | [MoverServer:2052](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2052) |
+| `mover` | `mover-report` | `${mover.sh}/report` | [MoverServer:2017](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2017) |
 
 ### [ResourceTracker]
 
@@ -709,9 +709,9 @@ Retrieval stream buffering and cancellation, plus progress-monitor update durati
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `buffered` | `false` | `yes` | [MoverServer:1992](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1992); [MoverServer:2428](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2428) |
-| `interruptible` | `false` | `yes` | [MoverServer:1996](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1996); [MoverServer:2432](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2432) |
-| `monitored` | `-1` ms (duration fallback) | `1m` | [MoverServer:2448](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2448); [ECproxyPlugin:332](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L332) |
+| `buffered` | `false` | `yes` | [MoverServer:1876](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1876); [MoverServer:2325](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2325) |
+| `interruptible` | `false` | `yes` | [MoverServer:1880](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1880); [MoverServer:2329](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2329) |
+| `monitored` | `-1` ms (duration fallback) | `1m` | [MoverServer:2351](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2351); [ECproxyPlugin:378](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L378) |
 
 ### [Scheduler]
 
@@ -719,14 +719,14 @@ Worker cadence, concurrency and watchdogs. `*JammedTimeout`, `maximumDuration*` 
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `downloadRepository` | `5000` ms (duration fallback) | `1s` | [MoverServer:6113](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L6113) |
-| `downloadRepositoryJammedTimeout` | `300000` ms (duration fallback) | `5m` | [MoverServer:6114](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L6114) |
-| `liveStatsRepository` | `2000` ms (duration fallback) | - | [MoverServer:6429](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L6429) |
-| `liveStatsRepositoryJammedTimeout` | `300000` ms (duration fallback) | - | [MoverServer:6430](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L6430) |
-| `trafficAccounting` | `10000` ms (duration fallback) | - | [MoverServer:6365](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L6365) |
-| `trafficAccountingJammedTimeout` | `300000` ms (duration fallback) | - | [MoverServer:6369](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L6369) |
-| `transferRepository` | `5000` ms (duration fallback) | `1s` | [MoverServer:5895](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L5895) |
-| `transferRepositoryJammedTimeout` | `300000` ms (duration fallback) | `5m` | [MoverServer:5896](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L5896) |
+| `downloadRepository` | `5000` ms (duration fallback) | `1s` | [MoverServer:4148](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L4148) |
+| `downloadRepositoryJammedTimeout` | `300000` ms (duration fallback) | `5m` | [MoverServer:4149](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L4149) |
+| `liveStatsRepository` | `2000` ms (duration fallback) | - | [MoverServer:978](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L978) |
+| `liveStatsRepositoryJammedTimeout` | `300000` ms (duration fallback) | - | [MoverServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java) |
+| `trafficAccounting` | `10000` ms (duration fallback) | - | [MoverServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java) |
+| `trafficAccountingJammedTimeout` | `300000` ms (duration fallback) | - | [MoverServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java) |
+| `transferRepository` | `5000` ms (duration fallback) | `1s` | [MoverServer:956](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L956) |
+| `transferRepositoryJammedTimeout` | `300000` ms (duration fallback) | `5m` | [MoverServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java) |
 
 ### [ScriptManager]
 
@@ -750,23 +750,23 @@ Authentication, secret protection, socket TLS and optional HTTPS store defaults.
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `SSLKeyStore` | `System.getProperty("javax.net.ssl.keyStore")` | `${mover.etc}/ecpds-mover.pfx` | [SSLSocketFactory:64](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L64) |
-| `SSLKeyStore` | `null` (no reader fallback) | `${mover.etc}/ecpds-mover.pfx` | [HttpPlugin:427](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L427); [HttpPlugin:433](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L433) |
-| `SSLKeyStore` | `System.getProperty("javax.net.ssl.keyStore", null)` | `${mover.etc}/ecpds-mover.pfx` | [HttpPlugin:426](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L426) |
+| `SSLKeyStore` | `null` (no reader fallback) | `${mover.etc}/ecpds-mover.pfx` | [HttpPlugin:620](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L620); [HttpPlugin:620](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L620) |
+| `SSLKeyStore` | `System.getProperty("javax.net.ssl.keyStore", null)` | `${mover.etc}/ecpds-mover.pfx` | [HttpPlugin:620](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L620) |
 | `SSLKeyStoreAlgorithm` | `System.getProperty("sun.SSL.keymanager.type", "SunX509")` | - | [SSLSocketFactory:76](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L76) |
 | `SSLKeyStorePassword` | `System.getProperty("javax.net.ssl.keyStorePassword")` | `Protected value/reference` | [SSLSocketFactory:68](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L68) |
-| `SSLKeyStorePassword` | `null` (no reader fallback) | `Protected value/reference` | [HttpPlugin:429](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L429) |
-| `SSLKeyStorePassword` | `System.getProperty("javax.net.ssl.keyStorePassword", null)` | `Protected value/reference` | [HttpPlugin:428](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L428) |
-| `SSLKeyStoreType` | `System.getProperty("javax.net.ssl.keyStoreType", "PKCS12")` | - | [SSLSocketFactory:72](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L72); [HttpPlugin:430](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L430) |
+| `SSLKeyStorePassword` | `null` (no reader fallback) | `Protected value/reference` | [HttpPlugin:622](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L622) |
+| `SSLKeyStorePassword` | `System.getProperty("javax.net.ssl.keyStorePassword", null)` | `Protected value/reference` | [HttpPlugin:622](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L622) |
+| `SSLKeyStoreType` | `System.getProperty("javax.net.ssl.keyStoreType", "PKCS12")` | - | [SSLSocketFactory:72](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L72); [HttpPlugin](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java) |
 | `SSLTrustStore` | `System.getProperty("javax.net.ssl.trustStore", KEY_STORE_PATH)` | - | [SSLSocketFactory:80](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L80) |
 | `SSLTrustStoreAlgorithm` | `System.getProperty("sun.SSL.trustmanager.type", KEY_STORE_ALGORITHM)` | - | [SSLSocketFactory:92](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L92) |
 | `SSLTrustStorePassword` | `System.getProperty("javax.net.ssl.trustStorePassword", KEY_STORE_PASSWORD)` | - | [SSLSocketFactory:84](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L84) |
-| `SSLTrustStorePassword` | `System.getProperty("javax.net.ssl.trustStorePassword", storePassword)` | - | [HttpPlugin:456](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L456) |
-| `SSLTrustStorePath` | `System.getProperty("javax.net.ssl.trustStorePath", storePath)` | - | [HttpPlugin:455](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L455) |
+| `SSLTrustStorePassword` | `System.getProperty("javax.net.ssl.trustStorePassword", storePassword)` | - | [HttpPlugin](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java) |
+| `SSLTrustStorePath` | `System.getProperty("javax.net.ssl.trustStorePath", storePath)` | - | [HttpPlugin](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java) |
 | `SSLTrustStoreType` | `System.getProperty("javax.net.ssl.trustStoreType", KEY_STORE_TYPE)` | - | [SSLSocketFactory:88](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L88) |
-| `SSLTrustStoreType` | `System.getProperty("javax.net.ssl.trustStoreType", storeType)` | - | [HttpPlugin:457](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L457) |
+| `SSLTrustStoreType` | `System.getProperty("javax.net.ssl.trustStoreType", storeType)` | - | [HttpPlugin](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java) |
 | `SSLVersion` | `TLSv1.3` | - | [SSLSocketFactory:61](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L61) |
 | `checkCertificates` | `true` | - | [SSLSocketFactory:373](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/SSLSocketFactory.java#L373) |
-| `cliSharedSecret` | Empty string | `Protected value/reference` | [SimplePlugin:62](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/plugin/SimplePlugin.java#L62); [ProxySocket:82](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L82); [ECpdsClient:98](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L98) |
+| `cliSharedSecret` | Empty string | `Protected value/reference` | [SimplePlugin:62](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/plugin/SimplePlugin.java#L62); [ProxySocket:82](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/ProxySocket.java#L82); [ECpdsClient:108](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsClient.java#L108) |
 | `controlChannelMaxSkew` | `300000` ms (duration fallback) | - | [RESTSignature:73](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTSignature.java#L73) |
 | `rccSharedSecret` | Empty string | `Protected value/reference` | [RESTSignature:61](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTSignature.java#L61) |
 
@@ -776,13 +776,13 @@ Per-process service switches and local paths. Master readers enable schedulers/r
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `downloadRepository` | `true` | - | [MoverServer:1141](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1141) |
-| `liveStatsRepository` | `true` | - | [MoverServer:1156](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1156) |
-| `maxIncomingConnections` | `10` | - | [ECtransOptions:1750](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ectrans/ECtransOptions.java#L1750) |
-| `networkWeatherNegotiation` | `true` | - | [MoverServer:1150](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1150) |
-| `ticketRepository` | `true` | - | [MoverServer:1126](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1126) |
-| `trafficAccountingFile` | `java.nio.file.Path.of(System.getProperty("mover.tmp", System.getProperty("java.io.tmpdir")), "traffic-accounting.json").toString()` | - | [MoverServer:218](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L218) |
-| `transferRepository` | `true` | - | [MoverServer:1134](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1134) |
+| `downloadRepository` | `true` | - | [MoverServer:963](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L963) |
+| `liveStatsRepository` | `true` | - | [MoverServer:978](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L978) |
+| `maxIncomingConnections` | `10` | - | [ECtransOptions:1796](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ectrans/ECtransOptions.java#L1796) |
+| `networkWeatherNegotiation` | `true` | - | [MoverServer:972](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L972) |
+| `ticketRepository` | `true` | - | [MoverServer:939](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L939) |
+| `trafficAccountingFile` | `java.nio.file.Path.of(System.getProperty("mover.tmp", System.getProperty("java.io.tmpdir")), "traffic-accounting.json").toString()` | - | [MoverServer:233](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L233) |
+| `transferRepository` | `true` | - | [MoverServer:956](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L956) |
 
 ### [SessionCache]
 
@@ -837,16 +837,16 @@ that period stays open. Each login and close is logged with the SSH session id a
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `banner` | Empty string | `${mover.conf}/ssh/welcome.txt` | [SshPlugin:179](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L179) |
-| `hidden` | Empty list | - | [MinaFileSystemAccessor:783](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L783); [MinaFileSystemAccessor:1069](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L1069) |
+| `banner` | Empty string | `${mover.conf}/ssh/welcome.txt` | [SshPlugin:198](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L198) |
+| `hidden` | Empty list | - | [MinaFileSystemAccessor:864](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L864); [MinaFileSystemAccessor:1168](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L1168) |
 | `closeAfterLastChannel` | `0` (disabled) | - | `SshPlugin` |
 | `idleTimeout` | `10m` (minimum `10s`) | - | `SshPlugin` |
-| `keyPairsDir` | `ssh/keys` | `${mover.conf}/ssh/keys` | [SshPlugin:105](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L105) |
-| `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [SshPlugin:102](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L102) |
-| `maxConcurrentSessions` | `0` | `0` | [SshPlugin:173](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L173) |
-| `port` | `22` | `${Ports[ssh]}` | [SshPlugin:108](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L108) |
-| `port` | Empty string | `${Ports[ssh]}` | [RESTServer:2670](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L2670) |
-| `softwareVersion` | `ECPDS_SSHD` | `ECPDS_SSHD` | [SshPlugin:178](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L178) |
+| `keyPairsDir` | `ssh/keys` | `${mover.conf}/ssh/keys` | [SshPlugin:124](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L124) |
+| `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [SshPlugin:121](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L121) |
+| `maxConcurrentSessions` | `0` | `0` | [SshPlugin:192](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L192) |
+| `port` | `22` | `${Ports[ssh]}` | [SshPlugin:127](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L127) |
+| `port` | Empty string | `${Ports[ssh]}` | [RESTServer:3778](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3778) |
+| `softwareVersion` | `ECPDS_SSHD` | `ECPDS_SSHD` | [SshPlugin:197](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L197) |
 
 ### [StorageRepository]
 
@@ -867,7 +867,7 @@ Shared stream-copy buffer size in bytes.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `buffSize` | `65536` | - | [StreamPlugThread:60](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/StreamPlugThread.java#L60) |
+| `buffSize` | `65536` | - | [StreamPlugThread:64](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/technical/StreamPlugThread.java#L64) |
 
 ### [TOTP]
 
@@ -890,11 +890,11 @@ Synthetic transfer behaviour for non-operational Mover tests. Error frequency is
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `downloadedBytesPerSecond` | `1048576` | `1048576` | [MoverServer:2394](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2394) |
-| `errorsFrequency` | `1000` | `1000` | [MoverServer:281](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L281) |
-| `initialDownloadDelay` | `15` | `15` | [MoverServer:2393](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2393) |
-| `initialUploadDelay` | No direct literal reader; template entry | `500` | [Template:267](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L267) |
-| `uploadedBytesPerSecond` | No direct literal reader; template entry | `1048576` | [Template:268](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L268) |
+| `downloadedBytesPerSecond` | `1048576` | `1048576` | [MoverServer:2290](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2290) |
+| `errorsFrequency` | `1000` | `1000` | [MoverServer:519](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L519) |
+| `initialDownloadDelay` | `15` | `15` | [MoverServer:2289](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2289) |
+| `initialUploadDelay` | No direct literal reader; template entry | `500` | [Template:316](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L316) |
+| `uploadedBytesPerSecond` | No direct literal reader; template entry | `1048576` | [Template:317](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L317) |
 
 ### [ThreadService]
 

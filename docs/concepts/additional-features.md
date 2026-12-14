@@ -361,6 +361,30 @@ See [Protocols & Connections](protocols.md),
 [Object Storage](object-storage.md),
 and the individual transfer-module pages linked from [Protocols & Connections](protocols.md).
 
+## Inspection, History & Integration
+
+Beyond moving files, OpenECPDS helps users see what they hold and lets other
+systems build on it.
+
+Capabilities in this area include:
+
+- an in-browser **file inspector** in the Data Portal that reads supported
+  ECMWF GRIB2 files and shows their products without downloading them, with
+  progress and cancellation for large files
+- optional **GRIB indexes** for acquired files, so clients can download single
+  messages by byte range (see `scheduler.gribIndex` in
+  [Destination Options](destination-options.md))
+- durable **notification history and replay**, so a consumer that was offline
+  can catch up on file-availability events
+- an authenticated **REST API** for external clients
+- an optional **read-only MCP** endpoint and an optional **model and chat
+  assistant** for operational questions
+
+See [Data Portal](../use-cases/data-portal.md),
+[Notification History](../notifications/history.md),
+[REST API](../rest-api.md), [Read-only MCP](../mcp.md)
+and [Model and chat assistant](../assistant.md).
+
 ## Related
 
 - [Destination Options](destination-options.md)
