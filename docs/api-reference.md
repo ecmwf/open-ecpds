@@ -11,6 +11,12 @@ The full Javadoc API documentation for the OpenECPDS codebase — covering all p
 !!! note "Availability"
     JavaDocs are generated separately from the documentation site.
 
-    - **Deployed site** — JavaDocs are always present after `make docs-deploy`.
-    - **Local preview** — run `make docs-serve-full` (generates JavaDocs and serves both together).
-      `make docs-serve` alone does not include the JavaDocs.
+    - **Built site** — `make docs` builds the site into `site/` and copies the
+      JavaDocs into `site/javadoc/`. `make docs-publish` builds it the same way and
+      publishes it to GitHub Pages.
+    - **Release builds** — `make docs-embed` builds the site with its JavaDocs
+      directly into the Monitor, so each release ships the documentation for its own
+      version.
+    - **Local preview** — `make docs-preview` generates the JavaDocs and serves the
+      site together with them for testing. Running `mkdocs serve` directly does not
+      include the JavaDocs.
