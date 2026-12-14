@@ -12,7 +12,7 @@
 
 The **AcquisitionScheduler** runs continuously inside the MasterServer. On each cycle it queries every destination that has acquisition enabled, then iterates over the Acquisition hosts associated with those destinations. For each (destination, host) pair that is not already running, it spawns an **AcquisitionThread** to process that host.
 
-A host is only picked up when its *Acquisition Time* has elapsed since the last run. The thread count is capped by `Scheduler.maxAcquisitionThreads` (default 100). If the cap is reached the scheduler waits until threads finish before starting new ones.
+A host is only picked up when its *Acquisition Time* has elapsed since the last run. The thread count is capped by `[Scheduler] maxAcquisitionThreads` (built-in default 100; the shipped Master configuration sets 140). If the cap is reached the scheduler waits until threads finish before starting new ones.
 
 ### File retrieval concurrency
 
@@ -46,7 +46,7 @@ See [File-transfer connection limits](index.md#file-transfer-connection-limits).
 
 ### Plain text mode
 
-Each non-empty line describes one remote directory to scan. All parts except the path are optional. Blank lines and lines starting with `#` are ignored.
+Each non-empty line describes one remote directory to scan. All parts except the path are optional. Blank lines are ignored.
 
 ### Line syntax
 
@@ -58,25 +58,18 @@ Each non-empty line in the *Directory* field describes one remote path to list. 
 
 | Part | Example | Description |
 |---|---|---|
-| `[options]` | `[filesize=>>1000;fileage=<<24h]` | Per-line option overrides, separated by `;` or `,`. Override host-level `acquisition.*` settings for this line only. |
+| `[options]` | `[filesize>1000;fileage<24h]` | Per-line option overrides, separated by `;` or `,`. Override host-level `acquisition.*` settings for this line only. |
 | path | `/data/feed/$date/` | Remote directory path. Supports `$date`, `$dirdate`, and `$host[field]` tokens. |
 | `{regex}` | `{.*\.nc}` | Java regex matched against each filename. Only entries whose name matches are selected. Omit to match all files. |
 
-The host form guide also shows this equivalent line structure:
-
-| Part | Example | Description |
-|---|---|---|
-| `[options]` | `[filesize=>1000;fileage=<24h]` | Per-line option overrides (separated by `;` or `,`). Override host-level `acquisition.*` properties for this line only. |
-| path | `/data/feed/$date/` | Remote directory path. Supports `$date`, `$dirdate`, and `$host[field]` tokens (substituted before execution). |
-| `{regex}` | `{.*\.nc}` | Java regex matched against each filename. Only matching entries are selected. Omit to match all files. |
+In the `[options]` block a comparison option is written with the operator directly after the name, for example `filesize>1000`, `fileage<=24h` or `filesize==1024`; other options use `name=value`.
 
 ### Plain text examples
 
 ```
 /data/ecmwf/$date/{.*\.grib2}
-[fileage=<6h]/data/ecmwf/$date[datedelta=-1d]/{.*\.grib2}
-# older data with size filter
-[filesize=>1024;fileage=<48h]/archive/$date[dateformat=yyyy/MM/dd]/
+[fileage<6h]/data/ecmwf/$date[datedelta=-1d]/{.*\.grib2}
+[filesize>1024;fileage<48h]/archive/$date[dateformat=yyyy/MM/dd]/
 ```
 
 ### Date tokens
@@ -91,11 +84,7 @@ The host form guide also shows this equivalent line structure:
 
 ### Host field tokens
 
-Available in the Directory field for dynamic path construction:
-
-`$host[name]` `$host[nickname]` `$host[host]` `$host[login]` `$host[comment]` `$host[userMail]` `$host[networkCode]` `$host[networkName]` `$transferMethod[name]` `$ectransModule[name]`
-
-The host form guide also lists these tokens as substituted before plain-text lines are processed or before the script runs.
+Available in the Directory field for dynamic path construction. They are substituted before plain-text lines are processed or before the script runs.
 
 #### Host
 
@@ -130,7 +119,7 @@ var formatDate = function(date) {
     return yyyy + "/" + mm + "/" + dd;
 };
 return "/data/feed/" + formatDate(today) + "/{.*\\.nc}\n" +
-    "[fileage=<48h]/data/feed/" + formatDate(yesterday) + "/{.*\\.nc}";
+    "[fileage<48h]/data/feed/" + formatDate(yesterday) + "/{.*\\.nc}";
 ```
 
 #### Python example
@@ -143,7 +132,7 @@ lines = []
 for delta in range(3):  # today and 2 previous days
     day = datetime.utcnow() - timedelta(days=delta)
     age = delta * 24
-    lines.append("[fileage=<" + str(age + 24) + "h]" + base + day.strftime("%Y/%m/%d") + "/{.*\\.nc}")
+    lines.append("[fileage<" + str(age + 24) + "h]" + base + day.strftime("%Y/%m/%d") + "/{.*\\.nc}")
 return "\n".join(lines)
 ```
 
@@ -206,7 +195,7 @@ Each file entry returned by the remote listing passes through the following chec
 | Entry type | `acquisition.useSymlink` | `false` | Directories and entries of unknown type are always skipped. Symbolic links are skipped unless `useSymlink=true`. |
 | Date parseable | `acquisition.onlyValidTime` | `false` | If `true`, entries whose modification date could not be parsed are rejected. |
 | Name pattern | *(from `{regex}` in line)* | match all | The filename is matched against the Java regex in the `{...}` suffix of the directory line. Non-matching entries are skipped. |
-| File size | `acquisition.filesize` | no limit | Comparison expression: operator + value. Operators: `==` `!=` `>>` `<<` `>=` `<=`. Value can use units (e.g. `1MB`). Can also be a JS expression referencing `$size` (bytes). Symlinks bypass this check. |
+| File size | `acquisition.filesize` | no limit | Comparison expression: operator + value. Operators: `==` `!=` `>` `<` `>=` `<=` (as a Host property, e.g. `acquisition.filesize=">1MB"`; a bare value such as `2096` means equals). Value can use units (e.g. `1MB`). Can also be a JS expression referencing `$size` (bytes). Symlinks bypass this check. |
 | File age | `acquisition.fileage` | no limit | Same operator syntax but compared against the file's age (current time minus modification time). Value is a duration (e.g. `24h`, `7d`). Can also be a JS expression with `$age` (milliseconds). Skipped if file time is unknown (`-1`). |
 | URL params | `acquisition.removeParameters` | `false` | For HTTP/URL entries only: if `true`, the query string (`?...`) is stripped from the filename when computing the target name. |
 
@@ -221,7 +210,7 @@ When the transfer module returns a raw FTP-style listing, the following options 
 | `acquisition.defaultDateFormat` | — | Java `SimpleDateFormat` pattern for entries that include full date+time (e.g. `yyyy-MM-dd HH:mm`). |
 | `acquisition.recentDateFormat` | — | Pattern for entries that only include month/day/time (no year), used when the file is recent. |
 | `acquisition.serverLanguageCode` | `en` | ISO 639-1 language code for month name parsing (e.g. `fr`, `de`). |
-| `acquisition.shortMonthNames` | — | Comma-separated custom short month names, overriding the language-specific defaults. |
+| `acquisition.shortMonthNames` | — | The 12 short month names separated by `|` (e.g. `jan|feb|mar|...`), overriding the language-specific defaults. |
 | `acquisition.serverTimeZoneId` | — | Java timezone ID for interpreting listing timestamps (e.g. `UTC`, `America/New_York`). |
 
 ## Scheduling
@@ -244,7 +233,7 @@ Before scheduling, the scheduler checks whether the file already exists in the d
 
 ### Re-queueing
 
-If a file already exists in the database, the scheduler evaluates whether it should be re-scheduled.
+If a file already exists in the database, the scheduler evaluates whether it should be re-scheduled. A file whose previous transfer ended in `FAIL` is always queued again when it is rediscovered, whatever the options below.
 
 | Option | Default | Description |
 |---|---|---|

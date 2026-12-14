@@ -694,7 +694,7 @@ repeated warnings, but does not erase historical counters or resolve an active
 persistence failure. Subsequent drops and failures raise new alerts. Both pauses
 remain in effect. The action requires the `discardOperationalEvents.sql` query.
 
-The publisher exports the eight categories listed below. Operational events
+The publisher exports the nine categories listed below. Operational events
 and the Monitor's database change log are separate records.
 
 ## Event Categories
@@ -711,6 +711,7 @@ operation being recorded:
 | **ERR** | ERRor | Captures error events, specifically when a file fails to be disseminated successfully. | [ERR fields](err-fields.md) |
 | **CPY** | CoPY / Replication | Tracks file replication between different data movers. Records whether the replication was successful. | [CPY fields](cpy-fields.md) |
 | **DEA** | DEnied Access | Captures unauthorised access attempts, helping administrators identify security threats, misconfigurations, or unexpected behaviour. | [DEA fields](dea-fields.md) |
+| **DUP** | DUPlicate acquisition | Records a discovered acquisition file that the Master ignored because it is already registered. Requires `acquisition.recordDUP` on the acquisition Host. | [DUP fields](dup-fields.md) |
 | **NTF** | NoTiFication outcome | Records each MQTT Mover/broker outcome: accepted, failed or unconfirmed. Not subscriber delivery. | [NTF fields](ntf-fields.md) |
 
 ### MQTT notification outcomes (NTF)
@@ -749,6 +750,7 @@ statuses, and transfer details.
 - [ERR (Error)](err-fields.md)
 - [CPY (Copy / Replication)](cpy-fields.md)
 - [DEA (Denied Access)](dea-fields.md)
+- [DUP (Duplicate Acquisition)](dup-fields.md)
 - [NTF (Notification Outcome)](ntf-fields.md)
 
 ## Related

@@ -75,8 +75,11 @@ later retrieval, so it does not have a portal-transfer span.
 
 ## Fields
 
+For portal uploads and downloads, an INH event is emitted only when the Data User's `portal.recordSplunk` option is enabled (default `yes`).
+
 | Field | Description |
 |-------|-------------|
+| **TimeStamp** | Time the Master records the event. |
 | **Monitored** | Indicates whether the destination responsible for the data transfer is monitored in the top-level display (same as RET). |
 | **DataTransferId** | Unique identifier of the data transfer request (same as RET). |
 | **DestinationName** | Name of the OpenECPDS destination handling the data transfer request (same as RET). |
@@ -97,8 +100,8 @@ later retrieval, so it does not have a portal-transfer span.
 | **BytesSent** | Total number of bytes sent or received during the transfer. |
 | **TransferProtocol** | If the request originates from the `ecpds` command, this field is set to **ecpds**. Otherwise, it records the protocol used to connect to the data portal (e.g. FTP, SFTP, HTTPS). |
 | **TransferServer** | If the request was registered via the `ecpds` command-line tool, this field contains the Master Server name. Otherwise, it holds the name of the Data Mover handling the data processing. |
-| **HostAddress** | IP address of the client submitting the request. If the request was initiated via `ecpds`, this is the IP of the host where the command was executed. If submitted through the data portal, this is the address of the Master Server. |
-| **Caller** | If the request comes from the `ecpds` command-line, this field can be set using the `-caller` flag. If the flag is not provided, `ecpds` attempts to retrieve the value from the system variable `EC_job_stdout`. If not found, or if the request originates from the data portal, this field remains empty. |
+| **HostAddress** | IP address of the client submitting the request. If the request was initiated via `ecpds`, this is the IP of the host where the command was executed. If submitted through the data portal, this is the address of the remote client connected to the portal. |
+| **Caller** | If the request comes from the `ecpds` command-line, this field can be set using the `-caller` flag. If the flag is not provided, `ecpds` attempts to retrieve the value from the system variable `EC_job_stdout`. If not found, or if the request originates from the data portal, this field is `-`. |
 | **ExpiryTime** | Expiry time associated with the data transfer request. |
 | **FileSystem** | Identifier of the file system allocated for storing the data file. |
 | **Action** | Specifies whether the event describes an **upload**, **download**, or **scheduled** transfer. Scheduled events are created when the `ecpds` command registers a transfer for later retrieval rather than uploading the file immediately. |

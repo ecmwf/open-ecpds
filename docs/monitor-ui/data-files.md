@@ -101,7 +101,24 @@ more transferred data. Use the same period and custom-range controls as Data Rat
 
 ## Mover Downloads
 
-Shows live download sessions active on each Data Mover. Each row shows the remote client IP, the file being transferred, bytes sent so far, and elapsed time.
+Opened from **Data Storage → Download Activity**. A real-time matrix of the files currently being
+downloaded onto each Data Mover. A download here is the fetch of a new data file onto a Data Mover,
+triggered either by an acquisition host discovering the file or by a retrieval following a
+registration with the `ecpds` command. Each row is a Data Mover, grouped by Transfer Group; each
+column is a volume (filesystem index) on that mover; each cell is the number of files currently
+being downloaded on that volume (0 is idle; 1 low, 2-4 moderate, 5-7 high, 8 or more very high).
+The matrix refreshes every second and the group selector restricts the rows shown.
 
 
 ![Mover Downloads](img/mover-downloads.png)
+
+
+## Retrieval Rates
+
+Opened from **Data Storage → Retrieval Rates** (`/do/datafile/monitoring`). Analyses the transfer
+rates of the Data Retrieval Mechanism over a date range, with an optional time window within each day.
+Results are broken down by Transfer Group, or by individual Data Mover when **Per Data Mover** is
+ticked (a specific Data Mover can then be selected to see rates per data disk). **Caller** filters on
+the process that submitted the retrieval request (`*` for all) and **Source Host** on the host that ran
+the `ecpds` command, which may differ from the host that actually retrieved the file. Choose
+**Launch Data Analysis** to run the query.

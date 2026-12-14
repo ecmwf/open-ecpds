@@ -127,10 +127,12 @@ inherit it automatically.
 |---|---|---|
 | `portal.registrationAutoApprove` | `"false"` | Activate subscriber immediately when they verify their email |
 | `portal.registrationAdminEmail` | *(empty)* | Email address to notify on each new registration or activation |
+| `portal.registrationEmailExtraVerify` | *(empty)* | Extra text (plain or HTML) appended to the verification email |
+| `portal.registrationEmailExtraAccess` | *(empty)* | Extra text (plain or HTML) appended to the "access is ready" email sent on activation |
 
 !!! tip "Global admin email fallback"
-    `portal.registrationAdminEmail` can also be set globally in `ecmwf.properties`
-    (`[DataPortal]` section) as `registrationAdminEmail=you@org.com`. The per-user
+    `portal.registrationAdminEmail` can also be set globally in the Data Mover's
+    `ecmwf.properties` (`[DataPortal]` section) as `registrationAdminEmail=you@org.com`. The per-user
     property takes precedence when set.
 
 **Use when:** the audience is too large or dynamic to provision manually, but you still

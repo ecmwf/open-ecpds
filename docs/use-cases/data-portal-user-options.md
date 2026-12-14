@@ -60,7 +60,7 @@ portal.geoblocking = "Europe,US"
 | `portal.uploadPeriod` | Duration | *none* | Rolling window for the upload quota. Both this and `portal.maxUploadBytes` must be set to activate the quota |
 | `portal.maxDownloadBytes` | ByteSize | *none* | Maximum bytes the user may download within the rolling window defined by `portal.downloadPeriod`. New connections are refused once the limit is reached. Disabled when unset |
 | `portal.downloadPeriod` | Duration | *none* | Rolling window for the download quota. Both this and `portal.maxDownloadBytes` must be set to activate the quota |
-| `portal.maxRangesAllowed` | ByteSize | `128` | Maximum number of byte ranges permitted in a single HTTP `multipart/byteranges` request |
+| `portal.maxRangesAllowed` | Integer | `128` | Maximum number of byte ranges permitted in a single HTTP `multipart/byteranges` request |
 
 Download byte quota accounting requires `portal.triggerEvent` to be enabled.
 
@@ -209,8 +209,8 @@ portal.registrationEmailExtraAccess = "<p>For help getting started, see our <a h
 ```
 
 !!! tip "Global admin email fallback"
-    `portal.registrationAdminEmail` can also be set globally in `ecmwf.properties`
-    (`[DataPortal]` section) as `registrationAdminEmail=you@org.com`. The per-user
+    `portal.registrationAdminEmail` can also be set globally in the Data Mover's
+    `ecmwf.properties` (`[DataPortal]` section) as `registrationAdminEmail=you@org.com`. The per-user
     property takes precedence when set. Both `portal.registrationAutoApprove` and
     `portal.registrationAdminEmail` can differ independently across Data Users.
 

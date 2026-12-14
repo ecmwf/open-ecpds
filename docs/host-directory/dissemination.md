@@ -17,11 +17,11 @@ Enter a path template. All substitution variables are replaced at transfer time.
 
 ## Selector Syntax
 
-Use `(condition) path` lines to select different target paths based on variable values. The line with the highest number of matching conditions wins. A bare line (no `(...)`) acts as the default.
+Use `(condition) path` lines to select different target paths based on variable values. Several conditions can be combined in one line, separated by `;` or `,`; each condition that matches adds one point, and the line with the highest score wins (a line scoring zero is never selected). A bare line (no `(...)`) acts as the default, used when no conditional line matches. If two conditional lines tie for the highest score, or if nothing matches and there is no default line, the transfer fails with `Remote directory not set`.
 
 ```
-($$destination[name]==ecpds) /high-priority/$dataFile[original]
-($$destination[name]==archive) /archive/$dataFile[metaStream]/$dataFile[original]
+($destination[name]==ecpds) /high-priority/$dataFile[original]
+($destination[name]==archive) /archive/$dataFile[metaStream]/$dataFile[original]
 /default/$dataFile[original]
 ```
 
@@ -83,7 +83,9 @@ All tokens below are substituted before the path is used or the script runs.
 
 ### Host
 
-`$host[name]` `$host[comment]` `$host[host]` `$host[login]` `$host[passwd]` `$host[userMail]` `$host[networkCode]` `$host[networkName]` `$host[nickname]`
+`$host[name]` `$host[comment]` `$host[host]` `$host[login]` `$host[passwd]` `$host[userMail]` `$host[networkCode]` `$host[networkName]` `$host[nickname]` `$host[checkFilename]` `$host[data]`
+
+`$host[passwd]` is rejected with an error when the Host password is vault-backed.
 
 ### Data File
 
@@ -97,13 +99,21 @@ All tokens below are substituted before the path is used or the script runs.
 
 `$destination[name]` `$destination[comment]` `$destination[userMail]`
 
+### ECuser
+
+`$ecuser[name]` `$ecuser[comment]` `$ecuser[dir]` `$ecuser[shell]` `$ecuser[gid]` `$ecuser[uid]`
+
+### Metadata and system
+
+`$metadata[<attribute>]` is replaced by the value of the named metadata attribute of the Data File; unknown attributes are replaced by an empty string and a warning is logged. `$system[message]` holds a system message and is `(none)` when no message applies.
+
 ### Country
 
 `$country[name]` `$country[iso]`
 
 ### Transfer Method, Module & Server
 
-`$transferMethod[name]` `$transferMethod[comment]` `$ectransModule[name]` `$transferServer[name]` `$transferServer[host]` `$transferServer[port]` `$transferGroup[name]` `$moverName`
+`$transferMethod[name]` `$transferMethod[comment]` `$transferMethod[value]` `$ectransModule[name]` `$ectransModule[classe]` `$ectransModule[archive]` `$transferServer[name]` `$transferServer[host]` `$transferServer[port]` `$originalTransferServer[name]` `$originalTransferServer[host]` `$originalTransferServer[port]` `$transferGroup[name]` `$transferGroup[comment]` `$moverName`
 
 ## Related
 

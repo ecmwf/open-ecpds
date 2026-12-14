@@ -4049,9 +4049,8 @@ public final class RESTServer {
                 // Found a Range request, returning HTTP 206 Partial Content
                 builder.status(206);
                 final var setup = session.getECtransSetup();
-                final var maxRanges = setup != null
-                        ? setup.getByteSize(ECtransOptions.USER_PORTAL_MAX_RANGES_ALLOWED).size()
-                        : ECtransOptions.USER_PORTAL_MAX_RANGES_ALLOWED.getDefaultValue(ByteSize.class).size();
+                final var maxRanges = setup != null ? setup.getInteger(ECtransOptions.USER_PORTAL_MAX_RANGES_ALLOWED)
+                        : ECtransOptions.USER_PORTAL_MAX_RANGES_ALLOWED.getDefaultValue(Integer.class);
                 final var ranges = getRanges(rangeHeader, fullRange, filename, mediaRequest.size, request, maxRanges);
                 if (ranges.isEmpty() || ranges.get(0) == fullRange) {
                     // Return full file via range request — also open eagerly

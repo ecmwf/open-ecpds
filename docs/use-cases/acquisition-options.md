@@ -35,7 +35,7 @@ These options control how `$date` and `$dirdate` placeholders are resolved in `a
 | `acquisition.recentDateFormat` | String | *none* | Recent-date format expected by the FTP server (used when dates are displayed in a different format for recent files) |
 | `acquisition.serverTimeZoneId` | String | *none* | Time zone of the FTP server (e.g. `UTC`, `America/New_York`) |
 | `acquisition.serverLanguageCode` | String | `en` | Language code of the FTP server (affects month name parsing in listings) |
-| `acquisition.shortMonthNames` | String | *none* | Space-separated abbreviated month names if the server uses non-standard abbreviations |
+| `acquisition.shortMonthNames` | String | *none* | The 12 abbreviated month names separated by `\|` (e.g. `jan\|feb\|mar\|...`) if the server uses non-standard abbreviations |
 | `acquisition.systemKey` | String | `UNIX` | FTP server system key for selecting the correct listing parser |
 | `acquisition.regexFormat` | String | *none* | Regex describing how the FTP server listing line is split into file attributes (see Apache Commons Net FTP file entry parser) |
 
@@ -72,7 +72,7 @@ When a new file is discovered it is registered as a data transfer. These options
 | `acquisition.requeueonupdate` | Boolean | `false` | Requeue the transfer when the file is rediscovered with a newer timestamp AND a different size. Equivalent to setting `acquisition.requeueon = "$time2 > $time1 && $size2 != $size1"` |
 | `acquisition.requeueonsamesize` | Boolean | `false` | Requeue even when only the timestamp has changed (size is the same). Equivalent to `acquisition.requeueon = "$time2 > $time1"`. Only used when `acquisition.requeueonupdate` is set and `acquisition.requeueon` is not |
 | `acquisition.requeueOnFailure` | Boolean | `false` | Requeue the transfer after a retrieval failure. Useful for MQTT-based acquisition where notifications are sent only once |
-| `acquisition.requeueon` | String | *none* | Custom JavaScript boolean expression controlling requeue behaviour. Variables: `$size1` (original size), `$size2` (new size), `$time1` (original timestamp), `$time2` (new timestamp), `$destination`, `$target`, `$original`. Takes precedence over `requeueonupdate` / `requeueonsamesize` |
+| `acquisition.requeueon` | String | *none* | Custom JavaScript boolean expression controlling requeue behaviour. Variables: `$size1` (original size), `$size2` (new size), `$time1` (original timestamp), `$time2` (new timestamp), `$destination`, `$target`, `$original`. Takes precedence over `requeueonupdate` / `requeueonsamesize`. Independently of these options, a file whose previous transfer ended in `FAIL` is queued again when it is rediscovered |
 | `acquisition.skipPostRetrievalSizeCheckPattern` | String | *none* | Full-source-filename regex for normal (non-index) files: skip the remote size query and expected-size validation, download until EOF, and record the actual length. Works with an unknown catalogue size. Transport errors still fail retrieval. Takes precedence over `allowSourceSizeMismatchPattern` |
 | `acquisition.allowSourceSizeMismatchPattern` | String | *none* | Full-source-filename regex allowing catalogue/source size mismatches. Still query the remote size and validate the download against it when known; query errors/timeouts fail retrieval |
 
@@ -84,7 +84,7 @@ When a new file is discovered it is registered as a data transfer. These options
 | `acquisition.listMaxThreads` | Integer | `100` | Maximum concurrent connections for parallel directory listing (requires `acquisition.listParallel`) |
 | `acquisition.listMaxWaiting` | Integer | `100` | Maximum queued listing jobs when parallel listing is enabled. Adding beyond this limit blocks until a slot is free |
 | `acquisition.listSynchronous` | Boolean | `true` | When `true`, wait for the full listing to complete before starting to process entries. Disable for MQTT sources where the listing never ends |
-| `acquisition.maximumDuration` | Duration | *none* | Maximum wall-clock time for one acquisition listing cycle |
+| `acquisition.maximumDuration` | Duration | *system* | Maximum wall-clock time for one acquisition listing cycle. Falls back to the Master `[Scheduler] maximumDurationAcquisitionThread` setting (`10m` in the shipped configuration) when unset |
 | `acquisition.interruptSlow` | Boolean | *system* | Kill the listing when `acquisition.maximumDuration` is exceeded. Falls back to the system-wide value when unset |
 
 ## MQTT Payload

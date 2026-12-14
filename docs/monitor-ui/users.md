@@ -43,12 +43,14 @@ The Data User detail page includes a **Current Sessions** table showing all live
 | **Protocol** | Connection protocol: `https`, `sftp`, `ftp`, `mqtt`, `webdav`, etc. |
 | **Remote IP** | Client IP address |
 | **Data Mover** | Which Data Mover is serving the session |
-| **Start Time** | When the session was opened (UTC) |
+| **Start Time (UTC)** | When the session was opened (UTC) |
 | **Duration** | Time the session has been open, measured by the Data Mover when it last reported the session (it can be up to a few seconds old) |
-| **Downloads** | Active and total download stream counts in `active/total` format (e.g. `1/5`). The active count is shown in blue when non-zero. Only tracked for HTTPS sessions. |
-| **Uploads** | Active and total upload stream counts (same format). Only tracked for HTTPS sessions. |
+| **Downloads** | Active and total download stream counts in `active/total` format (e.g. `1/5`). The active count is shown in blue when non-zero. Tracked for HTTPS, SFTP, FTP, WebDAV and S3 sessions. |
+| **Uploads** | Active and total upload stream counts (same format and protocols). |
 | **Bytes In** | Accumulated bytes received from the client (uploads) |
 | **Bytes Out** | Accumulated bytes sent to the client (downloads) |
+| **Client** | Client software reported by the connection: `User-Agent` for HTTPS/WebDAV/S3, the SSH client version string for SFTP, the optional `CLNT` command value for FTP. Shown as a dash when not reported. |
+| **Subscriber** | Shown only for Self-Service Registration users. |
 | **Action** | Disconnect button (for users with edit permission) |
 
 #### Show Stuck filter
@@ -95,7 +97,7 @@ See [REST API authentication](../rest-api.md) for client usage.
 
 ## Categories
 
-Categories are the primary access-control mechanism for Web Users. A category grants access to a set of destinations and a set of resources (URL paths). Users assigned to a category inherit all its permissions.
+Opened from **Access Control → Web Categories**. Categories are the primary access-control mechanism for Web Users. A category grants access to a set of destinations and a set of resources (URL paths). Users assigned to a category inherit all its permissions.
 
 
 ![Categories](img/categories.png)
@@ -104,7 +106,7 @@ Categories are the primary access-control mechanism for Web Users. A category gr
 
 ## Policies
 
-Policies group destinations for assignment to Data Portal users. Instead of assigning destinations one by one, an operator creates a policy and assigns it to a Data User.
+Opened from **Access Control → Data Policies**. Policies group destinations for assignment to Data Portal users. Instead of assigning destinations one by one, an operator creates a policy and assigns it to a Data User.
 
 
 ![Policies](img/policies.png)
@@ -113,7 +115,7 @@ Policies group destinations for assignment to Data Portal users. Instead of assi
 
 ## Resources
 
-Resources map URL path patterns to access-control entries. They are assigned to categories to grant Web Users access to specific monitoring pages or management actions.
+Opened from **Access Control → Web Resources**. Resources map URL path patterns to access-control entries. They are assigned to categories to grant Web Users access to specific monitoring pages or management actions.
 
 The dedicated `/do/user/rotationGrants/` resource permits managing Host password
 rotation grants through **Rotation Grants**. Assign it only to trusted grant

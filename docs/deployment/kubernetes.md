@@ -454,8 +454,8 @@ verified successful-delivery receipt, after confirmed transfer-session closure,
 not at staging, probing, activation or dispatch. A retrying worker durably
 records destruction intent, destroys the previous secret in the selected backend,
 and clears its pointer only after confirmed destruction. Database storage clears
-the ciphertext and retains a destruction marker; older database backups and logs
-may still contain ciphertext.
+the stored password value and
+retains a destruction marker; older database backups and logs may still contain it.
 Unavailable or unverifiable evidence never starts grace; ambiguous
 destruction retains both the previous pointer and intent for recovery.
 A further rotation is blocked until the preceding credential has been
