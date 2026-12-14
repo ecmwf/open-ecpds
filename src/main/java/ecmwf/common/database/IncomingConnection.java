@@ -62,6 +62,12 @@ public class IncomingConnection implements Serializable {
     /** The start time. */
     private long _startTime;
 
+    /**
+     * The time the connection had been open, in milliseconds, measured by the Mover when it built this snapshot (-1
+     * when unknown). It avoids relying on the clocks of the Mover and of the reader being in sync.
+     */
+    private long _openTime = -1;
+
     /** The bytes received from the client (upload). */
     private long _bytesIn;
 
@@ -219,7 +225,17 @@ public class IncomingConnection implements Serializable {
      * @return the start time
      */
     public String getFormatedDuration() {
-        return Format.formatDuration(System.currentTimeMillis() - _startTime);
+        return Format.formatDuration(_openTime >= 0 ? _openTime : System.currentTimeMillis() - _startTime);
+    }
+
+    /**
+     * Sets how long the connection had been open when the snapshot was taken.
+     *
+     * @param openTime
+     *            the open time in milliseconds
+     */
+    public void setOpenTime(final long openTime) {
+        _openTime = openTime;
     }
 
     /**

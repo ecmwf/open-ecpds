@@ -932,6 +932,7 @@ public final class MoverProvider extends NativeAuthenticationProvider {
             connection.setProtocol(_protocol);
             connection.setRemoteIpAddress(_host);
             connection.setStartTime(_start);
+            connection.setOpenTime(System.currentTimeMillis() - _start);
             connection.setBytesIn(_bytesIn.get());
             connection.setBytesOut(_bytesOut.get());
             connection.setActiveStreamsOut(_activeStreamsOut.get());

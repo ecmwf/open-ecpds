@@ -96,7 +96,7 @@ final class GribShortNameConcept {
      */
     static String resolve(byte[] header, byte[] id, byte[] product, byte[] grid, byte[] wave) throws IOException {
         int template = (int) number(product, 7, 2);
-        if (template != 0 && template != 1 && template != 8 && template != 11)
+        if (template != 0 && template != 1 && template != 5 && template != 8 && template != 9 && template != 11)
             throw unsupported("Unsupported concept product template");
         Map<String, Object> context = new HashMap<>();
         context.put("discipline", number(header, 6, 1));
@@ -110,8 +110,9 @@ final class GribShortNameConcept {
         context.put("typeOfSecondFixedSurface", number(product, 28, 1));
         context.put("scaleFactorOfSecondFixedSurface", scale(product, 29));
         context.put("scaledValueOfSecondFixedSurface", scaled(product, 30));
-        if (template == 8 || template == 11) {
-            int extra = template == 11 ? 3 : 0;
+        if (template == 8 || template == 9 || template == 11) {
+            // Template 4.9 is template 4.8 preceded by the 13 octets of the probability definition.
+            int extra = template == 11 ? 3 : template == 9 ? 13 : 0;
             context.put("typeOfStatisticalProcessing", number(product, 46 + extra, 1));
             context.put("indicatorOfUnitForTimeRange", number(product, 48 + extra, 1));
             context.put("lengthOfTimeRange", number(product, 49 + extra, 4));
@@ -121,11 +122,20 @@ final class GribShortNameConcept {
             context.put("lengthOfTimeRange", ABSENT);
         }
         context.put("gridDefinitionTemplateNumber", number(grid, 12, 2));
-        context.put("probabilityType", ABSENT);
-        context.put("scaledValueOfLowerLimit", ABSENT);
-        context.put("scaleFactorOfLowerLimit", ABSENT);
-        context.put("scaledValueOfUpperLimit", ABSENT);
-        context.put("scaleFactorOfUpperLimit", ABSENT);
+        if (template == 5 || template == 9) {
+            // Probability forecast: probability type, then lower and upper limits (scale factor and scaled value).
+            context.put("probabilityType", number(product, 36, 1));
+            context.put("scaleFactorOfLowerLimit", scale(product, 37));
+            context.put("scaledValueOfLowerLimit", signedScaled(product, 38));
+            context.put("scaleFactorOfUpperLimit", scale(product, 42));
+            context.put("scaledValueOfUpperLimit", signedScaled(product, 43));
+        } else {
+            context.put("probabilityType", ABSENT);
+            context.put("scaledValueOfLowerLimit", ABSENT);
+            context.put("scaleFactorOfLowerLimit", ABSENT);
+            context.put("scaledValueOfUpperLimit", ABSENT);
+            context.put("scaleFactorOfUpperLimit", ABSENT);
+        }
         context.put("typeOfRelationToReferenceDataset", ABSENT);
         context.put("numberOfAdditionalParametersForReferencePeriod", ABSENT);
         if (wave != null && wave.length == 11) {
@@ -322,6 +332,15 @@ final class GribShortNameConcept {
     private static Object scaled(byte[] bytes, int offset) throws IOException {
         long encoded = number(bytes, offset, 4);
         return encoded == 0xffffffffL ? MISSING : encoded;
+    }
+
+    /**
+     * GRIB2 signed integers are sign-and-magnitude; the probability limits can be negative (e.g. -2 standard
+     * deviations).
+     */
+    private static Object signedScaled(byte[] bytes, int offset) throws IOException {
+        long encoded = number(bytes, offset, 4);
+        return encoded == 0xffffffffL ? MISSING : (encoded & 0x80000000L) == 0 ? encoded : -(encoded & 0x7fffffffL);
     }
 
     private static GribException unsupported(String message) {
