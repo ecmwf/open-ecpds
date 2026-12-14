@@ -69,6 +69,8 @@ import org.apache.sshd.sftp.server.SftpSubsystemFactory;
 import org.apache.sshd.common.session.Session;
 import org.apache.sshd.common.session.SessionHeartbeatController;
 import org.apache.sshd.common.session.SessionListener;
+import org.apache.sshd.common.channel.Channel;
+import org.apache.sshd.common.channel.ChannelListener;
 import org.apache.sshd.core.CoreModuleProperties;
 
 import ecmwf.common.ecaccess.NativeAuthenticationProvider;
@@ -83,7 +85,9 @@ import ecmwf.common.technical.Cnf;
 import ecmwf.common.version.Version;
 import ecmwf.ecpds.mover.MoverServer;
 import static ecmwf.common.ectrans.ECtransOptions.USER_PORTAL_WELCOME;
+import static ecmwf.common.ectrans.ECtransOptions.USER_PORTAL_CLOSE_AFTER_LAST_CHANNEL;
 import static ecmwf.common.ectrans.ECtransOptions.USER_PORTAL_DISABLED_PROTOCOLS;
+import static ecmwf.common.ectrans.ECtransOptions.USER_PORTAL_IDLE_TIMEOUT;
 
 /**
  * The Class SshPlugin.
@@ -98,6 +102,14 @@ public final class SshPlugin extends PluginThread {
 
     /** The Constant _NAME. */
     private static final String NAME = SshPlugin.class.getSimpleName();
+
+    /** Open channels of an authenticated SSH session, and the pending "no channel left" close (if any). */
+    private static final class ChannelState {
+        final java.util.concurrent.atomic.AtomicInteger open = new java.util.concurrent.atomic.AtomicInteger();
+        volatile java.util.concurrent.ScheduledFuture<?> pendingClose;
+    }
+
+    private static final AttributeKey<ChannelState> CHANNEL_STATE = new AttributeKey<>();
 
     // Public-key authentication can verify the same key in both probe and signed requests.
     private static final AttributeKey<String> WELCOME_SENT_FOR = new AttributeKey<>();
@@ -208,6 +220,60 @@ public final class SshPlugin extends PluginThread {
                 final var sftpFactory = new SftpSubsystemFactory.Builder().withFileSystemAccessor(accessor).build();
                 sftpFactory.addSftpEventListener(accessor);
                 server.setSubsystemFactories(Collections.singletonList(sftpFactory));
+                // Optionally close an SSH session shortly after its last channel closed. Some clients close the SFTP
+                // channel but never disconnect the SSH session, which then keeps a connection slot until it times out.
+                // The delay is the user's portal.closeAfterLastChannel (default: [SshPlugin] closeAfterLastChannel,
+                // a duration; zero disables it).
+                server.addChannelListener(new ChannelListener() {
+                    private ChannelState state(final Channel channel) {
+                        return channel.getSession().computeAttributeIfAbsent(CHANNEL_STATE, _ -> new ChannelState());
+                    }
+
+                    private Duration closeDelay(final AuthenticationInfo info) {
+                        try {
+                            final var setup = info.profile().getECtransSetup();
+                            return (setup != null ? setup.getOptionalDuration(USER_PORTAL_CLOSE_AFTER_LAST_CHANNEL)
+                                    : java.util.Optional.<Duration> empty()).orElseGet(
+                                            () -> Duration.ofMillis(Cnf.durationAt(NAME, "closeAfterLastChannel", 0)));
+                        } catch (final RuntimeException e) {
+                            _log.debug("Reading the close delay", e);
+                            return Duration.ZERO;
+                        }
+                    }
+
+                    @Override
+                    public void channelOpenSuccess(final Channel channel) {
+                        final var state = state(channel);
+                        state.open.incrementAndGet();
+                        final var pending = state.pendingClose;
+                        if (pending != null)
+                            pending.cancel(false);
+                    }
+
+                    @Override
+                    public void channelClosed(final Channel channel, final Throwable reason) {
+                        final var session = channel.getSession();
+                        final var state = state(channel);
+                        final var info = session.getAttribute(AuthenticationInfo.AUTHENTICATION_INFO);
+                        if (state.open.decrementAndGet() > 0 || info == null)
+                            return;
+                        final var delay = closeDelay(info);
+                        if (delay.isZero() || delay.isNegative())
+                            return;
+                        state.pendingClose = server.getScheduledExecutorService().schedule(() -> {
+                            if (state.open.get() == 0 && session.isOpen()) {
+                                _log.info("Closing SSH session {} of {}: no channel open for {}",
+                                        Long.toHexString(session.getIoSession().getId()), info.user(),
+                                        ecmwf.common.text.Format.formatDuration(delay.toMillis()));
+                                try {
+                                    session.disconnect(SshConstants.SSH2_DISCONNECT_BY_APPLICATION, "No open channel");
+                                } catch (final IOException e) {
+                                    _log.debug("Closing SSH session", e);
+                                }
+                            }
+                        }, delay.toMillis(), java.util.concurrent.TimeUnit.MILLISECONDS);
+                    }
+                });
                 server.start(); // Start SSHD
             } catch (final Exception e) {
                 _log.error("Starting the plugin", e);
@@ -382,18 +448,25 @@ public final class SshPlugin extends PluginThread {
                             return null;
                         }
                     }
-                    CoreModuleProperties.IDLE_TIMEOUT.set(session, Duration.ofMinutes(10));
+                    final var idleTimeout = (sftpSetup != null ? sftpSetup.getOptionalDuration(USER_PORTAL_IDLE_TIMEOUT)
+                            : java.util.Optional.<Duration> empty())
+                                    .orElseGet(() -> Duration.ofMillis(Cnf.durationAt(NAME, "idleTimeout", 600_000L)));
+                    CoreModuleProperties.IDLE_TIMEOUT.set(session,
+                            idleTimeout.compareTo(Duration.ofSeconds(10)) < 0 ? Duration.ofSeconds(10) : idleTimeout);
                     session.getProperties().put(CoreModuleProperties.AUTH_TIMEOUT.getName(),
                             Duration.ofSeconds(30).toMillis());
                     session.setSessionHeartbeat(SessionHeartbeatController.HeartbeatType.IGNORE,
                             Duration.ofSeconds(30));
                     // End of ECtransOptions
+                    final var sessionId = Long.toHexString(session.getIoSession().getId());
+                    final var openedAt = System.currentTimeMillis();
                     _log.info("Authenticated {}@{} (client: {}, session: {})", username, remoteIP,
-                            session.getClientVersion(), Long.toHexString(session.getIoSession().getId()));
+                            session.getClientVersion(), sessionId);
                     session.addSessionListener(new SessionListener() {
                         @Override
                         public void sessionClosed(Session s) {
-                            _log.info("Session closed for {}@{}", username, remoteIP);
+                            _log.info("Session closed for {}@{} (session: {}, open for {} s)", username, remoteIP,
+                                    sessionId, (System.currentTimeMillis() - openedAt) / 1000);
                             info.session().close(true);
                         }
 

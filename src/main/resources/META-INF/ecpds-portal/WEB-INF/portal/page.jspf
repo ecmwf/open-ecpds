@@ -1318,7 +1318,7 @@
           bootstrap.Modal.getOrCreateInstance(panel).show(button);
           if (!loading) loading = new Promise(function(resolve, reject) {
             var script = document.createElement('script');
-            script.src = '/js/grib-inspector.js?v=9';
+            script.src = '/js/grib-inspector.js?v=10';
             var timeout = setTimeout(function() {
               script.remove();
               reject(new Error('Inspector loading timed out'));

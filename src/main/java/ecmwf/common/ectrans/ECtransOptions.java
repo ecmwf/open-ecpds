@@ -1786,6 +1786,12 @@ public enum ECtransOptions implements ECtransOptionDefinition {
     /** The user portal geoblocling. */
     USER_PORTAL_GEOBLOCLING("geoblocking", String.class, STRING_NONE),
 
+    /** The user portal SFTP session close delay after the last channel closed. Empty means the plugin default. */
+    USER_PORTAL_CLOSE_AFTER_LAST_CHANNEL("closeAfterLastChannel", Duration.class, DURATION_NONE),
+
+    /** The user portal SFTP idle timeout (minimum 10 seconds). Empty means the plugin default. */
+    USER_PORTAL_IDLE_TIMEOUT("idleTimeout", Duration.class, DURATION_NONE),
+
     /** The user portal max connections. */
     USER_PORTAL_MAX_CONNECTIONS("maxConnections", Integer.class, Cnf.at("Server", "maxIncomingConnections", 10)),
 
