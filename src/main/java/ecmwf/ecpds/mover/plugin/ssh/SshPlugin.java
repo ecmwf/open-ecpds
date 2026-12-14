@@ -244,7 +244,10 @@ public final class SshPlugin extends PluginThread {
                     @Override
                     public void channelOpenSuccess(final Channel channel) {
                         final var state = state(channel);
-                        state.open.incrementAndGet();
+                        final var count = state.open.incrementAndGet();
+                        _log.debug("SSH session {}: channel {} opened ({} open)",
+                                Long.toHexString(channel.getSession().getIoSession().getId()), channel.getChannelId(),
+                                count);
                         final var pending = state.pendingClose;
                         if (pending != null)
                             pending.cancel(false);
@@ -255,11 +258,23 @@ public final class SshPlugin extends PluginThread {
                         final var session = channel.getSession();
                         final var state = state(channel);
                         final var info = session.getAttribute(AuthenticationInfo.AUTHENTICATION_INFO);
-                        if (state.open.decrementAndGet() > 0 || info == null)
+                        final var remaining = state.open.decrementAndGet();
+                        final var sessionId = Long.toHexString(session.getIoSession().getId());
+                        if (remaining > 0 || info == null) {
+                            _log.info("SSH session {}: channel {} closed, {} channel(s) still open, session kept",
+                                    sessionId, channel.getChannelId(), remaining);
                             return;
+                        }
                         final var delay = closeDelay(info);
-                        if (delay.isZero() || delay.isNegative())
+                        if (delay.isZero() || delay.isNegative()) {
+                            _log.info(
+                                    "SSH session {} of {}: last channel closed, closeAfterLastChannel not set, session kept"
+                                            + " until the client disconnects or the idle timeout",
+                                    sessionId, info.user());
                             return;
+                        }
+                        _log.info("SSH session {} of {}: last channel closed, closing in {} unless a channel opens",
+                                sessionId, info.user(), ecmwf.common.text.Format.formatDuration(delay.toMillis()));
                         state.pendingClose = server.getScheduledExecutorService().schedule(() -> {
                             if (state.open.get() == 0 && session.isOpen()) {
                                 _log.info("Closing SSH session {} of {}: no channel open for {}",
@@ -465,8 +480,10 @@ public final class SshPlugin extends PluginThread {
                     session.addSessionListener(new SessionListener() {
                         @Override
                         public void sessionClosed(Session s) {
-                            _log.info("Session closed for {}@{} (session: {}, open for {} s)", username, remoteIP,
-                                    sessionId, (System.currentTimeMillis() - openedAt) / 1000);
+                            final var channelState = s.getAttribute(CHANNEL_STATE);
+                            _log.info("Session closed for {}@{} (session: {}, open for {} s, {} channel(s) still open)",
+                                    username, remoteIP, sessionId, (System.currentTimeMillis() - openedAt) / 1000,
+                                    channelState == null ? 0 : channelState.open.get());
                             info.session().close(true);
                         }
 

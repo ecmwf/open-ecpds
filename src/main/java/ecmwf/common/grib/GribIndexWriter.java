@@ -41,7 +41,9 @@ public final class GribIndexWriter {
     /** MARS stream code of the AIFS ensemble wave forecasts (waef). */
     private static final int AIFS_WAVE_ENSEMBLE_STREAM = 1081;
     /** Product definition template 4.104: individual ensemble forecast with a wave period interval. */
+    private static final int AIFS_WAVE_SINGLE_STREAM = 1045;
     private static final int WAVE_PERIOD_TEMPLATE = 104;
+    private static final int WAVE_PERIOD_DETERMINISTIC_TEMPLATE = 103;
     private static final long MIN_PRESSURE_LEVEL_PA = 100;
     private static final long MAX_PRESSURE_LEVEL_PA = 110_000;
     private static final String ZERO_HOUR_WARNING = "Zero-hour 2 m temperature extreme: the encoded interval ends at "
@@ -468,21 +470,50 @@ public final class GribIndexWriter {
         result.put("expver", expver);
         int cls = (int) number(local, 7, 2), type = (int) number(local, 9, 2);
         int stream = (int) number(local, 11, 2);
-        if (cls == 51 && ((type == 10 || type == 11) && (stream == 1035 || stream == AIFS_WAVE_ENSEMBLE_STREAM)
-                || type == 9 && stream == 1025) && u(id, 9) == 36 && u(id, 10) == 0 && u(id, 20) == 10) {
+        if (cls == 51
+                && ((type == 10 || type == 11) && (stream == 1035 || stream == AIFS_WAVE_ENSEMBLE_STREAM)
+                        || (type == 17 || type == 18) && stream == 1035
+                        || type == 9 && (stream == 1025 || stream == AIFS_WAVE_SINGLE_STREAM))
+                && u(id, 9) == 36 && u(id, 10) == 0 && u(id, 20) == 10) {
             boolean single = type == 9;
-            boolean wave = stream == AIFS_WAVE_ENSEMBLE_STREAM;
+            boolean wave = stream == AIFS_WAVE_ENSEMBLE_STREAM || stream == AIFS_WAVE_SINGLE_STREAM;
             result.put("class", "ai");
-            result.put("type", single ? "fc" : type == 10 ? "cf" : "pf");
-            result.put("stream", single ? "oper" : wave ? "waef" : "enfo");
+            boolean derived = type == 17 || type == 18;
+            result.put("type", single ? "fc" : derived ? type == 17 ? "em" : "es" : type == 10 ? "cf" : "pf");
+            result.put("stream", single ? wave ? "wave" : "oper" : wave ? "waef" : "enfo");
             byte[] product = p, period = null;
-            if (wave && number(p, 7, 2) == WAVE_PERIOD_TEMPLATE) {
+            if (derived) {
+                // Ensemble mean (derivedForecast 0) or standard deviation (4): same parameters as the control member.
+                product = derivedAsControl(p, type == 17 ? 0 : 4);
+                type = 10;
+            }
+            if (wave && (number(p, 7, 2) == (single ? WAVE_PERIOD_DETERMINISTIC_TEMPLATE : WAVE_PERIOD_TEMPLATE))) {
                 byte[][] split = splitWavePeriod(p);
                 product = split[0];
                 period = split[1];
             }
             aifs(header, id, product, s[3], date, type, single, period, result);
+            if (single && wave)
+                // ecCodes (mars/wave_domain.def) only labels the wave domain "g" for the IFS wave model (generating
+                // process 104-120) or for grids starting at longitude 0; AIFS-single wave (process 5, longitude 180)
+                // therefore stays "unknown".
+                result.put("domain", "unknown");
             result.put("model", single ? "aifs-single" : "aifs-ens");
+        } else if (cls == 1 && (type == 17 || type == 18) && stream == 1035 && u(id, 20) == 5
+                && (u(id, 9) == 32 || u(id, 9) == 33) && u(id, 10) <= 1) {
+            // Ensemble mean (derivedForecast 0) or standard deviation (2) of the IFS ensemble.
+            result.put("class", "od");
+            result.put("type", type == 17 ? "em" : "es");
+            result.put("stream", "enfo");
+            byte[] control = derivedAsControl(p, type == 17 ? 0 : 2);
+            if (u(control, 13) != 161)
+                throw unsupported("Uncharacterized IFS derived forecast template");
+            byte[] normalized = Arrays.copyOf(control, 34);
+            for (int i = 0; i < 4; i++)
+                normalized[i] = (byte) (normalized.length >>> (24 - 8 * i));
+            normalized[8] = 0;
+            normalized[11] = 2;
+            ifs(header, id, normalized, control, s[3], date, result, warning);
         } else if (cls == 1
                 && (type == 9 && stream == 1025 && u(id, 20) == 1 || type == 11 && stream == 1035 && u(id, 20) == 4)
                 && (u(id, 9) == 32 || u(id, 9) == 33) && u(id, 10) <= 1) {
@@ -508,10 +539,93 @@ public final class GribIndexWriter {
             } else {
                 ifs(header, id, p, p, s[3], date, result, warning);
             }
+        } else if (cls == 1
+                && (type == 9 && stream == AIFS_WAVE_SINGLE_STREAM && u(id, 20) == 1
+                        || type == 11 && stream == AIFS_WAVE_ENSEMBLE_STREAM && u(id, 20) == 4)
+                && (u(id, 9) == 32 || u(id, 9) == 33) && u(id, 10) <= 1) {
+            boolean ensemble = type == 11;
+            result.put("class", "od");
+            result.put("type", ensemble ? "pf" : "fc");
+            result.put("stream", ensemble ? "waef" : "wave");
+            ifsWave(header, id, p, s[3], date, ensemble, result);
+        } else if (cls == 51 && type == 30 && (stream == 1035 || stream == AIFS_WAVE_ENSEMBLE_STREAM) && u(id, 9) == 36
+                && u(id, 10) == 0 && u(id, 20) == 10) {
+            result.put("class", "ai");
+            result.put("type", "ep");
+            result.put("stream", stream == 1035 ? "enfo" : "waef");
+            probability(header, id, p, s[3], date, 2, 2, result);
+            result.put("model", "aifs-ens");
+        } else if (cls == 1 && type == 30 && (stream == 1035 || stream == AIFS_WAVE_ENSEMBLE_STREAM)
+                && (u(id, 9) == 32 || u(id, 9) == 33) && u(id, 10) <= 1 && u(id, 20) == 8) {
+            result.put("class", "od");
+            result.put("type", "ep");
+            result.put("stream", stream == 1035 ? "enfo" : "waef");
+            probability(header, id, p, s[3], date, 255, stream == 1035 ? 161 : 109, result);
         } else {
             throw unsupported("Uncharacterized ECMWF product");
         }
         return result;
+    }
+
+    /**
+     * Probability forecasts (type ep): product definition templates 4.5 (instant) and 4.9 (over a time interval or, for
+     * standardized anomalies, instant) with a fixed probability definition. The parameter name comes from the ecCodes
+     * shortName concept, which takes the probability type and limits into account. As with ecCodes, mars.step is the
+     * step range ("start-end") for these products.
+     */
+    private static void probability(byte[] header, byte[] id, byte[] p, byte[] grid, LocalDateTime date, int background,
+            int process, Map<String, String> out) throws IOException {
+        int template = (int) number(p, 7, 2);
+        boolean interval = template == 9;
+        if (template != 5 && !interval || !productLength(p, interval ? 71 : 47) || u(p, 11) != 5
+                || u(p, 12) != background || u(p, 13) != process
+                || number(p, 14, 3) != 0xffffffL && number(p, 14, 3) != 0 || u(p, 17) != 1 || u(p, 34) != 0
+                || u(p, 35) != 0)
+            throw unsupported("Uncharacterized probability product template");
+        long start = number(p, 18, 4);
+        long end = start;
+        if (start > 999999)
+            throw unsupported("Uncharacterized probability forecast time");
+        if (interval) {
+            int stat = u(p, 59), unit = u(p, 66);
+            long increment = number(p, 67, 4);
+            boolean timeIncrement = unit == 255 && increment == 0 || unit == 1 && increment == 12
+                    || unit == 13 && (increment == 450 || increment == 225);
+            if (number(p, 47, 2) < 1 || u(p, 54) != 1 || number(p, 55, 4) != 0 || stat > 10 || u(p, 60) != 2
+                    || u(p, 61) != 1 || !timeIncrement)
+                throw unsupported("Uncharacterized probability statistical interval");
+            long duration = number(p, 62, 4);
+            if (duration > 999999 || duration == 0 && stat != 10 || start == 0 && duration > 0)
+                throw unsupported("Uncharacterized probability interval length");
+            end += duration;
+            if (end > 999999)
+                throw unsupported("Uncharacterized probability forecast time");
+            try {
+                LocalDateTime endTime = LocalDateTime.of((int) number(p, 47, 2), u(p, 49), u(p, 50), u(p, 51), u(p, 52),
+                        u(p, 53));
+                if (!date.plusHours(end).equals(endTime))
+                    throw invalid("Inconsistent probability interval end");
+            } catch (DateTimeException ex) {
+                throw invalid("Invalid probability interval end");
+            }
+        }
+        int discipline = u(header, 6), surface = u(p, 22), second = u(p, 28);
+        long first = number(p, 23, 5), last = number(p, 29, 5);
+        if (second != 255 || last != 0xffffffffffL)
+            throw unsupported("Uncharacterized probability level");
+        if ((surface == 1 || surface == 101 && discipline == 10) && first == 0xffffffffffL) {
+            out.put("levtype", "sfc");
+        } else if (surface == 103 && u(p, 23) == 0 && number(p, 24, 4) > 0 && number(p, 24, 4) <= 100) {
+            out.put("levtype", "sfc");
+        } else if (surface == 100 && u(p, 23) == 0 && number(p, 24, 4) >= MIN_PRESSURE_LEVEL_PA
+                && number(p, 24, 4) <= MAX_PRESSURE_LEVEL_PA && number(p, 24, 4) % 100 == 0) {
+            out.put("levelist", Long.toString(number(p, 24, 4) / 100));
+            out.put("levtype", "pl");
+        } else {
+            throw unsupported("Uncharacterized probability level");
+        }
+        out.put("step", end == start ? Long.toString(start) : start + "-" + end);
+        out.put("param", GribShortNameConcept.resolve(header, id, p, grid));
     }
 
     private static void validateGridAndBitmap(byte[] grid, byte[] representation, byte[] bitmap) throws IOException {
@@ -578,9 +692,30 @@ public final class GribIndexWriter {
      * inserted after the parameter number, into the template 4.1 layout the common checks understand and the inserted
      * octets, from which the parameter concept selects the period-band shortName.
      */
+    /**
+     * Product definition template 4.2 (derived forecast over all members of an ensemble) re-expressed with the layout
+     * of template 4.1 for a control member of a 51-member ensemble, so the parameter and level rules of the ensemble
+     * products apply unchanged.
+     */
+    private static byte[] derivedAsControl(byte[] p, int derivedForecast) throws IOException {
+        if (number(p, 7, 2) != 2 || !productLength(p, 36) || u(p, 11) != 4 || u(p, 34) != derivedForecast
+                || u(p, 35) != 51)
+            throw unsupported("Uncharacterized derived forecast template");
+        byte[] result = Arrays.copyOf(p, 37);
+        result[34] = 5;
+        result[35] = 0;
+        result[36] = 51;
+        for (int i = 0; i < 4; i++)
+            result[i] = (byte) (result.length >>> (24 - 8 * i));
+        result[8] = 1;
+        return result;
+    }
+
     private static byte[][] splitWavePeriod(byte[] p) throws IOException {
-        if (!productLength(p, 48))
-            throw unsupported("Uncharacterized AIFS wave product template");
+        // Templates 4.103 (4.0 plus the wave-period octets) and 4.104 (4.1 plus them).
+        boolean deterministic = number(p, 7, 2) == WAVE_PERIOD_DETERMINISTIC_TEMPLATE;
+        if (!productLength(p, deterministic ? 45 : 48))
+            throw unsupported("Uncharacterized wave product template");
         byte[] period = Arrays.copyOfRange(p, 11, 22);
         byte[] product = new byte[p.length - 11];
         System.arraycopy(p, 0, product, 0, 11);
@@ -588,8 +723,50 @@ public final class GribIndexWriter {
         for (int i = 0; i < 4; i++)
             product[i] = (byte) (product.length >>> (24 - 8 * i));
         product[7] = 0;
-        product[8] = 1;
+        product[8] = (byte) (deterministic ? 0 : 1);
         return new byte[][] { product, period };
+    }
+
+    /**
+     * IFS wave products (streams wave and waef, class od): instantaneous fields at the sea surface (templates 4.0, 4.1
+     * and, with a wave-period interval, 4.104). The ensemble type is "unspecified" (255) for these streams.
+     */
+    private static void ifsWave(byte[] header, byte[] id, byte[] p, byte[] grid, LocalDateTime date, boolean ensemble,
+            Map<String, String> out) throws IOException {
+        byte[] product = p, period = null;
+        if (number(p, 7, 2) == WAVE_PERIOD_TEMPLATE) {
+            byte[][] split = splitWavePeriod(p);
+            product = split[0];
+            period = split[1];
+        }
+        int template = (int) number(product, 7, 2);
+        if (template != 0 && template != 1 || !productLength(product, template == 0 ? 34 : 37)
+                || u(product, 11) != (ensemble ? 4 : 2) || u(product, 12) != 255 || u(product, 13) != 109
+                || number(product, 14, 3) != 0 && number(product, 14, 3) != 0xffffffL || u(product, 17) != 1
+                || number(product, 18, 4) > 999999)
+            throw unsupported("Uncharacterized IFS wave product template");
+        if (template == 1) {
+            int members = u(product, 36);
+            if (u(product, 34) != 255 || (ensemble ? u(product, 35) < 1 || u(product, 35) > 50 || members != 51
+                    : u(product, 35) != 0 || members != 0))
+                throw unsupported("Uncharacterized IFS wave ensemble definition");
+        } else if (ensemble) {
+            throw unsupported("Uncharacterized IFS wave ensemble definition");
+        }
+        // Surface (1, no scale/value), mean sea level (101, 0/0) or 10 m above ground (103, 0/10), no second surface.
+        int surface = u(product, 22);
+        boolean level = surface == 1 && number(product, 23, 5) == 0xffffffffffL
+                || surface == 101 && u(product, 23) == 0 && number(product, 24, 4) == 0
+                || surface == 103 && u(product, 23) == 0 && number(product, 24, 4) == 10;
+        if (u(header, 6) != 10 && u(header, 6) != 0 || !level || u(product, 28) != 255
+                || number(product, 29, 5) != 0xffffffffffL)
+            throw unsupported("Uncharacterized IFS wave level");
+        String name = GribShortNameConcept.resolve(header, id, product, grid, period);
+        out.put("levtype", "sfc");
+        out.put("step", Long.toString(number(product, 18, 4)));
+        out.put("param", name);
+        if (ensemble)
+            out.put("number", Integer.toString(u(product, 35)));
     }
 
     private static void aifs(byte[] header, byte[] id, byte[] p, byte[] grid, LocalDateTime date, int type,
@@ -738,7 +915,7 @@ public final class GribIndexWriter {
         int stat = -1;
         if (template == 8) {
             if (u(p, 41) != 1 || number(p, 42, 4) != 0 || u(p, 47) != 2 || u(p, 48) != 1 || u(p, 53) != 13
-                    || number(p, 54, 4) != 450 || number(p, 49, 4) > Integer.MAX_VALUE)
+                    || number(p, 54, 4) != 450 && number(p, 54, 4) != 225 || number(p, 49, 4) > Integer.MAX_VALUE)
                 throw unsupported("Uncharacterized IFS statistical interval");
             stat = u(p, 46);
             step += number(p, 49, 4);
