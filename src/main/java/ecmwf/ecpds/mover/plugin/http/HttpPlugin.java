@@ -180,6 +180,9 @@ public final class HttpPlugin extends PluginThread implements HttpCertificatePro
         final var jersey = new ServletHolder("jersey", org.glassfish.jersey.servlet.ServletContainer.class);
         jersey.setInitParameter(org.glassfish.jersey.servlet.ServletProperties.JAXRS_APPLICATION_CLASS,
                 ecmwf.ecpds.mover.service.RESTApplication.class.getName());
+        // Instantiate RESTApplication at startup: its static initializer registers the RESTProvider the Mover needs
+        // for allocate and notification requests, which may arrive before any HTTP request does.
+        jersey.setInitOrder(1);
         rest.addServlet(jersey, "/*");
         return rest;
     }

@@ -47,7 +47,7 @@
     }
     .location_simple .breadcrumb-item { color: rgba(255,255,255,0.7); white-space: nowrap; }
     .location_simple .breadcrumb-item + .breadcrumb-item::before {
-      content: "›"; color: rgba(255,255,255,0.4); font-size: 1rem; line-height: 1; vertical-align: middle;
+      content: "\203A"; color: rgba(255,255,255,0.4); font-size: 1rem; line-height: 1; vertical-align: middle;
     }
     .location_simple .breadcrumb-item a { color: rgba(255,255,255,0.82); text-decoration: none; }
     .location_simple .breadcrumb-item a:hover { color: #fff; text-decoration: underline; }
@@ -280,7 +280,7 @@
                   <div class="text-muted mb-1">curl examples <span class="fw-normal">(replace <em>PASS</em>, <em>DIR</em>, <em>FILE</em>)</span></div>
 </c:if>
                   <div id="connectHttpsExamples"></div>
-                  <p class="text-muted mt-1 mb-2" style="font-size:0.72rem;"><i class="bi bi-info-circle me-1"></i>Add <code>-k</code> to skip TLS certificate verification — only if using a self-signed certificate, but this is not secure.</p>
+                  <p class="text-muted mt-1 mb-2" style="font-size:0.72rem;"><i class="bi bi-info-circle me-1"></i>Add <code>-k</code> to skip TLS certificate verification &mdash; only if using a self-signed certificate, but this is not secure.</p>
                   <div class="mt-2 border-top pt-2">
                     <p class="text-muted mb-1" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;">Advanced usage</p>
                     <a class="small text-muted text-decoration-none d-block mb-1" data-bs-toggle="collapse" href="#httpsFormats" role="button" aria-expanded="false" aria-controls="httpsFormats" style="cursor:pointer;">
@@ -294,7 +294,7 @@
                       <i class="bi bi-chevron-right me-1" style="font-size:0.7rem;transition:transform .2s;" id="httpsParallelChevron"></i>Byte-range &amp; parallel downloads
                     </a>
                     <div class="collapse" id="httpsParallel">
-                      <p class="text-muted mt-1 mb-1" style="font-size:0.72rem;"><i class="bi bi-lightning-charge-fill me-1 text-warning"></i>The server honours HTTP <code>Range</code> requests — tools that split a download into parallel chunks will work and can significantly improve throughput. Each parallel connection counts as one session against your limit, so keep the number of chunks below your maximum allowed sessions.</p>
+                      <p class="text-muted mt-1 mb-1" style="font-size:0.72rem;"><i class="bi bi-lightning-charge-fill me-1 text-warning"></i>The server honours HTTP <code>Range</code> requests &mdash; tools that split a download into parallel chunks will work and can significantly improve throughput. Each parallel connection counts as one session against your limit, so keep the number of chunks below your maximum allowed sessions.</p>
                       <div id="connectHttpsParallel"></div>
                     </div>
                   </div>
@@ -313,14 +313,14 @@
 <c:if test="${anonymous}">
                   <div class="text-muted mb-1" id="connectS3AnonLabel">AWS CLI examples <span class="fw-normal">(replace <em>DESTINATION</em>, <em>DIR</em>, <em>FILE</em>)</span></div>
                   <div id="connectS3Anon"></div>
-                  <p id="connectS3AnonNote" class="text-muted mt-1 mb-2" style="font-size:0.72rem;"><i class="bi bi-info-circle me-1"></i>The bucket name is your username (<code><c:out value='${portal.userid}'/></code>); destinations are the top-level path segments. Add <code>--no-verify-ssl</code> to skip TLS certificate verification — only if using a self-signed certificate.</p>
+                  <p id="connectS3AnonNote" class="text-muted mt-1 mb-2" style="font-size:0.72rem;"><i class="bi bi-info-circle me-1"></i>The bucket name is your username (<code><c:out value='${portal.userid}'/></code>); destinations are the top-level path segments. Add <code>--no-verify-ssl</code> to skip TLS certificate verification &mdash; only if using a self-signed certificate.</p>
 </c:if>
 <c:if test="${not anonymous}">
                   <div class="text-muted mb-1">~/.aws/credentials <span class="fw-normal">(replace <em>PASS</em>)</span></div>
                   <div id="connectS3Config" class="mb-2"></div>
                   <div class="text-muted mb-1">AWS CLI examples <span class="fw-normal">(replace <em>BUCKET</em>, <em>DIR</em>, <em>FILE</em>)</span></div>
                   <div id="connectS3Examples"></div>
-                  <p class="text-muted mt-1 mb-2" style="font-size:0.72rem;"><i class="bi bi-info-circle me-1"></i>Add <code>--no-verify-ssl</code> to skip TLS certificate verification — only if using a self-signed certificate, but this is not secure.</p>
+                  <p class="text-muted mt-1 mb-2" style="font-size:0.72rem;"><i class="bi bi-info-circle me-1"></i>Add <code>--no-verify-ssl</code> to skip TLS certificate verification &mdash; only if using a self-signed certificate, but this is not secure.</p>
 </c:if>
                   <div class="mt-2 border-top pt-2" id="s3Advanced">
                     <p class="text-muted mb-1" style="font-size:0.72rem;text-transform:uppercase;letter-spacing:.05em;">Advanced usage</p>
@@ -538,8 +538,8 @@
 </c:if>
     var parEx = document.getElementById('connectHttpsParallel');
 <c:if test="${anonymous}">
-    copyBlock(parEx, ['# aria2c — 4 parallel connections (fastest for large files)', 'aria2c -x4 -s4 \\', '  ' + homeBase + 'DIR/FILE']);
-    copyBlock(parEx, ['# axel — 4 parallel connections', 'axel -n4 ' + homeBase + 'DIR/FILE']);
+    copyBlock(parEx, ['# aria2c \u2014 4 parallel connections (fastest for large files)', 'aria2c -x4 -s4 \\', '  ' + homeBase + 'DIR/FILE']);
+    copyBlock(parEx, ['# axel \u2014 4 parallel connections', 'axel -n4 ' + homeBase + 'DIR/FILE']);
     copyBlock(parEx, ['# curl byte-range resume / partial download', 'curl -C - \\', '  ' + homeBase + 'DIR/FILE -o FILE'], true);
     var s3AnonSection = document.getElementById('connectS3Anon');
     if (s3AnonSection) {
@@ -547,8 +547,8 @@
       var s3Write = document.getElementById('connectS3Write');
 </c:if>
 <c:if test="${not anonymous}">
-    copyBlock(parEx, ['# aria2c — 4 parallel connections (fastest for large files)', 'aria2c -x4 -s4 --http-auth-challenge=true \\', '  --http-user=' + portalValue('userid') + ' --http-passwd=PASS \\', '  ' + base + 'data/file/DIR/FILE']);
-    copyBlock(parEx, ['# axel — 4 parallel connections', 'axel -n4 --header="Authorization: Basic $(echo -n ' + portalValue('userid') + ':PASS | base64)" \\', '  ' + base + 'data/file/DIR/FILE']);
+    copyBlock(parEx, ['# aria2c \u2014 4 parallel connections (fastest for large files)', 'aria2c -x4 -s4 --http-auth-challenge=true \\', '  --http-user=' + portalValue('userid') + ' --http-passwd=PASS \\', '  ' + base + 'data/file/DIR/FILE']);
+    copyBlock(parEx, ['# axel \u2014 4 parallel connections', 'axel -n4 --header="Authorization: Basic $(echo -n ' + portalValue('userid') + ':PASS | base64)" \\', '  ' + base + 'data/file/DIR/FILE']);
     copyBlock(parEx, ['# curl byte-range resume / partial download', 'curl -u ' + portalValue('userid') + ':PASS -C - \\', '  ' + base + 'data/file/DIR/FILE -o FILE'], true);
     var s3Cfg = document.getElementById('connectS3Config');
     if (s3Cfg) {
@@ -563,9 +563,9 @@
       var s3CanDelete = cfg.s3CanDelete === 'true';
 <c:if test="${anonymous}">
       if (dest) {
-        // User is pinned to a single destination — files are directly at root of their bucket
+        // User is pinned to a single destination - files are directly at root of their bucket
         document.getElementById('connectS3AnonLabel').innerHTML = 'AWS CLI examples <span class="fw-normal">(replace <em>DIR</em>, <em>FILE</em>)</span>';
-        document.getElementById('connectS3AnonNote').innerHTML = '<i class="bi bi-info-circle me-1"></i>Your bucket is <code>' + portalHtml(portalValue('userid')) + '</code> and you are connected directly to destination <code>' + portalHtml(dest) + '</code>. Add <code>--no-verify-ssl</code> to skip TLS certificate verification — only if using a self-signed certificate.';
+        document.getElementById('connectS3AnonNote').innerHTML = '<i class="bi bi-info-circle me-1"></i>Your bucket is <code>' + portalHtml(portalValue('userid')) + '</code> and you are connected directly to destination <code>' + portalHtml(dest) + '</code>. Add <code>--no-verify-ssl</code> to skip TLS certificate verification \u2014 only if using a self-signed certificate.';
         copyBlock(s3AnonSection, ['# List files', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 ls s3://' + portalValue('userid') + '/DIR/']);
         copyBlock(s3AnonSection, ['# Download a file', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 cp s3://' + portalValue('userid') + '/DIR/FILE ./FILE']);
         copyBlock(s3AnonSection, ['# Download a directory (sync)', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 sync s3://' + portalValue('userid') + '/DIR/ ./DIR/'], true);
@@ -577,7 +577,7 @@
           copyBlock(s3Write, ['# Delete a file', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 rm s3://' + portalValue('userid') + '/DIR/FILE'], true);
         }
       } else {
-        // User has access to multiple destinations — bucket name is username, then destination/path
+        // User has access to multiple destinations - bucket name is username, then destination/path
         copyBlock(s3AnonSection, ['# List all destinations', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 ls s3://' + portalValue('userid') + '/']);
         copyBlock(s3AnonSection, ['# List files in a destination', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 ls s3://' + portalValue('userid') + '/DESTINATION/DIR/']);
         copyBlock(s3AnonSection, ['# Download a file', 'aws --no-sign-request --endpoint-url ' + s3Endpoint + ' \\', '  s3 cp s3://' + portalValue('userid') + '/DESTINATION/DIR/FILE ./FILE']);
@@ -1051,7 +1051,7 @@
           <div id="portalTrafficChartArea">
             <canvas id="portalTrafficChart" style="max-height:300px"></canvas>
           </div>
-          <div id="portalTrafficLoading" class="text-center text-muted py-4"><i class="bi bi-hourglass-split me-1"></i>Loading…</div>
+          <div id="portalTrafficLoading" class="text-center text-muted py-4"><i class="bi bi-hourglass-split me-1"></i>Loading&hellip;</div>
           <div id="portalTrafficError" class="alert alert-warning mt-2" style="display:none"></div>
           <div id="portalScheduleArea"></div>
         </div>
@@ -1263,7 +1263,7 @@
       }
     }());
 
-    // Page length — restore from localStorage
+    // Page length - restore from localStorage
     var _savedLen = (function() {
 <c:if test="${anonymous}">
       try { var v = parseInt(localStorage.getItem('portalPageLen'), 10); return [10,25,50,100,250].indexOf(v) >= 0 ? v : 25; } catch(e) { return 25; }
@@ -1314,7 +1314,7 @@
             if (format.id === 'grib') window.ecpdsGribPairs.start(link.href);
             else window.ecpdsGribPairs.reset();
           }
-          status.textContent = 'Loading inspector…';
+          status.textContent = 'Loading inspector\u2026';
           bootstrap.Modal.getOrCreateInstance(panel).show(button);
           if (!loading) loading = new Promise(function(resolve, reject) {
             var script = document.createElement('script');

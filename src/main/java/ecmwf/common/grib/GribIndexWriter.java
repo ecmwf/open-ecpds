@@ -38,6 +38,10 @@ public final class GribIndexWriter {
     }
 
     private static final int MAX_METADATA = 1024 * 1024;
+    /** MARS stream code of the AIFS ensemble wave forecasts (waef). */
+    private static final int AIFS_WAVE_ENSEMBLE_STREAM = 1081;
+    /** Product definition template 4.104: individual ensemble forecast with a wave period interval. */
+    private static final int WAVE_PERIOD_TEMPLATE = 104;
     private static final long MIN_PRESSURE_LEVEL_PA = 100;
     private static final long MAX_PRESSURE_LEVEL_PA = 110_000;
     private static final String ZERO_HOUR_WARNING = "Zero-hour 2 m temperature extreme: the encoded interval ends at "
@@ -85,14 +89,24 @@ public final class GribIndexWriter {
 
     /**
      * One field within the enclosing physical message. Metadata, when available, describes this field only and is not
-     * an index record or an independently retrievable byte range. The field index is zero-based.
+     * an index record or an independently retrievable byte range. The field index is zero-based. When the field cannot
+     * be characterized, {@code decoded} holds best-effort, uncharacterized values read directly from its sections
+     * (identification, time, parameter, level, ensemble, grid, packing); it is null for characterized fields and is
+     * never part of a message identity.
      */
     public record InspectedField(int fieldIndex, Map<String, String> raw, Map<String, String> metadata,
-            GribException.Kind diagnosticKind, String diagnostic) {
+            GribException.Kind diagnosticKind, String diagnostic, Map<String, String> decoded) {
         public InspectedField {
             raw = Collections.unmodifiableMap(new LinkedHashMap<>(raw));
             if (metadata != null)
                 metadata = Collections.unmodifiableMap(new LinkedHashMap<>(metadata));
+            if (decoded != null)
+                decoded = Collections.unmodifiableMap(new LinkedHashMap<>(decoded));
+        }
+
+        public InspectedField(int fieldIndex, Map<String, String> raw, Map<String, String> metadata,
+                GribException.Kind diagnosticKind, String diagnostic) {
+            this(fieldIndex, raw, metadata, diagnosticKind, diagnostic, null);
         }
     }
 
@@ -454,13 +468,20 @@ public final class GribIndexWriter {
         result.put("expver", expver);
         int cls = (int) number(local, 7, 2), type = (int) number(local, 9, 2);
         int stream = (int) number(local, 11, 2);
-        if (cls == 51 && ((type == 10 || type == 11) && stream == 1035 || type == 9 && stream == 1025) && u(id, 9) == 36
-                && u(id, 10) == 0 && u(id, 20) == 10) {
+        if (cls == 51 && ((type == 10 || type == 11) && (stream == 1035 || stream == AIFS_WAVE_ENSEMBLE_STREAM)
+                || type == 9 && stream == 1025) && u(id, 9) == 36 && u(id, 10) == 0 && u(id, 20) == 10) {
             boolean single = type == 9;
+            boolean wave = stream == AIFS_WAVE_ENSEMBLE_STREAM;
             result.put("class", "ai");
             result.put("type", single ? "fc" : type == 10 ? "cf" : "pf");
-            result.put("stream", single ? "oper" : "enfo");
-            aifs(header, id, p, s[3], date, type, single, result);
+            result.put("stream", single ? "oper" : wave ? "waef" : "enfo");
+            byte[] product = p, period = null;
+            if (wave && number(p, 7, 2) == WAVE_PERIOD_TEMPLATE) {
+                byte[][] split = splitWavePeriod(p);
+                product = split[0];
+                period = split[1];
+            }
+            aifs(header, id, product, s[3], date, type, single, period, result);
             result.put("model", single ? "aifs-single" : "aifs-ens");
         } else if (cls == 1
                 && (type == 9 && stream == 1025 && u(id, 20) == 1 || type == 11 && stream == 1035 && u(id, 20) == 4)
@@ -552,8 +573,27 @@ public final class GribIndexWriter {
             throw invalid("Inconsistent GRIB2 Gaussian point count");
     }
 
+    /**
+     * Splits product definition template 4.104, which is template 4.1 with eleven wave-period-interval octets (12-22)
+     * inserted after the parameter number, into the template 4.1 layout the common checks understand and the inserted
+     * octets, from which the parameter concept selects the period-band shortName.
+     */
+    private static byte[][] splitWavePeriod(byte[] p) throws IOException {
+        if (!productLength(p, 48))
+            throw unsupported("Uncharacterized AIFS wave product template");
+        byte[] period = Arrays.copyOfRange(p, 11, 22);
+        byte[] product = new byte[p.length - 11];
+        System.arraycopy(p, 0, product, 0, 11);
+        System.arraycopy(p, 22, product, 11, p.length - 22);
+        for (int i = 0; i < 4; i++)
+            product[i] = (byte) (product.length >>> (24 - 8 * i));
+        product[7] = 0;
+        product[8] = 1;
+        return new byte[][] { product, period };
+    }
+
     private static void aifs(byte[] header, byte[] id, byte[] p, byte[] grid, LocalDateTime date, int type,
-            boolean single, Map<String, String> out) throws IOException {
+            boolean single, byte[] wave, Map<String, String> out) throws IOException {
         int template = (int) number(p, 7, 2);
         boolean interval = template == (single ? 8 : 11);
         if ((template != (single ? 0 : 1) && !interval)
@@ -609,19 +649,19 @@ public final class GribIndexWriter {
             default -> null;
             };
             if (name == null)
-                name = GribShortNameConcept.resolve(header, id, p, grid);
+                name = GribShortNameConcept.resolve(header, id, p, grid, wave);
             out.put("levelist", Long.toString(number(p, 24, 4) / 100));
             out.put("levtype", "pl");
         } else if (!interval && discipline == 0 && surface == 100 && second == 255 && last == 0xffffffffffL
                 && scaledPressureLevel(p) > 0) {
             out.put("levelist", Long.toString(scaledPressureLevel(p)));
             out.put("levtype", "pl");
-            name = GribShortNameConcept.resolve(header, id, p, grid);
+            name = GribShortNameConcept.resolve(header, id, p, grid, wave);
         } else if (!interval && discipline == 0 && second == 255 && last == 0xffffffffffL
                 && characterizedVertical(surface, p)) {
             out.put("levelist", Long.toString(verticalLevel(surface, p)));
             out.put("levtype", verticalType(surface));
-            name = GribShortNameConcept.resolve(header, id, p, grid);
+            name = GribShortNameConcept.resolve(header, id, p, grid, wave);
         } else if (!interval && discipline == 2 && surface == 151 && second == 151 && u(p, 23) == 0 && u(p, 29) == 0
                 && number(p, 24, 4) < 2 && number(p, 30, 4) == number(p, 24, 4) + 1) {
             name = category == 0 && parameter == 25 ? "vsw" : category == 3 && parameter == 18 ? "sot" : null;
@@ -668,17 +708,21 @@ public final class GribIndexWriter {
                     name = "rowe";
             }
         }
+        if (name == null && !interval && discipline == 10 && surface == 102 && u(p, 23) == 0 && number(p, 24, 4) == 10
+                && second == 255 && last == 0xffffffffffL)
+            // Wave parameters on the 10 m height-above-sea level (e.g. cdww): MARS levtype sfc, without a levelist.
+            name = GribShortNameConcept.resolve(header, id, p, grid, wave);
         if (name == null && discipline == 0 && surface == 103 && scaledWhole(p, 1000) >= 0 && second == 255
                 && last == 0xffffffffffL)
-            name = GribShortNameConcept.resolve(header, id, p, grid);
+            name = GribShortNameConcept.resolve(header, id, p, grid, wave);
         if (name == null && surface == 1 && first == 0xffffffffffL && second == 255 && last == 0xffffffffffL)
-            name = GribShortNameConcept.resolve(header, id, p, grid);
+            name = GribShortNameConcept.resolve(header, id, p, grid, wave);
         if (name == null)
             throw unsupported("Uncharacterized AIFS parameter or level");
         if (type == 11)
             out.put("number", Integer.toString(u(p, 35)));
         out.put("step", Long.toString(step));
-        out.put("param", GribShortNameConcept.resolve(header, id, p, grid));
+        out.put("param", GribShortNameConcept.resolve(header, id, p, grid, wave));
     }
 
     private static void ifs(byte[] header, byte[] id, byte[] p, byte[] conceptProduct, byte[] grid, LocalDateTime date,
@@ -969,6 +1013,171 @@ public final class GribIndexWriter {
         return raw;
     }
 
+    /**
+     * Best-effort, uncharacterized decoding of one GRIB2 field's sections, for fields that cannot be indexed. Only
+     * fixed-layout octets of well-known templates are read; every value is bounds-checked and a failure keeps what was
+     * already decoded. Nothing here is validated or interpreted beyond naming the octets, and none of it is used to
+     * decide whether a field is supported.
+     */
+    private static Map<String, String> decode(byte[] header, byte[][] prefixes, byte[][] sections) {
+        Map<String, String> out = new LinkedHashMap<>();
+        try {
+            decodeInto(out, header, prefixes, sections);
+        } catch (IOException | RuntimeException ex) {
+            // Partial information is still useful.
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    private static void decodeInto(Map<String, String> out, byte[] header, byte[][] prefixes, byte[][] sections)
+            throws IOException {
+        byte[] id = prefixes[1], local = prefixes[2], grid = prefixes[3], p = prefixes[4], rep = prefixes[5],
+                bitmap = prefixes[6];
+        out.put("discipline", Long.toString(number(header, 6, 1)));
+        if (id != null && id.length >= 21) {
+            out.put("significanceOfReferenceTime", Long.toString(number(id, 11, 1)));
+            out.put("dataDate", String.format(Locale.ROOT, "%04d%02d%02d", number(id, 12, 2), u(id, 14), u(id, 15)));
+            out.put("dataTime", String.format(Locale.ROOT, "%02d%02d", u(id, 16), u(id, 17)));
+            out.put("productionStatusOfProcessedData", Long.toString(number(id, 19, 1)));
+            out.put("typeOfProcessedData", Long.toString(number(id, 20, 1)));
+        }
+        if (local != null && local.length == 17 && number(local, 5, 2) == 1) {
+            out.put("class", label("class", number(local, 7, 2)));
+            out.put("type", label("type", number(local, 9, 2)));
+            out.put("stream", label("stream", number(local, 11, 2)));
+            String expver = new String(local, 13, 4, StandardCharsets.US_ASCII);
+            if (expver.matches("[A-Za-z0-9]{4}"))
+                out.put("expver", expver);
+        }
+        if (p != null && p.length >= 11) {
+            int template = (int) number(p, 7, 2);
+            out.put("productDefinitionTemplateNumber", Integer.toString(template));
+            out.put("parameterCategory", Long.toString(number(p, 9, 1)));
+            out.put("parameterNumber", Long.toString(number(p, 10, 1)));
+            decodeProduct(out, p, template);
+            decodeShortName(out, header, sections, template);
+        }
+        if (grid != null && grid.length >= 14) {
+            int template = (int) number(grid, 12, 2);
+            out.put("gridDefinitionTemplateNumber", Integer.toString(template));
+            out.put("numberOfDataPoints", Long.toString(number(grid, 6, 4)));
+            if (template == 0 && grid.length >= 72) {
+                out.put("Ni", Long.toString(number(grid, 30, 4)));
+                out.put("Nj", Long.toString(number(grid, 34, 4)));
+                out.put("latitudeOfFirstGridPointInDegrees", degrees(signedMagnitude(grid, 46, 4)));
+                out.put("longitudeOfFirstGridPointInDegrees", degrees(number(grid, 50, 4)));
+                out.put("latitudeOfLastGridPointInDegrees", degrees(signedMagnitude(grid, 55, 4)));
+                out.put("longitudeOfLastGridPointInDegrees", degrees(number(grid, 59, 4)));
+                out.put("iDirectionIncrementInDegrees", degrees(number(grid, 63, 4)));
+                out.put("jDirectionIncrementInDegrees", degrees(number(grid, 67, 4)));
+                out.put("scanningMode", Long.toString(number(grid, 71, 1)));
+            }
+        }
+        if (rep != null && rep.length >= 11) {
+            int template = (int) number(rep, 9, 2);
+            out.put("dataRepresentationTemplateNumber", Integer.toString(template));
+            out.put("numberOfValues", Long.toString(number(rep, 5, 4)));
+            String packing = switch (template) {
+            case 0 -> "grid_simple";
+            case 2 -> "grid_complex";
+            case 3 -> "grid_complex_spatial_differencing";
+            case 40 -> "grid_jpeg";
+            case 41 -> "grid_png";
+            case 42 -> "grid_ccsds";
+            case 50 -> "spectral_simple";
+            case 51 -> "spectral_complex";
+            default -> null;
+            };
+            if (packing != null)
+                out.put("packingType", packing);
+            if ((template == 0 || template == 2 || template == 3 || template == 40 || template == 41 || template == 42)
+                    && rep.length >= 20)
+                out.put("bitsPerValue", Long.toString(number(rep, 19, 1)));
+        }
+        if (bitmap != null && bitmap.length >= 6)
+            out.put("bitmapIndicator", Long.toString(number(bitmap, 5, 1)));
+    }
+
+    /**
+     * The common time, level, ensemble and wave-period octets of product definition templates 4.0, 1, 8, 11 and 104.
+     */
+    private static void decodeProduct(Map<String, String> out, byte[] p, int template) throws IOException {
+        if (template != 0 && template != 1 && template != 8 && template != 11 && template != WAVE_PERIOD_TEMPLATE)
+            return;
+        int shift = 0;
+        if (template == WAVE_PERIOD_TEMPLATE) {
+            if (p.length < 48)
+                return;
+            shift = 11;
+            out.put("typeOfWavePeriodInterval", Long.toString(number(p, 11, 1)));
+            out.put("scaleFactorOfLowerWavePeriodLimit", scaleFactor(p, 12));
+            out.put("scaledValueOfLowerWavePeriodLimit", scaledValue(p, 13));
+            out.put("scaleFactorOfUpperWavePeriodLimit", scaleFactor(p, 17));
+            out.put("scaledValueOfUpperWavePeriodLimit", scaledValue(p, 18));
+        } else if (p.length < 34) {
+            return;
+        }
+        out.put("typeOfGeneratingProcess", Long.toString(number(p, 11 + shift, 1)));
+        out.put("indicatorOfUnitOfTimeRange", Long.toString(number(p, 17 + shift, 1)));
+        out.put("forecastTime", Long.toString(number(p, 18 + shift, 4)));
+        out.put("typeOfFirstFixedSurface", Long.toString(number(p, 22 + shift, 1)));
+        out.put("scaleFactorOfFirstFixedSurface", scaleFactor(p, 23 + shift));
+        out.put("scaledValueOfFirstFixedSurface", scaledValue(p, 24 + shift));
+        out.put("typeOfSecondFixedSurface", Long.toString(number(p, 28 + shift, 1)));
+        out.put("scaleFactorOfSecondFixedSurface", scaleFactor(p, 29 + shift));
+        out.put("scaledValueOfSecondFixedSurface", scaledValue(p, 30 + shift));
+        if ((template == 1 || template == 11 || template == WAVE_PERIOD_TEMPLATE) && p.length >= 37 + shift) {
+            out.put("typeOfEnsembleForecast", Long.toString(number(p, 34 + shift, 1)));
+            out.put("perturbationNumber", Long.toString(number(p, 35 + shift, 1)));
+            out.put("numberOfForecastsInEnsemble", Long.toString(number(p, 36 + shift, 1)));
+        }
+        if ((template == 8 || template == 11) && p.length >= 53 + (template == 11 ? 3 : 0)) {
+            int extra = template == 11 ? 3 : 0;
+            out.put("typeOfStatisticalProcessing", Long.toString(number(p, 46 + extra, 1)));
+            out.put("lengthOfTimeRange", Long.toString(number(p, 49 + extra, 4)));
+        }
+    }
+
+    /** The shortName from the bundled ecCodes concepts, when the product template is one they are evaluated for. */
+    private static void decodeShortName(Map<String, String> out, byte[] header, byte[][] sections, int template) {
+        if (sections[1] == null || sections[3] == null || sections[4] == null)
+            return;
+        try {
+            byte[] product = sections[4], period = null;
+            if (template == WAVE_PERIOD_TEMPLATE) {
+                byte[][] split = splitWavePeriod(product);
+                product = split[0];
+                period = split[1];
+            }
+            out.put("shortName", GribShortNameConcept.resolve(header, sections[1], product, sections[3], period));
+        } catch (IOException | RuntimeException ex) {
+            // Not resolvable for this product: leave it out.
+        }
+    }
+
+    private static String label(String name, long code) {
+        try {
+            return GribDefinitions.label(name, code);
+        } catch (IOException ex) {
+            return Long.toString(code);
+        }
+    }
+
+    private static String scaleFactor(byte[] bytes, int offset) throws IOException {
+        long encoded = number(bytes, offset, 1);
+        return encoded == 255 ? "missing" : Long.toString((encoded & 0x80) == 0 ? encoded : -(encoded & 0x7f));
+    }
+
+    private static String scaledValue(byte[] bytes, int offset) throws IOException {
+        long encoded = number(bytes, offset, 4);
+        return encoded == 0xffffffffL ? "missing" : Long.toString(encoded);
+    }
+
+    private static String degrees(long microDegrees) {
+        java.math.BigDecimal value = java.math.BigDecimal.valueOf(microDegrees, 6).stripTrailingZeros();
+        return (value.scale() < 1 ? value.setScale(1) : value).toPlainString();
+    }
+
     private static final class Grib1InspectionSections {
         private final byte[] sectionHeader = new byte[3];
         private final ByteArrayOutputStream product = new ByteArrayOutputStream(8);
@@ -1190,7 +1399,8 @@ public final class GribIndexWriter {
                 }
                 fields.add(new InspectedField(fields.size(), raw, values,
                         failure != null ? failure.kind() : warning[0] ? GribException.Kind.WARNING : null,
-                        failure != null ? failure.getMessage() : warning[0] ? ZERO_HOUR_WARNING : null));
+                        failure != null ? failure.getMessage() : warning[0] ? ZERO_HOUR_WARNING : null,
+                        values == null ? decode(header, prefixes, sections) : null));
             } else {
                 byte[] captured = section.toByteArray();
                 prefixes[current] = captured;

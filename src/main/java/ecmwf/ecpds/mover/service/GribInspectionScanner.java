@@ -30,6 +30,9 @@ final class GribInspectionScanner implements InspectionScanner {
                 values.put("metadata", field.metadata());
                 values.put("diagnosticKind", field.diagnosticKind());
                 values.put("diagnostic", field.diagnostic());
+                if (field.decoded() != null) {
+                    values.put("decoded", field.decoded());
+                }
                 fields.add(values);
                 final Map<String, String> identity = new LinkedHashMap<>();
                 identity.put("edition", Integer.toString(item.edition()));

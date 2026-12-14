@@ -29,6 +29,24 @@ final class GribShortNameConcept {
     private static final Object UNKNOWN = new Object();
     private static volatile Tables tables;
     private static volatile List<Rule> grib1;
+    private static final int CACHE_LIMIT = 4096;
+    /**
+     * Resolution is a pure function of the parsed rules and the decoded context, and an archive holds few distinct
+     * parameter contexts, so successful and failed outcomes are memoized in a bounded least-recently-used cache.
+     */
+    private static final Map<Map<String, Object>, Object> CACHE = Collections
+            .synchronizedMap(new java.util.LinkedHashMap<>(256, 0.75f, true) {
+                private static final long serialVersionUID = 1L;
+
+                @Override
+                protected boolean removeEldestEntry(final Map.Entry<Map<String, Object>, Object> eldest) {
+                    return size() > CACHE_LIMIT;
+                }
+            });
+
+    /** A memoized failure: the kind and message are replayed without keeping a stack trace alive. */
+    private record Failure(GribException.Kind kind, String message) {
+    }
 
     record Condition(String key, Object value, int weight) {
     }
@@ -68,6 +86,15 @@ final class GribShortNameConcept {
     }
 
     static String resolve(byte[] header, byte[] id, byte[] product, byte[] grid) throws IOException {
+        return resolve(header, id, product, grid, null);
+    }
+
+    /**
+     * Resolves the shortName. {@code wave} holds the eleven wave-period-interval octets (octets 12-22) of product
+     * definition template 4.104, which the caller has removed from {@code product} so that it has the layout of
+     * template 4.1; it is null for every other product, for which the wave predicates are absent.
+     */
+    static String resolve(byte[] header, byte[] id, byte[] product, byte[] grid, byte[] wave) throws IOException {
         int template = (int) number(product, 7, 2);
         if (template != 0 && template != 1 && template != 8 && template != 11)
             throw unsupported("Unsupported concept product template");
@@ -101,13 +128,38 @@ final class GribShortNameConcept {
         context.put("scaleFactorOfUpperLimit", ABSENT);
         context.put("typeOfRelationToReferenceDataset", ABSENT);
         context.put("numberOfAdditionalParametersForReferencePeriod", ABSENT);
-        Tables loaded = tables();
-        String value = evaluate(loaded.primary(), context);
-        if (value == null)
-            value = evaluate(loaded.legacy(), context);
-        if (value == null || value.equals("unknown") || !value.matches("[A-Za-z0-9_.-]+"))
-            throw unsupported("Uncharacterized parameter concept");
-        return value;
+        if (wave != null && wave.length == 11) {
+            context.put("typeOfWavePeriodInterval", number(wave, 0, 1));
+            context.put("scaleFactorOfLowerWavePeriodLimit", scale(wave, 1));
+            context.put("scaledValueOfLowerWavePeriodLimit", scaled(wave, 2));
+            context.put("scaleFactorOfUpperWavePeriodLimit", scale(wave, 6));
+            context.put("scaledValueOfUpperWavePeriodLimit", scaled(wave, 7));
+        } else {
+            context.put("typeOfWavePeriodInterval", ABSENT);
+            context.put("scaleFactorOfLowerWavePeriodLimit", ABSENT);
+            context.put("scaledValueOfLowerWavePeriodLimit", ABSENT);
+            context.put("scaleFactorOfUpperWavePeriodLimit", ABSENT);
+            context.put("scaledValueOfUpperWavePeriodLimit", ABSENT);
+        }
+        Object cached = CACHE.get(context);
+        if (cached instanceof String name)
+            return name;
+        if (cached instanceof Failure failure)
+            throw new GribException(failure.kind(), failure.message());
+        try {
+            Tables loaded = tables();
+            String value = evaluate(loaded.primary(), context);
+            if (value == null)
+                value = evaluate(loaded.legacy(), context);
+            if (value == null || value.equals("unknown") || !value.matches("[A-Za-z0-9_.-]+"))
+                throw unsupported("Uncharacterized parameter concept");
+            CACHE.put(context, value);
+            return value;
+        } catch (GribException failure) {
+            if (failure.kind() == GribException.Kind.UNSUPPORTED)
+                CACHE.put(context, new Failure(failure.kind(), failure.getMessage()));
+            throw failure;
+        }
     }
 
     static String evaluate(List<Rule> rules, Map<String, Object> context) throws IOException {

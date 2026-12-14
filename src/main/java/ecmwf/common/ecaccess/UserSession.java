@@ -195,6 +195,16 @@ public abstract class UserSession {
     }
 
     /**
+     * Gets the incoming profile this session was admitted with. Returns null by default; overridden by data-portal
+     * sessions so callers do not need to ask the Master for the profile a second time.
+     *
+     * @return the incoming profile, or null
+     */
+    public ecmwf.ecpds.master.IncomingProfile getIncomingProfile() {
+        return null;
+    }
+
+    /**
      * Checks if the user has been granted the named permission for any path. Returns false by default; overridden by
      * implementations that have a permission model (e.g. data-portal sessions).
      *

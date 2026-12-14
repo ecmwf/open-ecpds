@@ -72,6 +72,7 @@ import org.apache.sshd.common.session.SessionListener;
 import org.apache.sshd.core.CoreModuleProperties;
 
 import ecmwf.common.ecaccess.NativeAuthenticationProvider;
+import ecmwf.common.ecaccess.UserSession;
 import ecmwf.common.mbean.MBeanManager;
 import ecmwf.common.plugin.PluginThread;
 import ecmwf.common.security.LoginManagement;
@@ -339,22 +340,35 @@ public final class SshPlugin extends PluginThread {
                 // If the address is banned then don't try the login process!
                 _log.warn("{}: banned!", from);
             } else {
+                UserSession created = null;
                 try {
-                    var info = new AuthenticationInfo(remoteIP, username,
-                            mover.getMasterProxy().getIncomingProfile(username, password, from),
-                            NativeAuthenticationProvider.getInstance().getUserSession(remoteIP, username, password,
-                                    "sftp",
-                                    (Closeable) () -> session.disconnect(SshConstants.SSH2_DISCONNECT_BY_APPLICATION,
-                                            "Close requested")));
-                    info.session().setClientAgent(session.getClientVersion());
-                    // If a previous probe session exists (e.g. from a failed public-key
-                    // attempt before password auth), close it now so only one UserDataSpace
-                    // is active per SSH session at any time.
                     final var existing = (AuthenticationInfo) session
                             .getAttribute(AuthenticationInfo.AUTHENTICATION_INFO);
+                    if (existing != null && password == null && username.equals(existing.user())) {
+                        // Public-key authentication calls the authenticator for the key query and again for the
+                        // signed request: reuse the admission already granted to this SSH session so the Master
+                        // (and ecauth) are only asked once and only one connection slot is held.
+                        _log.debug("Reusing the admission of {}@{} for this SSH session", username, remoteIP);
+                        return existing;
+                    }
                     if (existing != null) {
+                        // A previous probe session (e.g. from a failed public-key attempt before password
+                        // authentication) is closed first, so only one UserDataSpace and one connection slot are
+                        // held per SSH session at any time.
+                        session.removeAttribute(AuthenticationInfo.AUTHENTICATION_INFO);
                         existing.session().close(true);
                     }
+                    // The profile is the one the session was admitted with: don't ask the Master a second time (a
+                    // second call would reserve a second connection slot that no session would ever release).
+                    created = NativeAuthenticationProvider.getInstance().getUserSession(remoteIP, username, password,
+                            "sftp", (Closeable) () -> session.disconnect(SshConstants.SSH2_DISCONNECT_BY_APPLICATION,
+                                    "Close requested"));
+                    final var profile = created.getIncomingProfile();
+                    if (profile == null) {
+                        throw new IllegalStateException("No incoming profile available for " + username);
+                    }
+                    var info = new AuthenticationInfo(remoteIP, username, profile, created);
+                    info.session().setClientAgent(session.getClientVersion());
                     session.setAttribute(AuthenticationInfo.AUTHENTICATION_INFO, info);
                     // Check if SFTP protocol is disabled for this user via portal.disabledProtocols
                     final var sftpSetup = info.profile().getECtransSetup();
@@ -363,6 +377,7 @@ public final class SshPlugin extends PluginThread {
                         if (disabled != null && java.util.Arrays.stream(disabled.split(",")).map(String::trim)
                                 .anyMatch("sftp"::equalsIgnoreCase)) {
                             _log.info("{}@{}: SFTP protocol disabled for this account", username, remoteIP);
+                            session.removeAttribute(AuthenticationInfo.AUTHENTICATION_INFO);
                             info.session().close(true);
                             return null;
                         }
@@ -393,6 +408,11 @@ public final class SshPlugin extends PluginThread {
                         LoginManagement.clear(remoteIP);
                     return info;
                 } catch (final Throwable t) {
+                    if (created != null) {
+                        // Give the connection slot back immediately instead of waiting for it to expire.
+                        session.removeAttribute(AuthenticationInfo.AUTHENTICATION_INFO);
+                        created.close(true);
+                    }
                     LoginManagement.increment(remoteIP);
                     _log.warn(from, t);
                 }
