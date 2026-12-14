@@ -251,11 +251,15 @@ Built-in modules cover:
 | `FTPS` | FTP over TLS | [ftps](../transfer-modules/ftps.md) |
 | `SFTP` | SSH File Transfer | [sftp](../transfer-modules/sftp.md) |
 | `HTTP` | HTTP / HTTPS | [http](../transfer-modules/http.md) |
+| `WebDAV` | WebDAV (RFC 4918) | [webdav](../transfer-modules/webdav.md) |
 | `S3` | Amazon S3 | [s3](../transfer-modules/s3.md) |
 | `Azure` | Azure Blob Storage | [azure](../transfer-modules/azure.md) |
 | `GCS` | Google Cloud Storage | [gcs](../transfer-modules/gcs.md) |
 | `ECauth` | SSH/Telnet via ECaccess | [ecauth](../transfer-modules/ecauth.md) |
+| `ECaccess` | External ECaccess gateway (optional extension) | [ecaccess](../transfer-modules/ecaccess.md) |
+| `FDB` | Remote FDB GRIB archive | [fdb](../transfer-modules/fdb.md) |
 | `Portal` | Local Data Portal staging | [portal](../transfer-modules/portal.md) |
+| `Test` | Simulation and benchmarking | [test](../transfer-modules/test.md) |
 
 ### Adding a new transfer module
 

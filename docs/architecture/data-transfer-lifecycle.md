@@ -84,6 +84,27 @@ Automatic or manual.
   maximum number of retries can also be configured, with settings available at both the
   destination and host levels.
 
+## Destination statuses
+
+A destination has its own status, shown in the Monitor, which is separate from
+the status of its transfers. It describes what the destination's transfer
+scheduler is doing:
+
+| Status | Meaning |
+|--------|---------|
+| **Initialized** | The destination has just been created and its scheduler has not run yet. |
+| **Running** | The scheduler is running and processing transfers. |
+| **Sleeping** | The scheduler is running but has nothing to process and is waiting for new transfers. |
+| **Idle** | The scheduler is not running and no transfer is pending. |
+| **Waiting** | The scheduler is not running but transfers are pending. It starts when the destination is started or its schedule allows it. |
+| **Resending** | The scheduler is running again after a transfer that was in progress was interrupted, and is sending it again. |
+| **Retrying** | The scheduler is being restarted after an error. |
+| **Restarting** | The scheduler is being restarted after it was idle. |
+| **Interrupted** | Processing was interrupted, for example by a restart of OpenECPDS. |
+| **NoHosts** | No dissemination host is available, so the scheduler cannot start. |
+| **Failed** | The destination is on hold after reaching its retry threshold and needs operator intervention. See [Destination retry controls](failover.md#destination-retry-controls). |
+| **Stopped** | The destination was stopped by an operator. |
+
 ## Related
 
 - [Failover Mechanism](failover.md)

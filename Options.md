@@ -889,7 +889,7 @@ Acquire individual GRIB2 messages from the ECMWF JSON Lines .index URL in the Ho
 JSON object of exact metadata string values or non-empty arrays of strings, for example {"param":["2t","10u"],"levtype":"sfc"}. All keys must match; values in an array are alternatives. The default {} selects all records.
 
 ### http.gribIndexUrl
-Optional fixed absolute HTTP(S) .index URL, identical to the Host Directory, for legacy fixed-URL identities. Leave empty for rolling Directory URLs. Keep unchanged while queued fixed-URL messages are pending.
+Optional fixed absolute HTTP(S) .index URL, identical to the Host Directory, for sources that publish one fixed index URL. Leave empty for rolling Directory URLs. Keep unchanged while queued fixed-URL messages are pending.
 
 ### http.hasParameters
 By default, URL strings are encoded using URL encoding rules based on the UTF-8 character set. This encoding replaces certain characters in the string with their hexadecimal representations, making the string safe for use in a URL. This option allows encoding to be disabled if needed and should be enabled if the URL contains placeholders with '$' characters.

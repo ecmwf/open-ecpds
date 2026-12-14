@@ -30,6 +30,7 @@ These options affect the transfer requests created for the destination queue.
 | `scheduler.resetQueueOnChange` | Boolean | `true` | Reset affected destination queues when new data files arrive through the retrieval scheduler. Useful when newly queued transfers should immediately take priority over transfers already loaded in memory |
 | `scheduler.masterToNotifyOnDone` | Hostname | *none* | Notify another master when a transfer completes successfully so the matching transfer on that master can be stopped. Matching is based on destination name, target name and transfer unique key; the remote master must be reachable via RMI |
 | `scheduler.forceStop` | Boolean | `true` | Force all transfer requests submitted to this destination into `STOP` status when `failOnDestinationNotFound` is enabled on the master |
+| `scheduler.gribIndex` | Boolean | `no` | Create an index for each acquired GRIB file so that byte ranges can be downloaded and the metadata inspected. This reserves names ending in `.index` for the destination. See [Acquired GRIB index generations](../use-cases/data-portal.md#acquired-grib-index-generations) |
 
 ### Requeue & duplicate handling
 
