@@ -47,6 +47,84 @@
       throw new Error('Only same-origin inspection is allowed');
     return url.href;
   }
+  // Running/finished indicator: spinner, elapsed time, animated bar and an end-state badge. The status line stays the
+  // only live region (it is not rewritten every second); this element is purely visual.
+  var busy = (function() {
+    var box = null, label = null, badge = null, bar = null, timer = null, startedAt = 0, lastData = 0, running = false;
+    function build() {
+      if (box || !status || !status.parentNode) return;
+      box = document.createElement('div');
+      box.className = 'mb-2';
+      box.hidden = true;
+      var line = document.createElement('div');
+      line.className = 'd-flex align-items-center gap-2 small mb-1';
+      var spinner = document.createElement('span');
+      spinner.className = 'spinner-border spinner-border-sm text-primary';
+      spinner.setAttribute('aria-hidden', 'true');
+      label = document.createElement('span');
+      label.className = 'text-body-secondary';
+      badge = document.createElement('span');
+      badge.hidden = true;
+      line.appendChild(spinner);
+      line.appendChild(badge);
+      line.appendChild(label);
+      bar = document.createElement('div');
+      bar.className = 'progress';
+      bar.style.height = '4px';
+      bar.setAttribute('aria-hidden', 'true');
+      var fill = document.createElement('div');
+      fill.className = 'progress-bar progress-bar-striped progress-bar-animated w-100';
+      bar.appendChild(fill);
+      box.appendChild(line);
+      box.appendChild(bar);
+      box._spinner = spinner;
+      status.parentNode.insertBefore(box, status);
+    }
+    function elapsed() {
+      var seconds = Math.floor((Date.now() - startedAt) / 1000);
+      return seconds < 60 ? seconds + ' s' : Math.floor(seconds / 60) + ' min ' + (seconds % 60) + ' s';
+    }
+    function tick() {
+      var idle = Math.floor((Date.now() - lastData) / 1000);
+      label.textContent = 'Running \u00b7 ' + elapsed() + (idle >= 30 ? ' \u00b7 no data received for ' + idle +
+        ' s; still waiting for the server' : '');
+    }
+    return {
+      isRunning: function() { return running; },
+      start: function() {
+        build();
+        if (!box) return;
+        if (timer) clearInterval(timer);
+        running = true;
+        startedAt = lastData = Date.now();
+        box.hidden = false;
+        box._spinner.hidden = false;
+        bar.hidden = false;
+        badge.hidden = true;
+        tick();
+        timer = setInterval(tick, 1000);
+        summary.classList.add('border-primary');
+      },
+      activity: function() { lastData = Date.now(); },
+      // kind: 'complete', 'incomplete' or 'cancelled'
+      end: function(kind) {
+        if (timer) clearInterval(timer);
+        timer = null;
+        running = false;
+        summary.classList.remove('border-primary');
+        if (!box) return;
+        if (!kind) { box.hidden = true; return; }
+        box.hidden = false;
+        box._spinner.hidden = true;
+        bar.hidden = true;
+        badge.hidden = false;
+        badge.className = 'badge ' + (kind === 'complete' ? 'text-bg-success' :
+          kind === 'cancelled' ? 'text-bg-secondary' : 'text-bg-warning');
+        badge.textContent = kind === 'complete' ? 'Complete' : kind === 'cancelled' ? 'Cancelled' : 'Incomplete';
+        label.textContent = 'Finished after ' + elapsed();
+      }
+    };
+  })();
   function stop() {
     sequence++;
     if (controller) controller.abort();
@@ -55,9 +133,11 @@
     activeReader = null;
     cancel.hidden = true;
     results.setAttribute('aria-busy', 'false');
+    busy.end(null);
   }
   function cancelInspection() {
     stop();
+    busy.end('cancelled');
     status.textContent = 'CANCELLED: Inspection is incomplete. Downloads remain available.';
     if (finishPartial) finishPartial();
     finishPartial = null;
@@ -303,6 +383,9 @@
   function renderSummary(messages, fields, unsupported, complete, detail, aggregate, coverage) {
     summary.replaceChildren();
     summary.appendChild(text('h3', complete ? 'Scan summary' : 'Summary so far', 'h6'));
+    if (busy.isRunning())
+      summary.appendChild(text('p', 'Scan in progress: these counts are not final and may still increase.',
+        'small fw-semibold text-primary mb-2'));
     var counts = [
       number(messages) + (isGrib() ? ' physical messages' : ' ' + unit() + (messages === 1 ? '' : 's')),
       fields === null ? observations() + ' count unavailable' : number(fields) + ' ' + observations(fields) + ' reported',
@@ -585,9 +668,11 @@
     navigation.hidden = false;
     cancel.hidden = false;
     status.textContent = 'SCANNING: ' + selected.label;
+    busy.start();
     renderSummary(0, fields, unsupported, false);
     updateNavigation(0);
     function consume(line) {
+      busy.activity();
       if (!line.trim()) return;
       if (line.length > recordLimit) throw new Error('Metadata record exceeds the safe display size');
       var event = JSON.parse(line);
@@ -665,6 +750,7 @@
           reason = 'File changed. Reopen the inspector to inspect its new version. ' + reason;
         }
         status.textContent = (complete ? 'COMPLETE: ' : 'INCOMPLETE: ') + reason;
+        busy.end(complete ? 'complete' : 'incomplete');
         renderSummary(count, fields, unsupported, complete,
           reason + (complete ? (isGrib() ? ' Field counts cover the full scan.' : ' Observation counts cover the full scan.') :
             ' Counts cover only the scanned portion, not the whole file.') +
@@ -736,6 +822,7 @@
       if (active !== sequence) return;
       status.textContent = 'INCOMPLETE: ' + (error.message || 'Inspection failed.') +
         ' Downloads remain available.';
+      busy.end('incomplete');
       renderSummary(count, Math.max(fields, aggregate.seen), unsupported, false,
         'The inspection ended before full coverage could be established.', aggregate, 'partial');
     } finally {
@@ -750,6 +837,7 @@
         finishPartial = null;
         cancel.hidden = true;
         results.setAttribute('aria-busy', 'false');
+        if (busy.isRunning()) busy.end('incomplete');
       }
     }
   }

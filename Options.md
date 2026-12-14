@@ -1245,6 +1245,12 @@ Show the Inspector Guide button for this user (yes by default). Set to no to hid
 ### portal.loginButton
 Allow specifying whether the Login button should be displayed in the data portal for this user. When set to false, the Login button and its associated authentication interface are hidden.
 
+### portal.closeAfterLastChannel
+Close this user's SFTP/SCP SSH session this long after its last channel (SFTP or SCP transfer) closed, if the client has not opened a new channel in the meantime. Use it for clients that close their SFTP channel but never disconnect the SSH session, which would otherwise keep a connection slot (see "portal.maxConnections") until the idle timeout. A session that has not opened any channel yet is not affected. Accepts a duration with a unit (e.g. "30s", "2m"; a bare number means hours); "0s" disables it. If not set, the "closeAfterLastChannel" value of the [SshPlugin] group of the Mover configuration is used (disabled by default).
+
+### portal.idleTimeout
+Close this user's SFTP/SCP SSH session after this long without any traffic (minimum 10 seconds). Client keepalives count as traffic. Lowering it frees the connection slots (see "portal.maxConnections") of clients that leave their SSH sessions open. Accepts a duration with a unit (e.g. "90s", "5m"; a bare number means hours). If not set, the "idleTimeout" value of the [SshPlugin] group of the Mover configuration is used (10 minutes by default).
+
 ### portal.maxConnections
 Define the maximum concurrent connections allowed for this user.
 

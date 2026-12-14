@@ -829,10 +829,18 @@ is writable by the Mover so it can generate them on startup. Restrict access to
 the directory and preserve it across restarts. The standalone image uses a
 private directory under `/data`; see [SFTP host keys](../getting-started/sftp-host-keys.md).
 
+Each authenticated SSH session holds one connection slot (`portal.maxConnections`) until it closes. A session ends when
+the client disconnects, after `idleTimeout` without traffic (client keepalives reset it), or, if
+`closeAfterLastChannel` is greater than zero, that long after its last channel closed. Set the latter
+(for example `30s`), or the Data User options `portal.closeAfterLastChannel` and `portal.idleTimeout` for a single user, when clients close their SFTP channel but never disconnect the SSH session; a session reused within
+that period stays open. Each login and close is logged with the SSH session id and how long it was open.
+
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `banner` | Empty string | `${mover.conf}/ssh/welcome.txt` | [SshPlugin:179](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L179) |
 | `hidden` | Empty list | - | [MinaFileSystemAccessor:783](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L783); [MinaFileSystemAccessor:1069](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L1069) |
+| `closeAfterLastChannel` | `0` (disabled) | - | `SshPlugin` |
+| `idleTimeout` | `10m` (minimum `10s`) | - | `SshPlugin` |
 | `keyPairsDir` | `ssh/keys` | `${mover.conf}/ssh/keys` | [SshPlugin:105](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L105) |
 | `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [SshPlugin:102](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L102) |
 | `maxConcurrentSessions` | `0` | `0` | [SshPlugin:173](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L173) |

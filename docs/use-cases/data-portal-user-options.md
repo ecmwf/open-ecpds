@@ -21,6 +21,8 @@
 | `portal.disabledProtocols` | String | *none* | Disable comma-separated protocols: `https`, `s3`, `ftp` (FTP and FTPS), `ftps` (TLS FTP only), `sftp` (SFTP/SCP), or `dav`. Also hides their Access Guide instructions |
 | `portal.excludeProtocols` | String | *none* | Reject sessions whose protocol exactly matches a comma-separated entry. Excluding `ftp` also rejects `ftps`; this backend check is separate from `portal.disabledProtocols` |
 | `portal.geoblocking` | String | *none* | Comma-separated list of continents, ISO country codes, and/or city names to restrict portal access by location (e.g. `Europe` or `FR,Paris`). If the source IP cannot be geolocated, access is denied |
+| `portal.closeAfterLastChannel` | Duration | `[SshPlugin] closeAfterLastChannel`, or disabled if unset | Closes this user's SFTP/SCP SSH session that long after its last channel closed, unless the client opened a new channel meanwhile (e.g. `30s`; `0s` disables). Frees the connection slot of clients that close their SFTP channel but never disconnect the SSH session |
+| `portal.idleTimeout` | Duration | `[SshPlugin] idleTimeout`, or `10m` if unset | Closes this user's SFTP/SCP SSH session after that long without traffic (minimum `10s`; client keepalives count as traffic) |
 | `portal.maxConnections` | Integer | `[Server] maxIncomingConnections`, or `10` if unset | Maximum number of concurrent connections allowed for this user |
 | `portal.maxConnectionsSchedule` | String | *none* | Time-based connection limit, overriding `portal.maxConnections` for given UTC time windows. Comma-separated entries in the format `HH:MM-HH:MM=N`. Example: `00:00-08:00=200,08:00-20:00=50,20:00-24:00=100`. The `maxConnections` value is used as fallback when no range matches |
 
