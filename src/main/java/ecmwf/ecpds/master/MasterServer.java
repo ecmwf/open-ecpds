@@ -1548,6 +1548,7 @@ public final class MasterServer extends ECaccessProvider
             final boolean externalOnly, final boolean openOnly) throws RemoteException {
         final var _t0 = System.currentTimeMillis();
         String directReservation = null;
+        PendingConnection reservedSlot = null;
         ecmwf.common.database.PortalSubscriber authenticatedSubscriber = null;
         boolean authenticatedExternal = false;
         boolean admittedOpenAccount = false;
@@ -1668,6 +1669,7 @@ public final class MasterServer extends ECaccessProvider
                         false);
                 _pendingConnections.computeIfAbsent(incomingUser, _ -> new LinkedList<>()).addLast(reservation);
                 directReservation = reservation.id();
+                reservedSlot = reservation;
                 if (_log.isDebugEnabled())
                     _log.debug("getIncomingProfile slot reserved for {}: confirmed={} pending={} (now {})",
                             incomingUser, confirmed, pending + 1, count + 1);
@@ -1783,6 +1785,14 @@ public final class MasterServer extends ECaccessProvider
         } catch (final Throwable t) {
             if (directAdmission != null && directReservation != null) {
                 releaseDirectPasswordAdmission(incomingUser, directReservation);
+            } else if (reservedSlot != null) {
+                // The login failed after a slot was reserved: no session will ever release it, so give it back now
+                // instead of letting it count against the user's limit until it expires.
+                synchronized (_connLockFor(incomingUser)) {
+                    final var pending = _pendingConnections.get(incomingUser);
+                    if (pending != null)
+                        pending.remove(reservedSlot);
+                }
             }
             throw Format.getRemoteException("MasterServer=" + getRoot(), t);
         }

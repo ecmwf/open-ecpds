@@ -562,8 +562,20 @@ public final class MoverProvider extends NativeAuthenticationProvider {
                 }
             }
         }
-        return new UserDataSpace(incomingProfile, sessionToken, from, profile, host, closeable,
-                password == null || !password.startsWith(PORTAL_SESSION_PREFIX));
+        final var reserved = password == null || !password.startsWith(PORTAL_SESSION_PREFIX);
+        try {
+            return new UserDataSpace(incomingProfile, sessionToken, from, profile, host, closeable, reserved);
+        } catch (final Throwable t) {
+            // The Master reserved a connection slot for this login: give it back, as no session owns it.
+            if (reserved) {
+                try {
+                    _mover.getMasterProxy().releaseConnectionSlot(user);
+                } catch (final Throwable ignored) {
+                    _log.warn("releaseConnectionSlot for {}", user, ignored);
+                }
+            }
+            throw t;
+        }
     }
 
     public UserSession getSignedS3Session(final String host, final String user, final Closeable closeable)
@@ -974,6 +986,11 @@ public final class MoverProvider extends NativeAuthenticationProvider {
         @Override
         public ECtransSetup getECtransSetup() {
             return _setup;
+        }
+
+        @Override
+        public IncomingProfile getIncomingProfile() {
+            return _profile;
         }
 
         /**

@@ -250,6 +250,11 @@
             content.appendChild(text('p', display(field.diagnosticKind || 'Incomplete metadata') +
               ': ' + display(field.diagnostic), 'small text-warning-emphasis mb-2'));
           table(field.metadata || {}, fieldTitle() + ' ' + (fieldIndex + 1) + ' metadata');
+          if (!field.metadata && field.decoded && typeof field.decoded === 'object') {
+            content.appendChild(text('p', 'Decoded product information (read directly from the message sections; ' +
+              'not interpreted as ECMWF index metadata)', 'small text-muted mt-2 mb-1'));
+            table(field.decoded, fieldTitle() + ' ' + (fieldIndex + 1) + ' decoded information');
+          }
           if (!isGrib() && field.raw !== undefined) {
             var details = document.createElement('details');
             details.appendChild(text('summary', 'Raw field metadata', 'small'));
