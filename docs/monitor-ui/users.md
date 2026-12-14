@@ -44,7 +44,7 @@ The Data User detail page includes a **Current Sessions** table showing all live
 | **Remote IP** | Client IP address |
 | **Data Mover** | Which Data Mover is serving the session |
 | **Start Time** | When the session was opened (UTC) |
-| **Duration** | Time elapsed since the session started |
+| **Duration** | Time the session has been open, measured by the Data Mover when it last reported the session (it can be up to a few seconds old) |
 | **Downloads** | Active and total download stream counts in `active/total` format (e.g. `1/5`). The active count is shown in blue when non-zero. Only tracked for HTTPS sessions. |
 | **Uploads** | Active and total upload stream counts (same format). Only tracked for HTTPS sessions. |
 | **Bytes In** | Accumulated bytes received from the client (uploads) |

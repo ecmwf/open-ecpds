@@ -115,7 +115,7 @@ are documented in the [MCP guide](../mcp.md):
 
 | Section | Purpose | Detailed reference |
 |---------|---------|--------------------|
-| `[Mcp]` | Enables the optional Monitor MCP runtime and selects its configuration file. | [Optional build](../mcp.md#optional-build) |
+| `[Mcp]` | `enabled` (default `no`) turns on the optional Monitor MCP runtime; `configurationFile` is the path of its properties file (required when enabled). | [Optional build](../mcp.md#optional-build) |
 | `[AssistantEmbed]` | Enables the optional assistant iframe for approved HTTPS origins. | [Optional Monitor assistant widget](../mcp.md#optional-monitor-assistant-widget) |
 
 <!-- BEGIN PROPERTY CATALOGUE -->
@@ -278,6 +278,11 @@ measured in seconds; it does not guarantee a deadline for a blocked response.
 | `monitorMaxSeconds` | `60` (clamped to 1–3600) | - | [MonitorInspection](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/MonitorInspection.java) |
 | `monitorMaxMessages` | `100000` (minimum 1) | - | [MonitorInspection](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/MonitorInspection.java) |
 | `maxConcurrent` | `8` (clamped to 1–128) | - | [InspectionService](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/InspectionService.java) |
+| `responseStartSeconds` | `60` (minimum 1) | - | [InspectionService](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/InspectionService.java) |
+
+`responseStartSeconds` is the number of seconds the Mover waits for the caller to
+start reading an inspection response. If nothing reads it in that time, the
+Mover releases the resources held for that inspection.
 
 ### [Login]
 
