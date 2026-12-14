@@ -15,12 +15,13 @@ From the repository root, start the application using the Compose Makefile:
 make -C run/bin/ecpds up
 ```
 
-By default, this starts the OpenECPDS **master**, **monitor**, **mover**,
-**database** and **Hawtio** services. The **AI** service and **OpenTelemetry
-test Collector** are behind opt-in Compose profiles and are not started unless
-their profiles are enabled or their services are explicitly selected.
-Start the Collector separately with
-`make start-otel` from the repository root when needed. See
+With no `svc` argument this starts every service of the development stack:
+the OpenECPDS **master**, **monitor** and **mover**, the **database**, **Hawtio**
+(a JMX web console), **FDB** (the field database used by the FDB transfer module),
+**OpenBao** (the secret vault) and the **OpenTelemetry Collector**. To start
+only some of them, pass their names, for example
+`make -C run/bin/ecpds up svc=database`. For the OpenTelemetry Collector used by
+IDE-launched services, see
 [local telemetry testing](ide-setup.md#local-opentelemetry-and-journal-testing).
 
 The remaining `make` commands on this page run from `run/bin/ecpds`:
@@ -40,19 +41,31 @@ files):
     also provide access.
 
 !!! warning "Development environment"
-    The seed credentials below are for the multi-container development setup only;
-    do not use them in production. The standalone container instead generates
+    This multi-container setup is for development only. The test environment uses
+    a self-signed certificate. Verify and trust a certificate before connecting
+    beyond a trusted test environment. The standalone container has its own
     [per-installation credentials](standalone.md#access).
-    The test environment uses a self-signed certificate. Verify and trust a
-    certificate before connecting beyond a trusted test environment.
 
-| Interface | URL | Login Details |
-|-----------|-----|---------------|
-| Monitoring | [https://127.0.0.1:3443](https://127.0.0.1:3443){: target="_blank" rel="noopener noreferrer" } | admin/admin2021 |
-| Data Portal | [https://127.0.0.1:4443](https://127.0.0.1:4443){: target="_blank" rel="noopener noreferrer" } | test/test2021 |
-| | [ftp://127.0.0.1:4021](ftp://127.0.0.1:4021) | test/test2021 |
-| MQTT Broker | mqtt://127.0.0.1:4883 | test/test2021 |
-| Virtual FTP Server | [ftp://127.0.0.1:2021](ftp://127.0.0.1:2021) | admin/admin2021 |
+### Logins
+
+The first time a development database is created, `make dev-secrets` generates a
+different password for each of these accounts:
+
+- **Monitor accounts:** `admin`, `monitor` and `operator`.
+- **Data Portal account:** `test`.
+
+Read the passwords in the private file `run/etc/ecpds/development-secrets/initial-accounts`
+(one `name=password` line per account). The file is excluded from Git; do not
+publish it. The passwords are only applied when the database is first created.
+If you keep an existing database, its accounts keep their current passwords.
+
+| Interface | URL | Account |
+|-----------|-----|---------|
+| Monitoring | [https://127.0.0.1:3443](https://127.0.0.1:3443){: target="_blank" rel="noopener noreferrer" } | `admin` |
+| Data Portal | [https://127.0.0.1:4443](https://127.0.0.1:4443){: target="_blank" rel="noopener noreferrer" } | `test` |
+| Data Portal (FTP) | [ftp://127.0.0.1:4021](ftp://127.0.0.1:4021) | `test` |
+| MQTT Broker | mqtt://127.0.0.1:4883 | `test` |
+| Master FTP server | [ftp://127.0.0.1:2021](ftp://127.0.0.1:2021) | `admin` |
 
 The Monitoring interface is available on port **3443** and presents a login screen prior
 to authentication.
