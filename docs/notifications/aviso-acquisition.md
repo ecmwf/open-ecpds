@@ -65,6 +65,9 @@ acquisition.deleteoriginal = "no"
 acquisition.target = "$target"
 ```
 
+`http.avisoReconcile` (default `1d`) sets how often a complete inventory is rerun and
+`http.avisoMaxEvents` (default `1000`) bounds the events read per discovery cycle.
+
 Certificate-chain validation (`http.sslValidation`) and hostname verification
 (`http.strict`) are independent. Both default to enabled in Aviso mode when
 unset; explicit Host or global settings are honored. `http.strict = "no"` accepts

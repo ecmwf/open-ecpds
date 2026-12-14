@@ -70,6 +70,7 @@ helps diagnose and troubleshoot dissemination failures within OpenECPDS.
 
 | Field | Description |
 |-------|-------------|
+| **TimeStamp** | Time the Master records the failure. |
 | **Monitored** | Indicates whether the destination responsible for the data transfer is tracked in the top-level monitoring display. |
 | **DataTransferId** | Unique identifier of the data transfer request. |
 | **DestinationName** | Name of the OpenECPDS destination handling the data transfer request. |
@@ -84,7 +85,7 @@ helps diagnose and troubleshoot dissemination failures within OpenECPDS.
 | **TimeBase** | Time base associated with the data file (same as RET). |
 | **TimeStep** | Time step associated with the data file (same as RET). |
 | **Duration** | Total duration of the failed data transmission attempt, in milliseconds. |
-| **UserId** | Identifier of the user responsible for initiating the transfer request. |
+| **UserId** | Login configured on the destination Host used for the dissemination. |
 | **CountryCode** | Country code assigned to the destination entity. |
 | **BytesSent** | Number of bytes successfully sent before the transfer failure. |
 | **TransferProtocol** | Protocol used for the transfer (e.g. FTP, SFTP, HTTPS). |

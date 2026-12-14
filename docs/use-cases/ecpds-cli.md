@@ -131,8 +131,9 @@ ecpds \
   -source /path/to/myfile.dat
 ```
 
-The privileged-port check can be disabled server-side by setting
-`ECpdsPlugin.checkPort=false` in `ecmwf.properties` (useful for local development).
+The privileged-port check is controlled server-side by `checkPort` in the `[ECpdsPlugin]`
+section of the Master's `ecmwf.properties` (built-in default `true`; the shipped
+configuration sets `checkPort=no`, so the check is off unless you enable it).
 
 ### Shared-secret challenge-response (transport-level, optional)
 
@@ -263,9 +264,20 @@ Run `ecpds -help` for the full option list. The most commonly used options are:
 | `-groupby <name>` | Organise transfers into a named group |
 | `-standby` | Spool the file only (do not trigger dispatch) |
 | `-asap` | Send as soon as all files in the group are retrieved |
-| `-force` | Force re-registration when a duplicate DataFile is found |
+| `-force` | Force a requeue when a duplicate DataFile is found |
 | `-requeue` | Requeue a DataFile and reset related transfers |
 | `-purge` | Remove a DataFile and all related transfers |
+| `-identity <name>` | Identity of the product (default: target filename) |
+| `-version <arg>` | Optional version associated with the DataFile (uniqueness is based on target, destination, version and standby flag) |
+| `-group <name>` | Transfer group (default: random) |
+| `-reqid <id>` | DataFile ID for `-requeue` / `-purge` |
+| `-index` | In `-groupby` mode, the source file is an index of source files |
+| `-noretrieval` | In `-groupby` mode, the file is not retrieved (it is taken from the source) |
+| `-event` | Trigger a notification (e.g. MQTT) once the data is available |
+| `-remove` | Remove the source file when the transfer is successful |
+| `-waitfor <groupby>` | Wait for a group of preset files to be retrieved |
+| `-scheduler [-start\|-stop\|-check] [-destination <name>] [-streams <n>]` | Start, stop or check the download of preset files; `-streams` sets the maximum number of retrieval streams |
+| `-buffsize <bytes>`, `-connectTimeoutSec`, `-tryCount`, `-tryDelaySec` | Buffer size and connection timeout/retry tuning |
 | `-verbose` | Print verbose connection and transfer information |
 
 ## Related

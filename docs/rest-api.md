@@ -1124,7 +1124,7 @@ grant Destination Operations access or bypass rotation safeguards.
 
 ---
 
-## Complete Configuration Example
+## Choosing Permission Patterns
 
 Create separate clients in the Monitor UI for administrative, metadata,
 pipeline and provisioning operations. Grant each client only the service

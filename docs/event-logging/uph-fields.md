@@ -87,6 +87,7 @@ execution, and completion status.
 
 | Field | Description |
 |-------|-------------|
+| **TimeStamp** | Time the Master records the event. |
 | **Monitored** | Indicates whether the destination responsible for the data transfer is tracked in the top monitoring display (same as in RET). |
 | **DataTransferId** | Unique identifier of the data transfer request (same as in RET). |
 | **DestinationName** | Name of the OpenECPDS destination for this data transfer request (same as in RET). |

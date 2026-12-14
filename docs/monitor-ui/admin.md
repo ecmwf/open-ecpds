@@ -358,8 +358,6 @@ Continental routes and HTTPS/signing settings. Save the collection scope and
 activate it from the page. Subsequent control changes do not require a restart.
 Deactivating collection stops measurement capture without stopping transfers.
 
-Do not load the destructive full installation dump into a populated database.
-
 ## Monitoring Status Colors
 
 Administrators can configure the shared status palette at
@@ -400,7 +398,7 @@ Refreshing the page does not start transfers or change scheduler behaviour.
 Access follows the normal administration
 URL permissions (`/do/admin/schedulertraffic`).
 
-## OpenTelemetry Journal (moved to Operations)
+## OpenTelemetry Journal
 
 **Operations → OpenTelemetry Journal** (`/do/monitoring/eventjournal`) monitors and controls
 the Master's OpenTelemetry database queue. Its Health, Collecting new events and

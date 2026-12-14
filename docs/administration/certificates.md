@@ -228,42 +228,24 @@ After replacing the file on disk, use one of the **Reload from Disk** actions in
 
 ## Changing Keystore Passwords
 
-The standalone `tools/RotateKeystorePassword.java` script requires a JDK 17+ on a
-POSIX filesystem. It supports ordinary file-backed JKS, JCEKS and PKCS#12 stores,
-not hardware tokens or custom providers. Run it from the source checkout:
+To change a keystore password, stop all services and other writers using the file,
+then use the JDK `keytool` on a copy and keep a backup of the original:
 
 ```bash
-java tools/RotateKeystorePassword.java --keystore /path/to/service.pfx
+cp /path/to/service.pfx /path/to/service.pfx.backup
+keytool -storepasswd -keystore /path/to/service.pfx
+keytool -keypasswd -alias <alias> -keystore /path/to/service.pfx
 ```
 
-The existing password, new password and confirmation are prompted without echoing.
-For automation, supply file paths instead of passwords:
+`keytool` prompts for the passwords. PKCS#12 keystores use one password for the store
+and its key entries, so set the store and key passwords to the same value (list the
+aliases with `keytool -list -keystore /path/to/service.pfx`). Do not put passwords in
+command arguments or shell history. Protect the backup and dispose of it according to
+your credential-retention policy once it is no longer needed.
 
-```bash
-java tools/RotateKeystorePassword.java \
-  --keystore /path/to/service.pfx \
-  --old-password-file /secure/old-password \
-  --new-password-file /secure/new-password
-```
-
-Password files must be owned by the invoking user, have no group/other permissions
-(for example, mode `0600`), and contain UTF-8 text. One final LF or CRLF is removed;
-spaces are not trimmed. Do not put passwords in command arguments or shell history.
-
-The script changes the store password and all private/secret key-entry passwords.
-If any key entry cannot be recovered with the existing store password, it fails
-without replacing the original. Certificates, complete chains and key material are
-verified before atomic replacement. A uniquely named `.backup-...` file retains
-the original bytes and password. POSIX permissions, owner and group are preserved
-on both files; ACLs, extended attributes and hard-link relationships are not.
-Protect and retain the backup until recovery is no longer needed, then dispose
-of it according to your credential-retention policy.
-
-Stop all services and other writers using the file first. After rotation, update
-every matching password configuration, including overrides and Hawtio if it shares
-the file, before restarting. The script does not edit configuration or restart
-services. It preserves the keystore format and does not select different
-cryptographic protection algorithms. Use a strong, unique new password.
+After changing the password, update every matching password setting
+(`SSLKeyStorePassword`, any `[HttpPluginSSL]` `keyStorePassword` override, and Hawtio if
+it shares the file) before restarting the services. Use a strong, unique new password.
 
 ---
 

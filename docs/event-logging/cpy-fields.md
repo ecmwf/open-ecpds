@@ -67,6 +67,7 @@ replication, ensuring traceability and monitoring of data movement across the sy
 
 | Field | Description |
 |-------|-------------|
+| **TimeStamp** | Time the Master records the event. |
 | **Monitored** | Indicates whether the destination responsible for the data transfer is tracked in the top-level monitoring display. |
 | **DataTransferId** | Unique identifier of the data transfer request. |
 | **DestinationName** | Name of the OpenECPDS destination handling the data transfer request. |
@@ -82,8 +83,8 @@ replication, ensuring traceability and monitoring of data movement across the sy
 | **TimeStep** | Time step associated with the data file (same as RET). |
 | **Duration** | Total duration of the data transmission, in milliseconds. |
 | **CountryCode** | Country code assigned to the destination entity. |
-| **Target** | File name on the target site after dissemination. |
-| **TransferServer** | Name of the server handling the data transfer (same as RET). |
+| **Target** | Where the copy was sent. For `replicate`, the list of Data Movers the file was replicated to (`-` when no replication was required); for `proxy`, the nickname of the Continental Data Mover host (`-` if none). |
+| **TransferServer** | Name of the source Data Mover performing the copy (`-` when unavailable for `proxy`). |
 | **Caller** | Identifies the caller initiating the transfer (same as INH). |
 | **ExpiryTime** | Expiry time associated with the data transfer request. |
 | **FileSystem** | Identifier of the file system allocated for storing the data file. |

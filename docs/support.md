@@ -41,8 +41,8 @@ for the container-runtime requirements.
 | kubectl | 1.37.2 | Optional Kubernetes deployment |
 
 The optional Master GeoIP feature uses a GeoLite2-City database. Run
-`make get-geodb` in the development container to fetch the current database
-file into the Master configuration directory.
+`make get-geodb` from the repository root (it needs `wget` and `gunzip`) to fetch the
+current database file to `etc/master/conf/GeoLite2-City.mmdb`.
 
 To generate the dependency license inventory, run this from the repository root
 inside the development container:

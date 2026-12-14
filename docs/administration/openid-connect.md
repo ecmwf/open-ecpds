@@ -83,7 +83,8 @@ permissions.
 | `clientId` | Registered client identifier and expected ID-token audience |
 | `clientAuthentication` | `basic`, `post` or `none`; defaults to `basic` when a nonblank secret exists, otherwise `none` |
 | `clientSecret` | Required for `basic` and `post`; not needed for public clients |
-| `userIdClaim` | Optional claim from the verified ID token, such as `preferred_username`, used as the local ECPDS account ID. When set, the claim must be a non-empty string of at most 255 characters. |
+| `userIdClaim` | Optional claim from the verified ID token, such as `preferred_username`, used as the local ECPDS account ID. The claim name must start with a letter or digit and contain at most 128 letters, digits, `.`, `_` or `-`. When set, the claim value must be a non-empty string of at most 255 characters. |
+| `freshMfaRedirectUri`, `freshMfaAcr` | Optional pair, set together, to enable [fresh MFA for credential rotation](#credential-rotation-and-fresh-mfa). The callback must differ from `redirectUri`; the ACR value is 1 to 255 printable ASCII characters. |
 
 All configured URLs must be absolute HTTPS URLs without user information,
 fragments or query parameters. Provider requests do not follow redirects.

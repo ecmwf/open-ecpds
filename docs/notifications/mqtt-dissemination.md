@@ -88,6 +88,9 @@ mqtt.expiryInterval = "PT48H"
 mqtt.retain      = "yes"
 ```
 
+The QoS defaults to `1` (`mqtt.qos`); other options such as `mqtt.clientId` and `mqtt.payload` are
+listed in [`mqtt.*` — MQTT Publishing Options](../concepts/destination-options.md#mqtt-mqtt-publishing-options).
+
 By default the topic is `destinationName/targetFileName`. Override it with `mqtt.topic`:
 
 ```properties

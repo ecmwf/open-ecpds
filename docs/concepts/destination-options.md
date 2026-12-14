@@ -219,7 +219,7 @@ complete.
 | `mqtt.publish` | Boolean | *disabled* | Publish MQTT notifications when transfer requests for this destination complete, provided those transfers triggered events through `acquisition.event` or `incoming.event` |
 | `mqtt.cloudEvents` | Boolean | `false` | Queue captured native CloudEvents for durable delivery to every configured Data Mover's MQTT broker. Requires notification history capture; independent of `mqtt.publish` and WIS2 publishing. Uses QoS 1 and the topic `<mqttTopicPrefix>/<URL-encoded destination>`; the Master's `[NotificationHistory] mqttTopicPrefix` defaults to `open-ecpds/notifications`. See [MQTT CloudEvents](../notifications/history.md#mqtt-cloudevents) for delivery guarantees and limits |
 | `mqtt.topic` | String | `destinationName/` | MQTT topic to publish to. If the topic ends with `/` — including the default case when no topic is specified — the target name is appended |
-| `mqtt.qos` | Integer | *broker/client default* | MQTT Quality of Service level: `0` (at most once), `1` (at least once), or `2` (exactly once) |
+| `mqtt.qos` | Integer | `1` | MQTT Quality of Service level: `0` (at most once), `1` (at least once), or `2` (exactly once) |
 | `mqtt.expiryInterval` | Duration | Transfer expiry time | How long the broker should retain an undelivered message when subscribers are unavailable |
 | `mqtt.contentType` | MIME type | `text/plain` | Content type describing the MQTT payload format, for example `application/json` |
 | `mqtt.clientId` | String | *none* | Publish messages to a specific MQTT client connected to the HiveMQ broker |
