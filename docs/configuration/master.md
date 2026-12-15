@@ -413,7 +413,7 @@ Virtual FTP/SFTP domain mappings; arbitrary domain names are supported. `*` is t
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `*` | `null` (no reader fallback) | `*` | [DOMAIN:47](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DOMAIN.java#L47); [MinaFileSystemAccessor:781](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L781) |
+| `*` | `null` (no reader fallback) | `*` | [DOMAIN:47](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DOMAIN.java#L47); [MinaFileSystemAccessor:871](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L871) |
 | `attachments` | No mapping; uses `*` fallback | `attachments:` | [Template:498](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L498) |
 | `countries` | No mapping; uses `*` fallback | `countries:` | [Template:500](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L500) |
 | `data` | No mapping; uses `*` fallback | `data:` | [Template:502](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L502) |
@@ -1070,7 +1070,7 @@ SSH/SFTP listener and server identity. `keyPairsDir` stores host keys, `banner` 
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `hidden` | Empty list | - | [MinaFileSystemAccessor:864](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L864); [MinaFileSystemAccessor:1168](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L1168) |
+| `hidden` | Empty list | - | [MinaFileSystemAccessor:873](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L873); [MinaFileSystemAccessor:1177](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L1177) |
 
 ### [StoragePolicy]
 

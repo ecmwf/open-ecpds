@@ -441,6 +441,8 @@ public final class FtpsModule extends TransferModule {
                 ftp.setDefaultTimeout(readTimeout);
                 ftp.setDataTimeout(Duration.ofMillis(readTimeout));
                 ftp.setControlEncoding(java.nio.charset.Charset.defaultCharset().name());
+                // The default copy buffer is 1 KB, which limits the transfers and multiplies the system calls
+                ftp.setBufferSize(StreamPlugThread.DEFAULT_BUFF_SIZE);
                 if (sendBufferSize > 0) {
                     ftp.setSendBufferSize(sendBufferSize);
                     ftp.setSendDataSocketBufferSize(sendBufferSize);
@@ -1118,7 +1120,7 @@ public final class FtpsModule extends TransferModule {
         if (getDebug()) {
             _log.debug("Remote name: {}", fileName);
         }
-        final var in = new PipedInputStream();
+        final var in = new PipedInputStream(StreamPlugThread.DEFAULT_BUFF_SIZE);
         final var out = new PipedOutputStream(in);
         ftpsInput = in;
         final var completion = new java.util.concurrent.CompletableFuture<Void>();
@@ -1179,7 +1181,7 @@ public final class FtpsModule extends TransferModule {
         if (getDebug()) {
             _log.debug("Remote name: {}", fileName);
         }
-        final var in = new PipedInputStream();
+        final var in = new PipedInputStream(StreamPlugThread.DEFAULT_BUFF_SIZE);
         ftpsOutput = new PipedOutputStream(in);
         final var completion = new java.util.concurrent.CompletableFuture<Void>();
         pendingTransfer = completion;

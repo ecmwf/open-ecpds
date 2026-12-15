@@ -477,7 +477,7 @@ public final class FtpModule extends TransferModule {
         getSetup().getOptionalByteSize(HOST_FTP_SEND_BUFF_SIZE)
                 .ifPresent(sendBuffSize -> ftp.setSendBufferSize((int) sendBuffSize.size()));
         getSetup().getOptionalByteSize(HOST_FTP_RECEIVE_BUFF_SIZE)
-                .ifPresent(receiveBuffSize -> ftp.setSendBufferSize((int) receiveBuffSize.size()));
+                .ifPresent(receiveBuffSize -> ftp.setReceiveBufferSize((int) receiveBuffSize.size()));
         ftp.setNoop(getSetup().getString(HOST_FTP_SET_NOOP));
     }
 
