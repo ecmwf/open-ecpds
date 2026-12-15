@@ -26,10 +26,6 @@ package ecmwf.common.ftpd;
  * @since 2024-07-01
  */
 
-import java.util.Map;
-
-import ecmwf.common.technical.Cnf;
-
 /**
  * The Class ALIAS.
  */
@@ -63,27 +59,14 @@ final class ALIAS {
     }
 
     /**
-     * Help.
-     *
-     * @param currentContext
-     *            the current context
-     * @param parameter
-     *            the parameter
+     * Checks that the name (or the command it is already an alias of) is implemented by the FTP server.
      */
-    public static void HELP(final CurrentContext currentContext, final String parameter) {
-        final var result = new StringBuilder();
-        final Map<String, String> aliases;
-        if ((aliases = currentContext.getAliases()) != null) {
-            for (final String key : aliases.keySet()) {
-                result.append("   ").append(key).append("=").append(currentContext.getAlias(key)).append("\n");
-            }
+    private static void checkCommand(final CurrentContext currentContext, final String name)
+            throws ClassNotFoundException {
+        final var resolved = currentContext.getAlias(name);
+        if (!currentContext.plugin.isCommand(resolved == null ? name : resolved)) {
+            throw new ClassNotFoundException(name);
         }
-        Util.display(currentContext,
-                "Syntax: ALIAS source=target\n" + (result.isEmpty() ? "no aliases\n" : result.toString())
-                        + "Above aliases are set.\n" + "Current domain name is "
-                        + currentContext.domainName.toUpperCase() + ".\n" + "Current domain user is "
-                        + currentContext.domainUser + ".",
-                214, Cnf.at("FtpPlugin", "tail", "Direct comments to ecaccess@ecmwf.int"));
     }
 
     /**
@@ -101,11 +84,11 @@ final class ALIAS {
      */
     public static void setAliases(final CurrentContext currentContext, final String alias, final String target)
             throws ClassNotFoundException {
-        Util.getClass(currentContext, alias, true, false);
+        checkCommand(currentContext, alias);
         if (alias.equals(target)) {
             currentContext.removeAlias(alias);
         } else {
-            Util.getClass(currentContext, target, true, false);
+            checkCommand(currentContext, target);
             currentContext.putAlias(alias, target);
         }
     }

@@ -32,9 +32,6 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.InputStreamReader;
 import java.io.StringReader;
-import java.lang.reflect.InvocationTargetException;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.StringTokenizer;
 
 import ecmwf.common.technical.Cnf;
@@ -45,23 +42,11 @@ import ecmwf.common.text.Format;
  */
 public final class Util {
 
-    /** The _classes. */
-    private static final Map<String, Class<?>> _classes = new HashMap<>();
-
-    /** The _loader. */
-    private static final ClassLoader _loader = FtpPlugin.class.getClassLoader();
-
     /** The Constant _CRLFc. */
     private static final char[] _CRLFc = { (char) 0x0d, (char) 0x0a };
 
-    /** The Constant CRLFb. */
-    static final byte[] CRLFb = { (byte) 0x0d, (byte) 0x0a };
-
     /** The Constant CRLF. */
     static final String CRLF = new String(_CRLFc); // CRLF for Telnet.
-
-    /** The Constant LF. */
-    static final String LF = new String(_CRLFc, 1, 1);
 
     /**
      * display.
@@ -132,118 +117,6 @@ public final class Util {
         } else {
             display(currentContext, new BufferedReader(new StringReader(message)), code, tail);
         }
-    }
-
-    /**
-     * Exec.
-     *
-     * @param caller
-     *            the caller
-     * @param currentContext
-     *            the current context
-     * @param request
-     *            the request
-     * @param restricted
-     *            the restricted
-     *
-     * @return the object
-     *
-     * @throws java.lang.ClassNotFoundException
-     *             the class not found exception
-     * @throws java.lang.NoSuchMethodException
-     *             the no such method exception
-     * @throws java.lang.InstantiationException
-     *             the instantiation exception
-     * @throws java.lang.IllegalAccessException
-     *             the illegal access exception
-     * @throws java.lang.reflect.InvocationTargetException
-     *             the invocation target exception
-     */
-    public static Object exec(final Class<?> caller, final CurrentContext currentContext, final String request,
-            final boolean restricted) throws ClassNotFoundException, NoSuchMethodException, InstantiationException,
-            IllegalAccessException, InvocationTargetException {
-        final var ustr = request.toUpperCase();
-        final var space = ustr.indexOf(' ');
-        final var exec = space == -1 ? ustr : ustr.substring(0, space);
-        final var parameters = space == -1 ? "" : request.substring(space).trim();
-        var from = caller.getName();
-        from = from.substring(from.lastIndexOf(".") + 1);
-        final var alias = restricted ? null : currentContext.getAlias(exec);
-        return Util.getClass(currentContext, exec, !from.equals(alias), restricted)
-                .getConstructor(CurrentContext.class, String.class).newInstance(currentContext, parameters);
-    }
-
-    /**
-     * Gets the class.
-     *
-     * @param currentContext
-     *            the current context
-     * @param command
-     *            the command
-     * @param alias
-     *            the alias
-     * @param restricted
-     *            the restricted
-     *
-     * @return the class
-     *
-     * @throws java.lang.ClassNotFoundException
-     *             the class not found exception
-     */
-    public static Class<?> getClass(final CurrentContext currentContext, String command, final boolean alias,
-            final boolean restricted) throws ClassNotFoundException {
-        command = command.toUpperCase();
-        if (alias) {
-            final var found = currentContext.getAlias(command);
-            command = found == null ? command : found;
-        }
-        var packageName = currentContext.getClass().getName();
-        packageName = packageName.substring(0, packageName.lastIndexOf("."));
-        // Ftp package?
-        try {
-            return _getClass(packageName + '.' + command);
-        } catch (final ClassNotFoundException cnfe) {
-        }
-        if (!restricted) {
-            // Declared module?
-            final var modules = Cnf.at("FtpModuleList");
-            if (modules != null && modules.containsKey(command)) {
-                try {
-                    return _getClass(modules.get(command));
-                } catch (final ClassNotFoundException cnfe) {
-                }
-            }
-            // Declared package?
-            for (final String string : Cnf.listAt("FtpModuleList", "*")) {
-                try {
-                    return _getClass(string + '.' + command);
-                } catch (final ClassNotFoundException cnfe) {
-                }
-            }
-        }
-        // Not found.
-        throw new ClassNotFoundException(command);
-    }
-
-    /**
-     * Gets the transfer module class.
-     *
-     * @param className
-     *            the class name
-     *
-     * @return the transfer module class
-     *
-     * @throws ClassNotFoundException
-     *             the class not found exception
-     */
-    private static Class<?> _getClass(final String className) throws ClassNotFoundException {
-        Class<?> clazz;
-        synchronized (_classes) {
-            if ((clazz = _classes.get(className)) == null) {
-                _classes.put(className, clazz = _loader.loadClass(className));
-            }
-        }
-        return clazz;
     }
 
     /**
@@ -348,29 +221,4 @@ public final class Util {
         return "[" + currentContext.domainUser + "]" + domainValue + path;
     }
 
-    /**
-     * Gets the message with eol.
-     *
-     * @param currentContext
-     *            the current context
-     * @param message
-     *            the message
-     *
-     * @return the message with eol
-     */
-    public static String getMessageWithEOL(final CurrentContext currentContext, final String message) {
-        final var s = new StringBuilder();
-        try {
-            final var dis = new BufferedReader(new StringReader(message));
-            String line;
-            try {
-                while ((line = dis.readLine()) != null) {
-                    s.append(line).append(currentContext.transferEOL());
-                }
-            } catch (final Exception e) {
-            }
-        } catch (final Exception ignored) {
-        }
-        return s.toString();
-    }
 }

@@ -17,11 +17,15 @@
  */
 package ecmwf.common.ftpd;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.SocketException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -30,6 +34,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.zip.DeflaterOutputStream;
 
 import org.apache.ftpserver.ConnectionConfigFactory;
 import org.apache.ftpserver.DataConnectionConfigurationFactory;
@@ -37,8 +42,15 @@ import org.apache.ftpserver.FtpServer;
 import org.apache.ftpserver.FtpServerFactory;
 import org.apache.ftpserver.command.Command;
 import org.apache.ftpserver.command.CommandFactoryFactory;
+import org.apache.ftpserver.command.impl.listing.DirectoryLister;
+import org.apache.ftpserver.command.impl.listing.FileFormater;
+import org.apache.ftpserver.command.impl.listing.LISTFileFormater;
+import org.apache.ftpserver.command.impl.listing.ListArgumentParser;
+import org.apache.ftpserver.command.impl.listing.MLSTFileFormater;
+import org.apache.ftpserver.command.impl.listing.NLSTFileFormater;
 import org.apache.ftpserver.ftplet.Authentication;
 import org.apache.ftpserver.ftplet.AuthenticationFailedException;
+import org.apache.ftpserver.ftplet.DataType;
 import org.apache.ftpserver.ftplet.DefaultFtpReply;
 import org.apache.ftpserver.ftplet.DefaultFtplet;
 import org.apache.ftpserver.ftplet.FtpException;
@@ -58,6 +70,7 @@ import org.apache.ftpserver.usermanager.impl.BaseUser;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import ecmwf.common.ecaccess.EccmdException;
 import ecmwf.common.ecaccess.NativeAuthenticationProvider;
 import ecmwf.common.ectrans.ECtransOptions;
 import ecmwf.common.plugin.PluginThread;
@@ -69,6 +82,10 @@ import ecmwf.common.version.Version;
 public final class FtpPlugin extends PluginThread {
     private static final Logger LOG = LogManager.getLogger(FtpPlugin.class);
     private static final String NAME = "FtpPlugin";
+    /** Commands registered with the running FTP server (used to validate aliases). */
+    private volatile org.apache.ftpserver.command.CommandFactory registeredCommands;
+    /** Commands that format a directory listing. */
+    private static final Set<String> LISTING_COMMANDS = Set.of("LIST", "NLST", "MLSD");
     private static final Set<String> DATA_COMMANDS = Set.of("LIST", "NLST", "MLSD", "RETR", "STOR", "APPE", "STOU",
             "STOE");
     private final Set<UUID> connections = ConcurrentHashMap.newKeySet();
@@ -242,12 +259,21 @@ public final class FtpPlugin extends PluginThread {
             }
         });
         commands.addCommand("CCC", (session, ctx, request) -> reply(session, 502, "Clear control channel is disabled"));
+        // Apache FTPServer compresses the data connection with MODE Z while it writes, in a trickle of small writes,
+        // and
+        // lftp then truncates the large listings (the compressed stream is valid, lftp stops decoding it too early).
+        // The
+        // listings are therefore compressed in memory and sent at once (the files are still compressed by Apache).
+        for (final var name : List.of("LIST", "NLST", "MLSD")) {
+            commands.addCommand(name, (session, ctx, request) -> listing(session, request, name));
+        }
         final Command unsupported = (session, ctx, request) -> reply(session, 502,
                 "Operation is not supported by the data service");
         commands.addCommand("STOE", unsupported);
         commands.addCommand("STOU", unsupported);
         commands.addCommand("MD5", unsupported);
         final var delegate = commands.createCommandFactory();
+        registeredCommands = delegate;
         result.setCommandFactory(name -> (session, ctx, request) -> {
             var effective = name;
             if (session.getUser() instanceof final NativeUser nativeUser) {
@@ -256,11 +282,17 @@ public final class FtpPlugin extends PluginThread {
                     effective = alias.toUpperCase(Locale.ROOT);
                 }
             }
+            if (LOG.isDebugEnabled()) {
+                LOG.debug("FTP command {} from {} (session {}, user {})", describe(effective, request.getArgument()),
+                        session.getRemoteAddress(), session.getSessionId(),
+                        session.getUser() == null ? "-" : session.getUser().getName());
+            }
             if (!allowed(session.getFtpletSession(), effective, request.getArgument())) {
                 return;
             }
             final var command = delegate.getCommand(effective);
             if (command == null) {
+                LOG.debug("FTP command not implemented: {}", effective);
                 reply(session, 502, "Command not implemented");
             } else {
                 final var fs = session.getUser() instanceof final NativeUser user ? user.fileSystem : null;
@@ -272,12 +304,17 @@ public final class FtpPlugin extends PluginThread {
                     fs.mutation = Set.of("STOR", "APPE", "MKD", "XMKD", "DELE", "RMD", "XRMD", "RNFR", "RNTO")
                             .contains(effective) ? effective : null;
                 }
+                if (fs != null && LISTING_COMMANDS.contains(effective)
+                        && !prefetchListing(session, fs, request.getArgument())) {
+                    return;
+                }
                 try {
                     command.execute(session, ctx, effective.equals(name) ? request : new DefaultFtpRequest(
                             effective + (request.getArgument() == null ? "" : " " + request.getArgument())));
                 } finally {
                     if (fs != null) {
                         fs.mutation = null;
+                        fs.clearPrefetch();
                     }
                 }
             }
@@ -286,17 +323,28 @@ public final class FtpPlugin extends PluginThread {
             @Override
             public FtpletResult onConnect(final FtpSession session) throws FtpException {
                 connections.add(session.getSessionId());
+                final var address = session.getClientAddress().getAddress().getHostAddress();
                 if ((maxConnections() > 0 && connections.size() > maxConnections())
-                        || !LoginManagement.check(session.getClientAddress().getAddress().getHostAddress())) {
+                        || !LoginManagement.check(address)) {
+                    LOG.info("FTP connection rejected from {} (session {}, {} open)", address, session.getSessionId(),
+                            connections.size());
                     session.write(new DefaultFtpReply(421, "Connection unavailable"));
                     return FtpletResult.DISCONNECT;
                 }
+                LOG.debug("FTP connection from {} (session {}, {} open)", address, session.getSessionId(),
+                        connections.size());
                 return FtpletResult.DEFAULT;
             }
 
             @Override
             public FtpletResult onDisconnect(final FtpSession session) {
                 connections.remove(session.getSessionId());
+                LOG.debug("FTP disconnect from {} (session {}, user {}, connected {} ms, {} open)",
+                        session.getClientAddress(), session.getSessionId(),
+                        session.getUser() == null ? "-" : session.getUser().getName(),
+                        session.getConnectionTime() == null ? 0
+                                : System.currentTimeMillis() - session.getConnectionTime().getTime(),
+                        connections.size());
                 if (session.getUser() instanceof final NativeUser nativeUser) {
                     nativeUser.fileSystem.dispose();
                     users.remove(nativeUser);
@@ -305,6 +353,61 @@ public final class FtpPlugin extends PluginThread {
             }
         })));
         return result;
+    }
+
+    /**
+     * Checks whether the FTP server implements the given command.
+     *
+     * @param name
+     *            the command name
+     *
+     * @return true, if the command is implemented
+     */
+    boolean isCommand(final String name) {
+        final var factory = registeredCommands;
+        return factory != null && factory.getCommand(name) != null;
+    }
+
+    /**
+     * Lists the directory ahead of LIST/NLST/MLSD. The FTP server sends an empty listing followed by "226 Transfer
+     * complete" when the backend listing fails, so a failure is reported here (451) before the data connection is used.
+     *
+     * @return false if the command was answered and must not be executed
+     */
+    private boolean prefetchListing(final FtpIoSession session, final NativeFtpFileSystem fs, final String argument) {
+        final NativeFtpFileSystem.File directory;
+        try {
+            final var parsed = ListArgumentParser.parse(argument == null ? "" : argument);
+            if (!(fs.getFile(parsed.getFile()) instanceof final NativeFtpFileSystem.File file) || !file.isDirectory()) {
+                return true; // Not a directory (or invalid path): let the FTP server answer
+            }
+            directory = file;
+        } catch (final Exception e) {
+            return true;
+        }
+        try {
+            fs.prefetch(directory);
+            return true;
+        } catch (final EccmdException | IOException e) {
+            LOG.warn("FTP listing of {} failed (session {}, user {})", directory.getAbsolutePath(),
+                    session.getSessionId(), session.getUser() == null ? "-" : session.getUser().getName(), e);
+            session.resetState();
+            session.getDataConnection().closeDataConnection();
+            reply(session, 451, "Directory listing failed, please retry");
+            return false;
+        }
+    }
+
+    /** Command line for logging, with secrets (PASS, ACCT) masked. */
+    private static String describe(final String command, final String argument) {
+        if (argument == null) {
+            return command;
+        }
+        if ("PASS".equals(command) || "ACCT".equals(command)
+                || "SITE".equals(command) && argument.toUpperCase(Locale.ROOT).startsWith("ACCT")) {
+            return command + " ****";
+        }
+        return command + " " + argument;
     }
 
     private boolean allowed(final FtpSession session, final String command, final String argument) throws FtpException {
@@ -414,6 +517,72 @@ public final class FtpPlugin extends PluginThread {
         return result;
     }
 
+    /**
+     * Sends a directory listing (LIST, NLST or MLSD) like the Apache FTPServer commands do, except that the listing is
+     * compressed in memory when the client has selected MODE Z, and then sent as one block.
+     */
+    private void listing(final FtpIoSession session, final FtpRequest request, final String command) {
+        session.resetState();
+        try {
+            final var argument = ListArgumentParser.parse(request.getArgument());
+            final var view = session.getFileSystemView();
+            if (!view.getFile(argument.getFile()).doesExist()) {
+                reply(session, 450, "Listing on a non-existing file");
+                return;
+            }
+            if (session.getDataConnection().getInetAddress() == null) {
+                reply(session, 503, "PORT or PASV must be issued first");
+                return;
+            }
+            reply(session, 150, "File status okay; about to open data connection.");
+            final org.apache.ftpserver.ftplet.DataConnection data;
+            try {
+                data = session.getDataConnection().openConnection();
+            } catch (final Exception e) {
+                LOG.debug("Exception getting the output data stream", e);
+                reply(session, 425, "Can't open data connection");
+                return;
+            }
+            final FileFormater formater = switch (command) {
+            case "MLSD" -> new MLSTFileFormater((String[]) session.getAttribute("MLST.types"));
+            case "NLST" -> argument.hasOption('l') ? new LISTFileFormater() : new NLSTFileFormater();
+            default -> new LISTFileFormater();
+            };
+            final var listing = new DirectoryLister().listFiles(argument, view, formater);
+            final var ftpSession = session.getFtpletSession();
+            if (session.getDataConnection().isZipMode()) {
+                final var compressed = new ByteArrayOutputStream();
+                try (var out = new DeflaterOutputStream(compressed)) {
+                    out.write(listing.getBytes(StandardCharsets.UTF_8));
+                }
+                // Already compressed: neither compressed again, nor converted as text
+                final var type = ftpSession.getDataType();
+                session.getDataConnection().setZipMode(false);
+                session.setDataType(DataType.BINARY);
+                try {
+                    data.transferToClient(ftpSession, new ByteArrayInputStream(compressed.toByteArray()));
+                } finally {
+                    session.setDataType(type);
+                    session.getDataConnection().setZipMode(true);
+                }
+            } else {
+                data.transferToClient(ftpSession, listing);
+            }
+            reply(session, 226, "Closing data connection.");
+        } catch (final IllegalArgumentException e) {
+            LOG.debug("Illegal listing syntax", e);
+            reply(session, 501, "Illegal listing syntax");
+        } catch (final SocketException e) {
+            LOG.debug("Socket exception during the listing", e);
+            reply(session, 426, "Connection closed; transfer aborted.");
+        } catch (final Exception e) {
+            LOG.debug("The listing failed", e);
+            reply(session, 551, "Requested action aborted: page type unknown.");
+        } finally {
+            session.getDataConnection().closeDataConnection();
+        }
+    }
+
     private static void reply(final FtpIoSession session, final int code, final String text) {
         session.write(new DefaultFtpReply(code, text));
     }
@@ -456,8 +625,13 @@ public final class FtpPlugin extends PluginThread {
             if (welcome == null || welcome.isBlank()) {
                 welcome = Cnf.fileContentAt(NAME, nativeUser.fileSystem.context.browser ? "browser" : "welcome", "");
             }
+            LOG.info("FTP login user={} from={} protocol={} session={}", nativeUser.fileSystem.context.user,
+                    nativeUser.fileSystem.context.remoteSite, session.isSecure() ? "ftps" : "ftp",
+                    session.getSessionId());
             reply(session, 230, welcome == null || welcome.isBlank() ? "User logged in" : welcome);
         } catch (final Exception e) {
+            LOG.info("FTP login failed user={} from={} attempts={}", session.getUserArgument(),
+                    session.getRemoteAddress(), session.getFailedLogins() + 1);
             if (nativeUser != null) {
                 nativeUser.fileSystem.dispose();
                 users.remove(nativeUser);
@@ -470,7 +644,7 @@ public final class FtpPlugin extends PluginThread {
                     && ctx.getConnectionConfig().getMaxLoginFailures() > 0) {
                 session.closeOnFlush();
             }
-            LOG.debug("FTP authentication rejected");
+            LOG.debug("FTP authentication rejected", e);
         }
     }
 
@@ -589,9 +763,13 @@ public final class FtpPlugin extends PluginThread {
                 input = null;
                 ((ServerFtpStatistics) ctx.getFtpStatistics()).setDownload(session, file, bytes);
             }
+            LOG.debug("FTP {} {} complete: {} bytes, offset {}, type {}, user {}, session {}",
+                    upload ? "upload" : "download", request.getArgument(), bytes, offset,
+                    session.getFtpletSession().getDataType(), fs.context.user, session.getSessionId());
             reply(session, 226, "Transfer complete");
         } catch (final Exception e) {
-            LOG.debug("FTP transfer did not complete", e);
+            LOG.debug("FTP transfer {} {} did not complete (session {})", upload ? "upload" : "download",
+                    request.getArgument(), session.getSessionId(), e);
             reply(session, 426, "Transfer aborted or backend operation failed");
         } finally {
             try {
@@ -692,6 +870,8 @@ public final class FtpPlugin extends PluginThread {
                 }
                 return nativeUser;
             } catch (final Exception e) {
+                LOG.debug("FTP authentication failed for {} from {}: {}", current.authName, current.remoteSite,
+                        e.toString());
                 if (current.session != null) {
                     current.session.close(true);
                 }

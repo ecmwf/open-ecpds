@@ -26,8 +26,6 @@ package ecmwf.common.ftpd;
  * @since 2024-07-01
  */
 
-import ecmwf.common.technical.Cnf;
-
 /**
  * The Class UMASK.
  */
@@ -56,16 +54,4 @@ final class UMASK {
         currentContext.respond(250, "UMASK set to " + currentContext.umask + " (was " + last + ")");
     }
 
-    /**
-     * Help.
-     *
-     * @param currentContext
-     *            the current context
-     * @param parameter
-     *            the parameter
-     */
-    public static void HELP(final CurrentContext currentContext, final String parameter) {
-        Util.display(currentContext, "Syntax: UMASK umask\nCurrent UMASK is " + currentContext.umask + ".", 214,
-                Cnf.at("FtpPlugin", "tail", "Direct comments to ecaccess@ecmwf.int"));
-    }
 }
