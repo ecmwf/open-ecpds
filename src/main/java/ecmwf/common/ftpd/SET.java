@@ -52,6 +52,9 @@ final class SET {
         if ("buffer".equals(name.toLowerCase())) {
             try {
                 currentContext.buffer = Integer.parseInt(value);
+                if (currentContext.socketBuffer > 0) {
+                    currentContext.socketBuffer = currentContext.buffer;
+                }
                 currentContext.respond(200, "SET buffer command successful (" + currentContext.buffer + " bytes)");
                 return;
             } catch (final NumberFormatException e) {

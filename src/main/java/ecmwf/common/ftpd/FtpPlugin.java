@@ -37,7 +37,9 @@ import org.apache.ftpserver.FtpServer;
 import org.apache.ftpserver.FtpServerFactory;
 import org.apache.ftpserver.command.Command;
 import org.apache.ftpserver.command.CommandFactoryFactory;
+import org.apache.ftpserver.command.impl.EPSV;
 import org.apache.ftpserver.command.impl.MODE;
+import org.apache.ftpserver.command.impl.PASV;
 import org.apache.ftpserver.command.impl.listing.ListArgumentParser;
 import org.apache.ftpserver.ftplet.Authentication;
 import org.apache.ftpserver.ftplet.AuthenticationFailedException;
@@ -219,7 +221,10 @@ public final class FtpPlugin extends PluginThread {
         result.setFileSystem(user -> ((NativeUser) user).fileSystem);
         final var config = new ConnectionConfigFactory();
         config.setMaxLogins(maxConnections());
-        config.setMaxThreads(Cnf.at(NAME, "maxThreads", 64));
+        // Not limited as with the previous server (one thread for each session): without a limit (0 or less) the
+        // number of threads follows the number of connections
+        final var threads = Cnf.at(NAME, "maxThreads", 0);
+        config.setMaxThreads(threads > 0 ? threads : maxConnections());
         config.setMaxLoginFailures(Cnf.at(NAME, "maxLoginFailures", 3));
         result.setConnectionConfig(config.createConnectionConfig());
         final var commands = new CommandFactoryFactory();
@@ -255,6 +260,12 @@ public final class FtpPlugin extends PluginThread {
         // the compressed stream too early and silently truncates the large listings (the stream sent is valid and
         // complete), even when the listing is compressed in memory and sent at once. The files are mostly compressed
         // already (GRIB), and the clients which do not advertise MODE Z are not affected.
+        for (final var entry : Map.<String, Command> of("PASV", new PASV(), "EPSV", new EPSV()).entrySet()) {
+            commands.addCommand(entry.getKey(), (session, ctx, request) -> {
+                entry.getValue().execute(session, ctx, request);
+                tuneListeningSocket(session);
+            });
+        }
         final var mode = new MODE();
         commands.addCommand("MODE", (session, ctx, request) -> {
             if ("Z".equalsIgnoreCase(request.getArgument())) {
@@ -542,6 +553,53 @@ public final class FtpPlugin extends PluginThread {
         };
     }
 
+    /** Size of the socket buffers of the session (0 for the system default). */
+    private static int socketBuffer(final FtpIoSession session) {
+        return session.getFileSystemView() instanceof final NativeFtpFileSystem fs
+                ? Math.max(0, fs.context.socketBuffer) : 0;
+    }
+
+    private static Object field(final Object owner, final String name) throws ReflectiveOperationException {
+        final var field = owner.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(owner);
+    }
+
+    /**
+     * Sets the buffers of the listening socket of a passive connection, before the client connects: the receive buffer
+     * must be set before the connection is established to be taken into account by the TCP window. The Apache FTPServer
+     * does not offer any option for that, hence the access to its fields (the version is fixed).
+     */
+    private static void tuneListeningSocket(final FtpIoSession session) {
+        final var size = socketBuffer(session);
+        if (size > 0) {
+            try {
+                final var socket = (java.net.ServerSocket) field(session.getDataConnection(), "servSoc");
+                if (socket != null && !socket.isClosed()) {
+                    socket.setReceiveBufferSize(size);
+                }
+            } catch (final ReflectiveOperationException | IOException | RuntimeException e) {
+                LOG.debug("Cannot set the buffer of the passive socket", e);
+            }
+        }
+    }
+
+    /** Sets the buffers of the data socket of the session, once it is connected. */
+    private static void tuneDataSocket(final FtpIoSession session) {
+        final var size = socketBuffer(session);
+        if (size > 0) {
+            try {
+                final var socket = (java.net.Socket) field(session.getDataConnection(), "dataSoc");
+                if (socket != null && !socket.isClosed()) {
+                    socket.setSendBufferSize(size);
+                    socket.setReceiveBufferSize(size);
+                }
+            } catch (final ReflectiveOperationException | IOException | RuntimeException e) {
+                LOG.debug("Cannot set the buffers of the data socket", e);
+            }
+        }
+    }
+
     private static void reply(final FtpIoSession session, final int code, final String text) {
         session.write(new DefaultFtpReply(code, text));
     }
@@ -694,6 +752,7 @@ public final class FtpPlugin extends PluginThread {
             final org.apache.ftpserver.ftplet.DataConnection data;
             try {
                 data = session.getDataConnection().openConnection();
+                tuneDataSocket(session);
             } catch (final Exception e) {
                 reply(session, 425, "Cannot open data connection");
                 return;
