@@ -23,7 +23,7 @@
 
 	<properties>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-		<revision>8.5.0</revision>
+		<revision>8.5.1</revision>
 		<maven.compiler.target>25</maven.compiler.target>
 		<maven.compiler.source>25</maven.compiler.source>
 		<java.home>${env.JAVA_HOME}</java.home>

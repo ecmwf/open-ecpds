@@ -1,11 +1,11 @@
 # Changelog
 
 All notable changes to OpenECPDS are listed here in **descending order** (most recent first).
-Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.5.0-14122026`).
+Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.5.1-14122026`).
 
 ---
 
-## open-ecpds 8.5.0-14122026
+## open-ecpds 8.5.1-14122026
 
 - **Monitor on Spring**: The Monitor is rebuilt on Spring MVC 7 and Jakarta/Jetty EE11, replacing Struts/Tiles. POST and CSRF protection is now enforced, and downloads and error dialogs are unified across the transfer, destination and basket pages.
 - **File Inspector**: Users can inspect the metadata of authorized, available files from the destination, Data Transfer and Data File pages. A running inspection shows progress, elapsed time and a Complete, Incomplete or Cancelled result.
