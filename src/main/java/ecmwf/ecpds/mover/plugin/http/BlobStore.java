@@ -35,8 +35,12 @@ import java.io.OutputStream;
 import java.util.AbstractMap;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -45,6 +49,7 @@ import ecmwf.common.ecaccess.EccmdException;
 import ecmwf.common.ecaccess.FileListElement;
 import ecmwf.common.ecaccess.StarterServer;
 import ecmwf.common.ecaccess.UserSession;
+import ecmwf.common.technical.Cnf;
 import ecmwf.common.technical.ProxyEvent;
 import ecmwf.common.technical.ProxySocket;
 import ecmwf.common.technical.StreamPlugThread;
@@ -89,15 +94,39 @@ public class BlobStore implements Closeable {
      *
      * @return true, if successful
      */
-    public boolean containerExists(final String containerName) {
+    public boolean containerExists(final String containerName) throws S3Exception {
         logger.debug("containerExists: " + containerName);
         try {
             final var path = _getFilename(containerName);
             return path.getKey() && _session.getFileListElement(path.getValue()).isDirectory();
+        } catch (final S3Exception e) {
+            throw e;
         } catch (final Throwable t) {
             logger.warn("containerExists", t);
+            if (!isMissingOrDenied(t)) {
+                // Not a "no such bucket": the backend failed, so let the client retry
+                throw new S3Exception(S3ErrorCode.SERVICE_UNAVAILABLE, "Service temporarily unavailable", t);
+            }
         }
         return false;
+    }
+
+    /**
+     * Tells whether a failure only means that the entry is missing or not accessible, as opposed to a backend failure
+     * (database error, unreachable Master, timeout...) that must not be reported to the client as an empty result.
+     */
+    private static boolean isMissingOrDenied(final Throwable t) {
+        if (t instanceof FileNotFoundException) {
+            return true;
+        }
+        final var message = t.getMessage();
+        if (message == null) {
+            return false;
+        }
+        final var text = message.toLowerCase(Locale.ROOT);
+        return text.contains("not found") || text.contains("no such") || text.contains("not exist")
+                || text.contains("permission") || text.contains("not allowed") || text.contains("denied")
+                || text.contains("forbidden");
     }
 
     /**
@@ -114,92 +143,225 @@ public class BlobStore implements Closeable {
     }
 
     /**
-     * List.
+     * Lists the containers (the destinations of the user).
      *
-     * @return the list
+     * @return the containers
      *
-     * @throws ecmwf.ecpds.mover.plugin.http.S3Exception
-     *             the s 3 exception
+     * @throws S3Exception
+     *             the S3 exception
      */
     public List<StorageMetadata> list() throws S3Exception {
         logger.debug("list");
-        return list("", new ListContainerOptions(), "", 1000);
-    }
-
-    /**
-     * List.
-     *
-     * @param containerName
-     *            the container name
-     * @param options
-     *            the options
-     * @param prefix
-     *            the prefix
-     * @param maxKeys
-     *            the max keys
-     *
-     * @return the list
-     *
-     * @throws ecmwf.ecpds.mover.plugin.http.S3Exception
-     *             the s 3 exception
-     */
-    public List<StorageMetadata> list(final String containerName, final ListContainerOptions options,
-            final String prefix, final int maxKeys) throws S3Exception {
-        final var path = _getFilename(containerName + "/" + prefix);
         final List<StorageMetadata> result = new ArrayList<>();
-        logger.debug("list: bucket=" + containerName + ", maxKeys=" + maxKeys + ": " + path);
         try {
-            for (final FileListElement element : _session.getFileList(path.getValue())) {
-                if (options.isRecursive() && element.isDirectory()) {
-                    // This is a new directory and the request is recursive so let's call this
-                    // method recursively, unless we have already reached the maximum number of keys
-                    final var newMaxKeys = maxKeys - result.size();
-                    if (newMaxKeys > 0) {
-                        for (final StorageMetadata metadata : list(containerName, options,
-                                prefix + "/" + element.getName(), newMaxKeys)) {
-                            if (_isTruncated(result, newMaxKeys, metadata)) {
-                                break;
-                            }
-                        }
-                    }
-                } else if (_isTruncated(result, maxKeys, new StorageMetadata("".equals(containerName), element))) {
-                    break;
-                }
+            for (final FileListElement element : _session.getFileList(_getFilename("/").getValue())) {
+                result.add(new StorageMetadata(true, element));
             }
-        } catch (final EccmdException t) {
-            final var message = t.getMessage();
-            if (message != null && message.startsWith("Destination not found")) {
-                throw new S3Exception(S3ErrorCode.NO_SUCH_BUCKET);
-            }
-            logger.warn("list", t);
+        } catch (final S3Exception e) {
+            throw e;
         } catch (final Throwable t) {
             logger.warn("list", t);
+            if (!isMissingOrDenied(t)) {
+                throw new S3Exception(S3ErrorCode.SERVICE_UNAVAILABLE, "Directory listing failed", t);
+            }
         }
         return result;
     }
 
+    /** One page of an object listing. */
+    public record ListPage(List<StorageMetadata> entries, boolean truncated, String nextMarker) {
+    }
+
+    /** A key of a listing: a blob, or a common prefix (synthetic folder) if folder is true. */
+    private record Entry(String key, FileListElement element, boolean folder) {
+    }
+
+    /** A sorted listing kept for a few seconds, so that paging through a directory does not re-read it. */
+    private record Cached(long expires, NavigableMap<String, Entry> entries) {
+    }
+
+    /** How long (ms) a sorted listing is kept: 0 disables the cache. */
+    private static final long LIST_CACHE_TIMEOUT = Math.max(0, Cnf.at("HttpPlugin", "s3ListCacheTimeout", 5000L));
+
+    /** The maximum number of listings kept. */
+    private static final int LIST_CACHE_SIZE = Math.max(1, Cnf.at("HttpPlugin", "s3ListCacheSize", 16));
+
+    /** The listings with more entries than this are not kept (memory). */
+    private static final int LIST_CACHE_MAX_ENTRIES = Cnf.at("HttpPlugin", "s3ListCacheMaxEntries", 250_000);
+
+    /** The cache, least recently used first. */
+    private static final Map<String, Cached> LIST_CACHE = new LinkedHashMap<>(32, 0.75f, true) {
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<String, Cached> eldest) {
+            return size() > LIST_CACHE_SIZE;
+        }
+    };
+
     /**
-     * Checks if is truncated.
-     *
-     * Add the metadata to the list and check if the listing should be stopped there (meaning we have reached the limit
-     * specified by the max keys parameter).
-     *
-     * @param result
-     *            the result
-     * @param maxKeys
-     *            the max keys
-     * @param metadata
-     *            the metadata
-     *
-     * @return true, if successful
+     * S3 keys are ordered by their UTF-8 bytes, which is the order of their code points. Compared in place, without
+     * allocating, as it is called a lot of times to sort the large directories.
      */
-    private static boolean _isTruncated(final List<StorageMetadata> result, final int maxKeys,
-            final StorageMetadata metadata) {
-        logger.debug("add" + metadata.getType() + ": " + metadata.getName());
-        result.add(metadata);
-        final var truncated = maxKeys > 0 && result.size() >= maxKeys;
-        metadata.setTruncated(truncated);
-        return truncated;
+    private static int compareKeys(final String a, final String b) {
+        var i = 0;
+        var j = 0;
+        while (i < a.length() && j < b.length()) {
+            final var x = a.codePointAt(i);
+            final var y = b.codePointAt(j);
+            if (x != y) {
+                return x < y ? -1 : 1;
+            }
+            i += Character.charCount(x);
+            j += Character.charCount(y);
+        }
+        return Integer.compare(a.length() - i, b.length() - j);
+    }
+
+    /**
+     * Lists one page of the objects of a container, following the S3 ListObjects semantics: the keys are sorted, the
+     * prefix is a prefix of the key (not necessarily a directory), the delimiter folds the keys into common prefixes,
+     * the marker (after marker) skips everything up to and including it, and the page holds at most max-keys entries.
+     * The sorted listing is kept for a few seconds (per user), so that paging through a large directory reads it once.
+     *
+     * @param containerName
+     *            the container name
+     * @param options
+     *            the options (prefix, delimiter, marker, max keys)
+     *
+     * @return the page, with the marker to use for the next one if it is truncated
+     *
+     * @throws S3Exception
+     *             the S3 exception
+     */
+    public ListPage listPage(final String containerName, final ListContainerOptions options) throws S3Exception {
+        final var prefix = options.getPrefix() == null ? "" : options.getPrefix();
+        final var delimiter = options.getDelimiter() == null ? "" : options.getDelimiter();
+        final var marker = options.getMarker() == null ? "" : options.getMarker();
+        final var maxKeys = options.getMaxKeys();
+        logger.debug("listPage: bucket=" + containerName + ", prefix=" + prefix + ", delimiter=" + delimiter
+                + ", marker=" + marker + ", maxKeys=" + maxKeys);
+        if (maxKeys <= 0) {
+            return new ListPage(List.of(), false, null);
+        }
+        final var entries = _sortedEntries(containerName, prefix, delimiter);
+        // Everything after the marker (a key or a common prefix), already sorted: only the page is walked
+        final var remaining = marker.isEmpty() ? entries : entries.tailMap(marker, false);
+        final List<StorageMetadata> page = new ArrayList<>();
+        var truncated = false;
+        String nextMarker = null;
+        for (final var entry : remaining.values()) {
+            if (page.size() >= maxKeys) {
+                // There is at least one more entry after this page
+                truncated = true;
+                break;
+            }
+            page.add(entry.folder()
+                    ? new StorageMetadata(entry.key(), entry.element(), StorageMetadata.Type.RELATIVE_PATH)
+                    : new StorageMetadata(entry.key(), entry.element(), StorageMetadata.Type.BLOB));
+            nextMarker = entry.key();
+        }
+        return new ListPage(page, truncated, truncated ? nextMarker : null);
+    }
+
+    /**
+     * Gets the sorted listing for the user, from the cache if it is recent enough.
+     */
+    private NavigableMap<String, Entry> _sortedEntries(final String containerName, final String prefix,
+            final String delimiter) throws S3Exception {
+        // The listing depends on what the user is allowed to see: never shared between users
+        final var cacheKey = _session.getUser() + '\0' + containerName + '\0' + prefix + '\0' + delimiter;
+        final var now = System.currentTimeMillis();
+        if (LIST_CACHE_TIMEOUT > 0) {
+            synchronized (LIST_CACHE) {
+                final var cached = LIST_CACHE.get(cacheKey);
+                if (cached != null) {
+                    if (cached.expires() > now) {
+                        return cached.entries();
+                    }
+                    LIST_CACHE.remove(cacheKey);
+                }
+            }
+        }
+        // The part of the prefix up to its last '/' is the directory to read first
+        final var slash = prefix.lastIndexOf('/');
+        final var baseDirectory = slash < 0 ? "" : prefix.substring(0, slash);
+        // With the "/" delimiter everything below a sub-directory folds into one common prefix, so only the base
+        // directory has to be read. In all the other cases the sub-directories have to be read as well.
+        final var shallow = "/".equals(delimiter);
+        final NavigableMap<String, Entry> entries = new TreeMap<>(BlobStore::compareKeys);
+        _collect(containerName, baseDirectory, prefix, delimiter, shallow, entries);
+        // Failures throw: a failed (or partial) listing is never kept
+        if (LIST_CACHE_TIMEOUT > 0 && entries.size() <= LIST_CACHE_MAX_ENTRIES) {
+            synchronized (LIST_CACHE) {
+                LIST_CACHE.put(cacheKey, new Cached(System.currentTimeMillis() + LIST_CACHE_TIMEOUT, entries));
+            }
+        }
+        return entries;
+    }
+
+    /**
+     * Reads a directory (and its sub-directories if required) and adds the matching keys to the entries.
+     */
+    private void _collect(final String containerName, final String directory, final String prefix,
+            final String delimiter, final boolean shallow, final Map<String, Entry> entries) throws S3Exception {
+        final FileListElement[] children;
+        try {
+            children = _session.getFileList(_getFilename(containerName + "/" + directory).getValue());
+        } catch (final S3Exception e) {
+            throw e;
+        } catch (final Throwable t) {
+            final var message = t.getMessage();
+            if (t instanceof EccmdException && message != null && message.startsWith("Destination not found")) {
+                throw new S3Exception(S3ErrorCode.NO_SUCH_BUCKET);
+            }
+            logger.warn("list", t);
+            if (!isMissingOrDenied(t)) {
+                throw new S3Exception(S3ErrorCode.SERVICE_UNAVAILABLE, "Directory listing failed", t);
+            }
+            return; // The directory does not exist (or is not accessible): nothing to list
+        }
+        for (final FileListElement child : children) {
+            final var name = child.getName();
+            if (name == null || name.isEmpty() || name.equals(".") || name.equals("..") || name.contains("/")) {
+                continue;
+            }
+            final var key = directory.isEmpty() ? name : directory + "/" + name;
+            if (child.isDirectory()) {
+                final var folder = key + "/";
+                if (shallow) {
+                    if (folder.startsWith(prefix)) {
+                        _add(entries, folder, child, prefix, delimiter);
+                    }
+                } else if (folder.startsWith(prefix) || prefix.startsWith(folder)) {
+                    _collect(containerName, key, prefix, delimiter, shallow, entries);
+                }
+            } else if (key.startsWith(prefix)) {
+                _add(entries, key, child, prefix, delimiter);
+            }
+        }
+    }
+
+    /**
+     * Adds a key to the entries, folded into a common prefix if the delimiter is found after the prefix.
+     */
+    private static void _add(final Map<String, Entry> entries, final String key, final FileListElement element,
+            final String prefix, final String delimiter) {
+        final var index = delimiter.isEmpty() ? -1 : key.indexOf(delimiter, prefix.length());
+        if (index >= 0) {
+            final var commonPrefix = key.substring(0, index + delimiter.length());
+            if (!entries.containsKey(commonPrefix)) {
+                final var folder = new FileListElement();
+                folder.setName(commonPrefix);
+                folder.setPath(commonPrefix);
+                folder.setRight("drwxr-x---");
+                folder.setSize("2048");
+                folder.setTime(element.getTime());
+                entries.put(commonPrefix, new Entry(commonPrefix, folder, true));
+            }
+        } else {
+            entries.put(key, new Entry(key, element, false));
+        }
     }
 
     /**

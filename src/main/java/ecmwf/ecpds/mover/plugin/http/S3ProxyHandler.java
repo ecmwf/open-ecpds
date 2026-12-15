@@ -1175,8 +1175,12 @@ public class S3ProxyHandler {
             }
         }
         options.maxResults(maxKeys);
+        if (marker != null && !marker.isEmpty()) {
+            options.afterMarker(marker);
+        }
 
-        final var set = blobStore.list(containerName, options, options.getPrefix(), options.getMaxKeys());
+        final var page = blobStore.listPage(containerName, options);
+        final var set = page.entries();
 
         addCorsResponseHeader(request, response);
 
@@ -1229,9 +1233,7 @@ public class S3ProxyHandler {
             }
 
             final Set<String> commonPrefixes = new TreeSet<>();
-            StorageMetadata lastMetadata = null;
             for (final StorageMetadata metadata : set) {
-                lastMetadata = metadata;
                 switch (metadata.getType()) {
                 case FOLDER, RELATIVE_PATH:
                     final var name = metadata.getName();
@@ -1265,8 +1267,12 @@ public class S3ProxyHandler {
                 xml.writeEndElement();
             }
 
-            writeSimpleElement(xml, "IsTruncated",
-                    lastMetadata != null && lastMetadata.isTruncated() ? "true" : "false");
+            writeSimpleElement(xml, "IsTruncated", page.truncated() ? "true" : "false");
+            if (page.truncated()) {
+                // The next page starts after the last key (or common prefix) of this one
+                writeSimpleElement(xml, isListV2 ? "NextContinuationToken" : "NextMarker",
+                        encodeBlob(isListV2 ? null : encodingType, page.nextMarker()));
+            }
 
             for (final String commonPrefix : commonPrefixes) {
                 xml.writeStartElement("CommonPrefixes");

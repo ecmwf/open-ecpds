@@ -144,8 +144,40 @@ public final class WebDavHandler extends HttpServlet {
                 return "";
             }
         };
-        servlet.service(wrapped, response);
+        try {
+            servlet.service(wrapped, response);
+        } catch (final RuntimeException e) {
+            final var failure = listingFailure(e);
+            if (failure == null) {
+                throw e;
+            }
+            _log.warn("WebDAV {} {} failed: {}", request.getMethod(), request.getRequestURI(), failure.getMessage());
+            if (!response.isCommitted()) {
+                response.setHeader("Retry-After", "5");
+                response.sendError(HttpServletResponse.SC_SERVICE_UNAVAILABLE,
+                        "Directory listing failed, please retry");
+            }
+        }
         _log.debug("WebDAV {} {} -> {}", request.getMethod(), request.getRequestURI(), response.getStatus());
+    }
+
+    /** Finds a {@link ListingFailedException} in the cause chain of the exception (null if there is none). */
+    private static ListingFailedException listingFailure(final Throwable throwable) {
+        for (var current = throwable; current != null; current = current.getCause()) {
+            if (current instanceof final ListingFailedException failure) {
+                return failure;
+            }
+        }
+        return null;
+    }
+
+    /** Raised when the backend could not list a collection, so that the client does not get an empty one. */
+    private static final class ListingFailedException extends RuntimeException {
+        private static final long serialVersionUID = 1L;
+
+        ListingFailedException(final String path, final Throwable cause) {
+            super("Unable to list " + path, cause);
+        }
     }
 
     private static String normalizeContextPath(final String value) {
@@ -843,8 +875,9 @@ public final class WebDavHandler extends HttpServlet {
                 }
                 return new DavResourceIteratorImpl(resources);
             } catch (final Exception e) {
-                _log.debug("Unable to list WebDAV members for {}", getResourcePath(), e);
-                return DavResourceIteratorImpl.EMPTY;
+                // Returning an empty iterator would report a successful, empty collection to the client
+                _log.warn("Unable to list WebDAV members for {}", getResourcePath(), e);
+                throw new ListingFailedException(getResourcePath(), e);
             }
         }
 
