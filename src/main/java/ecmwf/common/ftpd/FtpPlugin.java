@@ -17,15 +17,11 @@
  */
 package ecmwf.common.ftpd;
 
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.net.SocketException;
-import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -34,7 +30,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
-import java.util.zip.DeflaterOutputStream;
 
 import org.apache.ftpserver.ConnectionConfigFactory;
 import org.apache.ftpserver.DataConnectionConfigurationFactory;
@@ -42,15 +37,10 @@ import org.apache.ftpserver.FtpServer;
 import org.apache.ftpserver.FtpServerFactory;
 import org.apache.ftpserver.command.Command;
 import org.apache.ftpserver.command.CommandFactoryFactory;
-import org.apache.ftpserver.command.impl.listing.DirectoryLister;
-import org.apache.ftpserver.command.impl.listing.FileFormater;
-import org.apache.ftpserver.command.impl.listing.LISTFileFormater;
+import org.apache.ftpserver.command.impl.MODE;
 import org.apache.ftpserver.command.impl.listing.ListArgumentParser;
-import org.apache.ftpserver.command.impl.listing.MLSTFileFormater;
-import org.apache.ftpserver.command.impl.listing.NLSTFileFormater;
 import org.apache.ftpserver.ftplet.Authentication;
 import org.apache.ftpserver.ftplet.AuthenticationFailedException;
-import org.apache.ftpserver.ftplet.DataType;
 import org.apache.ftpserver.ftplet.DefaultFtpReply;
 import org.apache.ftpserver.ftplet.DefaultFtplet;
 import org.apache.ftpserver.ftplet.FtpException;
@@ -64,6 +54,7 @@ import org.apache.ftpserver.impl.FtpIoSession;
 import org.apache.ftpserver.impl.FtpServerContext;
 import org.apache.ftpserver.impl.ServerFtpStatistics;
 import org.apache.ftpserver.listener.ListenerFactory;
+import org.apache.ftpserver.message.MessageResource;
 import org.apache.ftpserver.ssl.SslConfiguration;
 import org.apache.ftpserver.ssl.SslConfigurationFactory;
 import org.apache.ftpserver.usermanager.impl.BaseUser;
@@ -223,6 +214,7 @@ public final class FtpPlugin extends PluginThread {
             }
             result.addListener("ftps", listener(implicitPort, true, ssl));
         }
+        result.setMessageResource(withoutModeZ(result.getMessageResource()));
         result.setUserManager(userManager);
         result.setFileSystem(user -> ((NativeUser) user).fileSystem);
         final var config = new ConnectionConfigFactory();
@@ -259,14 +251,18 @@ public final class FtpPlugin extends PluginThread {
             }
         });
         commands.addCommand("CCC", (session, ctx, request) -> reply(session, 502, "Clear control channel is disabled"));
-        // Apache FTPServer compresses the data connection with MODE Z while it writes, in a trickle of small writes,
-        // and
-        // lftp then truncates the large listings (the compressed stream is valid, lftp stops decoding it too early).
-        // The
-        // listings are therefore compressed in memory and sent at once (the files are still compressed by Apache).
-        for (final var name : List.of("LIST", "NLST", "MLSD")) {
-            commands.addCommand(name, (session, ctx, request) -> listing(session, request, name));
-        }
+        // MODE Z (zlib compression of the data connection) is refused, and not advertised in FEAT: lftp stops decoding
+        // the compressed stream too early and silently truncates the large listings (the stream sent is valid and
+        // complete), even when the listing is compressed in memory and sent at once. The files are mostly compressed
+        // already (GRIB), and the clients which do not advertise MODE Z are not affected.
+        final var mode = new MODE();
+        commands.addCommand("MODE", (session, ctx, request) -> {
+            if ("Z".equalsIgnoreCase(request.getArgument())) {
+                reply(session, 504, "MODE Z is not supported, use MODE S");
+            } else {
+                mode.execute(session, ctx, request);
+            }
+        });
         final Command unsupported = (session, ctx, request) -> reply(session, 502,
                 "Operation is not supported by the data service");
         commands.addCommand("STOE", unsupported);
@@ -518,69 +514,32 @@ public final class FtpPlugin extends PluginThread {
     }
 
     /**
-     * Sends a directory listing (LIST, NLST or MLSD) like the Apache FTPServer commands do, except that the listing is
-     * compressed in memory when the client has selected MODE Z, and then sent as one block.
+     * Wraps the message resource so that FEAT does not advertise MODE Z (it is refused, see the MODE command).
      */
-    private void listing(final FtpIoSession session, final FtpRequest request, final String command) {
-        session.resetState();
-        try {
-            final var argument = ListArgumentParser.parse(request.getArgument());
-            final var view = session.getFileSystemView();
-            if (!view.getFile(argument.getFile()).doesExist()) {
-                reply(session, 450, "Listing on a non-existing file");
-                return;
+    private static MessageResource withoutModeZ(final MessageResource delegate) {
+        return new MessageResource() {
+            private static String strip(final String message) {
+                return message == null ? null : message.replace("\n MODE Z", "");
             }
-            if (session.getDataConnection().getInetAddress() == null) {
-                reply(session, 503, "PORT or PASV must be issued first");
-                return;
+
+            @Override
+            public List<String> getAvailableLanguages() {
+                return delegate.getAvailableLanguages();
             }
-            reply(session, 150, "File status okay; about to open data connection.");
-            final org.apache.ftpserver.ftplet.DataConnection data;
-            try {
-                data = session.getDataConnection().openConnection();
-            } catch (final Exception e) {
-                LOG.debug("Exception getting the output data stream", e);
-                reply(session, 425, "Can't open data connection");
-                return;
+
+            @Override
+            public String getMessage(final int code, final String subId, final String language) {
+                final var message = delegate.getMessage(code, subId, language);
+                return code == 211 && "FEAT".equals(subId) ? strip(message) : message;
             }
-            final FileFormater formater = switch (command) {
-            case "MLSD" -> new MLSTFileFormater((String[]) session.getAttribute("MLST.types"));
-            case "NLST" -> argument.hasOption('l') ? new LISTFileFormater() : new NLSTFileFormater();
-            default -> new LISTFileFormater();
-            };
-            final var listing = new DirectoryLister().listFiles(argument, view, formater);
-            final var ftpSession = session.getFtpletSession();
-            if (session.getDataConnection().isZipMode()) {
-                final var compressed = new ByteArrayOutputStream();
-                try (var out = new DeflaterOutputStream(compressed)) {
-                    out.write(listing.getBytes(StandardCharsets.UTF_8));
-                }
-                // Already compressed: neither compressed again, nor converted as text
-                final var type = ftpSession.getDataType();
-                session.getDataConnection().setZipMode(false);
-                session.setDataType(DataType.BINARY);
-                try {
-                    data.transferToClient(ftpSession, new ByteArrayInputStream(compressed.toByteArray()));
-                } finally {
-                    session.setDataType(type);
-                    session.getDataConnection().setZipMode(true);
-                }
-            } else {
-                data.transferToClient(ftpSession, listing);
+
+            @Override
+            public Map<String, String> getMessages(final String language) {
+                final var messages = new java.util.LinkedHashMap<>(delegate.getMessages(language));
+                messages.replaceAll((key, value) -> "211.FEAT".equals(key) ? strip(value) : value);
+                return messages;
             }
-            reply(session, 226, "Closing data connection.");
-        } catch (final IllegalArgumentException e) {
-            LOG.debug("Illegal listing syntax", e);
-            reply(session, 501, "Illegal listing syntax");
-        } catch (final SocketException e) {
-            LOG.debug("Socket exception during the listing", e);
-            reply(session, 426, "Connection closed; transfer aborted.");
-        } catch (final Exception e) {
-            LOG.debug("The listing failed", e);
-            reply(session, 551, "Requested action aborted: page type unknown.");
-        } finally {
-            session.getDataConnection().closeDataConnection();
-        }
+        };
     }
 
     private static void reply(final FtpIoSession session, final int code, final String text) {

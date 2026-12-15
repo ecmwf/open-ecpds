@@ -21,7 +21,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.5.1-141220
 - **Destination metadata**: Concurrent edits are detected instead of overwritten.
 - **Data Portal pages**: The portal home and page templates are packaged JSP views, so the `homeFile` and `portalFile` settings are no longer used.
 - **Development credentials**: Development containers create private credentials automatically, and new databases receive generated initial account passwords. `make dev-secrets` keeps existing credentials unless you explicitly regenerate them.
-- **FTP listings**: The FTP server logs its sessions and supports `MODE Z` for listings, so lftp no longer shows truncated listings of large directories. A listing that cannot be completed ends with `451`.
+- **FTP listings**: The FTP server logs its sessions and no longer offers `MODE Z`, which made lftp truncate large listings. A listing that cannot be completed ends with `451`.
 - **S3 and WebDAV listings**: S3 listings are paged, sorted and cached per user for a few seconds (`s3ListCacheTimeout`, `s3ListCacheSize`, `s3ListCacheMaxEntries`). S3 and WebDAV report failures instead of returning an empty or partial list.
 - **Destination Data Transfers listing**: The new index `listTargetIndex` avoids a slow sort for destinations with many transfers, and a database failure no longer returns a truncated list.
 - **Destination creation**: Country and Owner are mandatory and validated, and a failed save shows the database error instead of a generic message.
