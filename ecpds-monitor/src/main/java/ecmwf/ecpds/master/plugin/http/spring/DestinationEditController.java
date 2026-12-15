@@ -247,6 +247,18 @@ public class DestinationEditController {
             final var error = DestinationEditorValues.validate(fields);
             if (error != null)
                 return form(request, destination, fields, error);
+            final var references = backend.options();
+            final var referenceError = DestinationEditorValues.validateReferences(fields,
+                    ((Collection<?>) references.get("groups")).stream()
+                            .map(item -> ((ecmwf.ecpds.master.plugin.http.model.datafile.TransferGroup) item).getName())
+                            .toList(),
+                    ((Collection<?>) references.get("countries")).stream()
+                            .map(item -> ((ecmwf.ecpds.master.plugin.http.model.transfer.Country) item).getIso())
+                            .toList(),
+                    ((Collection<?>) references.get("users")).stream().map(item -> ((EcUser) item).getName())
+                            .toList());
+            if (referenceError != null)
+                return form(request, destination, fields, referenceError);
             final var target = destination == null ? backend.create() : destination;
             DestinationEditorValues.apply(target, name, fields);
             try {
@@ -256,14 +268,22 @@ public class DestinationEditController {
                     target.save(user(request));
             } catch (final Exception failure) {
                 LOG.warn("Destination save failed", failure);
-                return form(request, destination, fields,
-                        "Could not confirm the save. Check the destination before retrying.");
+                return form(request, destination, fields, "The destination could not be saved: " + rootMessage(failure)
+                        + ". Check the destination before retrying.");
             }
             return id == null ? redirect(name) : new ModelAndView(
                     "redirect:/do/transfer/destination/" + UriUtils.encodePathSegment(name, StandardCharsets.UTF_8));
         } catch (final Exception e) {
             throw new ECMWFException("Unable to save destination", e);
         }
+    }
+
+    private static String rootMessage(final Throwable failure) {
+        var cause = failure;
+        while (cause.getCause() != null && cause.getCause() != cause)
+            cause = cause.getCause();
+        final var message = cause.getMessage();
+        return message == null || message.isBlank() ? cause.getClass().getSimpleName() : message;
     }
 
     private ModelAndView form(final HttpServletRequest request, final Destination destination,

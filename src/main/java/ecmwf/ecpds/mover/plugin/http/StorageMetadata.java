@@ -78,11 +78,24 @@ public class StorageMetadata {
     /** The type. */
     private final Type _type;
 
-    /** The truncated. */
-    private boolean _truncated = false;
-
     /** Cached ETag — computed on first call to {@link #getETag()}. */
     private final AtomicReference<String> _etagRef = new AtomicReference<>(null);
+
+    /**
+     * Instantiates a new storage metadata with an explicit key (the full key, or common prefix, of a listing).
+     *
+     * @param name
+     *            the key
+     * @param element
+     *            the element
+     * @param type
+     *            the type
+     */
+    StorageMetadata(final String name, final FileListElement element, final Type type) {
+        _element = element;
+        _name = name;
+        _type = type;
+    }
 
     /**
      * Instantiates a new storage metadata.
@@ -170,25 +183,6 @@ public class StorageMetadata {
      */
     public String getTier() {
         return "Standard";
-    }
-
-    /**
-     * Sets the truncated.
-     *
-     * @param truncated
-     *            the new truncated
-     */
-    public void setTruncated(final boolean truncated) {
-        _truncated = truncated;
-    }
-
-    /**
-     * Checks if is truncated.
-     *
-     * @return true, if is truncated
-     */
-    public boolean isTruncated() {
-        return _truncated;
     }
 
     /**

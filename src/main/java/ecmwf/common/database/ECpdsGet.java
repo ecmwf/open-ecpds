@@ -2928,6 +2928,23 @@ final class ECpdsGet {
     }
 
     /**
+     * Detaches the host from the large history tables, in chunks (one transaction for each chunk).
+     *
+     * @param paramHostName
+     *            the host name
+     *
+     * @return the int
+     *
+     * @throws SQLException
+     *             the SQL exception
+     * @throws IOException
+     *             Signals that an I/O exception has occurred.
+     */
+    int detachHost(final String paramHostName) throws SQLException, IOException {
+        return _database.executeUpdate("ECpdsBase", "detachHost", ECpdsBase.parameters("hostName", paramHostName));
+    }
+
+    /**
      * Removes the transfer group (nullifies dependent references before deletion).
      *
      * @param paramGroupName

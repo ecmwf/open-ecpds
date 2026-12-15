@@ -4339,14 +4339,17 @@ public final class ECpdsBase extends DataBase {
             public boolean hasNext() {
                 try {
                     return rs.next();
-                } catch (final SQLException _) {
-                    return false;
+                } catch (final SQLException e) {
+                    // Do not pretend that the end of the data was reached: the caller would
+                    // return a truncated listing as if it was complete.
+                    _log.warn("getDataTransfersByDestinationAndTargetOnDateIterator2: reading the next row failed", e);
+                    throw new IllegalStateException("Database listing failed", e);
                 }
             }
 
             @Override
             public DataTransfer next() {
-                DataTransfer transfer = null;
+                final DataTransfer transfer;
                 try {
                     transfer = new DataTransfer();
                     transfer.setId(rs.getLong("DAT_ID"));
@@ -4357,7 +4360,8 @@ public final class ECpdsBase extends DataBase {
                     transfer.setTimeBase(rs.getTimestamp("DAT_TIME_BASE"));
                     setListingDataFile(transfer, rs);
                 } catch (final SQLException e) {
-                    _log.warn("getDataTransfersByDestinationAndTargetOnDateIterator2", e);
+                    _log.warn("getDataTransfersByDestinationAndTargetOnDateIterator2: reading a row failed", e);
+                    throw new IllegalStateException("Database listing failed", e);
                 }
                 return transfer;
             }
@@ -4489,14 +4493,17 @@ public final class ECpdsBase extends DataBase {
             public boolean hasNext() {
                 try {
                     return rs.next();
-                } catch (final SQLException _) {
-                    return false;
+                } catch (final SQLException e) {
+                    // Do not pretend that the end of the data was reached: the caller would
+                    // return a truncated listing as if it was complete.
+                    _log.warn("getDataTransfersByDestinationAndTargetIterator2: reading the next row failed", e);
+                    throw new IllegalStateException("Database listing failed", e);
                 }
             }
 
             @Override
             public DataTransfer next() {
-                DataTransfer transfer = null;
+                final DataTransfer transfer;
                 try {
                     transfer = new DataTransfer();
                     transfer.setId(rs.getLong("DAT_ID"));
@@ -4506,7 +4513,8 @@ public final class ECpdsBase extends DataBase {
                     transfer.setTimeBase(rs.getTimestamp("DAT_TIME_BASE"));
                     setListingDataFile(transfer, rs);
                 } catch (final SQLException e) {
-                    _log.warn("getDataTransfersByDestinationAndTargetIterator2", e);
+                    _log.warn("getDataTransfersByDestinationAndTargetIterator2: reading a row failed", e);
+                    throw new IllegalStateException("Database listing failed", e);
                 }
                 return transfer;
             }
@@ -5537,29 +5545,68 @@ public final class ECpdsBase extends DataBase {
         final Integer changed;
         try {
             final var id = Long.parseLong(host.getName());
+            // First a short check, before anything is changed: the removal is refused while a password rotation or
+            // other credential work is active or pending
+            if (hostDeletionBlocked(id)) {
+                throw new HostDeletionBlockedException();
+            }
+            // The Host is not used any more by the Scheduler while it is removed
+            host.setActive(false);
+            // An old Host can be referenced by millions of rows: they are detached in chunks (one transaction for each
+            // chunk) and not in the final transaction, which would hold the locks of all of them until its end
+            ecpds.detachHost(host.getName());
+            // The final removal is atomic and short, and the check is done again (it can have changed meanwhile)
             changed = scriptTransactionOnce("ECpdsBase", transaction -> {
                 if (!HostPasswordRotationStore.lockHost(transaction, id)) {
                     throw new SQLException("Host not found");
                 }
-                try (final var query = transaction.prepare("getHostPasswordDeletionBlocker", parameters("host", id));
-                        final var rows = query.executeQuery()) {
-                    if (rows.next()) {
-                        return null;
-                    }
+                if (hostDeletionBlocked(transaction, id)) {
+                    return null;
                 }
-                host.setActive(false);
                 return transaction.executeUpdates("removeHost", parameters("hostName", id));
             });
-        } catch (SQLException | RuntimeException e) {
+        } catch (final HostDeletionBlockedException e) {
+            host.setActive(wasActive);
+            throw e;
+        } catch (SQLException | IOException | RuntimeException e) {
             host.setActive(wasActive);
             _log.warn("removeHost", e);
             throw DataBaseException.withCause("Host deletion failed; check password rotation and related records", e);
         }
         if (changed == null) {
+            host.setActive(wasActive);
             throw new HostDeletionBlockedException();
         }
         clearCache();
         return changed;
+    }
+
+    /**
+     * Checks if a password rotation or other credential work prevents the removal of the host.
+     *
+     * @param id
+     *            the host id
+     *
+     * @return true, if the host cannot be removed now
+     *
+     * @throws SQLException
+     *             the SQL exception
+     */
+    private boolean hostDeletionBlocked(final long id) throws SQLException {
+        final Boolean blocked = scriptTransactionOnce("ECpdsBase", transaction -> {
+            if (!HostPasswordRotationStore.lockHost(transaction, id)) {
+                throw new SQLException("Host not found");
+            }
+            return hostDeletionBlocked(transaction, id);
+        });
+        return blocked;
+    }
+
+    private static boolean hostDeletionBlocked(final ScriptTransaction transaction, final long id) throws SQLException {
+        try (final var query = transaction.prepare("getHostPasswordDeletionBlocker", parameters("host", id));
+                final var rows = query.executeQuery()) {
+            return rows.next();
+        }
     }
 
     /**

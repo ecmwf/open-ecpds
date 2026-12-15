@@ -73,23 +73,6 @@ final class DOMAIN {
     }
 
     /**
-     * Help.
-     *
-     * @param currentContext
-     *            the current context
-     * @param parameter
-     *            the parameter
-     */
-    public static void HELP(final CurrentContext currentContext, final String parameter) {
-        Util.display(currentContext,
-                "Syntax: DOMAIN target-domain\n" + getDomainsList() + "\n" + "Above domains are recognized.\n"
-                        + "Current domain is " + currentContext.domainName.toUpperCase().replace('*', '/') + "["
-                        + currentContext.domainUser + "].\n" + "Default domain is "
-                        + _defaultDomain.toUpperCase().replace('*', '/') + "[" + currentContext.user + "].",
-                214, Cnf.at("FtpPlugin", "tail", "Direct comments to ecaccess@ecmwf.int"));
-    }
-
-    /**
      * Gets the domains list.
      *
      * @return the domains list

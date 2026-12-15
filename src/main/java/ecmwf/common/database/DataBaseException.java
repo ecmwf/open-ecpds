@@ -62,9 +62,30 @@ public class DataBaseException extends Exception {
         _originalMessage = message;
     }
 
+    /**
+     * Creates an exception which can safely be sent to a remote client. The cause is deliberately not attached: it can
+     * be an instance of a class the client does not have (e.g. a Hibernate exception), which would make the whole
+     * exception fail to unmarshal and hide the real problem. Its description and stack trace are kept instead.
+     *
+     * @param message
+     *            the message
+     * @param cause
+     *            the cause
+     *
+     * @return the data base exception
+     */
     public static DataBaseException withCause(final String message, final Throwable cause) {
-        final var exception = new DataBaseException(message);
-        exception.initCause(cause);
+        var root = cause;
+        for (var depth = 0; root != null && root.getCause() != null && root.getCause() != root && depth < 32; depth++) {
+            root = root.getCause();
+        }
+        final var detail = root == null ? null
+                : root.getClass().getSimpleName() + (root.getMessage() == null ? "" : ": " + root.getMessage());
+        final var exception = new DataBaseException(detail == null || message != null && message.contains(detail)
+                ? message : message + " [" + detail + "]");
+        if (cause != null) {
+            exception.setStackTrace(cause.getStackTrace());
+        }
         return exception;
     }
 

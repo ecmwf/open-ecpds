@@ -43,7 +43,7 @@
       <div class="mt-3"><button class="btn btn-primary" type="submit"><i class="bi bi-plus-lg me-1"></i>Process</button> <a class="btn btn-outline-secondary ms-2" href="<c:url value='/do/transfer/destination'/>"><i class="bi bi-x me-1"></i>Cancel</a></div>
     </form>
     </c:if>
-    <div id="destination-identity-fields" class="row g-2">
+    <div id="destination-identity-fields" class="row g-2" style="min-width:0">
     <c:choose>
       <c:when test="${empty destination}">
         <div class="col-sm-6"><label class="form-label mb-1" for="dest-name">Name</label>
@@ -53,27 +53,23 @@
       </c:when>
       <c:otherwise><div class="col-sm-6"><label class="form-label">Name</label><div class="form-control form-control-sm bg-body-secondary"><c:out value="${destination.name}"/></div></div></c:otherwise>
     </c:choose>
-    <div class="col-sm-6"><label class="form-label mb-1" for="dest-type">Type</label><select form="destination-editor" class="form-select form-select-sm" id="dest-type" name="type">
+    <div class="col-sm-6"><label class="form-label mb-1" for="dest-type">Type</label><select form="destination-editor" class="form-select form-select-sm" style="width:100%;max-width:100%;min-width:0;text-overflow:ellipsis" id="dest-type" name="type">
       <c:forEach items="${types}" var="item"><option value="<c:out value="${item.name}"/>" ${fields.type == item.name ? 'selected' : ''}><c:out value="${item.value}"/></option></c:forEach>
     </select></div>
     <div class="col-sm-6"><label class="form-label mb-1" for="dest-comment">Comment</label><input form="destination-editor" class="form-control form-control-sm" id="dest-comment" name="comment" value="<c:out value="${fields.comment}"/>"></div>
-    <div class="col-sm-6"><label class="form-label mb-1" for="dest-transferGroup">Transfer Group</label><select form="destination-editor" class="form-select form-select-sm" id="dest-transferGroup" name="transferGroup">
+    <div class="col-sm-6"><label class="form-label mb-1" for="dest-transferGroup">Transfer Group</label><select form="destination-editor" class="form-select form-select-sm" style="width:100%;max-width:100%;min-width:0;text-overflow:ellipsis" id="dest-transferGroup" name="transferGroup">
       <option value="">None</option>
       <c:set var="groupFound" value="false"/>
       <c:forEach items="${groups}" var="item"><c:if test="${item.name == fields.transferGroup}"><c:set var="groupFound" value="true"/></c:if><option value="<c:out value="${item.name}"/>" ${item.name == fields.transferGroup ? 'selected' : ''}><c:out value="${item.name}"/></option></c:forEach>
       <c:if test="${not empty fields.transferGroup and not groupFound}"><option selected value="<c:out value="${fields.transferGroup}"/>"><c:out value="${fields.transferGroup}"/></option></c:if>
     </select></div>
-    <div class="col-sm-6"><label class="form-label mb-1" for="dest-countryIso">Country</label><select form="destination-editor" class="form-select form-select-sm" id="dest-countryIso" name="countryIso">
-      <option value="">None</option>
+    <div class="col-sm-6"><label class="form-label mb-1" for="dest-countryIso">Country</label><select form="destination-editor" class="form-select form-select-sm" style="width:100%;max-width:100%;min-width:0;text-overflow:ellipsis" id="dest-countryIso" name="countryIso" required>
       <c:set var="countryFound" value="false"/>
       <c:forEach items="${countries}" var="item"><c:if test="${item.iso == fields.countryIso}"><c:set var="countryFound" value="true"/></c:if><option value="<c:out value="${item.iso}"/>" ${item.iso == fields.countryIso ? 'selected' : ''}><c:out value="${item.name}"/></option></c:forEach>
-      <c:if test="${not empty fields.countryIso and not countryFound}"><option selected value="<c:out value="${fields.countryIso}"/>"><c:out value="${fields.countryIso}"/></option></c:if>
     </select></div>
-    <div class="col-sm-6"><label class="form-label mb-1" for="dest-ecUserName">Owner</label><select form="destination-editor" class="form-select form-select-sm" id="dest-ecUserName" name="ecUserName">
-      <option value="">None</option>
+    <div class="col-sm-6"><label class="form-label mb-1" for="dest-ecUserName">Owner</label><select form="destination-editor" class="form-select form-select-sm" style="width:100%;max-width:100%;min-width:0;text-overflow:ellipsis" id="dest-ecUserName" name="ecUserName" required>
       <c:set var="ownerFound" value="false"/>
       <c:forEach items="${users}" var="item"><c:if test="${item.name == fields.ecUserName}"><c:set var="ownerFound" value="true"/></c:if><option value="<c:out value="${item.name}"/>" ${item.name == fields.ecUserName ? 'selected' : ''}><c:out value="${item.name}"/> - <c:out value="${item.comment}"/></option></c:forEach>
-      <c:if test="${not empty fields.ecUserName and not ownerFound}"><option selected value="<c:out value="${fields.ecUserName}"/>"><c:out value="${fields.ecUserName}"/></option></c:if>
     </select></div>
   </div></div></div>
 <form id="destination-editor" method="post" action="${editAction}" data-dirty="${not empty editError && (empty param.actionRequested || param.actionRequested == 'create')}">

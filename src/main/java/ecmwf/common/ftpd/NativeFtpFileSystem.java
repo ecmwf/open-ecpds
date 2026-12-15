@@ -55,6 +55,24 @@ final class NativeFtpFileSystem implements FileSystemView {
     private final String home;
     private final AtomicBoolean closed = new AtomicBoolean();
     private final Set<Transfer> transfers = ConcurrentHashMap.newKeySet();
+    /** Listing fetched ahead of the LIST/NLST/MLSD command that is about to format it. */
+    private volatile Prefetched prefetched;
+
+    private record Prefetched(String path, List<FtpFile> files) {
+    }
+
+    /**
+     * Lists the directory before the FTP server formats it, so that a backend failure can be reported to the client
+     * instead of being sent as an empty (but successful) listing. The result is consumed by the next
+     * {@link File#listFiles()} on the same path.
+     */
+    void prefetch(final File directory) throws EccmdException, IOException {
+        prefetched = new Prefetched(directory.getAbsolutePath(), directory.list());
+    }
+
+    void clearPrefetch() {
+        prefetched = null;
+    }
 
     NativeFtpFileSystem(final CurrentContext context, final String protocol) {
         this.context = context;
@@ -315,30 +333,41 @@ final class NativeFtpFileSystem implements FileSystemView {
 
         @Override
         public List<? extends FtpFile> listFiles() {
+            final var ready = prefetched;
+            if (ready != null && ready.path().equals(path)) {
+                prefetched = null;
+                return ready.files();
+            }
             try {
-                final var result = new ArrayList<FtpFile>();
-                if (domains) {
-                    for (final var name : DOMAIN.getDomainsList().trim().split("\\s+")) {
-                        if (!name.isEmpty()) {
-                            result.add(new File("/" + name, Util.getPath(context, "/" + name, false, false),
-                                    directory(name), false));
-                        }
-                    }
-                } else {
-                    for (final var child : context.session.getFileList(backend)) {
-                        final var name = child.getName();
-                        if (name != null && !name.contains("/") && !name.contains("\r") && !name.contains("\n")
-                                && !name.equals(".") && !name.equals("..")) {
-                            result.add(new File(Format.normalizePath(path + "/" + name),
-                                    backend.replaceAll("/$", "") + "/" + name, child, false));
-                        }
-                    }
-                }
-                result.sort(Comparator.comparing(FtpFile::getName));
-                return List.copyOf(result);
+                return list();
             } catch (final EccmdException | IOException e) {
+                // The FTP server turns null into an empty listing, so make the failure visible
+                LOG.warn("FTP listing of {} failed for user {}", path, context.user, e);
                 return null;
             }
+        }
+
+        List<FtpFile> list() throws EccmdException, IOException {
+            final var result = new ArrayList<FtpFile>();
+            if (domains) {
+                for (final var name : DOMAIN.getDomainsList().trim().split("\\s+")) {
+                    if (!name.isEmpty()) {
+                        result.add(new File("/" + name, Util.getPath(context, "/" + name, false, false),
+                                directory(name), false));
+                    }
+                }
+            } else {
+                for (final var child : context.session.getFileList(backend)) {
+                    final var name = child.getName();
+                    if (name != null && !name.contains("/") && !name.contains("\r") && !name.contains("\n")
+                            && !name.equals(".") && !name.equals("..")) {
+                        result.add(new File(Format.normalizePath(path + "/" + name),
+                                backend.replaceAll("/$", "") + "/" + name, child, false));
+                    }
+                }
+            }
+            result.sort(Comparator.comparing(FtpFile::getName));
+            return List.copyOf(result);
         }
 
         @Override

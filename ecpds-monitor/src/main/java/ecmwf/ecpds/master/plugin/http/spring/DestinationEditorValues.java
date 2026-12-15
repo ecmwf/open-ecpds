@@ -126,6 +126,35 @@ final class DestinationEditorValues {
         return null;
     }
 
+    /**
+     * Checks the references to the other tables: the country and the owner are mandatory (they are not nullable in the
+     * database) and must exist, the transfer group is optional but must exist when it is set.
+     *
+     * @param fields
+     *            the submitted fields
+     * @param groups
+     *            the names of the existing transfer groups
+     * @param countries
+     *            the ISO codes of the existing countries
+     * @param users
+     *            the names of the existing users
+     *
+     * @return the error message, or null if the references are valid
+     */
+    static String validateReferences(final Map<String, String> fields, final java.util.Collection<String> groups,
+            final java.util.Collection<String> countries, final java.util.Collection<String> users) {
+        final var group = fields.get("transferGroup");
+        if (group != null && !group.isEmpty() && !groups.contains(group))
+            return "Choose an existing transfer group.";
+        final var country = fields.get("countryIso");
+        if (country == null || country.isEmpty() || !countries.contains(country))
+            return "Choose a country.";
+        final var owner = fields.get("ecUserName");
+        if (owner == null || owner.isEmpty() || !users.contains(owner))
+            return "Choose an owner.";
+        return null;
+    }
+
     private static boolean validIndex(final String value, final int size) {
         final int index = Integer.parseInt(value);
         return index >= 0 && index < size;
@@ -136,7 +165,8 @@ final class DestinationEditorValues {
         destination.setName(id);
         destination.setType(Integer.parseInt(fields.get("type")));
         destination.setComment(fields.get("comment"));
-        destination.setTransferGroupName(fields.get("transferGroup"));
+        // The transfer group is optional: no group is stored as NULL, as an empty name is not a valid reference
+        destination.setTransferGroupName(fields.get("transferGroup").isEmpty() ? null : fields.get("transferGroup"));
         destination.setCountryIso(fields.get("countryIso"));
         destination.setEcUserName(fields.get("ecUserName"));
         destination.setOnHostFailure(Integer.parseInt(fields.get("onHostFailure")));

@@ -816,6 +816,7 @@ CREATE TABLE `DATA_TRANSFER` (
   KEY `asapRequest` (`DAT_ASAP`,`STA_CODE`,`DAT_QUEUE_TIME`),
   KEY `destinationFilters` (`DES_NAME`,`DAT_TIME_BASE`,`STA_CODE`,`DAF_ID`),
   KEY `listIndex` (`DES_NAME`,`STA_CODE`,`DAT_SCHEDULED_TIME`,`DAT_DELETED`,`DAT_TARGET`),
+  KEY `listTargetIndex` (`DES_NAME`,`DAT_DELETED`,`DAT_TARGET`,`STA_CODE`,`DAT_QUEUE_TIME`),
   KEY `replicateRequest2` (`STA_CODE`,`DAT_DELETED`,`DAT_EXPIRY_TIME`),
   KEY `disseminationDownload` (`STA_CODE`,`DAT_DELETED`,`DAT_GROUP_BY`,`DAT_QUEUE_TIME`,`DAT_ID`),
   KEY `disseminationGroupBy` (`DAF_ID`,`DAT_DELETED`,`STA_CODE`),

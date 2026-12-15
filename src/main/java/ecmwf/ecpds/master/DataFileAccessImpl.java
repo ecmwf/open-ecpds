@@ -54,7 +54,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.StringTokenizer;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -870,7 +872,7 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
         final var monitor = new MonitorCall("list(" + destinationName + "," + path + ")");
         final var destination = getDestination(destinationName);
         final List<FileListElement> elements = new ArrayList<>();
-        final List<String> keys = new ArrayList<>();
+        final Set<String> keys = new HashSet<>();
         final var base = master.getDataBase(ECpdsBase.class);
         if (destination.getGroupByDate()) {
             // The files are grouped in directories named by date!
@@ -923,6 +925,10 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
                             keys.add(name);
                         }
                     }
+                } catch (final IllegalStateException e) {
+                    // A database error while reading the rows must not return a truncated listing
+                    _log.warn("List({}|{}) failed after {} entries", destinationName, path, elements.size(), e);
+                    throw new MasterException("DataBase error");
                 }
             }
         } else {
@@ -995,6 +1001,10 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
                         }
                     }
                 }
+            } catch (final IllegalStateException e) {
+                // A database error while reading the rows must not return a truncated listing
+                _log.warn("List({}|{}) failed after {} entries", destinationName, path, elements.size(), e);
+                throw new MasterException("DataBase error");
             }
         }
         final var size = elements.size();

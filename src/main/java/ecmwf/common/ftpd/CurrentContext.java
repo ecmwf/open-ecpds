@@ -28,10 +28,8 @@ import static ecmwf.common.text.Util.isNotEmpty;
  * @since 2024-07-01
  */
 
-import java.io.BufferedReader;
 import java.io.PrintWriter;
 import java.net.InetAddress;
-import java.net.Socket;
 import java.util.Map;
 import java.util.Vector;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,7 +41,6 @@ import ecmwf.common.database.Activity;
 import ecmwf.common.ecaccess.NativeAuthenticationProvider;
 import ecmwf.common.ecaccess.UserSession;
 import ecmwf.common.technical.Cnf;
-import ecmwf.common.technical.StreamPlugThread;
 
 /**
  * The Class CurrentContext.
@@ -51,18 +48,6 @@ import ecmwf.common.technical.StreamPlugThread;
 public final class CurrentContext {
     /** The Constant _log. */
     private static final Logger _log = LogManager.getLogger(CurrentContext.class);
-
-    /** The Constant ATYPE. */
-    public static final char ATYPE = 'A'; // Ascii transfer type.
-
-    /** The Constant ITYPE. */
-    public static final char ITYPE = 'I'; // Image trasfer type (Binary).
-
-    /** The Constant AMODE. */
-    private static final String AMODE = "ASCII mode";
-
-    /** The Constant IMODE. */
-    private static final String IMODE = "Binary mode";
 
     /** The user. */
     public String user; // person or machine name
@@ -76,26 +61,8 @@ public final class CurrentContext {
     /** The remote ip. */
     public InetAddress remoteIP = null;
 
-    /** The local ip. */
-    public InetAddress localIP = null; // Internet connection info
-
     /** The out. */
     public PrintWriter out = null;
-
-    /** The in. */
-    public BufferedReader in = null;
-
-    /** The client socket. */
-    public Socket clientSocket; // incoming client socket
-
-    /** The data socket. */
-    public DataSocket dataSocket = null; // data socket (active or PASV)
-
-    /** The data port. */
-    public int dataPort; // current data port
-
-    /** The data ip. */
-    public InetAddress dataIP = null; // Current data IP address
 
     /** The accounts. */
     public final Vector<String> accounts = new Vector<>(); // Account
@@ -103,18 +70,6 @@ public final class CurrentContext {
                                                            // (if used)
                                                            // from ACCT
                                                            // command
-
-    /**
-     * Logout.
-     */
-    public void logout() {
-        StreamPlugThread.closeQuietly(clientSocket);
-    }
-
-    /**
-     * The transfer type.
-     */
-    public char transferType = ATYPE;
 
     /** The activity. */
     public Activity activity = null;
@@ -124,9 +79,6 @@ public final class CurrentContext {
 
     /** The browser. */
     public boolean browser = false;
-
-    /** The client name. */
-    public String clientName = "";
 
     /** The buffer. */
     public int buffer = Cnf.at("Other", "buffer", 65536);
@@ -143,9 +95,6 @@ public final class CurrentContext {
     /** The domain value. */
     public String domainValue = null;
 
-    /** The parameters list. */
-    public final Map<String, Object> parametersList = new ConcurrentHashMap<>();
-
     /** The passive mode. */
     public boolean passiveMode = Cnf.at("FtpPlugin", "passive", true);
 
@@ -156,12 +105,6 @@ public final class CurrentContext {
 
     /** The plugin. */
     public FtpPlugin plugin = null;
-
-    /** The rename file. */
-    public String renameFile = null;
-
-    /** The rest. */
-    public long rest = 0;
 
     /** The umask. */
     public int umask = 640;
@@ -186,24 +129,6 @@ public final class CurrentContext {
         out.write(message);
         out.write(Util.CRLF);
         out.flush();
-    }
-
-    /**
-     * Transfer text.
-     *
-     * @return the string
-     */
-    public String transferText() {
-        return transferType == ATYPE ? AMODE : IMODE;
-    }
-
-    /**
-     * Transfer eol.
-     *
-     * @return the string
-     */
-    public String transferEOL() {
-        return transferType == ATYPE ? Util.CRLF : Util.LF;
     }
 
     /**
