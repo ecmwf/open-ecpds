@@ -83,6 +83,9 @@ public final class CurrentContext {
     /** The buffer. */
     public int buffer = Cnf.at("Other", "buffer", 65536);
 
+    /** The size of the send and receive buffers of the data sockets, 0 for the system default. */
+    public int socketBuffer = Cnf.at("FtpPlugin", "socketBuffer", Cnf.at("Other", "buffer", 65536));
+
     /** The session. */
     public UserSession session = null;
 
