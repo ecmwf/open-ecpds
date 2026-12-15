@@ -580,14 +580,11 @@ public final class HttpPlugin extends PluginThread implements HttpCertificatePro
             }
             handlerList.add(resource); // fallback: static assets only
             Handler handlers = new Handler.Sequence(handlerList);
-            // Enable on-the-fly compression for REST and static content.
-            // S3 and WebDAV paths are excluded because they transfer binary/already-compressed
-            // data and clients manage their own Content-Encoding for those protocols.
+            // Enable on-the-fly compression for the text content (pages, JSON...) of the REST and static content.
+            // The files (GRIB, archives...) are never compressed, and S3 and WebDAV are excluded.
             if (Cnf.at("HttpPlugin", "compression", true)) {
-                final var s3Path = Cnf.at("HttpPlugin", "s3ServicePath", "/s3");
-                final var webdavPath = Cnf.at("HttpPlugin", "webdavPath", "/webdav");
-                final var compressionConfig = CompressionConfig.builder().compressExcludePath(s3Path + "/*")
-                        .compressExcludePath(webdavPath + "/*").build();
+                final var compressionConfig = compressionConfig(Cnf.at("HttpPlugin", "s3ServicePath", "/s3"),
+                        Cnf.at("HttpPlugin", "webdavPath", "/webdav"));
                 final var compression = new CompressionHandler();
                 compression.putCompression(new GzipCompression());
                 compression.putConfiguration("/*", compressionConfig);
@@ -720,6 +717,32 @@ public final class HttpPlugin extends PluginThread implements HttpCertificatePro
             thread.setContextClassLoader(loader);
         }
         return false;
+    }
+
+    /** The content types which are compressed on the fly: the text content only, never the files. */
+    private static final String[] COMPRESSED_TYPES = { "text/html", "text/plain", "text/css", "text/csv", "text/xml",
+            "text/javascript", "application/json", "application/javascript", "application/xml", "image/svg+xml" };
+
+    /**
+     * Gets the configuration of the on-the-fly compression. Jetty compresses every content type by default, and a large
+     * file (GRIB for instance, which is incompressible) is then compressed at about 70 MB/s by a single core, for all
+     * the clients which accept gzip (browsers, Python requests, Go...). Only the types of the option
+     * {@code compressionTypes} are therefore compressed.
+     *
+     * @param s3Path
+     *            the path of the S3 service (not compressed)
+     * @param webdavPath
+     *            the path of the WebDAV service (not compressed)
+     *
+     * @return the compression configuration
+     */
+    static CompressionConfig compressionConfig(final String s3Path, final String webdavPath) {
+        final var builder = CompressionConfig.builder().compressExcludePath(s3Path + "/*")
+                .compressExcludePath(webdavPath + "/*");
+        for (final var type : Cnf.listAt(NAME, "compressionTypes", COMPRESSED_TYPES)) {
+            builder.compressIncludeMimeType(type.trim());
+        }
+        return builder.build();
     }
 
     /**

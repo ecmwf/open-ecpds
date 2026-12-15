@@ -176,6 +176,32 @@ public final class SshPlugin extends PluginThread {
     }
 
     /**
+     * Sets the transfer parameters of the server: the SSH window and packet sizes, and the socket buffers. The window
+     * is the amount of data a client can send before waiting for an acknowledgement, so a larger window is better on
+     * long-distance links. The packet size and the socket buffers default to the values of the previous (Maverick)
+     * server.
+     *
+     * @param server
+     *            the server
+     */
+    static void tune(final SshServer server) {
+        final var window = Cnf.at(NAME, "windowSize", (int) CoreModuleProperties.DEFAULT_WINDOW_SIZE);
+        if (window > 0) {
+            CoreModuleProperties.WINDOW_SIZE.set(server, (long) window);
+        }
+        final var packet = Cnf.at(NAME, "maxPacketSize", 131072);
+        if (packet > 0) {
+            CoreModuleProperties.MAX_PACKET_SIZE.set(server,
+                    Math.min((long) packet, CoreModuleProperties.DEFAULT_LIMIT_PACKET_SIZE));
+        }
+        final var buffer = Cnf.at(NAME, "socketBuffer", 1024000);
+        if (buffer > 0) {
+            CoreModuleProperties.SOCKET_SNDBUF.set(server, buffer);
+            CoreModuleProperties.SOCKET_RCVBUF.set(server, buffer);
+        }
+    }
+
+    /**
      * Start.
      *
      * @return true, if successful
@@ -193,6 +219,7 @@ public final class SshPlugin extends PluginThread {
                 if (maxConcurrentSessions > 0)
                     server.getProperties().put(CoreModuleProperties.MAX_CONCURRENT_SESSIONS.getName(),
                             maxConcurrentSessions);
+                tune(server);
                 server.getProperties().put(CoreModuleProperties.SERVER_IDENTIFICATION.getName(),
                         Cnf.at("SshPlugin", "softwareVersion", "ECPDS_SSHD"));
                 CoreModuleProperties.WELCOME_BANNER.set(server, Cnf.fileContentAt("SshPlugin", "banner", ""));

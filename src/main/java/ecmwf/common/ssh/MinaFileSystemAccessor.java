@@ -354,8 +354,17 @@ public class MinaFileSystemAccessor implements SftpFileSystemAccessor, SftpEvent
                 in = null;
                 openProxySocket(from);
                 pos = from;
+            } else if (from > pos && SeekPolicy.reopen(from - pos)) {
+                // Long forward seek: it is faster to open the stream at the new offset than to read all the bytes
+                _log.debug("Forward seek: {} -> {}, reopening stream", pos, from);
+                closeQuietly(proxy);
+                closeQuietly(in);
+                proxy = null;
+                in = null;
+                openProxySocket(from);
+                pos = from;
             } else if (from > pos) {
-                // Forward seek: skip ahead in the current stream.
+                // Short forward seek: skip ahead in the current stream.
                 final var skip = new byte[SKIP_BUF_SIZE];
                 var remaining = from - pos;
                 while (remaining > 0) {
