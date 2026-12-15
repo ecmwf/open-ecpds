@@ -4,6 +4,7 @@
 #menu "ECpdsBase"
 #name "removeHost"
 #group "update"
+#timeout "60"
 
 ##
 ## Variable(s)
@@ -14,27 +15,22 @@
 ##
 ## Request(s)
 ##
+## Atomic removal of the Host. The large history tables are detached before by
+## detachHost (in chunks, one transaction each), the LOOP requests below are
+## then only a final check which has nothing left to change. These are
+## all indexed columns.
+##
 DELETE FROM ASSOCIATION
         WHERE HOS_NAME = :hostName;
 
 DELETE FROM HOS_ECU
         WHERE HOS_NAME = :hostName;
 
-DELETE FROM CHANGE_LOG
-  WHERE CHL_KEY_NAME = 'HOS_NAME'
-  AND CHL_KEY_VALUE = :hostName;
-
 LOOP 1000 UPDATE SCHEDULER_VALUE SET HOS_NAME = NULL
   WHERE HOS_NAME = :hostName LIMIT 1000;
 
 LOOP 1000 UPDATE DATA_TRANSFER SET HOS_NAME = NULL
   WHERE HOS_NAME = :hostName LIMIT 1000;
-
-LOOP 1000 UPDATE DATA_TRANSFER SET HOS_NAME_BACKUP = NULL, DAT_BACKUP_TIME = NULL
-  WHERE HOS_NAME_BACKUP = :hostName LIMIT 1000;
-
-LOOP 1000 UPDATE DATA_TRANSFER SET HOS_NAME_PROXY = NULL, DAT_PROXY_TIME = NULL
-  WHERE HOS_NAME_PROXY = :hostName LIMIT 1000;
 
 LOOP 1000 UPDATE DATA_FILE SET HOS_NAME_FOR_ACQUISITION = NULL
   WHERE HOS_NAME_FOR_ACQUISITION = :hostName LIMIT 1000;

@@ -49,6 +49,7 @@ import ecmwf.ecpds.master.plugin.http.ECMWFException;
 import ecmwf.ecpds.master.MasterManager;
 import ecmwf.common.database.HostDeletionBlockedException;
 import ecmwf.common.text.Format;
+import org.apache.logging.log4j.LogManager;
 import ecmwf.ecpds.master.plugin.http.dao.Util;
 import ecmwf.ecpds.master.plugin.http.home.transfer.DestinationHome;
 import ecmwf.ecpds.master.plugin.http.home.transfer.HostHome;
@@ -430,18 +431,31 @@ public class HostActionController {
             try {
                 host.delete(user(request));
             } catch (final Exception failure) {
-                if (!deletionBlocked(failure))
-                    throw failure;
+                final var blocked = deletionBlocked(failure);
+                if (!blocked)
+                    LogManager.getLogger(HostActionController.class).warn("Host deletion failed: {}", id, failure);
                 final var view = deleteView(host, request);
-                view.addObject("hostDeleteError", "This Host cannot be deleted while password rotation or other "
-                        + "credential work is active or pending. Resolve that work before deleting the Host.");
-                response.setStatus(HttpServletResponse.SC_CONFLICT);
+                view.addObject("hostDeleteError", blocked
+                        ? "This Host cannot be deleted while password rotation or other credential work is active "
+                                + "or pending. Resolve that work before deleting the Host."
+                        : "The Host could not be deleted: " + rootMessage(failure)
+                                + ". Nothing was removed; check the Master and Monitor logs and retry.");
+                response.setStatus(blocked ? HttpServletResponse.SC_CONFLICT
+                        : HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
                 return view;
             }
             return new ModelAndView("redirect:/do/transfer/host");
         } catch (final Exception e) {
             throw new ECMWFException("Could not delete host", e);
         }
+    }
+
+    private static String rootMessage(final Throwable failure) {
+        var cause = failure;
+        while (cause.getCause() != null && cause.getCause() != cause)
+            cause = cause.getCause();
+        final var message = cause.getMessage();
+        return message == null || message.isBlank() ? cause.getClass().getSimpleName() : message;
     }
 
     private static ModelAndView deleteView(final Host host, final HttpServletRequest request) {
