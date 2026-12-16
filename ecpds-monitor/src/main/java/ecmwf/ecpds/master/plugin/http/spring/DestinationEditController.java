@@ -259,6 +259,9 @@ public class DestinationEditController {
                             .toList());
             if (referenceError != null)
                 return form(request, destination, fields, referenceError);
+            final var sourceError = DestinationEditorValues.validateSourceHost(fields, sourceHostNames(references));
+            if (sourceError != null)
+                return form(request, destination, fields, sourceError);
             final var target = destination == null ? backend.create() : destination;
             DestinationEditorValues.apply(target, name, fields);
             try {
@@ -278,12 +281,23 @@ public class DestinationEditController {
         }
     }
 
+    /** The longest error message displayed in the form. */
+    private static final int MAX_ERROR_LENGTH = 300;
+
     private static String rootMessage(final Throwable failure) {
         var cause = failure;
         while (cause.getCause() != null && cause.getCause() != cause)
             cause = cause.getCause();
         final var message = cause.getMessage();
-        return message == null || message.isBlank() ? cause.getClass().getSimpleName() : message;
+        if (message == null || message.isBlank())
+            return cause.getClass().getSimpleName();
+        // A database message can carry the whole SQL statement
+        return message.length() > MAX_ERROR_LENGTH ? message.substring(0, MAX_ERROR_LENGTH) + "…" : message;
+    }
+
+    private static List<String> sourceHostNames(final Map<String, Object> options) {
+        return ((Collection<?>) options.getOrDefault("hosts", List.of())).stream().map(Host.class::cast)
+                .filter(host -> "Source".equals(host.getType())).map(Host::getName).toList();
     }
 
     private ModelAndView form(final HttpServletRequest request, final Destination destination,
@@ -291,6 +305,8 @@ public class DestinationEditController {
         try {
             final var view = new ModelAndView("transfer/destination-edit");
             final var options = new LinkedHashMap<>(backend.options());
+            if (destination == null && error == null)
+                DestinationEditorValues.forgetUnknownSourceHost(fields, sourceHostNames(options));
             @SuppressWarnings("unchecked")
             final var destinations = (Collection<Pair>) options.get("destinations");
             if (destinations != null)

@@ -155,6 +155,37 @@ final class DestinationEditorValues {
         return null;
     }
 
+    /**
+     * Checks that the Host For Sources, when chosen, is an existing source host: a name that does not exist (for
+     * example a wrong default in the configuration) is refused by the database foreign key.
+     *
+     * @param fields
+     *            the form values
+     * @param sourceHosts
+     *            the names of the existing source hosts
+     *
+     * @return the error message, or null if the value is valid
+     */
+    static String validateSourceHost(final Map<String, String> fields, final java.util.Collection<String> sourceHosts) {
+        final var host = fields.get("hostForSourceName");
+        return host != null && !host.isEmpty() && !sourceHosts.contains(host)
+                ? "Choose an existing source host, or None." : null;
+    }
+
+    /**
+     * Empties the Host For Sources of a new form when the configured default is not an existing source host.
+     *
+     * @param fields
+     *            the form values
+     * @param sourceHosts
+     *            the names of the existing source hosts
+     */
+    static void forgetUnknownSourceHost(final Map<String, String> fields,
+            final java.util.Collection<String> sourceHosts) {
+        if (validateSourceHost(fields, sourceHosts) != null)
+            fields.put("hostForSourceName", "");
+    }
+
     private static boolean validIndex(final String value, final int size) {
         final int index = Integer.parseInt(value);
         return index >= 0 && index < size;

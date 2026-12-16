@@ -3,7 +3,7 @@
 <%@ taglib tagdir="/WEB-INF/tags" prefix="monitor" %>
 
 <c:if test="${not empty destination}"><jsp:include page="/WEB-INF/jsp/transfer/destination/header.jsp"/></c:if>
-<c:if test="${not empty editError}"><div class="alert alert-danger" role="alert"><c:out value="${editError}"/></div></c:if>
+<c:if test="${not empty editError}"><div class="alert alert-danger text-break" role="alert" style="overflow-wrap:anywhere"><c:out value="${editError}"/></div></c:if>
 <c:set var="editAction"><c:url value="/do/transfer/destination/edit/${empty destination ? 'insert' : 'update'}"/><c:if test="${not empty destination}">/<monitor:pathSegment value="${destination.name}"/></c:if></c:set>
 <div class="row g-3">
 <div class="col-lg-7">
