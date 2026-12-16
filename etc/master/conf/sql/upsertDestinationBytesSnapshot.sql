@@ -13,9 +13,9 @@
 #prompt "minute;Minute bucket timestamp;"
 #bind "minute;STRING"
 #prompt "uploadBytes;Upload bytes;0"
-#bind "uploadBytes;INTEGER"
+#bind "uploadBytes;LONG"
 #prompt "downloadBytes;Download bytes;0"
-#bind "downloadBytes;INTEGER"
+#bind "downloadBytes;LONG"
 
 ##
 ## Request(s)
