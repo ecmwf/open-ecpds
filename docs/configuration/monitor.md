@@ -21,6 +21,17 @@ values such as the Master address, listener ports and keystore password.
 `${...}` placeholders in the template reference JVM properties or other
 sections; they are not arbitrary environment-variable substitutions.
 
+By default the JSP pages are read from the Monitor jar. To patch a page on a running
+system, set `export WEB_RESOURCES=yes` in `/etc/ecpds/monitor.cnf` and restart the
+Monitor once. It then reads the pages from `/usr/local/ecpds/monitor/htdocs` when that
+directory holds them (`WEB-INF/jsp/spring/layout.jsp`, as in the ECaccess-J packages), or
+else from `/usr/local/ecpds/monitor/webapp`, which is filled from the jar at start-up when
+it is missing or empty. Changes made to the pages are picked up without a restart. Any
+other value of `WEB_RESOURCES` is used as the directory instead. A directory that is not
+empty must already contain `WEB-INF/jsp/spring/layout.jsp` (the Monitor refuses to start
+otherwise). After a Monitor upgrade, make sure the directory holds the new pages (empty
+`webapp`, or unset `WEB_RESOURCES`) so that it does not keep old ones.
+
 The Monitor's Jakarta dependencies are isolated under
 `/usr/local/ecpds/lib/monitor`. Build the Monitor RPM with
 `IN_DEV_CONTAINER=true mvn package`.

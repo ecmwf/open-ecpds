@@ -17,10 +17,14 @@
  */
 package ecmwf.ecpds.master.plugin.http.spring;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.stream.Stream;
 
 import org.eclipse.jetty.server.Handler;
 import org.springframework.web.context.support.AnnotationConfigWebApplicationContext;
@@ -44,17 +48,73 @@ public final class SpringMonitorBootstrap {
         return web;
     }
 
-    static URI webResources() throws URISyntaxException {
+    static URI webResources() throws URISyntaxException, IOException {
         final var configured = System.getProperty(WEB_RESOURCES_PROPERTY);
         if (configured != null && !configured.isBlank()) {
             final var directory = Path.of(configured).toAbsolutePath().normalize();
+            // A missing or empty directory is filled with the pages packaged in the jar (and nothing else is ever
+            // written, so a wrong directory is still refused below).
+            if (isEmpty(directory))
+                populate(packagedResources(), directory);
             if (!Files.isRegularFile(directory.resolve("WEB-INF/jsp/spring/layout.jsp")))
                 throw new IllegalStateException("Monitor web resources directory is invalid: " + directory);
             return directory.toUri();
         }
+        return packagedResources();
+    }
+
+    private static URI packagedResources() throws URISyntaxException {
         final var resources = SpringMonitorBootstrap.class.getResource("/META-INF/resources/");
         if (resources == null)
             throw new IllegalStateException("Spring Monitor web resources are missing from the runtime package");
         return resources.toURI();
+    }
+
+    private static boolean isEmpty(final Path directory) throws IOException {
+        if (!Files.exists(directory))
+            return true;
+        if (!Files.isDirectory(directory))
+            return false;
+        try (var content = Files.list(directory)) {
+            return content.findAny().isEmpty();
+        }
+    }
+
+    /**
+     * Copies the packaged web resources (from the Monitor jar, or from a directory when run from the classes) into the
+     * directory.
+     *
+     * @param source
+     *            the URI of the packaged META-INF/resources
+     * @param directory
+     *            the directory to fill
+     *
+     * @throws IOException
+     *             if the resources cannot be copied
+     */
+    static void populate(final URI source, final Path directory) throws IOException {
+        Files.createDirectories(directory);
+        if ("jar".equals(source.getScheme())) {
+            final var spec = source.getRawSchemeSpecificPart();
+            final var separator = spec.indexOf("!/");
+            final var jar = Path.of(URI.create(spec.substring(0, separator)));
+            try (var fileSystem = FileSystems.newFileSystem(jar, Map.<String, Object> of())) {
+                copy(fileSystem.getPath(spec.substring(separator + 1)), directory);
+            }
+        } else {
+            copy(Path.of(source), directory);
+        }
+    }
+
+    private static void copy(final Path from, final Path to) throws IOException {
+        try (Stream<Path> walk = Files.walk(from)) {
+            for (final var path : (Iterable<Path>) walk::iterator) {
+                final var target = to.resolve(from.relativize(path).toString());
+                if (Files.isDirectory(path))
+                    Files.createDirectories(target);
+                else
+                    Files.copy(path, target);
+            }
+        }
     }
 }
