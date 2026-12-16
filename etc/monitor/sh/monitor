@@ -84,6 +84,22 @@ JAVA_OPTS=$JAVA_OPTS" -Dmcp.configurationFile='${MCP_CONFIG:-/etc/ecpds/mcp.prop
 JAVA_OPTS=$JAVA_OPTS" -Dmonitor.useCache='$USE_CACHE'"
 JAVA_OPTS=$JAVA_OPTS" -Dmaster.urlList='$MASTER_URL_LIST'"
 JAVA_OPTS=$JAVA_OPTS" -DdefaultSourceHostId='$DEFAULT_SOURCE_HOST_ID'"
+# Optional: serve the JSP pages from a directory instead of the pages packaged in the Monitor jar, so that
+# a page can be patched on a running system. Set WEB_RESOURCES=yes in /etc/ecpds/monitor.cnf to use the
+# installed htdocs directory when it holds the pages (/usr/local/ecpds/monitor/htdocs), or else
+# /usr/local/ecpds/monitor/webapp, filled from the jar at start-up when missing or empty. Any other value
+# is used as the directory. Restart once; pages are then reloaded when changed.
+if [ -n "$WEB_RESOURCES" ]; then
+  case "$WEB_RESOURCES" in
+    yes|YES|true|TRUE|1)
+      if [ -f /usr/local/ecpds/monitor/htdocs/WEB-INF/jsp/spring/layout.jsp ]; then
+        WEB_RESOURCES=/usr/local/ecpds/monitor/htdocs
+      else
+        WEB_RESOURCES=/usr/local/ecpds/monitor/webapp
+      fi ;;
+  esac
+  JAVA_OPTS=$JAVA_OPTS" -Decpds.monitor.webResources='$WEB_RESOURCES'"
+fi
 JAVA_OPTS=$JAVA_OPTS" -Dmonitor.nickName='$MONITOR_NICKNAME'"
 JAVA_OPTS=$JAVA_OPTS" -Dmonitor.title='$MONITOR_TITLE'"
 JAVA_OPTS=$JAVA_OPTS" -Dmonitor.color='$MONITOR_COLOR'"

@@ -48,6 +48,7 @@
     </div>
   </c:if>
   <div class="vr"></div>
+  <button type="button" class="btn btn-sm btn-outline-secondary" onclick="cleanBasket()" title="Clear the selection and go back to the destination"><i class="bi bi-eraser me-1" aria-hidden="true"></i>Clean</button>
   <a class="btn btn-sm btn-outline-secondary" href="<c:out value="${pageContext.request.contextPath}"/>/do/transfer/destination/<monitor:pathSegment value="${destination.name}"/>" title="Back to destination"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back</a>
   <button class="btn btn-link btn-sm text-muted p-0 ms-1" type="button" data-bs-toggle="collapse" data-bs-target="#basket-action-help" aria-expanded="false" title="How to use these actions"><i class="bi bi-info-circle" aria-hidden="true"></i></button>
 </div>
@@ -55,7 +56,7 @@
   <div class="alert alert-info small mt-2 mb-0">
     Use the stars to select transfers for batch operations. All, None and Invert apply across every page of this selection.
     Requeue, Stop, Delete, priority and lifetime actions apply only to selected transfers.
-    Back returns to the destination without clearing the selection.
+    Clean empties the selection of this destination and returns to it. Back returns to the destination without clearing the selection.
   </div>
 </div>
 <script>
@@ -97,6 +98,23 @@ async function selectBasket(mode) {
         basketTable.draw(false);
     } catch (e) { document.getElementById('basket-message').textContent = e.message; }
     finally { basketBusy = false; }
+}
+async function cleanBasket() {
+    if (basketBusy) return;
+    basketBusy = true;
+    try {
+        var response = await fetch(basketRoot + '?json=syncSelection', {
+            method: 'POST', credentials: 'same-origin',
+            headers: {'Content-Type': 'application/json', 'X-CSRF-Token': basket.csrf},
+            body: JSON.stringify({destinationName: basket.id, type: 'replace', ids: ''})
+        });
+        if (!response.ok) throw new Error('Unable to clear the selection.');
+        basketChanges = {};
+        window.location.href = basket.context + '/do/transfer/destination/' + encodeURIComponent(basket.id);
+    } catch (e) {
+        document.getElementById('basket-message').textContent = e.message;
+        basketBusy = false;
+    }
 }
 async function removeFromBasket(id) {
     if (basketBusy) return;
