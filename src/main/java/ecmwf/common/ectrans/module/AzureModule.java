@@ -39,7 +39,10 @@ import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_CHUNK_SIZE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_OVERWRITE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_PORT;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_REGION;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_AUTHORITY_HOST;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_CLIENT_CERTIFICATE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_SAS_SUBSCRIPTION_KEY;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_TENANT_ID;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_SAS_URL;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_SCHEME;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_URL;
@@ -65,6 +68,7 @@ import java.nio.ByteBuffer;
 import java.nio.file.FileSystems;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -83,6 +87,8 @@ import org.apache.logging.log4j.Logger;
 
 import com.azure.core.http.netty.NettyAsyncHttpClientBuilder;
 import com.azure.core.util.FluxUtil;
+import com.azure.identity.ClientCertificateCredentialBuilder;
+import com.azure.identity.ClientSecretCredentialBuilder;
 import com.azure.identity.ManagedIdentityCredentialBuilder;
 import com.azure.storage.blob.BlobContainerClient;
 import com.azure.storage.blob.BlobServiceAsyncClient;
@@ -342,7 +348,8 @@ public final class AzureModule extends TransferModule {
         final var capability = passwordRotation().orElseThrow();
         final var sasUrl = setup.getString(HOST_AZURE_SAS_URL);
         final var sasKey = setup.getString(HOST_AZURE_SAS_SUBSCRIPTION_KEY);
-        if (hasTransferSession() && "https".equals(theUrl.getProtocol())
+        final var tenantId = setup.getString(HOST_AZURE_TENANT_ID);
+        if (isEmpty(tenantId) && hasTransferSession() && "https".equals(theUrl.getProtocol())
                 && (isNotEmpty(user) && isNotEmpty(password) || isNotEmpty(sasUrl) && isNotEmpty(sasKey)) && capability
                         .supports(ecmwf.common.ectrans.FileCredentialRotation.STANDARD_METHOD, setup.getData(), port)) {
             final var account = isNotEmpty(user) ? user : "legacy";
@@ -361,7 +368,9 @@ public final class AzureModule extends TransferModule {
             service = BlobServiceClientCache.getBlobServiceClientCache(getSetup().getString(HOST_AZURE_SAS_URL),
                     getSetup().getString(HOST_AZURE_SAS_SUBSCRIPTION_KEY), user, password,
                     getSetup().getString(HOST_AZURE_USER_ASSIGNED_CLIENT_ID), url, containerName,
-                    getSetup().getBoolean(HOST_AZURE_MK_CONTAINER));
+                    getSetup().getBoolean(HOST_AZURE_MK_CONTAINER), tenantId,
+                    getSetup().getString(HOST_AZURE_CLIENT_CERTIFICATE),
+                    getSetup().getString(HOST_AZURE_AUTHORITY_HOST));
             connected = true;
         } catch (final Throwable e) {
             _log.error("Connection failed to {}", url, e);
@@ -1221,23 +1230,116 @@ public final class AzureModule extends TransferModule {
      * @throws IOException
      *             Signals that an I/O exception has occurred.
      */
-    private static String getSasToken(final String sasUrl, final String sasSubscriptionKey) throws IOException {
+    static String getSasToken(final String sasUrl, final String sasSubscriptionKey) throws IOException {
         final var message = new StringBuilder();
-        try (final var client = HttpClient.newHttpClient()) {
+        try (final var client = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(15)).build()) {
             final var request = HttpRequest.newBuilder().uri(URI.create(sasUrl))
-                    .header("Ocp-Apim-Subscription-Key", sasSubscriptionKey).GET().build();
+                    .header("Ocp-Apim-Subscription-Key", sasSubscriptionKey).timeout(java.time.Duration.ofSeconds(30))
+                    .GET().build();
             final HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 200) {
                 // Parse the JSON response and extract the SAS token from the 'token' key
-                return new ObjectMapper().readTree(response.body()).get("token").asText();
-            } else {
-                message.append("Failed to get SAS token, Status Code: ").append(response.statusCode());
+                final var token = new ObjectMapper().readTree(response.body()).path("token").asText("");
+                final var result = token.startsWith("?") ? token.substring(1) : token;
+                if (result.isBlank()) {
+                    throw new IOException("The SAS token endpoint returned no token");
+                }
+                return result;
             }
-        } catch (IOException | InterruptedException e) {
-            message.append("Failed to get SAS token: ").append(e.getMessage());
+            message.append("Failed to get SAS token, Status Code: ").append(response.statusCode());
+        } catch (final IOException e) {
             _log.warn("Failed to get SAS token", e);
+            throw new IOException("Failed to get SAS token: " + e.getMessage(), e);
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            message.append("Failed to get SAS token: interrupted");
         }
         throw new IOException(message.toString());
+    }
+
+    /**
+     * Gets the expiry of a SAS token (its se parameter).
+     *
+     * @param token
+     *            the SAS token
+     *
+     * @return the expiry, or null when the token does not say
+     */
+    static Instant sasExpiry(final String token) {
+        for (final var part : token.split("&")) {
+            if (part.startsWith("se=")) {
+                try {
+                    return Instant.parse(
+                            java.net.URLDecoder.decode(part.substring(3), java.nio.charset.StandardCharsets.UTF_8));
+                } catch (final java.time.format.DateTimeParseException e) {
+                    // A date without the time, for example
+                    return null;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Creates the credential of a Microsoft Entra ID service principal: the Login of the host is the application
+     * (client) ID, and the Password its client secret, or the password of its PFX certificate.
+     *
+     * @param tenantId
+     *            the tenant
+     * @param clientId
+     *            the application (client) ID
+     * @param secret
+     *            the client secret, or the password of the PFX certificate
+     * @param certificate
+     *            the PEM or PFX certificate file, if there is no client secret
+     * @param authorityHost
+     *            the Microsoft Entra ID login endpoint, empty for the public cloud
+     *
+     * @return the credential
+     *
+     * @throws IOException
+     *             if the service principal is not complete
+     */
+    static com.azure.core.credential.TokenCredential servicePrincipal(final String tenantId, final String clientId,
+            final String secret, final String certificate, final String authorityHost) throws IOException {
+        if (isEmpty(clientId)) {
+            throw new IOException("The service principal needs the application (client) ID as Login");
+        }
+        final var authority = isEmpty(authorityHost) ? null : authorityHost;
+        if (isEmpty(certificate)) {
+            if (isEmpty(secret)) {
+                throw new IOException(
+                        "The service principal needs the client secret as Password, or azure.clientCertificate");
+            }
+            final var builder = new ClientSecretCredentialBuilder().tenantId(tenantId).clientId(clientId)
+                    .clientSecret(secret);
+            return authority == null ? builder.build() : builder.authorityHost(authority).build();
+        }
+        final var file = java.nio.file.Path.of(certificate);
+        if (!java.nio.file.Files.isReadable(file)) {
+            throw new IOException("The service principal certificate " + certificate + " is not readable");
+        }
+        final var builder = new ClientCertificateCredentialBuilder().tenantId(tenantId).clientId(clientId);
+        final var name = file.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        if (name.endsWith(".pfx") || name.endsWith(".p12")) {
+            if (isEmpty(secret)) {
+                builder.pfxCertificate(certificate);
+            } else {
+                builder.pfxCertificate(certificate, secret);
+            }
+        } else {
+            builder.pemCertificate(certificate);
+        }
+        return authority == null ? builder.build() : builder.authorityHost(authority).build();
+    }
+
+    private static String digest(final String value) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (final java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /**
@@ -1266,6 +1368,14 @@ public final class AzureModule extends TransferModule {
         /** The unique key. */
         private final String uniqueKey;
 
+        /** When the SAS token expires (null when there is none or when it does not say). */
+        private volatile Instant sasExpiresAt;
+
+        boolean sasExpiresSoon() {
+            final var expires = sasExpiresAt;
+            return expires != null && Instant.now().plusSeconds(300).isAfter(expires);
+        }
+
         /**
          * Gets the blob service client cache.
          *
@@ -1291,12 +1401,24 @@ public final class AzureModule extends TransferModule {
          */
         static BlobServiceClientCache getBlobServiceClientCache(final String sasUrl, final String sasSubscriptionKey,
                 final String accountName, final String accountKey, final String userAssignedClientId, final String url,
-                final String containerName, final boolean mkContainer) throws IOException {
-            final var key = new StringBuilder(sasUrl).append(sasSubscriptionKey).append(accountName).append(accountKey)
-                    .append(url).append(containerName).append(mkContainer).toString();
+                final String containerName, final boolean mkContainer, final String tenantId,
+                final String clientCertificate, final String authorityHost) throws IOException {
+            // The key holds credentials, so only its digest is kept (and logged)
+            final var key = digest(new StringBuilder(sasUrl).append('\0').append(sasSubscriptionKey).append('\0')
+                    .append(accountName).append('\0').append(accountKey).append('\0').append(url).append('\0')
+                    .append(containerName).append('\0').append(mkContainer).append('\0').append(userAssignedClientId)
+                    .append('\0').append(tenantId).append('\0').append(clientCertificate).append('\0')
+                    .append(authorityHost).toString());
             try (final var mutex = mutexProvider.getMutex(key)) {
                 synchronized (mutex.lock()) {
                     var cacheIten = instances.get(key);
+                    if (cacheIten != null && cacheIten.sasExpiresSoon()) {
+                        // The SAS token is about to expire, so the next transfers get a new client with a new token
+                        // (the transfers still running keep the previous one until they are done)
+                        _log.debug("The SAS token is about to expire, renewing it");
+                        instances.remove(key, cacheIten);
+                        cacheIten = null;
+                    }
                     if (cacheIten == null) {
                         final var lastRemoteAddress = new java.util.concurrent.atomic.AtomicReference<String>();
                         final var nettyHttpClient = reactor.netty.http.client.HttpClient.create()
@@ -1309,14 +1431,22 @@ public final class AzureModule extends TransferModule {
                                 });
                         final var builder = new BlobServiceClientBuilder()
                                 .httpClient(new NettyAsyncHttpClientBuilder(nettyHttpClient).build()).endpoint(url);
-                        if (isNotEmpty(accountName) && isNotEmpty(accountKey)) {
+                        Instant sasExpiresAt = null;
+                        if (isNotEmpty(tenantId)) {
+                            // Using a Microsoft Entra ID service principal
+                            _log.debug("Using Microsoft Entra ID service principal");
+                            builder.credential(servicePrincipal(tenantId, accountName, accountKey, clientCertificate,
+                                    authorityHost));
+                        } else if (isNotEmpty(accountName) && isNotEmpty(accountKey)) {
                             // Using storage shared key credentials
                             _log.debug("Using storage shared key credentials");
                             builder.credential(new StorageSharedKeyCredential(accountName, accountKey));
                         } else if (isNotEmpty(sasUrl) && isNotEmpty(sasSubscriptionKey)) {
                             // Using SAS token
                             _log.debug("Using SAS token");
-                            builder.sasToken(getSasToken(sasUrl, sasSubscriptionKey));
+                            final var sasToken = getSasToken(sasUrl, sasSubscriptionKey);
+                            sasExpiresAt = sasExpiry(sasToken);
+                            builder.sasToken(sasToken);
                         } else if (isNotEmpty(userAssignedClientId)) {
                             // Using user-assigned managed identity
                             _log.debug("Using user-assigned managed identity");
@@ -1325,6 +1455,7 @@ public final class AzureModule extends TransferModule {
                             builder.credential(managedIdentityCredential);
                         }
                         cacheIten = new BlobServiceClientCache(key, builder, lastRemoteAddress);
+                        cacheIten.sasExpiresAt = sasExpiresAt;
                         instances.put(key, cacheIten);
                         try {
                             if (mkContainer && isNotEmpty(containerName)) {
@@ -1423,7 +1554,7 @@ public final class AzureModule extends TransferModule {
                 synchronized (mutex.lock()) {
                     final var count = countNumber.addAndGet(-1);
                     if (close = count <= 0) {
-                        instances.remove(uniqueKey);
+                        instances.remove(uniqueKey, this);
                     }
                     _log.debug("Free {}:{}", uniqueKey, count);
                 }
