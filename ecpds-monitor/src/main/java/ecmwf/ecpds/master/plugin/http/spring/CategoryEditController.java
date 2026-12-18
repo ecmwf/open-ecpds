@@ -43,6 +43,8 @@ import ecmwf.ecpds.master.plugin.http.model.users.User;
 
 @Controller
 public class CategoryEditController {
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(CategoryEditController.class);
+
     private final Backend backend;
 
     interface Backend {
@@ -188,6 +190,9 @@ public class CategoryEditController {
             return form(request, category, insert, false, name, description, "The form is incomplete.");
         if (insert && !name.matches("[a-zA-Z0-9]+([_-][a-zA-Z0-9]+)*"))
             return form(request, null, true, false, name, description, "Please choose a valid Web Category name.");
+        final var tooLong = insert ? FieldLimits.check("Name", name, "CATEGORY.CAT_NAME") : null;
+        if (tooLong != null)
+            return form(request, null, true, false, name, description, tooLong);
         if (insert && backend.categories().stream().filter(Category.class::isInstance).map(Category.class::cast)
                 .anyMatch(existing -> name.equalsIgnoreCase(existing.getName())))
             return form(request, null, true, false, name, description, "This Web Category name already exists.");
@@ -195,10 +200,16 @@ public class CategoryEditController {
         target.setName(name);
         target.setDescription(description);
         target.setActive(true);
-        if (insert)
-            target.insert(user(request));
-        else
-            target.save(user(request));
+        try {
+            if (insert)
+                target.insert(user(request));
+            else
+                target.save(user(request));
+        } catch (final Exception failure) {
+            LOG.warn("Web Category save failed", failure);
+            return form(request, category, insert, false, name, description,
+                    "The Web Category could not be saved: " + FieldLimits.rootMessage(failure));
+        }
         return new ModelAndView(insert ? "redirect:/do/user/category" : "redirect:/do/user/category/" + segment(id));
     }
 

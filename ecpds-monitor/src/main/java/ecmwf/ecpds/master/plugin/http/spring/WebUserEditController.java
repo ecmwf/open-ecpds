@@ -49,6 +49,8 @@ import ecmwf.ecpds.master.plugin.http.model.users.User;
 
 @Controller
 public class WebUserEditController {
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(WebUserEditController.class);
+
     private static final Set<String> ADMIN = Set.of("operator", "administrator", "mstate", "monitoring", "admin",
             "datafile", "transfer info", "transfer admin", "transfers", "operations");
     private static final Set<String> MONITOR = Set.of("mstate", "monitoring", "transfers");
@@ -227,6 +229,10 @@ public class WebUserEditController {
             return form(request, user, insert, false, fields, "The form is incomplete.");
         if (insert && !Format.isValidId(uid, "."))
             return form(request, null, true, false, fields, "Please choose a valid Web User login.");
+        final var tooLong = FieldLimits.first(insert ? FieldLimits.check("Login", uid, "WEB_USER.WEU_ID") : null,
+                FieldLimits.check("Name", fields.get("name"), "WEB_USER.WEU_NAME"));
+        if (tooLong != null)
+            return form(request, user, insert, false, fields, tooLong);
         final var password = request.getParameter("password");
         if (password.length() > 4096)
             return form(request, user, insert, false, fields, "The password is too long.");
@@ -238,10 +244,16 @@ public class WebUserEditController {
         target.setCommonName(fields.get("name"));
         target.setUserData(fields.get("data"));
         target.setActive(Boolean.parseBoolean(fields.get("active")));
-        if (insert)
-            target.insert(actor(request));
-        else
-            target.save(actor(request));
+        try {
+            if (insert)
+                target.insert(actor(request));
+            else
+                target.save(actor(request));
+        } catch (final Exception failure) {
+            LOG.warn("Web User save failed", failure);
+            return form(request, user, insert, false, fields,
+                    "The Web User could not be saved: " + FieldLimits.rootMessage(failure));
+        }
         return new ModelAndView(insert ? "redirect:/do/user/user/edit/update_form/" + segment(uid)
                 : "redirect:/do/user/user/" + segment(id));
     }

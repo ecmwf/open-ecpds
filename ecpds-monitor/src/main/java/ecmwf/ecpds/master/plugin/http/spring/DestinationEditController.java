@@ -244,6 +244,12 @@ public class DestinationEditController {
             if (id == null && !Format.isValidId(name, "-_"))
                 return form(request, destination, fields,
                         "Choose a valid destination name containing only letters, digits, underscores or hyphens.");
+            final var tooLong = FieldLimits.first(FieldLimits.check("Destination name", id == null ? name : null,
+                    "DESTINATION.DES_NAME"), FieldLimits.check("Email", fields.get("userMail"),
+                            "DESTINATION.DES_USER_MAIL"), FieldLimits.check("Date format", fields.get("dateFormat"),
+                                    "DESTINATION.DES_DATE_FORMAT"));
+            if (tooLong != null)
+                return form(request, destination, fields, tooLong);
             final var error = DestinationEditorValues.validate(fields);
             if (error != null)
                 return form(request, destination, fields, error);
@@ -271,7 +277,7 @@ public class DestinationEditController {
                     target.save(user(request));
             } catch (final Exception failure) {
                 LOG.warn("Destination save failed", failure);
-                return form(request, destination, fields, "The destination could not be saved: " + rootMessage(failure)
+                return form(request, destination, fields, "The destination could not be saved: " + FieldLimits.rootMessage(failure)
                         + ". Check the destination before retrying.");
             }
             return id == null ? redirect(name) : new ModelAndView(
@@ -279,20 +285,6 @@ public class DestinationEditController {
         } catch (final Exception e) {
             throw new ECMWFException("Unable to save destination", e);
         }
-    }
-
-    /** The longest error message displayed in the form. */
-    private static final int MAX_ERROR_LENGTH = 300;
-
-    private static String rootMessage(final Throwable failure) {
-        var cause = failure;
-        while (cause.getCause() != null && cause.getCause() != cause)
-            cause = cause.getCause();
-        final var message = cause.getMessage();
-        if (message == null || message.isBlank())
-            return cause.getClass().getSimpleName();
-        // A database message can carry the whole SQL statement
-        return message.length() > MAX_ERROR_LENGTH ? message.substring(0, MAX_ERROR_LENGTH) + "…" : message;
     }
 
     private static List<String> sourceHostNames(final Map<String, Object> options) {

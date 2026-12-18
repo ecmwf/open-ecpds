@@ -314,6 +314,11 @@ public class IncomingUserEditController {
             return form(request, incoming, insert, false, fields, "The form is incomplete.");
         if (insert && !Format.isValidId(fields.get("id"), "_."))
             return form(request, null, true, false, fields, "Please choose a valid Data User login.");
+        final var tooLong = FieldLimits.first(
+                insert ? FieldLimits.check("Login", fields.get("id"), "INCOMING_USER.INU_ID") : null,
+                FieldLimits.check("Comment", fields.get("comment"), "INCOMING_USER.INU_COMMENT"));
+        if (tooLong != null)
+            return form(request, incoming, insert, false, fields, tooLong);
         if (!Set.of("standard-login", "open-access", "self-service").contains(fields.get("portalService")))
             return form(request, incoming, insert, false, fields, "Please choose a valid portal service.");
         if (insert && !Set.of("none", "all", "read-only").contains(fields.get("permissionPreset")))
@@ -348,14 +353,20 @@ public class IncomingUserEditController {
         for (final var op : operations)
             if ("all".equals(fields.get("permissionPreset")) || OperationHome.isReadOnly(op))
                 target.addOperation(op);
-        if (insert) {
-            target.insert(actor(request));
-            if (!operations.isEmpty())
-                target.save(actor(request));
-            return new ModelAndView("redirect:/do/user/incoming/edit/update_form/" + segment(fields.get("id")));
+        try {
+            if (insert) {
+                target.insert(actor(request));
+                if (!operations.isEmpty())
+                    target.save(actor(request));
+                return new ModelAndView("redirect:/do/user/incoming/edit/update_form/" + segment(fields.get("id")));
+            }
+            target.save(actor(request));
+            backend.invalidate(actor(request), id);
+        } catch (final Exception failure) {
+            LOG.warn("Data User save failed", failure);
+            return form(request, incoming, insert, false, fields,
+                    "The Data User could not be saved: " + FieldLimits.rootMessage(failure));
         }
-        target.save(actor(request));
-        backend.invalidate(actor(request), id);
         return new ModelAndView("redirect:/do/user/incoming/" + segment(id));
     }
 

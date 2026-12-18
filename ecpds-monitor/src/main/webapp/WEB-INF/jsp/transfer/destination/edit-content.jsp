@@ -47,7 +47,7 @@
     <c:choose>
       <c:when test="${empty destination}">
         <div class="col-sm-6"><label class="form-label mb-1" for="dest-name">Name</label>
-          <div class="d-flex align-items-center gap-2"><input form="destination-editor" class="form-control form-control-sm" id="dest-name" name="name" value="<c:out value="${fields.name}"/>" data-check-base="<c:url value='/do/transfer/destination'/>" data-char-filter="a-zA-Z0-9_-" maxlength="32" pattern="[a-zA-Z0-9]+((?:-|_)[a-zA-Z0-9]+)*" title="Start and end with a letter or digit; use single underscores or hyphens as separators. Maximum 32 characters." required><span id="dest-name-feedback"></span></div>
+          <div class="d-flex align-items-center gap-2"><input form="destination-editor" class="form-control form-control-sm" id="dest-name" name="name" maxlength="32" value="<c:out value="${fields.name}"/>" data-check-base="<c:url value='/do/transfer/destination'/>" data-char-filter="a-zA-Z0-9_-" maxlength="32" pattern="[a-zA-Z0-9]+((?:-|_)[a-zA-Z0-9]+)*" title="Start and end with a letter or digit; use single underscores or hyphens as separators. Maximum 32 characters." required><span id="dest-name-feedback"></span></div>
           <div id="dest-name-status" class="small mt-1" aria-live="polite"></div>
         </div>
       </c:when>
@@ -122,7 +122,7 @@
   </div><div class="collapse" id="destDirectoryInfo"><div class="ecpds-help-panel">Control the date-directory view presented to incoming FTP/SFTP users. Enable <strong>Group By Date</strong> and choose a Java <code>SimpleDateFormat</code> pattern. Remote acquisition directories and dissemination target paths are configured on the Host.</div></div><div class="card-body row g-2">
     <monitor:destinationCheckbox name="groupByDate" label="Group By Date" fields="${fields}" wide="true" help="If set then incoming FTP/SFTP users will see the files grouped into date directories."/>
     <div class="col-sm-6" id="dateFormatRow"><label class="form-label mb-1" for="dest-dateFormat">Date Format</label> <i class="bi bi-question-circle text-muted ms-1" style="cursor:pointer;font-size:0.8em" data-bs-toggle="popover" data-bs-placement="right" data-bs-content="Define the format of the date to display for each directory (Java SimpleDateFormat pattern)." tabindex="0"></i>
-      <input class="form-control form-control-sm" id="dest-dateFormat" name="dateFormat" list="dateFormatPresets" value="<c:out value="${fields.dateFormat}"/>">
+      <input class="form-control form-control-sm" id="dest-dateFormat" name="dateFormat" maxlength="32" list="dateFormatPresets" value="<c:out value="${fields.dateFormat}"/>">
       <datalist id="dateFormatPresets"><option value="yyyyMMdd"><option value="yyyy-MM-dd"><option value="yyyy/MM/dd"><option value="dd-MM-yyyy"><option value="dd/MM/yyyy"><option value="yyyy"><option value="yyyyMM"><option value="MMM"><option value="MMMM"><option value="MMMM yyyy"><option value="yyyyMMdd-HH"><option value="yyyyMMddHH"></datalist>
       <div id="dateFormatPreview" class="mt-1 small" aria-live="polite"></div>
     </div>
@@ -131,7 +131,7 @@
     <button type="button" class="btn btn-link btn-sm text-muted p-0 flex-shrink-0" data-bs-toggle="collapse" data-bs-target="#destNotificationsInfo" aria-expanded="false" aria-controls="destNotificationsInfo" title="About Notifications settings"><i class="bi bi-info-circle"></i></button>
   </div><div class="collapse" id="destNotificationsInfo"><div class="ecpds-help-panel">Set email recipients and select which events generate mail: configuration updates, transfer starts, successful completions or failures. Separate multiple addresses with semicolons. Enabling start/end mail on a busy Destination can generate many messages.</div></div><div class="card-body row g-2">
     <div class="col-12"><label class="form-label mb-1" for="dest-userMail">Mail Address</label> <i class="bi bi-question-circle text-muted ms-1" style="cursor:pointer;font-size:0.8em" data-bs-toggle="popover" data-bs-placement="right" data-bs-content="One or more email addresses used when sending notifications. Separate multiple addresses with semicolons." tabindex="0"></i>
-      <div class="d-flex align-items-center gap-2"><input class="form-control form-control-sm" id="dest-userMail" name="userMail" value="<c:out value="${fields.userMail}"/>" title="Enter one or more email addresses separated by semicolons"><span id="dest-mail-feedback" aria-live="polite"></span></div>
+      <div class="d-flex align-items-center gap-2"><input class="form-control form-control-sm" id="dest-userMail" name="userMail" maxlength="64" value="<c:out value="${fields.userMail}"/>" title="Enter one or more email addresses separated by semicolons"><span id="dest-mail-feedback" aria-live="polite"></span></div>
     </div>
     <monitor:destinationCheckbox name="mailOnUpdate" label="Mail on Update" fields="${fields}" wide="true" mailOption="true" help="Send an email when the Destination or its related Hosts change."/>
     <monitor:destinationCheckbox name="mailOnStart" label="Mail on Start" fields="${fields}" wide="true" mailOption="true" help="Send an email when a data transfer starts."/>

@@ -46,6 +46,8 @@ import ecmwf.ecpds.master.transfer.HostOption;
 
 @Controller
 public class MoverEditController {
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(MoverEditController.class);
+
     private static final String BASE = "/datafile/transferserver/edit";
     private final Backend backend;
 
@@ -125,7 +127,13 @@ public class MoverEditController {
             return form(request, null, true, false, values, error);
         final var mover = backend.create();
         populate(mover, values);
-        mover.insert(user(request));
+        try {
+            mover.insert(user(request));
+        } catch (final Exception failure) {
+            LOG.warn("Data Mover save failed", failure);
+            return form(request, null, true, false, values,
+                    "The Data Mover could not be saved: " + FieldLimits.rootMessage(failure));
+        }
         return new ModelAndView("redirect:/do/datafile/transferserver");
     }
 
@@ -151,7 +159,13 @@ public class MoverEditController {
         if (error != null)
             return form(request, mover, false, false, values, error);
         populate(mover, values);
-        mover.save(user(request));
+        try {
+            mover.save(user(request));
+        } catch (final Exception failure) {
+            LOG.warn("Data Mover save failed", failure);
+            return form(request, mover, false, false, values,
+                    "The Data Mover could not be saved: " + FieldLimits.rootMessage(failure));
+        }
         return new ModelAndView(
                 "redirect:/do/datafile/transferserver/" + UriUtils.encodePathSegment(id, StandardCharsets.UTF_8));
     }
@@ -198,6 +212,11 @@ public class MoverEditController {
     }
 
     private static String validate(final Map<String, String> values, final boolean insert) {
+        if (insert) {
+            final var tooLong = FieldLimits.check("Name", values.get("name"), "TRANSFER_SERVER.TRS_NAME");
+            if (tooLong != null)
+                return tooLong;
+        }
         if (insert && !Format.isValidId(values.get("name"), "-_"))
             return "Please choose a valid non-empty Data Mover name (only letters, digits, '_' and '-' are allowed).";
         try {

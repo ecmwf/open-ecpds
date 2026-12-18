@@ -38,7 +38,7 @@
       <div class="col-sm-6">
         <label class="form-label mb-1">Name</label>
         <c:if test="${groupInsert}">
-          <input id="name" name="name" type="text"
+          <input id="name" name="name" type="text" maxlength="32"
             class="form-control form-control-sm"
             required
             pattern="[a-zA-Z0-9]+([_-][a-zA-Z0-9]+)*"
@@ -191,7 +191,7 @@
     <div class="row g-3">
       <div class="col-sm-6">
         <label for="clusterName" class="form-label mb-1">Cluster Name</label>
-        <input type="text" name="clusterName" id="clusterName" class="form-control form-control-sm" value="<c:out value='${fields.clusterName}'/>" />
+        <input type="text" name="clusterName" id="clusterName" maxlength="32" class="form-control form-control-sm" value="<c:out value='${fields.clusterName}'/>" />
       </div>
       <div class="col-sm-6">
         <label for="clusterWeight" class="form-label mb-1">
