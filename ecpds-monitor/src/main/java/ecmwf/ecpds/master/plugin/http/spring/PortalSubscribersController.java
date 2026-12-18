@@ -206,9 +206,15 @@ public class PortalSubscribersController {
             if ("insert".equals(operation)) {
                 final var email = request.getParameter("email");
                 final var name = request.getParameter("name");
+                final var tooLong = email == null || name == null ? null
+                        : FieldLimits.first(FieldLimits.check("Email", email.trim(), "PORTAL_SUBSCRIBER.PSB_EMAIL"),
+                                FieldLimits.check("Name", name.trim(), "PORTAL_SUBSCRIBER.PSB_NAME"));
                 if (email == null || email.isBlank() || name == null || name.isBlank()) {
                     result.put("ok", false);
                     result.put("message", "Email and name are required");
+                } else if (tooLong != null) {
+                    result.put("ok", false);
+                    result.put("message", tooLong);
                 } else {
                     result.put("password",
                             backend.insert(actor, id, email.trim(), name.trim(), request.getParameter("iso")));
@@ -240,7 +246,7 @@ public class PortalSubscribersController {
             }
         } catch (final Exception e) {
             result.put("ok", false);
-            result.put("message", e.getMessage() == null ? "Unable to update subscriber" : e.getMessage());
+            result.put("message", e.getMessage() == null ? "Unable to update subscriber" : FieldLimits.rootMessage(e));
         }
         write(response, result);
         return null;

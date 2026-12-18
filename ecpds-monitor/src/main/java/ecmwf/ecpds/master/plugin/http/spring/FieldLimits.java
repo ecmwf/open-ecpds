@@ -38,7 +38,10 @@ final class FieldLimits {
             Map.entry("INCOMING_POLICY.INP_COMMENT", 512), Map.entry("WEB_USER.WEU_ID", 32),
             Map.entry("WEB_USER.WEU_NAME", 255), Map.entry("TRANSFER_GROUP.TRG_NAME", 32),
             Map.entry("TRANSFER_GROUP.TRG_CLUSTER_NAME", 32), Map.entry("TRANSFER_SERVER.TRS_NAME", 32),
-            Map.entry("TRANSFER_METHOD.TME_NAME", 128), Map.entry("CATEGORY.CAT_NAME", 255));
+            Map.entry("TRANSFER_METHOD.TME_NAME", 128), Map.entry("CATEGORY.CAT_NAME", 255), Map.entry("URL.URL_NAME", 255),
+            Map.entry("ECTRANS_MODULE.ECM_NAME", 128), Map.entry("API_PERMISSION.APP_PATTERN", 256),
+            Map.entry("PORTAL_SUBSCRIBER.PSB_EMAIL", 512), Map.entry("PORTAL_SUBSCRIBER.PSB_NAME", 256), Map.entry("FEEDBACK.FBK_USAGE", 32),
+            Map.entry("FEEDBACK.FBK_COMPONENT", 32), Map.entry("FEEDBACK.FBK_CONTACT", 255));
 
     private FieldLimits() {
     }

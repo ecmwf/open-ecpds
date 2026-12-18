@@ -42,6 +42,8 @@ import ecmwf.ecpds.master.plugin.http.model.users.User;
 
 @Controller
 public class ResourceEditController {
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(ResourceEditController.class);
+
     private final Backend backend;
 
     interface Backend {
@@ -115,13 +117,22 @@ public class ResourceEditController {
         final var path = value(request.getParameter("path")).trim();
         if (!path.matches("/[a-zA-Z0-9_./-]*"))
             return form(request, null, true, false, path, "Please choose a valid Web Resource path.");
+        final var tooLong = FieldLimits.check("Path", path, "URL.URL_NAME");
+        if (tooLong != null)
+            return form(request, null, true, false, path, tooLong);
         final var resource = editable(backend.create());
         try {
             resource.setPath(path);
         } catch (final IllegalAccessException e) {
             throw new ECMWFException("Cannot set Web Resource path", e);
         }
-        resource.insert(user(request));
+        try {
+            resource.insert(user(request));
+        } catch (final Exception failure) {
+            LOG.warn("Web Resource save failed", failure);
+            return form(request, null, true, false, path,
+                    "The Web Resource could not be saved: " + FieldLimits.rootMessage(failure));
+        }
         return new ModelAndView("redirect:/do/user/resource");
     }
 
