@@ -715,6 +715,15 @@ public final class FtpPlugin extends PluginThread {
                     : Long.toString(nativeSession.getFileSize(file.backend));
             reply(session, 213, value);
         } catch (final Exception e) {
+            final var user = session.getUser() instanceof final NativeUser nativeUser
+                    ? nativeUser.fileSystem.context.user : null;
+            if (e instanceof java.io.FileNotFoundException) {
+                // A normal probe of a file which is not there (yet)
+                LOG.debug("FTP {} of {}: not found for user {}", modified ? "MDTM" : "SIZE", request.getArgument(),
+                        user);
+            } else {
+                LOG.warn("FTP {} of {} failed for user {}", modified ? "MDTM" : "SIZE", request.getArgument(), user, e);
+            }
             reply(session, 550, "File metadata is unavailable");
         }
     }

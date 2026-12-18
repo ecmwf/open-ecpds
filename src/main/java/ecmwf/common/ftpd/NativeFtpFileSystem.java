@@ -215,7 +215,9 @@ final class NativeFtpFileSystem implements FileSystemView {
 
         @Override
         public boolean isHidden() {
-            return getName().startsWith(".");
+            // Nothing is hidden: the library leaves the hidden files out of the listings (unless the client sends -a),
+            // and the clients upload to a temporary name starting with a dot and check or rename it afterwards.
+            return false;
         }
 
         @Override
@@ -327,6 +329,8 @@ final class NativeFtpFileSystem implements FileSystemView {
                 context.session.moveFile(backend, target.backend);
                 return true;
             } catch (final EccmdException | IOException e) {
+                // The FTP server only sends a generic reply, so keep the reason in the log
+                LOG.warn("FTP rename of {} to {} failed for user {}", backend, target.backend, context.user, e);
                 return false;
             }
         }
