@@ -551,6 +551,44 @@ public final class ECauthModule extends ProxyModule {
      * @throws Exception
      *             the exception
      */
+    /**
+     * Checks if an ecauth server of the given version (as announced in its banner, e.g. 5.7.0_18122026) supports the
+     * getrange command (5.7.0 and later).
+     *
+     * @param version
+     *            the version
+     *
+     * @return true, if supported
+     */
+    static boolean isRangeSupported(final String version) {
+        if (version == null) {
+            return false;
+        }
+        final var m = java.util.regex.Pattern.compile("^(\\d+)\\.(\\d+)(?:\\.(\\d+))?").matcher(version);
+        if (!m.find()) {
+            return false;
+        }
+        final var major = Integer.parseInt(m.group(1));
+        final var minor = Integer.parseInt(m.group(2));
+        return major > 5 || major == 5 && minor >= 7;
+    }
+
+    @Override
+    public void get(final String name, final long posn, final long length, final ProxySocket socket) throws Exception {
+        if (usemget) {
+            throw new ecmwf.common.ectrans.RangeNotSupportedException("Not allowed with the mget option");
+        }
+        final var version = session == null ? null : session.getServerVersion();
+        if (!isRangeSupported(version)) {
+            throw new ecmwf.common.ectrans.RangeNotSupportedException("The ecauth server on " + hostname + " (version "
+                    + (version == null ? "unknown" : version) + ") does not support getrange");
+        }
+        setStatus("GET");
+        getResult(currentWorkingDirectory + name + "|" + posn + "|" + length + "|" + getTranslatedDataChannel(socket)
+                + "|getrange");
+        setAttribute("remote.fileName", name);
+    }
+
     @Override
     public void put(final String name, final long posn, final long size, final ProxySocket socket) throws Exception {
         try {

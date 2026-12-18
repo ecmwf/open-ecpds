@@ -33,6 +33,7 @@ import static ecmwf.common.text.Util.isNotEmpty;
 import static ecmwf.ecpds.master.DataFilePath.getPath;
 
 import java.io.BufferedReader;
+import java.util.Set;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -54,8 +55,12 @@ import ecmwf.common.database.DataFile;
 import ecmwf.common.database.Host;
 import ecmwf.common.ecaccess.StarterServer;
 import ecmwf.common.ectrans.ECtransOptions;
+import ecmwf.common.ectrans.RangeNotSupportedException;
+import ecmwf.common.technical.Cnf;
 import ecmwf.common.technical.CleanableSupport;
+import ecmwf.common.technical.GenericFile;
 import ecmwf.common.technical.GenericFile.ReceiveCompletion;
+import ecmwf.common.technical.GenericFile.StagedReceive;
 import ecmwf.common.technical.PipedInputStream;
 import ecmwf.common.technical.PipedOutputStream;
 import ecmwf.common.technical.StreamPlugThread;
@@ -126,6 +131,29 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
      */
     public ECtransInputStream(final Host[] hostsForSource, final DataFile dataFile, final long posn)
             throws SourceNotAvailableException {
+        this(hostsForSource, dataFile, posn, null);
+    }
+
+    /**
+     * Instantiates a new ectrans input stream which can retrieve the file by chunks (see the retrieval.chunk* options
+     * of the host). Only the data retrieval should use it.
+     *
+     * @param hostsForSource
+     *            the hosts for source
+     * @param dataFile
+     *            the data file
+     * @param posn
+     *            the posn
+     * @param chunksTarget
+     *            the file in which the retrieved file will be stored, allowing to retrieve it by chunks written at
+     *            their position in a staging file (see {@link #getStagedReceive()}), or null if the file must never be
+     *            retrieved by chunks
+     *
+     * @throws SourceNotAvailableException
+     *             the source not available exception
+     */
+    public ECtransInputStream(final Host[] hostsForSource, final DataFile dataFile, final long posn,
+            final GenericFile chunksTarget) throws SourceNotAvailableException {
         try {
             final var fileSize = dataFile.getSize();
             final var hostsList = new StringBuilder();
@@ -233,6 +261,72 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
                                 setup.remove(ECtransOptions.HOST_ECAUTH_HOST_LIST);
                                 copy.setData(setup.getData());
                             }
+                            final var plan = chunksTarget == null || !chunksTarget.supportsStagedReceive()
+                                    || skipRemoteSize || fifo || link ? null
+                                            : ChunkPlan.of(setup, module, sourceFileName, sourceFileSize, posn,
+                                                    dataFile);
+                            if (plan != null) {
+                                final var chunkHost = copy;
+                                final var chunkName = sourceFileName;
+                                // Reserve the space of the file (or check it) before retrieving anything!
+                                final var stage = chunksTarget.openStagedReceive(sourceFileSize,
+                                        Cnf.at("ChunkedRetrieval", "preallocate", true));
+                                try {
+                                    this.in = new ChunkedInputStream(new ChunkedInputStream.ChunkFetcher() {
+                                        @Override
+                                        public ChunkedInputStream.ChunkTransfer start(final java.io.OutputStream out,
+                                                final long from, final long count, final boolean first)
+                                                throws IOException {
+                                            final MoverServer.ECproxyCallback callback;
+                                            try {
+                                                callback = MOVER.get(out, chunkHost, chunkName, from, count, dataFile,
+                                                        first ? dataFile.getRetrievalWeatherContext() : null);
+                                            } catch (final ecmwf.common.ectrans.ECtransException e) {
+                                                throw new IOException(e.getMessage(), e);
+                                            }
+                                            return new ChunkedInputStream.ChunkTransfer() {
+                                                @Override
+                                                public void check() throws IOException {
+                                                    callback.check();
+                                                }
+
+                                                @Override
+                                                public void cancel() {
+                                                    callback.cancel();
+                                                }
+
+                                                @Override
+                                                public String remoteHostName() {
+                                                    return callback.getRemoteHostName();
+                                                }
+                                            };
+                                        }
+
+                                        @Override
+                                        public SourceInputStream openWhole() throws IOException {
+                                            final var out = new PipedOutputStream();
+                                            try {
+                                                return new SimpleInputStream(
+                                                        MOVER.get(out, chunkHost, chunkName, 0, dataFile,
+                                                                dataFile.getRetrievalWeatherContext()),
+                                                        new PipedInputStream(out, StreamPlugThread.DEFAULT_BUFF_SIZE),
+                                                        chunkHost, chunkName);
+                                            } catch (final ecmwf.common.ectrans.ECtransException e) {
+                                                throw new IOException(e.getMessage(), e);
+                                            }
+                                        }
+                                    }, sourceFileName, sourceFileSize, plan, stage);
+                                } catch (final Throwable t) {
+                                    stage.close();
+                                    throw t;
+                                }
+                                sizeVerificationBypassed = skipRemoteSize;
+                                _log.info(
+                                        "File {} will be retrieved from {} by chunks of {} ({} connection(s), space {})",
+                                        sourceFileName, copy.getNickname(), Format.formatSize(plan.chunkSize()),
+                                        plan.connections(), stage.reservation());
+                                return;
+                            }
                             final var out = new PipedOutputStream();
                             this.in = new SimpleInputStream(
                                     MOVER.get(out, copy, sourceFileName, posn, dataFile,
@@ -278,6 +372,16 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
                 this.cleaner = null;
             }
         }
+    }
+
+    /**
+     * Get the staging file of the retrieved file when it is retrieved by chunks. The content is written to it while the
+     * stream is read, the stream has then to be consumed with {@link StagedReceive#receive} which publishes the file.
+     *
+     * @return the staged receive, or null if the file is retrieved as a normal stream
+     */
+    public GenericFile.StagedReceive getStagedReceive() {
+        return in instanceof final ChunkedInputStream chunked ? chunked.getStagedReceive() : null;
     }
 
     /**
@@ -500,7 +604,7 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
      * The Class SourceInputStream. A class to allow getting the name of the source file. This interface is implemented
      * by the various input streams.
      */
-    private abstract static class SourceInputStream extends InputStream {
+    abstract static class SourceInputStream extends InputStream {
         volatile IOException exception;
         private long failureOrder;
         private volatile ObservedFailure retainedFailure;
@@ -835,6 +939,436 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
      * The Class CachedInputStream. This class is used for each new input stream added to the queue of the multiple
      * input stream class to read data in advance and populate a cache.
      */
+    /**
+     * This Class is used when a large file is retrieved by chunks: several chunks are retrieved in parallel (each one
+     * with its own connection) and written at their position in the staging file of the final file, whose space was
+     * reserved beforehand. The stream gives the content in order while it is written (it follows the bytes already
+     * received), so that the checksums and the other processing of the content can be done on the fly. A failing chunk
+     * is retried from where it stopped. If the source cannot provide a range of the file, and nothing was returned yet,
+     * the file is retrieved in one piece and written to the same staging file.
+     */
+    static final class ChunkedInputStream extends SourceInputStream {
+        /** One request for a range of the file. */
+        interface ChunkTransfer {
+            /** Waits for the end of the transfer and throws an exception if it failed. */
+            void check() throws IOException;
+
+            /** Cancels the transfer. */
+            void cancel();
+
+            /** The name of the remote host. */
+            String remoteHostName();
+        }
+
+        /** How the ranges (and the whole file) are retrieved. */
+        interface ChunkFetcher {
+            /**
+             * Starts the retrieval of length bytes from posn, written to out (which has to be closed when done).
+             *
+             * @param first
+             *            true for the very first request of the file
+             */
+            ChunkTransfer start(java.io.OutputStream out, long posn, long length, boolean first) throws IOException;
+
+            /** Starts the retrieval of the whole file in one piece. */
+            SourceInputStream openWhole() throws IOException;
+        }
+
+        private final ChunkFetcher fetcher;
+
+        private final String sourceName;
+
+        private final long size;
+
+        private final long chunkSize;
+
+        private final int chunkCount;
+
+        private final int attempts;
+
+        private final StagedReceive stage;
+
+        private final java.nio.channels.FileChannel reader;
+
+        private final Object lock = new Object();
+
+        /** The number of bytes written at the start of each chunk (guarded by lock). */
+        private final long[] written;
+
+        private final Set<ChunkTransfer> active = ConcurrentHashMap.newKeySet();
+
+        private final AtomicBoolean closed = new AtomicBoolean(false);
+
+        private final AtomicBoolean readerDone = new AtomicBoolean(false);
+
+        // Guarded by lock!
+        private int nextChunk = 0;
+
+        // Guarded by lock!
+        private boolean started = false;
+
+        private volatile SourceInputStream plain = null;
+
+        private volatile String remoteHostName = null;
+
+        // Only used by the reader!
+        private long position = 0;
+
+        ChunkedInputStream(final ChunkFetcher fetcher, final String sourceName, final long size, final ChunkPlan plan,
+                final StagedReceive stage) throws IOException {
+            super(Math.min(plan.connections(), (int) ((size + plan.chunkSize() - 1) / plan.chunkSize())) + 1);
+            setSource(sourceName);
+            this.fetcher = fetcher;
+            this.sourceName = sourceName;
+            this.size = size;
+            this.chunkSize = plan.chunkSize();
+            this.chunkCount = (int) ((size + chunkSize - 1) / chunkSize);
+            this.stage = stage;
+            this.attempts = Math.max(1, Cnf.at("ChunkedRetrieval", "retries", 3));
+            this.written = new long[chunkCount];
+            this.reader = java.nio.channels.FileChannel.open(stage.file().toPath(),
+                    java.nio.file.StandardOpenOption.READ);
+            final var count = Math.min(plan.connections(), chunkCount);
+            for (var i = 0; i < count; i++) {
+                new ChunkWorker().execute();
+            }
+        }
+
+        /** The staging file, to be published when the content was consumed. */
+        StagedReceive getStagedReceive() {
+            return stage;
+        }
+
+        private long chunkLength(final int index) {
+            return Math.min(chunkSize, size - index * chunkSize);
+        }
+
+        @Override
+        String getRemoteHostName() {
+            final var simple = plain;
+            return simple != null ? simple.getRemoteHostName() : remoteHostName;
+        }
+
+        private void produced(final long count) throws IOException {
+            var remaining = count;
+            while (remaining > 0) {
+                final var step = (int) Math.min(remaining, Integer.MAX_VALUE);
+                produced(step);
+                remaining -= step;
+            }
+        }
+
+        private void wakeUp() {
+            synchronized (lock) {
+                lock.notifyAll();
+            }
+        }
+
+        private void cancelActive() {
+            for (final var transfer : active) {
+                try {
+                    transfer.cancel();
+                } catch (final RuntimeException e) {
+                    _log.debug("Cancelling chunk retrieval", e);
+                }
+            }
+        }
+
+        /** Returns the next chunk to retrieve, or -1 if there is nothing more to do. */
+        private int claim() {
+            synchronized (lock) {
+                if (closed.get() || plain != null || exception != null || nextChunk >= chunkCount) {
+                    return -1;
+                }
+                return nextChunk++;
+            }
+        }
+
+        /** Writes at a position of the staging file, counting what is written for the chunk. */
+        private final class ChunkOutput extends java.io.OutputStream {
+            private final int index;
+
+            private long position;
+
+            ChunkOutput(final int index, final long position) {
+                this.index = index;
+                this.position = position;
+            }
+
+            @Override
+            public void write(final int b) throws IOException {
+                write(new byte[] { (byte) b }, 0, 1);
+            }
+
+            @Override
+            public void write(final byte[] b, final int off, final int len) throws IOException {
+                if (closed.get() || plain != null) {
+                    throw new IOException("Chunked retrieval closed");
+                }
+                final var buffer = java.nio.ByteBuffer.wrap(b, off, len);
+                while (buffer.hasRemaining()) {
+                    final var count = stage.channel().write(buffer, position);
+                    position += count;
+                    synchronized (lock) {
+                        written[index] += count;
+                        lock.notifyAll();
+                    }
+                }
+            }
+
+            @Override
+            public void close() {
+                // The channel is shared and closed when the file is published or discarded!
+            }
+        }
+
+        private void fetch(final int index) throws IOException {
+            final var start = index * chunkSize;
+            final var length = chunkLength(index);
+            for (var attempt = 1;; attempt++) {
+                final long have;
+                synchronized (lock) {
+                    have = written[index];
+                }
+                if (have == length) {
+                    break;
+                }
+                if (attempt > attempts) {
+                    throw new IOException("Chunk " + (index + 1) + "/" + chunkCount + " of " + sourceName
+                            + " incomplete after " + attempts + " attempt(s) (" + have + "/" + length + " bytes)");
+                }
+                if (closed.get() || plain != null) {
+                    throw new IOException("Chunked retrieval closed");
+                }
+                ChunkTransfer transfer = null;
+                try (final var out = new ChunkOutput(index, start + have)) {
+                    // Only the very first request carries the network weather scope of the retrieval!
+                    transfer = fetcher.start(out, start + have, length - have, index == 0 && attempt == 1);
+                    active.add(transfer);
+                    transfer.check();
+                    if (remoteHostName == null) {
+                        remoteHostName = transfer.remoteHostName();
+                    }
+                } catch (final Throwable t) {
+                    if (RangeNotSupportedException.isRangeNotSupported(t) || closed.get() || plain != null
+                            || attempt >= attempts) {
+                        throw t instanceof final IOException io ? io : new IOException(t);
+                    }
+                    final long now;
+                    synchronized (lock) {
+                        now = written[index];
+                    }
+                    _log.warn("Chunk {}/{} of {} failed (attempt {}/{}), resuming from {} bytes", index + 1, chunkCount,
+                            sourceName, attempt, attempts, now, t);
+                    try {
+                        Thread.sleep(Math.min(5_000L, 500L * attempt));
+                    } catch (final InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new InterruptedIOException("Interrupted while retrying chunk " + (index + 1));
+                    }
+                } finally {
+                    if (transfer != null) {
+                        active.remove(transfer);
+                    }
+                }
+            }
+            produced(length);
+        }
+
+        /** Switch to a retrieval in one piece, if nothing was returned yet. */
+        private boolean fallBack(final Throwable cause) {
+            synchronized (lock) {
+                if (plain != null) {
+                    return true;
+                }
+                if (started || closed.get() || exception != null) {
+                    return false;
+                }
+                for (var i = 0; i < chunkCount; i++) {
+                    if (written[i] == chunkLength(i)) {
+                        return false; // Some bytes were already accounted for!
+                    }
+                }
+                try {
+                    _log.warn("Range retrieval not available for {}, retrieving the file in one piece: {}", sourceName,
+                            cause.getMessage());
+                    plain = fetcher.openWhole();
+                } catch (final Throwable t) {
+                    recordFailure(t);
+                    return false;
+                } finally {
+                    lock.notifyAll();
+                }
+            }
+            cancelActive();
+            return true;
+        }
+
+        private final class ChunkWorker extends ConfigurableRunnable {
+            @Override
+            public void configurableRun() {
+                try {
+                    int index;
+                    while ((index = claim()) >= 0) {
+                        fetch(index);
+                    }
+                } catch (final Throwable t) {
+                    if (!(RangeNotSupportedException.isRangeNotSupported(t) && fallBack(t)) && plain == null
+                            && !closed.get()) {
+                        recordFailure(t);
+                        cancelActive();
+                    }
+                    if (t instanceof InterruptedException) {
+                        Thread.currentThread().interrupt();
+                    }
+                } finally {
+                    producerDone();
+                    wakeUp();
+                }
+            }
+        }
+
+        private void readerFinished() {
+            if (readerDone.compareAndSet(false, true)) {
+                producerDone();
+            }
+        }
+
+        @Override
+        public int available() throws IOException {
+            checkReadable(closed.get());
+            final var simple = plain;
+            return simple != null ? simple.available() : 0;
+        }
+
+        @Override
+        public int read() throws IOException {
+            final var one = new byte[1];
+            final int count = read(one, 0, 1);
+            return count < 0 ? -1 : one[0] & 0xff;
+        }
+
+        @Override
+        public int read(final byte[] b) throws IOException {
+            return read(b, 0, b.length);
+        }
+
+        @Override
+        public int read(final byte[] b, final int off, final int len) throws IOException {
+            checkReadable(closed.get());
+            if (len == 0) {
+                return 0;
+            }
+            try {
+                final var simple = plain;
+                if (simple != null) {
+                    return readPlain(simple, b, off, len);
+                }
+                if (position >= size) {
+                    readerFinished();
+                    return checkedRead(-1);
+                }
+                final var index = (int) (position / chunkSize);
+                final var offset = position - index * chunkSize;
+                final var available = awaitBytes(index, offset);
+                if (plain != null) {
+                    return read(b, off, len);
+                }
+                final var count = (int) Math.min(len, available);
+                final var buffer = java.nio.ByteBuffer.wrap(b, off, count);
+                var done = 0;
+                while (buffer.hasRemaining()) {
+                    final var n = reader.read(buffer, position + done);
+                    if (n < 0) {
+                        throw new IOException("Unexpected end of the staging file at " + (position + done));
+                    }
+                    done += n;
+                }
+                position += done;
+                return done;
+            } catch (final IOException failure) {
+                recordFailure(failure);
+                throw failure;
+            }
+        }
+
+        /** The one piece retrieval is also written to the staging file. */
+        private int readPlain(final SourceInputStream simple, final byte[] b, final int off, final int len)
+                throws IOException {
+            final var count = simple.read(b, off, len);
+            if (count > 0) {
+                final var buffer = java.nio.ByteBuffer.wrap(b, off, count);
+                var at = position;
+                while (buffer.hasRemaining()) {
+                    at += stage.channel().write(buffer, at);
+                }
+                position = at;
+                produced(count);
+            } else if (count < 0) {
+                readerFinished();
+            }
+            return checkedRead(count);
+        }
+
+        /** Waits until some bytes are available at the offset of the chunk and returns how many. */
+        private long awaitBytes(final int index, final long offset) throws IOException {
+            synchronized (lock) {
+                try {
+                    while (written[index] <= offset && plain == null && exception == null && !closed.get()) {
+                        lock.wait(250);
+                    }
+                } catch (final InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new InterruptedIOException("Interrupted waiting for chunk " + (index + 1));
+                }
+                if (written[index] > offset && plain == null) {
+                    started = true;
+                }
+                checkReadable(closed.get());
+                return plain != null ? 0 : written[index] - offset;
+            }
+        }
+
+        @Override
+        void abort() {
+            if (cancel()) {
+                shutdown();
+            }
+        }
+
+        private void shutdown() {
+            closed.set(true);
+            cancelActive();
+            final var simple = plain;
+            if (simple != null) {
+                simple.abort();
+            }
+            StreamPlugThread.closeQuietly(reader);
+            // Remove the staging file if the file was not published!
+            stage.close();
+            wakeUp();
+        }
+
+        @Override
+        public void close() throws IOException {
+            if (closed.compareAndSet(false, true)) {
+                shutdown();
+                final var simple = plain;
+                if (simple != null) {
+                    try {
+                        simple.close();
+                    } catch (final IOException failure) {
+                        recordFailure(failure);
+                    }
+                }
+                readerFinished();
+                // Remove the staging file if the file was not published!
+                stage.close();
+            }
+            awaitCompletion();
+        }
+    }
+
     private static final class CachedInputStream extends SourceInputStream {
         /** The input. */
         private final SimpleInputStream input;

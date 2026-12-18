@@ -57,6 +57,11 @@ TCP sockets, directory listings, Network Weather probes or idle pooled connectio
 One indexed retrieval counts as one scheduled retrieval even if it fetches multiple
 files internally.
 
+When an acquisition Host retrieves a large file by chunks (`retrieval.chunkSize`, see
+[Retrieval by Chunks](../use-cases/acquisition-options.md#retrieval-by-chunks)), each chunk retrieved in
+parallel also counts against **Max Connections**. Only the connections still available are used, so the
+retrieval of a file never waits for them and never goes over the limit.
+
 Mover-side on-the-fly fallback retrievals, such as recovering a file missing from
 a Data Mover, bypass the acquisition Host and Destination retrieval limits. They
 are not included in the live acquisition retrieval count. An outgoing dissemination

@@ -49,6 +49,7 @@ import javax.management.MBeanParameterInfo;
 import javax.management.timer.Timer;
 import ecmwf.common.database.DBIterator;
 import ecmwf.common.database.DataBaseException;
+import ecmwf.common.database.DataFile;
 import ecmwf.common.database.DataTransfer;
 import ecmwf.common.database.ECpdsBase;
 import ecmwf.common.database.Host;
@@ -817,6 +818,59 @@ public abstract class DownloadScheduler extends MBeanScheduler {
             }
         }
 
+        /**
+         * The host to use for the retrieval and the extra connections reserved for it (released on close).
+         */
+        private record ChunkGrant(Host host, List<HostConnectionLimits.Lease> leases) implements AutoCloseable {
+            @Override
+            public void close() {
+                leases.forEach(HostConnectionLimits.Lease::close);
+            }
+        }
+
+        /**
+         * If the file is going to be retrieved by chunks from an acquisition host then the extra connections (the main
+         * one is already reserved) are counted against the maximum number of connections of the host. Only the ones
+         * available are used and the number of connections granted is given to the Data Mover through the host option.
+         * For the other hosts (e.g. source hosts) there is no limit.
+         */
+        private ChunkGrant chunkGrant(final DataFile dataFile) {
+            final var none = new ChunkGrant(_source, List.of());
+            if (!_acquisition || dataFile.getIndex() > 0) {
+                return none;
+            }
+            final var leases = new ArrayList<HostConnectionLimits.Lease>();
+            try {
+                final var setup = ecmwf.common.ectrans.ECtransGroups.Module.HOST_ECTRANS
+                        .getECtransSetup(_source.getData());
+                final var plan = ecmwf.ecpds.mover.ChunkPlan.of(setup,
+                        _source.getTransferMethod().getECtransModuleName(), dataFile.getSource(), dataFile.getSize(), 0,
+                        dataFile);
+                if (plan == null) {
+                    return none;
+                }
+                while (leases.size() + 1 < plan.connections()) {
+                    final var lease = _master.hostConnectionLimits.acquire(_source, _transfer.getDestinationName());
+                    if (lease == null) {
+                        break;
+                    }
+                    leases.add(lease);
+                }
+                final var granted = leases.size() + 1;
+                MasterServer._log.debug("Retrieval of {} by chunks: {} connection(s) granted on Host {} (wanted {})",
+                        dataFile.getSource(), granted, _source.getName(), plan.connections());
+                final var copy = (Host) _source.clone();
+                setup.set(ecmwf.common.ectrans.ECtransOptions.HOST_RETRIEVAL_CHUNK_CONNECTIONS, granted);
+                copy.setData(setup.getData());
+                return new ChunkGrant(copy, leases);
+            } catch (final RuntimeException | Error e) {
+                leases.forEach(HostConnectionLimits.Lease::close);
+                MasterServer._log.warn("Chunked retrieval of {} not prepared (retrieving in one piece)",
+                        dataFile.getSource(), e);
+                return none;
+            }
+        }
+
         private void retrieve() {
             var complete = false;
             final var key = _getKey(_transfer);
@@ -864,8 +918,8 @@ public abstract class DownloadScheduler extends MBeanScheduler {
                         transfer -> transfer.getDestination() != null && transfer.getDestination().getGribIndex()));
                 final var retrievalTrace = TransferTracing.retrieval(dataFile, _transfer, _source);
                 final TransferScheduler.DownloadResult dr;
-                try (retrievalTrace) {
-                    dr = TransferScheduler.download(_transfer, _source, relatedTransfers, retrievalTrace);
+                try (retrievalTrace; final var grant = chunkGrant(dataFile)) {
+                    dr = TransferScheduler.download(_transfer, grant.host(), relatedTransfers, retrievalTrace);
                     retrievalTrace.finish(dr.complete);
                 }
                 final var completed = System.currentTimeMillis();

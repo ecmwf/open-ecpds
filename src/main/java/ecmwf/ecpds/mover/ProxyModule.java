@@ -164,14 +164,47 @@ public abstract class ProxyModule extends TransferModule implements ECpdsProxy {
     public abstract void get(String name, long posn, ProxySocket socket) throws Exception;
 
     /**
+     * Sends length bytes of the file starting at posn to the data channel. Only implemented by the modules supporting
+     * the retrieval of a range of a file (e.g. ecauth, when the remote server is recent enough).
+     *
+     * @param name
+     *            the name
+     * @param posn
+     *            the posn
+     * @param length
+     *            the number of bytes to send
+     * @param socket
+     *            the socket
+     *
+     * @throws Exception
+     *             the exception (RangeNotSupportedException if not supported)
+     */
+    public void get(final String name, final long posn, final long length, final ProxySocket socket) throws Exception {
+        throw new ecmwf.common.ectrans.RangeNotSupportedException(
+                "Range get not implemented by the " + getClass().getSimpleName() + " module");
+    }
+
+    /**
      * {@inheritDoc}
      *
      * Gets the.
      */
     @Override
     public InputStream get(final String name, final long posn) throws IOException {
+        return openGet(name, posn, -1);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public InputStream getRange(final String name, final long posn, final long length) throws IOException {
+        return openGet(name, posn, length);
+    }
+
+    private InputStream openGet(final String name, final long posn, final long length) throws IOException {
         _ticket = _mover.getTicketRepository().add(new ECaccessTicket(ProxyModule.this, ECaccessTicket.INPUT));
-        final var get = new GetThread(name, posn);
+        final var get = new GetThread(name, posn, length);
         get.execute(true);
         _log.debug("Wait for 2mn (get)");
         final var current = System.currentTimeMillis();
@@ -317,6 +350,9 @@ public abstract class ProxyModule extends TransferModule implements ECpdsProxy {
         /** The _posn. */
         private final long _posn;
 
+        /** The number of bytes to get (-1 for up to the end of the file). */
+        private final long _length;
+
         /**
          * Instantiates a new gets the thread.
          *
@@ -325,9 +361,10 @@ public abstract class ProxyModule extends TransferModule implements ECpdsProxy {
          * @param posn
          *            the posn
          */
-        private GetThread(final String name, final long posn) {
+        private GetThread(final String name, final long posn, final long length) {
             _name = name;
             _posn = posn;
+            _length = length;
         }
 
         /**
@@ -337,8 +374,13 @@ public abstract class ProxyModule extends TransferModule implements ECpdsProxy {
         public void configurableRun() {
             try {
                 final var socketConfig = new SocketConfig("ECproxyPlugin");
-                get(_name, _posn, new ProxySocket(_ticket.getId(), socketConfig.getPublicAddress(),
-                        socketConfig.getPort(), true));
+                final var socket = new ProxySocket(_ticket.getId(), socketConfig.getPublicAddress(),
+                        socketConfig.getPort(), true);
+                if (_length >= 0) {
+                    get(_name, _posn, _length, socket);
+                } else {
+                    get(_name, _posn, socket);
+                }
             } catch (final Throwable t) {
                 if (_ticket != null) {
                     _ticket.setError("GetThread", t);

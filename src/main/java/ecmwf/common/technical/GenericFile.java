@@ -452,6 +452,72 @@ public abstract class GenericFile {
         throw new IOException("Verified receiving is not supported by " + getClass().getName());
     }
 
+    /**
+     * A file being received in a staging file, written by the caller at any position (e.g. by several threads each
+     * retrieving a chunk of the file). The staging file only becomes the file when {@link #receive} succeeds; closing
+     * it before removes it.
+     */
+    public interface StagedReceive extends AutoCloseable {
+        /** The channel on the staging file, to write at a position (it already has the expected size). */
+        java.nio.channels.FileChannel channel();
+
+        /** The staging file. */
+        java.io.File file();
+
+        /** How the space of the file was ensured: "reserved" (allocated on the disk) or "checked" (free space only). */
+        String reservation();
+
+        /**
+         * Completes the reception: the content of the staging file has already been written, the stream only gives the
+         * same content to be consumed (e.g. to compute checksums) and is read until its end. Then the size is checked,
+         * the completion is called and the staging file is atomically published as the file.
+         *
+         * @param in
+         *            the stream of the content, in order
+         * @param expectedBytesCount
+         *            the size of the file
+         * @param completion
+         *            the completion, or null
+         *
+         * @return the duration in milliseconds
+         *
+         * @throws IOException
+         *             Signals that an I/O exception has occurred
+         */
+        long receive(InputStream in, long expectedBytesCount, ReceiveCompletion completion) throws IOException;
+
+        @Override
+        void close();
+    }
+
+    /**
+     * Checks if the file can be received in a staging file written at any position.
+     *
+     * @return true, if {@link #openStagedReceive(long, boolean)} is supported
+     */
+    public boolean supportsStagedReceive() {
+        return false;
+    }
+
+    /**
+     * Creates the staging file of a file received at any position. The space is reserved (or at least checked) for the
+     * expected size.
+     *
+     * @param expectedBytesCount
+     *            the size of the file
+     * @param preallocate
+     *            true to reserve the space on the disk if the file system allows it
+     *
+     * @return the staged receive
+     *
+     * @throws IOException
+     *             if the staging file cannot be created or there is not enough space
+     */
+    public StagedReceive openStagedReceive(final long expectedBytesCount, final boolean preallocate)
+            throws IOException {
+        throw new UnsupportedOperationException("Staged receive not supported");
+    }
+
     /** A transfer's verification and cancellation, not ordinary stream cleanup. */
     public interface ReceiveCompletion {
         /** Irrevocably permits publication after terminal source success; fails if abort wins or on timeout. */

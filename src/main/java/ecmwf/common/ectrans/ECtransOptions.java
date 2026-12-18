@@ -638,6 +638,18 @@ public enum ECtransOptions implements ECtransOptionDefinition {
     /** The host retrieval rate throttling. */
     HOST_RETRIEVAL_RATE_THROTTLING("rateThrottling", ByteSize.class, BYTE_SIZE_NONE),
 
+    /** The host retrieval chunk size (0 or none disables the retrieval by chunks). */
+    HOST_RETRIEVAL_CHUNK_SIZE("chunkSize", ByteSize.class, BYTE_SIZE_NONE),
+
+    /** The host retrieval minimum file size for using chunks. */
+    HOST_RETRIEVAL_CHUNK_MINIMUM_FILE_SIZE("chunkMinimumFileSize", ByteSize.class, BYTE_SIZE_NONE),
+
+    /** The host retrieval number of chunks retrieved in parallel. */
+    HOST_RETRIEVAL_CHUNK_CONNECTIONS("chunkConnections", Integer.class, 4),
+
+    /** The host retrieval pattern selecting the files which can be retrieved by chunks. */
+    HOST_RETRIEVAL_CHUNK_PATTERN("chunkPattern", String.class, ".*"),
+
     /** The host upload interrupt slow. */
     HOST_UPLOAD_INTERRUPT_SLOW("interruptSlow", Boolean.class, false),
 

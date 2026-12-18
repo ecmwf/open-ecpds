@@ -319,6 +319,14 @@ public final class SSHSession implements InteractiveSession {
         }
     }
 
+    /** The version announced by the ecauth server. */
+    private volatile String serverVersion = null;
+
+    @Override
+    public String getServerVersion() {
+        return serverVersion;
+    }
+
     /**
      * Login.
      *
@@ -335,6 +343,8 @@ public final class SSHSession implements InteractiveSession {
             if (res == null || res.indexOf("token:") == -1) {
                 throw new IOException("No ecauth prompt with " + hostname + " (token)");
             }
+            final var banner = java.util.regex.Pattern.compile("ecauth-v(\\S+)").matcher(res);
+            serverVersion = banner.find() ? banner.group(1) : null;
             send(new String(token));
             res = waitfor("env:", "Refused");
             if (res == null || res.indexOf("env:") == -1) {

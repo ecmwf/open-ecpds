@@ -457,6 +457,30 @@ public abstract class TransferModule implements Closeable {
     public abstract InputStream get(String name, long posn) throws IOException;
 
     /**
+     * Gets the input stream to read exactly length bytes of the file given by name starting at posn. The stream ends
+     * after length bytes (or at the end of the file if it is shorter). Closing the stream before its end must leave the
+     * module in a clean state. Only the modules able to serve a range implement it (sftp, http and ecauth).
+     *
+     * @param name
+     *            the name
+     * @param posn
+     *            the posn
+     * @param length
+     *            the number of bytes to read
+     *
+     * @return the input stream
+     *
+     * @throws RangeNotSupportedException
+     *             if the server does not honour the range
+     * @throws java.io.IOException
+     *             Signals that an I/O exception has occurred.
+     */
+    public InputStream getRange(final String name, final long posn, final long length) throws IOException {
+        throw new RangeNotSupportedException(
+                "Range get not implemented by the " + getClass().getSimpleName() + " module");
+    }
+
+    /**
      * Gets the content of the file given by name written to the provided output stream, starting at posn. By default,
      * doing nothing and returning false.
      *
