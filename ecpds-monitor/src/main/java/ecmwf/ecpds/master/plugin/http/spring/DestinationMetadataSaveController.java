@@ -45,6 +45,9 @@ import ecmwf.ecpds.master.plugin.http.services.monitoring.MetadataPermissions;
 
 @Controller
 public class DestinationMetadataSaveController {
+    /** The size of DESTINATION_META_VALUE.DMV_VALUE (TEXT), in bytes. */
+    static final int MAX_VALUE_BYTES = 65535;
+
     private static final Logger LOG = LogManager.getLogger(DestinationMetadataSaveController.class);
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final int MAX_REQUEST = 2 * 1024 * 1024;
@@ -190,7 +193,12 @@ public class DestinationMetadataSaveController {
             final var field = visible.get(fieldId.asInt());
             final var position = positionNode.asInt();
             final var value = valueNode.asText();
-            if (field == null || position < 0 || value.length() > 65535
+            // The column is TEXT: 65535 bytes, not characters
+            final var bytes = value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            if (field != null && bytes > MAX_VALUE_BYTES)
+                throw new IllegalArgumentException("The value of " + (field.getLabel() == null ? field.getName() : field.getLabel()) + " is too long (" + bytes
+                        + " bytes, at most " + MAX_VALUE_BYTES + ").");
+            if (field == null || position < 0
                     || !positions.computeIfAbsent(fieldId.asInt(), _ -> new HashSet<>()).add(position))
                 throw new IllegalArgumentException("Invalid metadata field or position");
             if (field.getMaxOccurs() > 0 && positions.get(fieldId.asInt()).size() > field.getMaxOccurs())
