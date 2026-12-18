@@ -44,6 +44,8 @@ import ecmwf.ecpds.master.plugin.http.model.users.User;
 
 @Controller
 public class TransferMethodEditController {
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(TransferMethodEditController.class);
+
     private static final String BASE = "/transfer/method/edit";
     private static final String TOKEN = TransferMethodEditController.class.getName() + ".csrf";
     private final Backend backend;
@@ -117,9 +119,24 @@ public class TransferMethodEditController {
                     "Please choose a valid non-empty Transfer Method name (only letters and digits are allowed).");
             return view;
         }
+        final var tooLong = FieldLimits.check("Name", name, "TRANSFER_METHOD.TME_NAME");
+        if (tooLong != null) {
+            final var view = form(request, null, true, false);
+            populateSubmitted(view, request);
+            view.addObject("methodError", tooLong);
+            return view;
+        }
         final var method = backend.create();
         populate(method, request, name);
-        method.insert(request.getSession().getAttribute(User.SESSION_KEY));
+        try {
+            method.insert(request.getSession().getAttribute(User.SESSION_KEY));
+        } catch (final Exception failure) {
+            LOG.warn("Transfer Method save failed", failure);
+            final var view = form(request, null, true, false);
+            populateSubmitted(view, request);
+            view.addObject("methodError", "The Transfer Method could not be saved: " + FieldLimits.rootMessage(failure));
+            return view;
+        }
         return new ModelAndView("redirect:/do/transfer/method");
     }
 
@@ -141,7 +158,15 @@ public class TransferMethodEditController {
             return new ModelAndView("redirect:/do/transfer/method");
         }
         populate(method, request, method.getName());
-        method.save(user);
+        try {
+            method.save(user);
+        } catch (final Exception failure) {
+            LOG.warn("Transfer Method save failed", failure);
+            final var view = form(request, method, false, false);
+            populateSubmitted(view, request);
+            view.addObject("methodError", "The Transfer Method could not be saved: " + FieldLimits.rootMessage(failure));
+            return view;
+        }
         return new ModelAndView(
                 "redirect:/do/transfer/method/" + UriUtils.encodePathSegment(id, StandardCharsets.UTF_8));
     }

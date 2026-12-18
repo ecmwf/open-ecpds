@@ -217,7 +217,7 @@ public class HostEditController {
             target.save(user(request));
         } catch (final Exception failure) {
             LOG.warn("Host save failed", failure);
-            return form(request, host, values, "The host could not be saved: " + rootMessage(failure)
+            return form(request, host, values, "The host could not be saved: " + FieldLimits.rootMessage(failure)
                     + ". Check the host before retrying.");
         }
         return new ModelAndView("redirect:/do/transfer/host/" + UriUtils.encodePathSegment(id, StandardCharsets.UTF_8));
@@ -332,33 +332,19 @@ public class HostEditController {
         return fields;
     }
 
-    /** The longest error message displayed in the form. */
-    private static final int MAX_ERROR_LENGTH = 300;
-
-    private static String rootMessage(final Throwable failure) {
-        var cause = failure;
-        while (cause.getCause() != null && cause.getCause() != cause)
-            cause = cause.getCause();
-        final var message = cause.getMessage();
-        if (message == null || message.isBlank())
-            return cause.getClass().getSimpleName();
-        // A database message can carry the whole SQL statement
-        return message.length() > MAX_ERROR_LENGTH ? message.substring(0, MAX_ERROR_LENGTH) + "…" : message;
-    }
-
     private static String validate(final Map<String, String> values) {
         if (values.get("nickName").isBlank())
             return "A nickname is required.";
         if (!java.util.Arrays.asList(HostOption.type).contains(values.get("type")))
             return "Invalid host type.";
-        // The longest value stored by the database for each field
-        for (final var limit : new String[][] { { "nickName", "Nickname", "128" }, { "host", "Hostname/IP", "255" },
-                { "login", "Login", "64" }, { "passwd", "Password", "64" }, { "checkFilename", "Check filename", "255" },
-                { "userMail", "Email", "64" } }) {
-            final var length = values.get(limit[0]).length();
-            if (length > Integer.parseInt(limit[2]))
-                return limit[1] + " is too long (" + length + " characters, at most " + limit[2]
-                        + "). The host options belong in the Properties editor, not in this field.";
+        for (final var check : new String[][] { { "nickName", "Nickname", "HOST.HOS_NICKNAME" },
+                { "host", "Hostname/IP", "HOST.HOS_HOST" }, { "login", "Login", "HOST.HOS_LOGIN" },
+                { "passwd", "Password", "HOST.HOS_PASSWD" },
+                { "checkFilename", "Check filename", "HOST.HOS_CHECK_FILENAME" },
+                { "userMail", "Email", "HOST.HOS_USER_MAIL" } }) {
+            final var error = FieldLimits.check(check[1], values.get(check[0]), check[2]);
+            if (error != null)
+                return error + ("login".equals(check[0]) ? " The host options belong in the Properties editor." : "");
         }
         try {
             Integer.parseInt(values.get("maxConnections"));

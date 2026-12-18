@@ -46,6 +46,8 @@ import ecmwf.ecpds.master.transfer.HostOption;
 
 @Controller
 public class TransferGroupEditController {
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(TransferGroupEditController.class);
+
     private static final String BASE = "/datafile/transfergroup/edit";
     private static final String TOKEN = TransferGroupEditController.class.getName() + ".csrf";
     private static final String[] FIELDS = { "name", "comment", "clusterName", "active", "replicate", "filter",
@@ -125,7 +127,13 @@ public class TransferGroupEditController {
             return form(request, null, true, false, values, error);
         final var group = backend.create();
         populate(group, values, values.get("name"));
-        group.insert(user(request));
+        try {
+            group.insert(user(request));
+        } catch (final Exception failure) {
+            LOG.warn("Transfer Group save failed", failure);
+            return form(request, null, true, false, values,
+                    "The Transfer Group could not be saved: " + FieldLimits.rootMessage(failure));
+        }
         return new ModelAndView("redirect:/do/datafile/transfergroup");
     }
 
@@ -154,7 +162,13 @@ public class TransferGroupEditController {
         if (error != null)
             return form(request, group, false, false, values, error);
         populate(group, values, group.getName());
-        group.save(user(request));
+        try {
+            group.save(user(request));
+        } catch (final Exception failure) {
+            LOG.warn("Transfer Group save failed", failure);
+            return form(request, group, false, false, values,
+                    "The Transfer Group could not be saved: " + FieldLimits.rootMessage(failure));
+        }
         return new ModelAndView(
                 "redirect:/do/datafile/transfergroup/" + UriUtils.encodePathSegment(id, StandardCharsets.UTF_8));
     }
@@ -211,6 +225,11 @@ public class TransferGroupEditController {
     private static String validate(final Map<String, String> values, final boolean insert) {
         if (insert && !Format.isValidId(values.get("name"), "-_"))
             return "Please choose a valid non-empty Transfer Group name (only letters, digits, '_' and '-' are allowed).";
+        final var tooLong = FieldLimits.first(
+                insert ? FieldLimits.check("Name", values.get("name"), "TRANSFER_GROUP.TRG_NAME") : null,
+                FieldLimits.check("Cluster name", values.get("clusterName"), "TRANSFER_GROUP.TRG_CLUSTER_NAME"));
+        if (tooLong != null)
+            return tooLong;
         for (final var name : new String[] { "minFilteringCount", "clusterWeight", "minReplicationCount",
                 "volumeCount" })
             try {

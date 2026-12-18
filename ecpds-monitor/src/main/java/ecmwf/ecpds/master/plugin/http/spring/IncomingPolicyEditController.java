@@ -48,6 +48,8 @@ import ecmwf.ecpds.master.plugin.http.util.bean.Pair;
 
 @Controller
 public class IncomingPolicyEditController {
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(IncomingPolicyEditController.class);
+
     private final Backend backend;
 
     interface Backend {
@@ -200,15 +202,26 @@ public class IncomingPolicyEditController {
             return form(request, policy, insert, fields, "The form is incomplete.", false);
         if (insert && !Format.isValidId(fields.get("id"), "_."))
             return form(request, null, true, fields, "Please choose a valid Data Policy name.", false);
+        final var tooLong = FieldLimits.first(
+                insert ? FieldLimits.check("Name", fields.get("id"), "INCOMING_POLICY.INP_ID") : null,
+                FieldLimits.check("Comment", fields.get("comment"), "INCOMING_POLICY.INP_COMMENT"));
+        if (tooLong != null)
+            return form(request, policy, insert, fields, tooLong, false);
         final var target = insert ? backend.create() : policy;
         target.setId(fields.get("id"));
         target.setComment(fields.get("comment"));
         target.setData(fields.get("data"));
         target.setActive(Boolean.parseBoolean(fields.get("active")));
-        if (insert)
-            target.insert(user(request));
-        else
-            target.save(user(request));
+        try {
+            if (insert)
+                target.insert(user(request));
+            else
+                target.save(user(request));
+        } catch (final Exception failure) {
+            LOG.warn("Data Policy save failed", failure);
+            return form(request, policy, insert, fields,
+                    "The Data Policy could not be saved: " + FieldLimits.rootMessage(failure), false);
+        }
         return new ModelAndView(insert ? "redirect:/do/user/policy"
                 : "redirect:/do/user/policy/" + UriUtils.encodePathSegment(id, StandardCharsets.UTF_8));
     }

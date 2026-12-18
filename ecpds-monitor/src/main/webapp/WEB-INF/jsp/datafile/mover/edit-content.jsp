@@ -19,7 +19,7 @@
 <i class="bi bi-server text-primary"></i><span><c:choose><c:when test="${moverInsert}">Register a new Data Mover for data file processing.</c:when><c:otherwise>Edit the Data Mover configuration.</c:otherwise></c:choose></span></div>
 <div class="card border-0 shadow-sm mb-3"><div class="card-header d-flex align-items-center gap-2" style="background:var(--bs-secondary-bg)"><i class="bi bi-tag text-primary"></i><span class="fw-semibold">Identity</span></div><div class="card-body"><div class="row g-3">
 <div class="col-sm-6"><label class="form-label" for="name">Name</label>
-<c:choose><c:when test="${moverInsert}"><input required id="name" name="name" type="text" class="form-control form-control-sm"
+<c:choose><c:when test="${moverInsert}"><input required id="name" name="name" type="text" maxlength="32" class="form-control form-control-sm"
  pattern="[a-zA-Z0-9]+([_-][a-zA-Z0-9]+)*" title="Must start and end with a letter or digit; '_' or '-' allowed as single separators (e.g. server-1)" data-char-filter="a-zA-Z0-9_-" value="<c:out value="${fields.name}"/>"
  data-pattern-feedback="name-feedback" data-availability-status="name-exists-msg" data-availability-url="<c:out value="${pageContext.request.contextPath}"/>/do/datafile/transferserver" data-availability-label="Name" data-availability-taken="is already taken."><div id="name-feedback" class="form-text"></div><div id="name-exists-msg" class="small mt-1" aria-live="polite"></div><div class="form-text">Letters, digits, <code>_</code> and <code>-</code> separators (e.g. <code>server-1</code>).</div></c:when>
 <c:otherwise><div class="form-control form-control-sm bg-body-secondary"><c:out value="${fields.name}"/></div></c:otherwise></c:choose></div>
