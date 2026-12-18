@@ -2312,7 +2312,8 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                             : new Integrity(dataFile.getRetrievalIntegrityMethod(),
                                     dataFile.getRetrievalIntegrityValue());
             final var expectedDigest = integrity == null ? null : integrity.newDigest();
-            final var ectransIn = new ECtransInputStream(new Host[] { hostForSource }, dataFile, 0);
+            // Only the retrieval can use chunks, written at their position in the staging file of the file!
+            final var ectransIn = new ECtransInputStream(new Host[] { hostForSource }, dataFile, 0, file);
             final var sourceFileSize = ectransIn.getSourceFileSize();
             InputStream get = ectransIn; // We need to have a standard input stream for buffering and more!
             Checksum checksum = null;
@@ -2402,7 +2403,14 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                         _log.debug("Deferring GRIB indexing for DataFile {}", dataFile.getId(), failure);
                     }
                 }
-                receiveRetrievedFile(file, get, sourceFileSize, receiveCompletion, dataFile, integrity, expectedDigest);
+                final var staged = ectransIn.getStagedReceive();
+                if (staged != null) {
+                    receiveStagedRetrievedFile(file, staged, get, sourceFileSize, receiveCompletion, dataFile,
+                            integrity, expectedDigest);
+                } else {
+                    receiveRetrievedFile(file, get, sourceFileSize, receiveCompletion, dataFile, integrity,
+                            expectedDigest);
+                }
                 if (checksum != null)
                     checksumValue = checksum.getValue();
                 if (gribReceipt != null) {
@@ -2451,6 +2459,31 @@ public final class MoverServer extends StarterServer implements MoverInterface {
             if (cookieSet) {
                 ThreadService.removeCookie();
             }
+        }
+    }
+
+    private void receiveStagedRetrievedFile(final GenericFile file, final GenericFile.StagedReceive staged,
+            final InputStream input, final long size, final GenericFile.ReceiveCompletion source,
+            final DataFile dataFile, final Integrity integrity, final java.security.MessageDigest digest)
+            throws IOException {
+        // The content is already written in the staging file, the stream is only consumed to process it!
+        staged.receive(input, size, new GenericFile.ReceiveCompletion() {
+            @Override
+            public void complete() throws IOException {
+                source.complete();
+                if (integrity != null)
+                    integrity.verify(digest.digest());
+            }
+
+            @Override
+            public void abort() {
+                source.abort();
+            }
+        });
+        try {
+            invalidateRelatedFiles(dataFile, file, true);
+        } catch (final Throwable failure) {
+            _log.warn("Couldn't invalidate files related to DataFile {}", dataFile.getId(), failure);
         }
     }
 
@@ -3123,7 +3156,17 @@ public final class MoverServer extends StarterServer implements MoverInterface {
 
     ECproxyCallback get(final OutputStream out, final Host host, final String source, final long remotePosn,
             final DataFile dataFile, final DataFile.RetrievalWeatherContext context) throws ECtransException {
-        final var deleteOriginal = dataFile != null && dataFile.getDeleteOriginal();
+        return get(out, host, source, remotePosn, -1, dataFile, context);
+    }
+
+    /**
+     * Same as the get above but, when length is not negative, only retrieving length bytes starting at remotePosn (a
+     * chunk of the file). The original is never deleted when retrieving a range.
+     */
+    ECproxyCallback get(final OutputStream out, final Host host, final String source, final long remotePosn,
+            final long length, final DataFile dataFile, final DataFile.RetrievalWeatherContext context)
+            throws ECtransException {
+        final var deleteOriginal = length < 0 && dataFile != null && dataFile.getDeleteOriginal();
         final var ecproxyCallback = new ECproxyCallback(new ECaccessTicket(ECaccessTicket.OUTPUT), host.getData(), out);
         if (context != null && HostOption.ACQUISITION.equals(host.getType()) && weatherNegotiationScheduler != null) {
             try {
@@ -3138,8 +3181,10 @@ public final class MoverServer extends StarterServer implements MoverInterface {
         ecproxyCallback.setByteCounter(
                 bytes -> trafficAccounting.add(host.getType() != null ? host.getType() : HostOption.PROXY, bytes));
         new ECtransContainer(new MoverECtransProvider(MoverServer.this, new StreamRepository(host, out)), false)
-                .asyncExec(new ECtransGet(source, null, remotePosn, deleteOriginal), null, host.getECUserName(),
-                        host.getName() + "@" + host.getTransferMethodName(), null,
+                .asyncExec(
+                        length >= 0 ? new ECtransGet(source, null, remotePosn, length)
+                                : new ECtransGet(source, null, remotePosn, deleteOriginal),
+                        null, host.getECUserName(), host.getName() + "@" + host.getTransferMethodName(), null,
                         HostOption.ACQUISITION.equals(host.getType()) ? new Options("ectransAction=get", ";\n") : null,
                         ecproxyCallback);
         return ecproxyCallback;

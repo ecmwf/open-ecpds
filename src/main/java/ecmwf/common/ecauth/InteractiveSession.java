@@ -77,4 +77,13 @@ public interface InteractiveSession {
      * @return the debug
      */
     boolean getDebug();
+
+    /**
+     * Gets the version announced by the ecauth server at login (e.g. 5.7.0_18122026).
+     *
+     * @return the version or null if unknown
+     */
+    default String getServerVersion() {
+        return null;
+    }
 }

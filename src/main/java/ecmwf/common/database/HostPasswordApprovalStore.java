@@ -17,7 +17,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import ecmwf.common.ectrans.PasswordRotation;
 import ecmwf.common.ectrans.PasswordRotation.Approved;
 import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.ectrans.ECtransOptions;

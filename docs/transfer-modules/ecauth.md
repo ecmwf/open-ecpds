@@ -57,6 +57,19 @@ Only relevant when `ecauth.protocol=ssh`.
 | `ecauth.copyCmd` | *none* | Custom shell command template for server-side copy operations |
 | `ecauth.chmodOnCopy` | `640` | Octal permission mode applied to files after a server-side copy |
 
+### Retrieval by chunks
+
+With the `retrieval.chunkSize` option (see
+[Retrieval by Chunks](../use-cases/acquisition-options.md#retrieval-by-chunks)) a large file can be
+retrieved in several pieces. This needs `ecauth` **5.7.0 or later** on the remote system: it adds the
+`getrange` command (a `get` limited to a number of bytes, answered with the number of bytes sent). The
+version is read from the banner (`ecauth-v5.7.0_...`) announced at login. With an older `ecauth` the file
+is retrieved in one piece, as before. This is not available with `ecauth.usemget`, and requires an SSH
+connection (the default): over Telnet the version is not known.
+
+From version 5.7.0 `ecauth` also no longer stops when the Data Mover closes a data connection before the end
+of the file; the `get` or `getrange` then ends with an error reply.
+
 ### Exec hook
 
 | Option | Default | Description |

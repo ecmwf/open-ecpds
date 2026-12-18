@@ -151,6 +151,58 @@ retrieval.interruptSlow = "yes"
 retrieval.rateThrottling = "50MB"
 ```
 
+---
+
+## Retrieval by Chunks
+
+A very large file can be retrieved in several pieces (*chunks*) instead of one stream. The chunks are
+retrieved in parallel, each with its own connection, and the file is reassembled in order. A chunk that
+fails is retried from where it stopped, so a network failure no longer restarts the whole file. The
+options are set on the acquisition Host, or on the Host used as source of a Destination, and are off by default.
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `retrieval.chunkSize` | ByteSize | *none* | Size of the chunks. Setting it enables the retrieval by chunks (at least 1 MB, and the number of chunks per file is limited to 10,000) |
+| `retrieval.chunkMinimumFileSize` | ByteSize | two chunks | Smaller files are retrieved in one piece |
+| `retrieval.chunkConnections` | Integer | `4` | Maximum number of chunks retrieved in parallel (at most 16) |
+| `retrieval.chunkPattern` | String | `.*` | Full-source-filename regex: only the matching files can be retrieved by chunks |
+
+```properties
+retrieval.chunkSize = "512MB"
+retrieval.chunkMinimumFileSize = "2GB"
+retrieval.chunkConnections = "4"
+retrieval.chunkPattern = ".*[.](grib|grib2|nc)"
+```
+
+The retrieval by chunks:
+
+- is only used by the Master data retrieval scheduler. A source used to disseminate a file or by the Data
+  Portal always streams the file as usual.
+- needs a transfer module able to retrieve a range of a file: `sftp`, `http` (when the server honours `Range`
+  requests) and `ecauth` (see [ECauth](../transfer-modules/ecauth.md#retrieval-by-chunks)). With any other module,
+  or if the remote server refuses the range before anything was received, the file is retrieved in one piece.
+- is never used for index files, files of unknown size, files deleted on the source after their retrieval,
+  files retrieved through an input filter or a get handler, and not with the `ecauth.usemget` option.
+- counts against the maximum number of connections of an acquisition Host: besides the connection already
+  reserved for the file, the extra connections wanted by `retrieval.chunkConnections` are only taken if they are
+  available (see [file-transfer connection limits](../host-directory/index.md#file-transfer-connection-limits)),
+  and the chunks then use the connections obtained. With no extra connection available the chunks are
+  retrieved one after the other, still with the resume of a failed chunk. A Host used as source has no limit.
+- writes each chunk directly at its position in the staging file of the file (a hidden `.ecpds-receive-*` file
+  next to the final file, so on the same file system of the Data Mover repository), which is renamed to the final
+  name once complete and verified. There is no temporary copy of the chunks and nothing to concatenate. The space of
+  the whole file is reserved when the retrieval starts, so a full file system is reported immediately and not
+  while the chunks are written. A failing chunk is attempted up to `[ChunkedRetrieval] retries` times
+  (default `3`).
+- reserves the space with the `fallocate` system call (Linux, through the foreign function API: the Data Mover is
+  started with `--enable-native-access=ALL-UNNAMED`, which is already the case with the provided start scripts and
+  images). If the platform or the file system of the repository does not support it (the call is refused with
+  *operation not supported*) the free space is only checked before the retrieval and the file is created sparse;
+  the Data Mover log tells which one was used (`Space reserved` or `Space checked`). Set
+  `[ChunkedRetrieval] preallocate=no` in the Data Mover configuration to only check the free space.
+- keeps the checksum, the integrity check and the GRIB index of the retrieved file unchanged: they are computed
+  in the original order of the file while it is received, following the bytes already written.
+
 ## Related
 
 - [Use Cases — Acquisition](acquisition.md)

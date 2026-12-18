@@ -1531,6 +1531,25 @@ public class JSftpModule extends TransferModule {
     /**
      * {@inheritDoc}
      *
+     * The range is read through the standard SFTP input stream of the session, limited to length bytes.
+     */
+    @Override
+    public InputStream getRange(final String name, final long posn, final long length) throws IOException {
+        preGet(name, posn);
+        _log.debug("Get range of file {} (posn={}, length={})", name, posn, length);
+        setStatus("GET");
+        try {
+            return new ecmwf.common.technical.BoundedInputStream(sftp.get(name, null, posn), length);
+        } catch (final SftpException e) {
+            _log.debug("getRange", e);
+            throwIOException(e, "get " + name);
+            throw new IOException(e); // not reached
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
      * Gets the.
      *
      * @param out

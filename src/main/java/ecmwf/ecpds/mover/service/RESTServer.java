@@ -108,7 +108,6 @@ import ecmwf.common.technical.Cnf;
 import ecmwf.common.technical.MonitoredInputStream;
 import ecmwf.common.technical.MonitoredOutputStream;
 import ecmwf.common.technical.ProxyEvent;
-import ecmwf.common.technical.ByteSize;
 import ecmwf.common.technical.ProxySocket;
 import ecmwf.common.technical.StreamPlugThread;
 import ecmwf.common.text.BASE64Coder;

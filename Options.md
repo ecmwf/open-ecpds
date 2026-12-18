@@ -1373,6 +1373,18 @@ When enabled, this option ensures that the compression method used for data repl
 
 These options help fine-tune the data retrieval process for the underlying acquisition host and are accessible via the acquisition host editor.
 
+### retrieval.chunkConnections
+Maximum number of chunks retrieved in parallel for one file (see "retrieval.chunkSize"). For an acquisition host the extra connections are counted against the maximum number of connections allowed for the host and only the ones available are used. For a source host there is no limit other than this value.
+
+### retrieval.chunkMinimumFileSize
+Minimum size of the files retrieved by chunks (see "retrieval.chunkSize"). When not set, the files bigger than two chunks are retrieved by chunks.
+
+### retrieval.chunkPattern
+Regex matched against the full source filename. Only the matching files can be retrieved by chunks (see "retrieval.chunkSize"). By default all the files are allowed.
+
+### retrieval.chunkSize
+Size of the chunks used to retrieve the large files in several pieces (e.g. 512M). When set, a file of at least "retrieval.chunkMinimumFileSize" matching "retrieval.chunkPattern" is retrieved by chunks of this size, up to "retrieval.chunkConnections" chunks being retrieved in parallel, and a failing chunk is retried from where it stopped instead of restarting the whole file. Only used by the data retrieval scheduler (never when a source is used to disseminate a file or by the Data Portal), only when the transfer module supports it (sftp, http and ecauth) and never for index files, files of unknown size, files deleted on the source after the retrieval or files using an input filter. Disabled by default.
+
 ### retrieval.interruptSlow
 Terminate slow data retrievals upon reaching the specified maximum duration in "retrieval.maximumDuration" or the minimum rate defined in "retrieval.minimumRate".
 

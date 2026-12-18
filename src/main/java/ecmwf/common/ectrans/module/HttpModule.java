@@ -221,6 +221,7 @@ import org.jsoup.select.NodeVisitor;
 
 import ecmwf.common.ectrans.ECtransOptions;
 import ecmwf.common.ectrans.ECtransSetup;
+import ecmwf.common.ectrans.RangeNotSupportedException;
 import ecmwf.common.ectrans.TransferModule;
 import ecmwf.common.ectrans.notification.AcquisitionListing;
 import ecmwf.common.ectrans.notification.AcquisitionNotification;
@@ -922,6 +923,62 @@ public final class HttpModule extends TransferModule {
             return httpInput;
         } catch (IOException | RuntimeException ex) {
             // Clean up response if something went wrong
+            if (response != null) {
+                try {
+                    EntityUtils.consumeQuietly(response.getEntity());
+                } catch (final Exception cleanupEx) {
+                    _log.warn("Error while cleaning up entity", cleanupEx);
+                }
+            }
+            throw ex;
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * Sends a Range request and only accepts a 206 answer with a matching Content-Range: a server ignoring the Range
+     * header (and answering 200 with the whole file) results in a {@link RangeNotSupportedException}.
+     */
+    @Override
+    public InputStream getRange(final String name, final long posn, final long length) throws IOException {
+        _log.debug("Get range of file {} (posn={}, length={})", name, posn, length);
+        setStatus("GET");
+        if (getSetup().getBoolean(ECtransOptions.HOST_HTTP_GRIB_INDEX_MODE)
+                || getSetup().getBoolean(ECtransOptions.HOST_HTTP_AVISO_MODE)) {
+            throw new RangeNotSupportedException(
+                    "Range not supported in this mode of the " + getSetup().getModuleName() + " module");
+        }
+        if (length <= 0) {
+            return new java.io.ByteArrayInputStream(new byte[0]);
+        }
+        final var pr = new PrepareRequest(name);
+        final HttpUriRequestBase request = new HttpGet(encodePath(getSetup().getBoolean(HOST_HTTP_ENCODE_URL),
+                getSetup().getBoolean(HOST_HTTP_HAS_PARAMETERS) ? name : pr.getPath()));
+        final var end = posn + length - 1;
+        request.setHeader("Range", "bytes=" + posn + "-" + end);
+        request.setHeader("Accept-Encoding", "identity");
+        ClassicHttpResponse response = null;
+        try {
+            response = execute(pr.getHttpHost(), request, 200, 206);
+            if (response.getCode() != 206) {
+                throw new RangeNotSupportedException(
+                        "The server did not honour the Range request (status " + response.getCode() + ")");
+            }
+            final var ranges = response.getHeaders("Content-Range");
+            final var entity = response.getEntity();
+            if (ranges.length != 1 || entity == null) {
+                throw new RangeNotSupportedException("Missing or invalid Content-Range in the answer");
+            }
+            final var match = java.util.regex.Pattern.compile("bytes ([0-9]+)-([0-9]+)/([0-9]+|\\*)")
+                    .matcher(ranges[0].getValue().trim());
+            if (!match.matches() || Long.parseLong(match.group(1)) != posn || Long.parseLong(match.group(2)) > end) {
+                throw new RangeNotSupportedException("Unexpected Content-Range: " + ranges[0].getValue());
+            }
+            httpInput = new ecmwf.common.technical.BoundedInputStream(entity.getContent(), length);
+            setAttribute("remote.fileName", name);
+            return httpInput;
+        } catch (IOException | RuntimeException ex) {
             if (response != null) {
                 try {
                     EntityUtils.consumeQuietly(response.getEntity());

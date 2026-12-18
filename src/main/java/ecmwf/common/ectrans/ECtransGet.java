@@ -84,6 +84,9 @@ public final class ECtransGet extends ECtransAction {
     /** The remove original. */
     private boolean removeOriginal = false;
 
+    /** The number of bytes to retrieve from posn (-1 for up to the end of the file). */
+    private final long length;
+
     /**
      * Instantiates a new ectrans get.
      *
@@ -102,6 +105,32 @@ public final class ECtransGet extends ECtransAction {
         this.posn = posn;
         this.size = UNKNOWN_SIZE;
         this.removeOriginal = removeOriginal;
+        this.length = -1;
+    }
+
+    /**
+     * Instantiates a new ectrans get retrieving only a range of the file (used to retrieve a file by chunks). The
+     * original is never removed.
+     *
+     * @param source
+     *            the source
+     * @param ticket
+     *            the ticket
+     * @param posn
+     *            the posn
+     * @param length
+     *            the number of bytes to retrieve from posn
+     */
+    public ECtransGet(final String source, final Object ticket, final long posn, final long length) {
+        if (length < 0) {
+            throw new IllegalArgumentException("Invalid range length: " + length);
+        }
+        this.source = source;
+        this.ticket = ticket;
+        this.posn = posn;
+        this.size = UNKNOWN_SIZE;
+        this.removeOriginal = false;
+        this.length = length;
     }
 
     /**
@@ -198,6 +227,9 @@ public final class ECtransGet extends ECtransAction {
             final var initialFilter = setup.getString(HOST_ECTRANS_INITIAL_INPUT_FILTER); // to hide?
             final var filter = setup.getString(HOST_ECTRANS_FILTER_INPUT_STREAM); // to hide?
             final var filters = initialFilter + "," + filter;
+            if (length >= 0 && (StreamManagerImp.isFiltered(initialFilter) || StreamManagerImp.isFiltered(filter))) {
+                throw new IOException("Range retrieval not allowed with an input filter");
+            }
             if (StreamManagerImp.isFiltered(filters)) {
                 module.setOutputFilter(filters);
             }
@@ -210,7 +242,7 @@ public final class ECtransGet extends ECtransAction {
             var success = false;
             var done = false;
             try {
-                if (!StreamManagerImp.isFiltered(filter)) {
+                if (length < 0 && !StreamManagerImp.isFiltered(filter)) {
                     _log.debug("Trying optimized get (providing output stream to transfer module)");
                     try {
                         done = module.get(getECtransCallback().isByteAccountingEnabled()
@@ -224,7 +256,8 @@ public final class ECtransGet extends ECtransAction {
                 }
                 if (!done) {
                     _log.debug("Performing standard get (getting input stream from transfer module)");
-                    in = checkedInput = StreamPlugThread.checkedInput(module.get(source, posn));
+                    in = checkedInput = StreamPlugThread.checkedInput(
+                            length >= 0 ? module.getRange(source, posn, length) : module.get(source, posn));
                     if (getECtransCallback().isByteAccountingEnabled()) {
                         in = ecmwf.common.technical.AccountingStreams.input(in, getECtransCallback()::transferredBytes);
                     }
@@ -275,6 +308,10 @@ public final class ECtransGet extends ECtransAction {
                 throw new IOException(message, sourceFailure);
             }
             _log.info(infoOrWarnMessage);
+            if (length >= 0 && sent != length) {
+                throw new IOException("Range transfer incomplete (" + sent + " bytes instead of " + length
+                        + " from position " + posn + ")");
+            }
             // We had no error on this side, let's check if it also looked good from the
             // transfer module point of view?
             try {
@@ -296,6 +333,9 @@ public final class ECtransGet extends ECtransAction {
                 history.setComment(source + " (" + monitor.getSimplifiedRate() + ")");
             }
         } else {
+            if (length >= 0) {
+                throw new IOException("Range retrieval not allowed with a get handler");
+            }
             final var getHandlerCmd = setup.getString(HOST_ECTRANS_GET_HANDLER_CMD);
             if (getECtransCallback().isByteAccountingEnabled()) {
                 _log.warn("Traffic accounting unavailable for handler-based get from {}", source);

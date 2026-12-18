@@ -989,6 +989,125 @@ public final class RegularFile extends GenericFile {
         }
     }
 
+    @Override
+    public boolean supportsStagedReceive() {
+        return true;
+    }
+
+    @Override
+    public StagedReceive openStagedReceive(final long expectedBytesCount, final boolean preallocate)
+            throws IOException {
+        if (expectedBytesCount <= 0) {
+            throw new IOException("A staged receive needs the size of the file");
+        }
+        final var parent = underlyingFile.getParentFile();
+        if ((parent != null && !parent.exists() && !parent.mkdirs()) && !parent.exists()) {
+            throw new IOException("Couldn't mkdirs: " + parent.getAbsolutePath());
+        }
+        final var stage = createReceiveStage(parent, underlyingFile.getName(), true);
+        try {
+            var reservation = "checked";
+            if (preallocate && FilePreallocation.reserve(stage.file().toPath(),
+                    expectedBytesCount) == FilePreallocation.Result.RESERVED) {
+                reservation = "reserved";
+            } else {
+                // Nothing reserved: at least make sure there is enough space, and give the file its final size.
+                FilePreallocation.checkFreeSpace(stage.file().toPath(), expectedBytesCount);
+                stage.channel().write(ByteBuffer.wrap(new byte[1]), expectedBytesCount - 1);
+            }
+            _log.info("Space {} for {} byte(s) in file {}", reservation, expectedBytesCount,
+                    stage.file().getAbsolutePath());
+            return new Staged(stage, expectedBytesCount, reservation);
+        } catch (final IOException | RuntimeException failure) {
+            StreamPlugThread.closeQuietly(stage.channel());
+            deleteIfExists(stage.file());
+            throw failure;
+        }
+    }
+
+    /** The file received in a staging file. */
+    private final class Staged implements StagedReceive {
+        private final ReceiveStage stage;
+        private final long expected;
+        private final String reservation;
+        private boolean published;
+        private boolean discarded;
+
+        Staged(final ReceiveStage stage, final long expected, final String reservation) {
+            this.stage = stage;
+            this.expected = expected;
+            this.reservation = reservation;
+        }
+
+        @Override
+        public FileChannel channel() {
+            return stage.channel();
+        }
+
+        @Override
+        public File file() {
+            return stage.file();
+        }
+
+        @Override
+        public String reservation() {
+            return reservation;
+        }
+
+        @Override
+        public long receive(final InputStream in, final long expectedBytesCount, final ReceiveCompletion completion)
+                throws IOException {
+            if (expectedBytesCount != expected) {
+                throw new IOException(
+                        "Unexpected size for the staged file: " + expectedBytesCount + " instead of " + expected);
+            }
+            final var source = new ReceiveSource(in, completion);
+            final var start = System.currentTimeMillis();
+            try {
+                // The content is already in the staging file, we only have to consume it!
+                var received = 0L;
+                final var buffer = new byte[64 * 1024];
+                int count;
+                while ((count = source.read(buffer, 0, buffer.length)) >= 0) {
+                    received += count;
+                }
+                if (FD_SYNC) {
+                    stage.channel().force(true);
+                }
+                stage.channel().close();
+                final var length = stage.file().length();
+                if (received != length) {
+                    throw new IncorrectFileSize("Incorrect file size: " + length + " byte(s) (instead of " + received
+                            + " received byte(s))");
+                }
+                if (received != expected) {
+                    throw new UnexpectedFileSize("Unexpected file size: " + length + " byte(s) (instead of " + expected
+                            + " expected byte(s))");
+                }
+                source.complete();
+                publish(stage.file());
+                published = true;
+                final var duration = System.currentTimeMillis() - start;
+                _log.info("File {} downloaded in chunks: {}", underlyingFile, Format.formatSize(received));
+                return duration;
+            } finally {
+                source.abort();
+                if (!published) {
+                    close();
+                }
+            }
+        }
+
+        @Override
+        public void close() {
+            if (!published && !discarded) {
+                discarded = true;
+                StreamPlugThread.closeQuietly(stage.channel());
+                deleteIfExists(stage.file());
+            }
+        }
+    }
+
     private record ReceiveStage(File file, FileChannel channel) {
     }
 

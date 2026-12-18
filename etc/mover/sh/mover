@@ -199,6 +199,8 @@ JAVA_OPTS=$JAVA_OPTS" --add-opens java.base/sun.security.ssl=ALL-UNNAMED"
 
 ############################################################################
 ## java.lang.System::load required by com.oracle.truffle.polyglot.JDKSupport
+## and the native call (fallocate) reserving the space of the files retrieved
+## by chunks (see ecmwf.common.technical.FilePreallocation)
 ############################################################################
 JAVA_OPTS=$JAVA_OPTS" --enable-native-access=ALL-UNNAMED"
 
