@@ -33,13 +33,13 @@ import static ecmwf.common.text.Util.isNotEmpty;
 import static ecmwf.ecpds.master.DataFilePath.getPath;
 
 import java.io.BufferedReader;
-import java.util.Set;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.InterruptedIOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ConcurrentHashMap;
@@ -936,10 +936,6 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
     }
 
     /**
-     * The Class CachedInputStream. This class is used for each new input stream added to the queue of the multiple
-     * input stream class to read data in advance and populate a cache.
-     */
-    /**
      * This Class is used when a large file is retrieved by chunks: several chunks are retrieved in parallel (each one
      * with its own connection) and written at their position in the staging file of the final file, whose space was
      * reserved beforehand. The stream gives the content in order while it is written (it follows the bytes already
@@ -1369,6 +1365,10 @@ final class ECtransInputStream extends InputStream implements AutoCloseable {
         }
     }
 
+    /**
+     * The Class CachedInputStream. This class is used for each new input stream added to the queue of the multiple
+     * input stream class to read data in advance and populate a cache.
+     */
     private static final class CachedInputStream extends SourceInputStream {
         /** The input. */
         private final SimpleInputStream input;
