@@ -27,6 +27,8 @@ import java.util.Set;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -59,6 +61,7 @@ import ecmwf.ecpds.master.transfer.HostOption;
 
 @Controller
 public class HostEditController {
+    private static final Logger LOG = LogManager.getLogger(HostEditController.class);
     private static final String BASE = "/transfer/host/edit";
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String[] FIELDS = { "nickName", "comment", "host", "login", "passwd", "dir", "properties",
@@ -206,11 +209,17 @@ public class HostEditController {
             return form(request, host, values, error);
         final var target = host == null ? backend.create() : host;
         populate(target, values);
-        if (host == null) {
-            target.insert(user(request));
-            return new ModelAndView("redirect:/do/transfer/host");
+        try {
+            if (host == null) {
+                target.insert(user(request));
+                return new ModelAndView("redirect:/do/transfer/host");
+            }
+            target.save(user(request));
+        } catch (final Exception failure) {
+            LOG.warn("Host save failed", failure);
+            return form(request, host, values, "The host could not be saved: " + rootMessage(failure)
+                    + ". Check the host before retrying.");
         }
-        target.save(user(request));
         return new ModelAndView("redirect:/do/transfer/host/" + UriUtils.encodePathSegment(id, StandardCharsets.UTF_8));
     }
 
@@ -323,11 +332,34 @@ public class HostEditController {
         return fields;
     }
 
+    /** The longest error message displayed in the form. */
+    private static final int MAX_ERROR_LENGTH = 300;
+
+    private static String rootMessage(final Throwable failure) {
+        var cause = failure;
+        while (cause.getCause() != null && cause.getCause() != cause)
+            cause = cause.getCause();
+        final var message = cause.getMessage();
+        if (message == null || message.isBlank())
+            return cause.getClass().getSimpleName();
+        // A database message can carry the whole SQL statement
+        return message.length() > MAX_ERROR_LENGTH ? message.substring(0, MAX_ERROR_LENGTH) + "…" : message;
+    }
+
     private static String validate(final Map<String, String> values) {
         if (values.get("nickName").isBlank())
             return "A nickname is required.";
         if (!java.util.Arrays.asList(HostOption.type).contains(values.get("type")))
             return "Invalid host type.";
+        // The longest value stored by the database for each field
+        for (final var limit : new String[][] { { "nickName", "Nickname", "128" }, { "host", "Hostname/IP", "255" },
+                { "login", "Login", "64" }, { "passwd", "Password", "64" }, { "checkFilename", "Check filename", "255" },
+                { "userMail", "Email", "64" } }) {
+            final var length = values.get(limit[0]).length();
+            if (length > Integer.parseInt(limit[2]))
+                return limit[1] + " is too long (" + length + " characters, at most " + limit[2]
+                        + "). The host options belong in the Properties editor, not in this field.";
+        }
         try {
             Integer.parseInt(values.get("maxConnections"));
             Integer.parseInt(values.get("retryCount"));

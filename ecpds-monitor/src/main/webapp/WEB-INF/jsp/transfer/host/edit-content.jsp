@@ -216,7 +216,7 @@ test="${method.name == fields.transferMethod}">
 <div class="col-sm-6">
 <label for="host" class="form-label mb-1">Hostname/IP <i class="bi bi-question-circle text-muted ms-1" style="cursor:pointer;font-size:0.8em" data-bs-toggle="popover" data-bs-placement="right" data-bs-content="DNS hostname or IPv4/IPv6 address" tabindex="0"></i></label>
 <div class="d-flex align-items-center gap-2">
-<input id="host" name="host" type="text"
+<input id="host" name="host" type="text" maxlength="255"
 class="form-control form-control-sm"
 value="<c:out value="${fields.host}"/>"
 oninput="validateHostInput(this)" />
@@ -226,7 +226,7 @@ oninput="validateHostInput(this)" />
 <div class="col-sm-6">
 <label for="nickName" class="form-label mb-1">Nickname <i class="bi bi-question-circle text-muted ms-1" style="cursor:pointer;font-size:0.8em" data-bs-toggle="popover" data-bs-placement="right" data-bs-content="As it will appear on the Destination page. Alphanumeric only; '-', '_' and '.' may be used as separators (e.g. 'test_file', 'host.name'), not at the start, end, or consecutively." tabindex="0"></i></label>
 <div class="d-flex align-items-center gap-2">
-<input id="nickName" name="nickName" type="text"
+<input id="nickName" name="nickName" type="text" maxlength="128"
 class="form-control form-control-sm"
 value="<c:out value="${fields.nickName}"/>"
 pattern="[A-Za-z0-9]+([_\-\.][A-Za-z0-9]+)*"
@@ -239,11 +239,11 @@ oninput="validatePatternInput(this,'nickNameFeedback')" />
 </div>
 <div class="col-sm-6">
 <label for="login" class="form-label mb-1">Login</label>
-<input type="text" name="login" id="login" class="form-control form-control-sm" value="<c:out value="${fields.login}"/>"/>
+<input type="text" name="login" id="login" maxlength="64" class="form-control form-control-sm" value="<c:out value="${fields.login}"/>"/>
 </div>
 <div class="col-sm-6">
 <label for="passwd" class="form-label mb-1">Password</label>
-<input type="text" name="passwd" id="passwd" class="form-control form-control-sm" value="<c:out value="${fields.passwd}"/>"/>
+<input type="text" name="passwd" id="passwd" maxlength="64" class="form-control form-control-sm" value="<c:out value="${fields.passwd}"/>"/>
 </div>
 </div>
 </div>
@@ -660,7 +660,7 @@ value='<c:out value="${fields.checkFrequency}"/>'>
 </div>
 <div class="col-sm-6" id="checkFilenameRow">
 <label for="checkFilename" class="form-label mb-1">Check Filename <i class="bi bi-question-circle text-muted ms-1" style="cursor:pointer;font-size:0.8em" data-bs-toggle="popover" data-bs-placement="right" data-bs-content="Define the name for the temporary test file." tabindex="0"></i></label>
-<input type="text" name="checkFilename" id="checkFilename" class="form-control form-control-sm" value="<c:out value="${fields.checkFilename}"/>"/>
+<input type="text" name="checkFilename" id="checkFilename" maxlength="255" class="form-control form-control-sm" value="<c:out value="${fields.checkFilename}"/>"/>
 </div>
 <div class="col-12" id="acquisitionFrequencySpacer"></div>
 <div class="col-sm-6" id="acquisitionFrequencyRow">
@@ -693,7 +693,7 @@ value='<c:out value="${fields.acquisitionFrequency}"/>'>
 <div class="col-sm-6">
 <label for="userMailInput" class="form-label mb-1">Mail Address <i class="bi bi-question-circle text-muted ms-1" style="cursor:pointer;font-size:0.8em" data-bs-toggle="popover" data-bs-placement="right" data-bs-content="One or more email addresses used when sending notifications. Separate multiple addresses with ';' (e.g. 'a@example.com;b@example.com')." tabindex="0"></i></label>
 <div class="d-flex align-items-center gap-2">
-<input type="text" name="userMail" id="userMailInput"
+<input type="text" name="userMail" id="userMailInput" maxlength="64"
 class="form-control form-control-sm"
 value='<c:out value="${fields.userMail}"/>'
 title="Enter one or more email addresses separated by ';'"
