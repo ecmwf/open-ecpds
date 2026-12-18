@@ -1308,6 +1308,15 @@ public enum ECtransOptions implements ECtransOptionDefinition {
     /** The host azure user assigned client id. */
     HOST_AZURE_USER_ASSIGNED_CLIENT_ID("userAssignedClientId", String.class, ""),
 
+    /** The host azure tenant id (Microsoft Entra ID service principal). */
+    HOST_AZURE_TENANT_ID("tenantId", String.class, ""),
+
+    /** The host azure client certificate (file of the service principal). */
+    HOST_AZURE_CLIENT_CERTIFICATE("clientCertificate", String.class, ""),
+
+    /** The host azure authority host (Microsoft Entra ID login endpoint). */
+    HOST_AZURE_AUTHORITY_HOST("authorityHost", String.class, ""),
+
     /** The host azure mk container. */
     HOST_AZURE_MK_CONTAINER("mkContainer", Boolean.class, false),
 

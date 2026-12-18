@@ -1,7 +1,7 @@
 # Azure Blob Storage Transfer Module
 
 !!! info
-    All options use the `azure.` prefix. Three authentication modes are supported: **Shared Key** (host Login/Password = account name/key), **SAS Token** (`azure.sasUrl` + `azure.sasSubscriptionKey`), and **Managed Identity** (`azure.userAssignedClientId`).
+    All options use the `azure.` prefix. Four authentication modes are supported: **Shared Key** (host Login/Password = account name/key), **SAS Token** (`azure.sasUrl` + `azure.sasSubscriptionKey`), **Managed Identity** (`azure.userAssignedClientId`) and a **Microsoft Entra ID service principal** (`azure.tenantId`). Prefer a SAS token or a service principal limited to one container over the account key, which gives access to the whole storage account.
 
 ## Connection
 
@@ -51,6 +51,12 @@ Obtain a Shared Access Signature token from a REST endpoint on each connection. 
 !!! warning
     Both `azure.sasUrl` and `azure.sasSubscriptionKey` must be set together. If either is empty, the module falls through to Shared Key or Managed Identity.
 
+**The token endpoint.** ECPDS sends `GET {azure.sasUrl}` with the header `Ocp-Apim-Subscription-Key: {azure.sasSubscriptionKey}` (15 s to connect, 30 s to answer) and expects a `200` with a JSON body such as `{"token": "sv=2024-11-04&spr=https&se=2026-12-20T10%3A00%3A00Z&sp=cw&sr=c&sig=..."}`. A leading `?` is accepted. Any other answer fails the connection with a message naming the cause.
+
+**Renewal.** ECPDS does not renew a token itself: it asks the endpoint again for each new connection. The `se` (expiry) parameter of a token is read, and a client that was built from a token which expires within 5 minutes is replaced for the next transfers, so a busy host does not keep using an expired token. Issue tokens that stay valid longer than your longest transfer.
+
+**Recommended token.** Issue a *user-delegation* SAS (signed with a Microsoft Entra ID key, so it can be revoked by removing the role or the delegation key) rather than an account-key SAS, limited to the one container (`sr=c`), with only the rights needed (create and write, `sp=cw`; add read and list if `azure.ignoreCheck` is `false` or listings are used), `spr=https` and a short expiry (`se`).
+
 ### Mode 3 — Managed Identity
 
 Use an Azure user-assigned managed identity. No passwords stored in the host record. Requires the ECpds host to run in Azure (VM, AKS, App Service, etc.) and have the identity assigned.
@@ -59,11 +65,26 @@ Use an Azure user-assigned managed identity. No passwords stored in the host rec
 | --- | --- | --- |
 | `azure.userAssignedClientId` | *empty* | Client ID of the user-assigned managed identity. When set, Managed Identity authentication is used (Shared Key and SAS are ignored). |
 
+### Mode 4 — Microsoft Entra ID service principal
+
+Authenticate as an application registered in Microsoft Entra ID, with a client secret or a certificate. Give the application only the role it needs (for example *Storage Blob Data Contributor*) on the one container, and rotate or revoke its secret on your side.
+
+| Field or option | Default | Description |
+| --- | --- | --- |
+| `azure.tenantId` | *empty* | Directory (tenant) ID. When set, the service principal is used (Shared Key, SAS and Managed Identity are ignored). |
+| Host *Login* | | Application (client) ID |
+| Host *Password* | | Client secret. With a PFX certificate: the password of the file, if it has one. |
+| `azure.clientCertificate` | *empty* | Path of a PEM (private key and certificate) or PFX/PKCS12 (`.pfx`, `.p12`) file on the Data Mover, used instead of the client secret |
+| `azure.authorityHost` | *public cloud* | Microsoft Entra ID login endpoint of a sovereign cloud (for example `https://login.microsoftonline.us`) |
+
+The token is requested for the storage scope and renewed by the Azure library. No account key is needed: the storage account can then have shared-key access disabled.
+
 ### Auth priority
 
-1. If **Login + Password** (account name + key) are both set → **Shared Key**
-2. Else if **sasUrl + sasSubscriptionKey** are both set → **SAS Token**
-3. Else if **userAssignedClientId** is set → **Managed Identity**
+1. If **tenantId** is set → **Service principal**
+2. Else if **Login + Password** (account name + key) are both set → **Shared Key**
+3. Else if **sasUrl + sasSubscriptionKey** are both set → **SAS Token**
+4. Else if **userAssignedClientId** is set → **Managed Identity**
 
 ### Quick-start examples
 
@@ -75,6 +96,13 @@ azure.sasSubscriptionKey = "abc123key"
 ```properties
 azure.userAssignedClientId = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
 ```
+
+```properties
+azure.tenantId = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+azure.containerName = "ecpds-data"
+```
+
+The host *Login* is then the application (client) ID and the *Password* its client secret. With a certificate, add `azure.clientCertificate = "/usr/local/ecpds/mover/etc/azure-app.pem"` and leave the *Password* empty.
 
 ## Container
 
