@@ -385,11 +385,11 @@ style="background:rgba(255,193,7,0.08); color:var(--bs-body-color); border-left:
                 <div id="psbCreateForm">
                     <div class="mb-3">
                         <label for="psbCreateEmail" class="form-label fw-semibold">Email address <span class="text-danger">*</span></label>
-                        <input type="email" class="form-control" id="psbCreateEmail" placeholder="user@example.com" autocomplete="off">
+                        <input type="email" class="form-control" id="psbCreateEmail" maxlength="512" placeholder="user@example.com" autocomplete="off">
                     </div>
                     <div class="mb-3">
                         <label for="psbCreateName" class="form-label fw-semibold">Full name <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control" id="psbCreateName" placeholder="First Last" autocomplete="off">
+                        <input type="text" class="form-control" id="psbCreateName" maxlength="256" placeholder="First Last" autocomplete="off">
                     </div>
                     <div class="mb-1">
                         <label for="psbCreateIso" class="form-label fw-semibold">Country <small class="text-muted fw-normal">(optional)</small></label>

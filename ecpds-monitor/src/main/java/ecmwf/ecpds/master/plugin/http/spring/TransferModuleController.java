@@ -43,6 +43,8 @@ import ecmwf.ecpds.master.plugin.http.model.users.User;
 
 @Controller
 public class TransferModuleController {
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager.getLogger(TransferModuleController.class);
+
     private static final String BASE = "/transfer/module";
     private static final String TOKEN = TransferModuleController.class.getName() + ".csrf";
     private final Backend backend;
@@ -165,7 +167,16 @@ public class TransferModuleController {
         }
         final var module = backend.create();
         populate(module, request, name);
-        module.insert(request.getSession().getAttribute(User.SESSION_KEY));
+        final var tooLong = FieldLimits.check("Name", name, "ECTRANS_MODULE.ECM_NAME");
+        if (tooLong != null)
+            return submitted(request, null, true, tooLong);
+        try {
+            module.insert(request.getSession().getAttribute(User.SESSION_KEY));
+        } catch (final Exception failure) {
+            LOG.warn("Transfer Module save failed", failure);
+            return submitted(request, null, true,
+                    "The Transfer Module could not be saved: " + FieldLimits.rootMessage(failure));
+        }
         return new ModelAndView("redirect:/do/transfer/module");
     }
 
@@ -187,9 +198,26 @@ public class TransferModuleController {
             return new ModelAndView("redirect:/do/transfer/module");
         }
         populate(module, request, module.getName());
-        module.save(user);
+        try {
+            module.save(user);
+        } catch (final Exception failure) {
+            LOG.warn("Transfer Module save failed", failure);
+            return submitted(request, module, false,
+                    "The Transfer Module could not be saved: " + FieldLimits.rootMessage(failure));
+        }
         return new ModelAndView(
                 "redirect:/do/transfer/module/" + UriUtils.encodePathSegment(id, StandardCharsets.UTF_8));
+    }
+
+    private ModelAndView submitted(final HttpServletRequest request, final EcTransModule module, final boolean insert,
+            final String error) {
+        final var view = form(request, module, insert, false);
+        for (final var field : new String[] { "name", "classe", "archive", "active" })
+            view.addObject("submitted_" + field,
+                    "active".equals(field) ? (checked(request) ? "on" : "") : value(request, field));
+        view.addObject("moduleSubmitted", true);
+        view.addObject("moduleError", error);
+        return view;
     }
 
     private ModelAndView form(final HttpServletRequest request, final EcTransModule module, final boolean insert,

@@ -275,7 +275,7 @@ function ecpdsToggleTheme() {
           </div>
         </div>
         <div id="fbkContactRow" class="mt-2" style="display:none;">
-          <input type="email" id="fbkContact" class="form-control form-control-sm" placeholder="Contact email (optional)">
+          <input type="email" id="fbkContact" maxlength="255" class="form-control form-control-sm" placeholder="Contact email (optional)">
         </div>
       </div>
 
@@ -359,7 +359,7 @@ function ecpdsToggleTheme() {
           document.getElementById('fbkForm').style.display = 'none';
           document.getElementById('fbkSuccess').style.display = 'block';
         } else {
-          valMsg.textContent = 'Submission failed. Please try again.';
+          valMsg.textContent = resp && resp.error && /too long/.test(resp.error) ? resp.error : 'Submission failed. Please try again.';
           valMsg.style.display = 'block';
           btn.disabled = false;
           btn.innerHTML = '<i class="bi bi-send me-1"></i>Submit Feedback';

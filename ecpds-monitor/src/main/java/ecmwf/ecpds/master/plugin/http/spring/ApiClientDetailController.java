@@ -105,6 +105,11 @@ public class ApiClientDetailController {
             view.addObject("permissions", backend.permissions(id));
             view.addObject("apiClientCsrf", HostActionController.token(request.getSession()));
             final var session = request.getSession();
+            if (id.equals(session.getAttribute("pendingApiErrorClientId"))) {
+                view.addObject("apiClientError", session.getAttribute("pendingApiError"));
+                session.removeAttribute("pendingApiError");
+                session.removeAttribute("pendingApiErrorClientId");
+            }
             if (id.equals(session.getAttribute("pendingApiClientId"))) {
                 view.addObject("generatedSecret", session.getAttribute("pendingApiSecret"));
                 session.removeAttribute("pendingApiSecret");
@@ -154,7 +159,13 @@ public class ApiClientDetailController {
                     response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                     return null;
                 }
-                if ("add_permission".equals(operation))
+                final var tooLong = "add_permission".equals(operation)
+                        ? FieldLimits.check("The permission pattern", pattern.trim(), "API_PERMISSION.APP_PATTERN")
+                        : null;
+                if (tooLong != null) {
+                    request.getSession().setAttribute("pendingApiError", tooLong);
+                    request.getSession().setAttribute("pendingApiErrorClientId", id);
+                } else if ("add_permission".equals(operation))
                     backend.addPermission(id, pattern.trim(), user);
                 else
                     backend.deletePermission(id, pattern.trim(), user);

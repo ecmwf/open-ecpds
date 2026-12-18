@@ -50,6 +50,15 @@ public class StoragePoliciesService {
     private static final Logger LOG = LogManager
             .getLogger("ecmwf.ecpds.master.plugin.http.controller.admin.StoragePoliciesAction");
     private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_.-]{1,32}");
+
+    /** The size of the columns of STORAGE_POLICY written from the form, by field. */
+    static final Map<String, Integer> LIMITS = Map.of("name", 32, "mode", 16, "destinations", 1024, "types", 256,
+            "groups", 256, "pattern", 512);
+
+    /** The column of each limit, checked against ecpds.sql by a test. */
+    static final Map<String, String> COLUMNS = Map.of("name", "SPO_NAME", "mode", "SPO_MODE", "destinations",
+            "SPO_DESTINATIONS", "types", "SPO_DESTINATION_TYPES", "groups", "SPO_TRANSFER_GROUPS", "pattern",
+            "SPO_FILE_PATTERN");
     private static final long HOUR = 3600L * 1000;
     private static final long DAY = 24 * HOUR;
     private final Database database;
@@ -214,6 +223,13 @@ public class StoragePoliciesService {
         if (!NAME.matcher(name).matches() || StoragePolicy.DEFAULT_NAME.equalsIgnoreCase(name)) {
             throw new IllegalArgumentException(
                     "Invalid name (1 to 32 letters, digits, '.', '_' or '-'; \"default\" is reserved).");
+        }
+        for (final var limit : LIMITS.entrySet()) {
+            final var value = row.get(limit.getKey());
+            if (value != null && value.length() > limit.getValue()) {
+                throw new IllegalArgumentException("The " + limit.getKey() + " is too long (" + value.length()
+                        + " characters, at most " + limit.getValue() + ").");
+            }
         }
         try {
             new StoragePolicy(row);

@@ -65,7 +65,12 @@ public class FeedbackController {
             throw new IllegalStateException("Unknown authorization result");
         }
         final var user = (User) request.getSession().getAttribute(User.SESSION_KEY);
-        final var json = FeedbackService.submit(request::getParameter, user::getUid, store, invalidate);
+        final var tooLong = FieldLimits.first(FieldLimits.check("Usage", request.getParameter("usage"), "FEEDBACK.FBK_USAGE"),
+                FieldLimits.check("Component", request.getParameter("component"), "FEEDBACK.FBK_COMPONENT"),
+                "true".equals(request.getParameter("anonymous")) ? null
+                        : FieldLimits.check("Contact", request.getParameter("contact"), "FEEDBACK.FBK_CONTACT"));
+        final var json = tooLong != null ? "{\"ok\":false,\"error\":\"" + tooLong + "\"}"
+                : FeedbackService.submit(request::getParameter, user::getUid, store, invalidate);
         try {
             response.setContentType("application/json; charset=UTF-8");
             response.getWriter().write(json);

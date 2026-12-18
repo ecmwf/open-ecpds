@@ -5,6 +5,7 @@
 
 <c:set var="clientPath"><c:out value="${pageContext.request.contextPath}"/>/do/user/api/<monitor:pathSegment value="${apiClient.id}"/></c:set>
 <div id="apiDetailConfig" data-base="<c:out value="${pageContext.request.contextPath}"/>/do/user/api" data-client="<c:out value="${apiClient.id}"/>" data-csrf="<c:out value="${apiClientCsrf}"/>" data-secret="<c:out value="${generatedSecret}"/>" hidden></div>
+<c:if test="${not empty apiClientError}"><div class="alert alert-danger text-break"><c:out value="${apiClientError}"/></div></c:if>
 <form id="apiClientDeleteForm" action="${clientPath}/edit/delete" method="post" hidden><input type="hidden" name="csrf" value="<c:out value="${apiClientCsrf}"/>"></form>
 <script>
 function deleteClient() {
@@ -465,7 +466,7 @@ $(function() {
           <%-- Populated by JS --%>
         </div>
         <form action="${clientPath}/edit/add_permission" method="post" class="d-flex gap-2 mt-2"><input type="hidden" name="csrf" value="<c:out value="${apiClientCsrf}"/>">
-          <input type="text" name="pattern" class="form-control form-control-sm font-monospace"
+          <input type="text" name="pattern" maxlength="256" class="form-control form-control-sm font-monospace"
                  placeholder="e.g. .* or datafile.*" required />
           <button type="submit" class="btn btn-outline-primary btn-sm text-nowrap">
             <i class="bi bi-plus me-1"></i>Add
