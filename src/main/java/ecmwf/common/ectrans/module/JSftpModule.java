@@ -163,6 +163,10 @@ public class JSftpModule extends TransferModule {
 
     /** The session. */
     private Session session = null;
+
+    /** What the SSH library tried to authenticate, for the error message. */
+    private AuthTrace authTrace = new AuthTrace(null);
+
     private boolean pinnedConnection;
 
     /** The sftp. */
@@ -747,9 +751,9 @@ public class JSftpModule extends TransferModule {
                         passPhrase != null ? passPhrase.getBytes() : null);
             }
             session = jsch.getSession(user, host, port);
-            if (getDebug()) {
-                session.setLogger(new JSftpLogger());
-            }
+            // Keeps which authentication methods were tried, for the error message
+            authTrace = new AuthTrace(getDebug() ? new JSftpLogger() : null);
+            session.setLogger(authTrace);
             if (!ECtransConstants.DEFAULT.equals(clientVersion)) {
                 session.setClientVersion(clientVersion);
             }
@@ -841,7 +845,10 @@ public class JSftpModule extends TransferModule {
                 throw new IOException("Vault-backed password connection failed");
             }
             _log.error("Can't connect to {}:{} (user={})", host, port, user, t);
-            throwIOException(t, "connect to " + host + ":" + port);
+            throwIOException(t, "connect to " + host + ":" + port,
+                    authTrace.describe(t, user,
+                            isNotEmpty(privateKeyFile) ? "file" : isNotEmpty(privateKey) ? "inline" : "none",
+                            isNotEmpty(password)));
         } finally {
             if (!connected) {
                 setStatus("ERROR");
@@ -1173,6 +1180,24 @@ public class JSftpModule extends TransferModule {
      *             Signals that an I/O exception has occurred.
      */
     private static final void throwIOException(final Throwable t, final String op) throws IOException {
+        throwIOException(t, op, null);
+    }
+
+    /**
+     * Tries to find the correct error message for the transfer history.
+     *
+     * @param t
+     *            the t
+     * @param op
+     *            the op
+     * @param detail
+     *            more about the failure, added to the message when it is not null
+     *
+     * @throws IOException
+     *             Signals that an I/O exception has occurred.
+     */
+    private static final void throwIOException(final Throwable t, final String op, final String detail)
+            throws IOException {
         final var message = "Failed to " + op + " (";
         if (t instanceof final SftpException sftpException) {
             final var sb = new StringBuilder(message);
@@ -1207,7 +1232,73 @@ public class JSftpModule extends TransferModule {
             }
             throw new IOException(sb.append(": ").append(sftpException.getMessage()).append(")").toString());
         }
-        throw new IOException(message + Format.getMessage(t) + ")");
+        throw new IOException(message + Format.getMessage(t) + (detail == null ? "" : "; " + detail) + ")");
+    }
+
+    /**
+     * Records which authentication methods the SSH library tries and what the server accepts, so that an authentication
+     * failure can say what was used. The messages are the ones of the library itself.
+     */
+    static final class AuthTrace implements com.jcraft.jsch.Logger {
+        private static final String NEXT = "Next authentication method: ";
+        private static final String OFFERED = "Authentications that can continue: ";
+        private static final String SUCCEEDED = "Authentication succeeded (";
+        private final com.jcraft.jsch.Logger delegate;
+        private final java.util.LinkedHashSet<String> tried = new java.util.LinkedHashSet<>();
+        private volatile String offered = "";
+
+        AuthTrace(final com.jcraft.jsch.Logger delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public boolean isEnabled(final int level) {
+            return delegate != null || level == INFO;
+        }
+
+        @Override
+        public void log(final int level, final String message) {
+            if (level == INFO && message != null) {
+                if (message.startsWith(NEXT)) {
+                    synchronized (tried) {
+                        tried.add(message.substring(NEXT.length()).trim());
+                    }
+                } else if (message.startsWith(OFFERED)) {
+                    offered = message.substring(OFFERED.length()).trim();
+                }
+            }
+            if (delegate != null) {
+                delegate.log(level, message);
+            }
+        }
+
+        /**
+         * Describes the authentication, for a failure which is about it.
+         *
+         * @param failure
+         *            the failure
+         * @param user
+         *            the login
+         * @param key
+         *            where the private key comes from: file, inline or none
+         * @param password
+         *            whether there is a password
+         *
+         * @return the description, or null when the failure is not about the authentication
+         */
+        String describe(final Throwable failure, final String user, final String key, final boolean password) {
+            final var message = Format.getMessage(failure);
+            if (message == null || !message.toLowerCase(java.util.Locale.ROOT).contains("auth")) {
+                return null;
+            }
+            final String methods;
+            synchronized (tried) {
+                methods = String.join(",", tried);
+            }
+            return "auth user=" + user + " tried=" + (methods.isEmpty() ? "none" : methods)
+                    + (offered.isEmpty() ? "" : " offered=" + offered) + " key=" + key + " pw="
+                    + (password ? "set" : "none");
+        }
     }
 
     /**
