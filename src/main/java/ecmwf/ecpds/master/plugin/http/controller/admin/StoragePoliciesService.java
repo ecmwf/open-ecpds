@@ -227,7 +227,7 @@ public class StoragePoliciesService {
         for (final var limit : LIMITS.entrySet()) {
             final var value = row.get(limit.getKey());
             if (value != null && value.length() > limit.getValue()) {
-                throw new IllegalArgumentException("The " + limit.getKey() + " is too long (" + value.length()
+                throw new IllegalArgumentException("The " + limit.getKey() + " value is too long (" + value.length()
                         + " characters, at most " + limit.getValue() + ").");
             }
         }
