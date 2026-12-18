@@ -192,6 +192,9 @@ public class DestinationEditController {
                     if (!Format.isValidId(target, "-_"))
                         return form(request, null, DestinationEditorValues.defaults(user(request)),
                                 "Choose a valid destination name containing only letters, digits, underscores or hyphens.");
+                    final var copyTooLong = FieldLimits.check("Destination name", target, "DESTINATION.DES_NAME");
+                    if (copyTooLong != null)
+                        return form(request, null, DestinationEditorValues.defaults(user(request)), copyTooLong);
                     try {
                         backend.copy(user(request), source, target, value(request, "label"),
                                 checked(value(request, "copySharedHost")));
@@ -213,6 +216,10 @@ public class DestinationEditController {
                 if (!exportName.isBlank() && !Format.isValidId(exportName, "-_"))
                     return form(request, null, DestinationEditorValues.defaults(user(request)),
                             "Choose a valid remote destination name containing only letters, digits, underscores or hyphens.");
+                final var exportTooLong = FieldLimits.check("Remote destination name", exportName,
+                        "DESTINATION.DES_NAME");
+                if (exportTooLong != null)
+                    return form(request, null, DestinationEditorValues.defaults(user(request)), exportTooLong);
                 try {
                     backend.export(user(request), master, source, exportName,
                             checked(value(request, "copySourceSharedHost")));
