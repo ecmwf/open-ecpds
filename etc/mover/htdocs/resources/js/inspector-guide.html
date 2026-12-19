@@ -1,0 +1,360 @@
+<!-- Inspector Guide: the single source of the Guide of the Data Portal and of the Monitor (see inspector-guide.js). -->
+<style>
+/* Bootstrap tab styling, restated with an id selector so that page-level styles (the Monitor has some) cannot alter it. */
+#inspectorGuide .nav-tabs { border-bottom: var(--bs-border-width) solid var(--bs-border-color); gap: 0; }
+#inspectorGuide .nav-tabs .nav-link { margin-bottom: calc(-1 * var(--bs-border-width)); padding: .5rem 1rem; font-size: 1rem; font-weight: 400;
+  line-height: 1.5; color: var(--bs-link-color); background: none; border: var(--bs-border-width) solid transparent; border-radius: var(--bs-border-radius) var(--bs-border-radius) 0 0; box-shadow: none; }
+#inspectorGuide .nav-tabs .nav-link:hover, #inspectorGuide .nav-tabs .nav-link:focus { border-color: var(--bs-secondary-bg) var(--bs-secondary-bg) var(--bs-border-color); background: none; color: var(--bs-link-hover-color); }
+#inspectorGuide .nav-tabs .nav-link.active { color: var(--bs-body-color); background-color: var(--bs-body-bg); border-color: var(--bs-border-color) var(--bs-border-color) var(--bs-body-bg); }
+</style>
+<div class="modal fade" id="inspectorGuide" tabindex="-1" aria-labelledby="inspectorGuideTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 id="inspectorGuideTitle" class="modal-title fs-5"><i class="bi bi-eye me-2 text-primary" aria-hidden="true"></i>Inspector Guide</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body px-4 pb-4">
+        <div class="mb-3">
+          <p class="mb-2">Use the eye beside a supported file (or, in the Data Portal, a Zarr folder) to inspect it on the server. The page receives inspection results, not the whole file. Formats such as CSV, JSON, XML and Parquet may show bounded samples of values or text from the file.</p>
+          <div class="d-flex flex-wrap gap-2" role="group" aria-label="Inspector guide highlights">
+            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 fw-normal"><i class="bi bi-hdd-network me-1" aria-hidden="true"></i>Server-side inspection</span>
+            <span class="badge bg-secondary bg-opacity-10 text-body border fw-normal"><i class="bi bi-card-list me-1" aria-hidden="true"></i>Bounded results</span>
+            <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 fw-normal"><i class="bi bi-download me-1" aria-hidden="true"></i>Downloads remain available</span>
+          </div>
+        </div>
+        <div class="alert alert-warning d-flex align-items-start gap-2 py-1 px-3 mb-3 small" role="note">
+          <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
+          <span><strong>Best-effort overview:</strong> results may be incomplete and are not a validation. Use the tools of each format for authoritative answers.</span>
+        </div>
+
+        <ul class="nav nav-tabs sticky-top bg-body" id="inspectorGuideTabs" role="tablist" aria-label="Formats by family">
+          <li class="nav-item" role="presentation"><button class="nav-link active" id="guideTabScience" data-bs-toggle="tab" data-bs-target="#guidePaneScience" type="button" role="tab" aria-controls="guidePaneScience" aria-selected="true"><i class="bi bi-cloud-sun-fill me-1" aria-hidden="true"></i>Science</button></li>
+          <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabTables" data-bs-toggle="tab" data-bs-target="#guidePaneTables" type="button" role="tab" aria-controls="guidePaneTables" aria-selected="false"><i class="bi bi-table me-1" aria-hidden="true"></i>Tables</button></li>
+          <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabData" data-bs-toggle="tab" data-bs-target="#guidePaneData" type="button" role="tab" aria-controls="guidePaneData" aria-selected="false"><i class="bi bi-code-slash me-1" aria-hidden="true"></i>Text</button></li>
+          <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabGeo" data-bs-toggle="tab" data-bs-target="#guidePaneGeo" type="button" role="tab" aria-controls="guidePaneGeo" aria-selected="false"><i class="bi bi-globe-europe-africa me-1" aria-hidden="true"></i>Geospatial</button></li>
+          <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabMedia" data-bs-toggle="tab" data-bs-target="#guidePaneMedia" type="button" role="tab" aria-controls="guidePaneMedia" aria-selected="false"><i class="bi bi-camera-reels-fill me-1" aria-hidden="true"></i>Media</button></li>
+          <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabArchives" data-bs-toggle="tab" data-bs-target="#guidePaneArchives" type="button" role="tab" aria-controls="guidePaneArchives" aria-selected="false"><i class="bi bi-file-earmark-zip-fill me-1" aria-hidden="true"></i>Archives</button></li>
+          <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabDocuments" data-bs-toggle="tab" data-bs-target="#guidePaneDocuments" type="button" role="tab" aria-controls="guidePaneDocuments" aria-selected="false"><i class="bi bi-file-earmark-text-fill me-1" aria-hidden="true"></i>Documents</button></li>
+          <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabResults" data-bs-toggle="tab" data-bs-target="#guidePaneResults" type="button" role="tab" aria-controls="guidePaneResults" aria-selected="false"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Reading results</button></li>
+        </ul>
+        <div class="tab-content">
+        <section class="tab-pane fade show active pt-3" id="guidePaneScience" role="tabpanel" aria-labelledby="guideTabScience" tabindex="0">
+          <h3 id="guideFamilyScience" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-cloud-sun-fill text-primary" aria-hidden="true"></i>Meteorological and scientific data</h3>
+          <p class="small text-muted mb-2">Gridded fields, observations, radar and multi-dimensional datasets. The map icon beside the eye shows the extent of GRIB, NetCDF, ODIM and Zarr files when an extent can be found in the file.</p>
+          <div class="row g-3">
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-primary border-opacity-25">
+              <div class="card-header py-2 bg-primary bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-grid-3x3-gap-fill text-primary" aria-hidden="true"></i><strong class="small">GRIB</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">GRIB1 / GRIB2</span>
+              </div>
+              <div class="card-body small"><p class="mb-0">Framing, selected field metadata and, for GRIB2 latitude/longitude grids, the grid extent.</p></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-warning border-opacity-25">
+              <div class="card-header py-2 bg-warning bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-list-ol text-warning" aria-hidden="true"></i><strong class="small">BUFR</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Editions 3 / 4</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Centre, category, table versions, date, subsets and the descriptor list.</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Partial: observations are not decoded</span></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-info border-opacity-25">
+              <div class="card-header py-2 bg-info bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-database-fill text-info" aria-hidden="true"></i><strong class="small">NetCDF</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Classic / HDF5</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Classic headers and NetCDF-4/HDF5 groups, dimensions, attributes and variables. The latitude and longitude variables are also read, within small limits, to place the file on a map.</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Some metadata may be partial</span></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-info border-opacity-25">
+              <div class="card-header py-2 bg-info bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-collection-fill text-info" aria-hidden="true"></i><strong class="small">Zarr</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Version 2 / 3</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Groups, arrays, shapes, chunks, data types and codecs read from the metadata files of a store. Use the eye beside a <code>.zarr</code> folder. Chunk data are not read, except the small latitude and longitude arrays used to place the store on the map. Zarr stores are inspected from the Data Portal only, not from the Monitor.</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Very large stores can give partial results</span></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-success border-opacity-25">
+              <div class="card-header py-2 bg-success bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-broadcast text-success" aria-hidden="true"></i><strong class="small">ODIM radar</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">HDF5</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Object type, source, nominal time, radar location and the scan geometry of each dataset.</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Needs an ODIM-conforming file</span></div>
+            </div>
+          </div>
+          </div>
+        </section>
+
+        <section class="tab-pane fade pt-3" id="guidePaneTables" role="tabpanel" aria-labelledby="guideTabTables" tabindex="0">
+          <h3 id="guideFamilyTables" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-table text-primary" aria-hidden="true"></i>Tables and columnar data</h3>
+          <p class="small text-muted mb-2">Schemas, layouts and statistics. CSV shows a bounded preview of rows; Parquet, ORC, Avro and Arrow data pages are not read.</p>
+          <div class="row g-3">
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-success border-opacity-25">
+              <div class="card-header py-2 bg-success bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-file-earmark-spreadsheet-fill text-success" aria-hidden="true"></i><strong class="small">CSV</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">UTF-8 / UTF-16</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Delimited rows with a bounded preview, header detection and a profile of each column (types, nulls, distinct values).</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Ambiguous delimiters yield partial results</span></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-success border-opacity-25">
+              <div class="card-header py-2 bg-success bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-columns-gap text-success" aria-hidden="true"></i><strong class="small">Parquet</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Footer</span>
+              </div>
+              <div class="card-body small"><p class="mb-0">Schema, row groups, compression, statistics and key-value metadata.</p></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-success border-opacity-25">
+              <div class="card-header py-2 bg-success bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-columns-gap text-success" aria-hidden="true"></i><strong class="small">ORC</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Footer</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Schema, stripes, row counts and column statistics.</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Only ZLIB or uncompressed footers are read</span></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-success border-opacity-25">
+              <div class="card-header py-2 bg-success bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-braces text-success" aria-hidden="true"></i><strong class="small">Avro</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Container</span>
+              </div>
+              <div class="card-body small"><p class="mb-0">Schema, codec and record count.</p></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-success border-opacity-25">
+              <div class="card-header py-2 bg-success bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-columns text-success" aria-hidden="true"></i><strong class="small">Arrow</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">IPC / Feather</span>
+              </div>
+              <div class="card-body small"><p class="mb-0">Schema, field types, record batches and row count.</p></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-secondary border-opacity-25">
+              <div class="card-header py-2 bg-secondary bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-database text-secondary" aria-hidden="true"></i><strong class="small">SQLite</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Schema only</span>
+              </div>
+              <div class="card-body small"><p class="mb-0">Tables, indexes, views, columns and exact row counts for small tables. Rows are never scanned.</p></div>
+            </div>
+          </div>
+          </div>
+        </section>
+
+        <section class="tab-pane fade pt-3" id="guidePaneData" role="tabpanel" aria-labelledby="guideTabData" tabindex="0">
+          <h3 id="guideFamilyData" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-code-slash text-primary" aria-hidden="true"></i>Structured text</h3>
+          <p class="small text-muted mb-2">Streamed structure summaries of JSON and XML.</p>
+          <div class="row g-3">
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-primary border-opacity-25">
+              <div class="card-header py-2 bg-primary bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-filetype-json text-primary" aria-hidden="true"></i><strong class="small">JSON</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">JSON / JSON Lines</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Key paths, types, array sizes, numeric ranges and a few sample values.</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Sample values come from the file</span></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-primary border-opacity-25">
+              <div class="card-header py-2 bg-primary bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-filetype-xml text-primary" aria-hidden="true"></i><strong class="small">XML</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">XML / GPX / KML / GML</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Declaration, namespaces, element paths with counts, attributes and sample values. DTDs are never processed.</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Sample values come from the file</span></div>
+            </div>
+          </div>
+          </div>
+        </section>
+
+        <section class="tab-pane fade pt-3" id="guidePaneGeo" role="tabpanel" aria-labelledby="guideTabGeo" tabindex="0">
+          <h3 id="guideFamilyGeo" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-globe-europe-africa text-primary" aria-hidden="true"></i>Geospatial</h3>
+          <p class="small text-muted mb-2">Extents, coordinate systems and layers. Use the map icon beside the eye to see the extent of a file on a map.</p>
+          <div class="row g-3">
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-primary border-opacity-25">
+              <div class="card-header py-2 bg-primary bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-geo-alt-fill text-primary" aria-hidden="true"></i><strong class="small">GeoJSON</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">.geojson</span>
+              </div>
+              <div class="card-body small"><p class="mb-0">Geometry types, property keys, bounding box and a preview of feature extents.</p></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-primary border-opacity-25">
+              <div class="card-header py-2 bg-primary bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-layers-fill text-primary" aria-hidden="true"></i><strong class="small">GeoTIFF</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">TIFF / COG</span>
+              </div>
+              <div class="card-body small"><p class="mb-0">Bands, size, compression, tiling, overviews, coordinate system, extent and a Cloud Optimized GeoTIFF assessment. Pixels are not read.</p></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-primary border-opacity-25">
+              <div class="card-header py-2 bg-primary bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-map-fill text-primary" aria-hidden="true"></i><strong class="small">GeoPackage</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">.gpkg</span>
+              </div>
+              <div class="card-body small"><p class="mb-0">Layers, extents, coordinate systems, geometry types, tile matrices and extensions.</p></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-primary border-opacity-25">
+              <div class="card-header py-2 bg-primary bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-bounding-box text-primary" aria-hidden="true"></i><strong class="small">Shapefile</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">.shp</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Shape type, bounding box and the record count per shape type.</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Attributes (.dbf) and projection (.prj) are separate files and are not read</span></div>
+            </div>
+          </div>
+          </div>
+        </section>
+
+        <section class="tab-pane fade pt-3" id="guidePaneMedia" role="tabpanel" aria-labelledby="guideTabMedia" tabindex="0">
+          <h3 id="guideFamilyMedia" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-camera-reels-fill text-primary" aria-hidden="true"></i>Images and video</h3>
+          <p class="small text-muted mb-2">Container structure and dimensions; pixels and samples are not decoded.</p>
+          <div class="row g-3">
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-danger border-opacity-25">
+              <div class="card-header py-2 bg-danger bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-image-fill text-danger" aria-hidden="true"></i><strong class="small">Images</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">PNG / JPEG</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Structure and dimensions; pixels and EXIF are not decoded.</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Animated PNG is partial</span></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-danger border-opacity-25">
+              <div class="card-header py-2 bg-danger bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-image text-danger" aria-hidden="true"></i><strong class="small">JPEG 2000</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">JP2 / J2K</span>
+              </div>
+              <div class="card-body small"><p class="mb-0">Dimensions, components, tiles, resolution levels, wavelet, progression and colour space.</p></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-secondary border-opacity-25">
+              <div class="card-header py-2 bg-secondary bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-film text-secondary" aria-hidden="true"></i><strong class="small">Video</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">MP4 family</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Compatible container and track metadata; samples are not decoded and frame rate is an estimate.</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Fragmented files are partial</span></div>
+            </div>
+          </div>
+          </div>
+        </section>
+
+        <section class="tab-pane fade pt-3" id="guidePaneArchives" role="tabpanel" aria-labelledby="guideTabArchives" tabindex="0">
+          <h3 id="guideFamilyArchives" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-file-earmark-zip-fill text-primary" aria-hidden="true"></i>Archives and compression</h3>
+          <p class="small text-muted mb-2">Listings and headers only: nothing is extracted or decompressed.</p>
+          <div class="row g-3">
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-warning border-opacity-25">
+              <div class="card-header py-2 bg-warning bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-file-earmark-zip text-warning" aria-hidden="true"></i><strong class="small">ZIP</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">ZIP / JAR</span>
+              </div>
+              <div class="card-body small"><p class="mb-0">Entries with sizes, ratios, CRC and method, flagging unsafe paths and extreme ratios.</p></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-warning border-opacity-25">
+              <div class="card-header py-2 bg-warning bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-archive-fill text-warning" aria-hidden="true"></i><strong class="small">TAR</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Plain tar</span>
+              </div>
+              <div class="card-body small"><p class="mb-0">Entries with type, size, owner, mode, date and link target.</p></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-warning border-opacity-25">
+              <div class="card-header py-2 bg-warning bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-file-earmark-zip text-warning" aria-hidden="true"></i><strong class="small">GZIP, BZIP2, XZ, Zstandard</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Headers</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Method, name, dates and checksums; XZ and Zstandard add the uncompressed size when declared.</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">GZIP size is stored modulo 4 GiB</span></div>
+            </div>
+          </div>
+          </div>
+        </section>
+
+        <section class="tab-pane fade pt-3" id="guidePaneDocuments" role="tabpanel" aria-labelledby="guideTabDocuments" tabindex="0">
+          <h3 id="guideFamilyDocuments" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-file-earmark-text-fill text-primary" aria-hidden="true"></i>Documents</h3>
+          <p class="small text-muted mb-2">Properties only; text and content are never read.</p>
+          <div class="row g-3">
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-secondary border-opacity-25">
+              <div class="card-header py-2 bg-secondary bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-file-earmark-pdf-fill text-secondary" aria-hidden="true"></i><strong class="small">PDF</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Metadata</span>
+              </div>
+              <div class="card-body small"><p class="mb-2">Version, page count and size, document properties, encryption and permissions, forms, layers and attachments.</p>
+                <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Properties may contain personal data</span></div>
+            </div>
+          </div>
+          <div class="col-md-6 col-lg-4">
+            <div class="card h-100 border-secondary border-opacity-25">
+              <div class="card-header py-2 bg-secondary bg-opacity-10 d-flex align-items-center gap-2">
+                <i class="bi bi-file-earmark-word-fill text-secondary" aria-hidden="true"></i><strong class="small">Office</strong>
+                <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">OOXML / OpenDocument</span>
+              </div>
+              <div class="card-body small"><p class="mb-0">Properties, application, page, word and slide counts, sheet names, macros and embedded objects.</p></div>
+            </div>
+          </div>
+          </div>
+        </section>
+
+        <div class="tab-pane fade pt-3" id="guidePaneResults" role="tabpanel" aria-labelledby="guideTabResults" tabindex="0">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <div class="card h-100">
+              <div class="card-header py-2 bg-body-tertiary"><strong class="small"><i class="bi bi-search me-1 text-primary" aria-hidden="true"></i>Navigate results</strong></div>
+              <div class="card-body small">
+                <p class="mb-2">Select a record or message with the number control. The summary groups reported identities; choose a group to filter the searchable table.</p>
+                <span class="badge bg-body-tertiary text-body border fw-normal text-wrap text-start">Beyond cached items, another scan starts</span>
+              </div>
+            </div>
+          </div>
+          <div class="col-md-6">
+            <div class="card h-100">
+              <div class="card-header py-2 bg-body-tertiary"><strong class="small"><i class="bi bi-info-circle me-1 text-primary" aria-hidden="true"></i>Understand status</strong></div>
+              <div class="card-body small">
+                <p class="mb-0">Complete means the scanner finished its supported inspection, not that the whole file or every data value is valid. Partial, unsupported and invalid results are reported explicitly.</p>
+              </div>
+            </div>
+          </div>
+          <div class="col-12">
+            <div class="alert alert-secondary d-flex align-items-start gap-2 py-2 px-3 mb-0 small" role="note">
+              <i class="bi bi-shield-exclamation flex-shrink-0 mt-1" aria-hidden="true"></i>
+              <span>Inspection requires normal file access and counts towards your download traffic. Metadata may contain sensitive information, including location or device details. Ordinary files can change; GRIB immutable index actions, when available, describe their paired snapshot.</span>
+            </div>
+          </div>
+        </div>
+        </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

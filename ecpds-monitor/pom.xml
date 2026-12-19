@@ -119,6 +119,16 @@
 				<includes>
 					<include>grib-inspector.js</include>
 					<include>file-inspection-formats.js</include>
+					<include>inspector-guide.js</include>
+					<include>inspector-guide.html</include>
+					<include>map-viewer.js</include>
+				</includes>
+			</resource>
+			<resource>
+				<directory>../etc/mover/htdocs/resources/geo</directory>
+				<targetPath>META-INF/resources/resources/geo</targetPath>
+				<includes>
+					<include>world-110m.json</include>
 				</includes>
 			</resource>
 		</resources>

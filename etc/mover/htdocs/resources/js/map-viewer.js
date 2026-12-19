@@ -1,19 +1,46 @@
 /*
- * Map viewer of the Data Portal: shows on a map the geographic extent that the Inspector finds in a file.
+ * Map viewer of the Data Portal and of the Monitor: shows on a map the geographic extent that the Inspector finds in a
+ * file.
  *
- * The viewer reads the same server inspection records as the Inspector (inspect/{scanner}/{path}) and draws the
- * extents they contain over a self-hosted basemap (/geo/world-110m.json, Natural Earth, public domain). No external
- * tile service is contacted and no data value of the file is displayed.
+ * The viewer reads the same server inspection records as the Inspector and draws the extents they contain over a
+ * self-hosted basemap (Natural Earth, public domain). No external tile service is contacted and no data value of the
+ * file is displayed. It builds its own modal, so a page only has to load this script. The locations of OpenLayers and
+ * of the basemap default to those of the Data Portal; another page sets window.ecpdsMapViewerConfig = { openlayers,
+ * basemap } before loading it. open() takes the download link of a file (Data Portal); openSource() takes a function
+ * that fetches the inspection records (Monitor).
  */
 (function() {
   'use strict';
+  var config = window.ecpdsMapViewerConfig || {};
   var panel = document.getElementById('mapViewer');
-  if (!panel) return;
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.className = 'modal fade';
+    panel.id = 'mapViewer';
+    panel.tabIndex = -1;
+    panel.setAttribute('aria-labelledby', 'mapViewerTitle');
+    panel.setAttribute('aria-hidden', 'true');
+    panel.innerHTML = '<div class="modal-dialog modal-dialog-centered modal-xl modal-dialog-scrollable"><div class="modal-content">' +
+      '<div class="modal-header"><h2 id="mapViewerTitle" class="modal-title fs-5"><i class="bi bi-map me-2 text-primary" ' +
+      'aria-hidden="true"></i>Map viewer <span id="mapViewerFormat" class="badge bg-body-tertiary text-body border ms-1"></span></h2>' +
+      '<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>' +
+      '<div class="modal-body"><p class="small text-muted mb-2"><strong id="mapViewerName" class="text-body"></strong></p>' +
+      '<p id="mapViewerStatus" class="small mb-2" role="status" aria-live="polite"></p>' +
+      '<div id="mapViewerMap" class="border rounded w-100" style="height:55vh;min-height:320px" role="img" ' +
+      'aria-label="Map showing the geographic extent of the file"></div>' +
+      '<ul id="mapViewerList" class="list-unstyled small mt-2 mb-1"></ul>' +
+      '<ul id="mapViewerNotes" class="small text-muted ps-3 mb-1" hidden></ul>' +
+      '<p class="small text-muted mb-0">The map shows the extent of the file as reported by the Inspector, from its metadata ' +
+      'or from its latitude and longitude values. It is not a preview of the data. Basemap: Natural Earth (public domain).</p>' +
+      '</div></div></div>';
+    document.body.appendChild(panel);
+  }
   var statusLine = document.getElementById('mapViewerStatus');
   var mapElement = document.getElementById('mapViewerMap');
   var list = document.getElementById('mapViewerList');
   var notes = document.getElementById('mapViewerNotes');
-  var BASEMAP = '/geo/world-110m.json';
+  var BASEMAP = config.basemap || '/geo/world-110m.json';
+  var OPENLAYERS = config.openlayers || '/openlayer';
   var RESPONSE_LIMIT = 4 * 1024 * 1024;
   var MAX_SHAPES = 500;
   var MAX_LISTED = 25;
@@ -47,9 +74,9 @@
       olLoading = new Promise(function(resolve, reject) {
         var link = document.createElement('link');
         link.rel = 'stylesheet';
-        link.href = '/openlayer/ol.css?v=1';
+        link.href = OPENLAYERS + '/ol.css?v=1';
         document.head.appendChild(link);
-        loadScript('/openlayer/ol.js?v=1').then(resolve, reject);
+        loadScript(OPENLAYERS + '/ol.js?v=1').then(resolve, reject);
       }).catch(function(error) { olLoading = null; throw error; });
     }
     return olLoading;
@@ -80,13 +107,19 @@
     return new URL(match[1] + 'inspect/' + encodeURIComponent(scanner) + '/' + encoded, target);
   }
 
-  /* Reads the inspection records of a file: { messages, complete, reason }. */
-  async function records(url, scanner, signal) {
+  /* Reads the inspection records of a file from its download link: { messages, complete, reason }. */
+  function records(url, scanner, signal) {
     var request = endpoint(url, scanner);
     request.searchParams.set('from', '1');
     request.searchParams.set('count', '64');
-    var response = await fetch(request.href, { credentials: 'same-origin', cache: 'no-store', redirect: 'error',
-      signal: signal, headers: { Accept: 'application/x-ndjson' } });
+    return readRecords(function(abort) {
+      return fetch(request.href, { credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+        signal: abort, headers: { Accept: 'application/x-ndjson' } });
+    }, signal);
+  }
+  /* Reads the inspection records returned by fetcher(signal), a function giving the fetch response. */
+  async function readRecords(fetcher, signal) {
+    var response = await fetcher(signal);
     if (response.status === 401 || response.status === 403) throw new Error('Not authorized for this session.');
     if (response.status === 404 || response.status === 501) throw new Error('The file or server scanner is unavailable.');
     if (response.status === 429) throw new Error('The server inspector is busy. Try again later.');
@@ -433,9 +466,21 @@
     list.replaceChildren();
   });
 
-  /* Opens the viewer for one file; 'download' is the link of the file in the listing. */
-  async function open(download, name, scanner, label) {
+  /* Opens the viewer for one file; 'download' is the link of the file in the listing, 'trigger' the button to give the
+     focus back to when the viewer is closed. */
+  function open(download, name, scanner, label, trigger) {
+    return run(function(abort) { return records(download, scanner, abort); }, name, scanner, label, trigger);
+  }
+  /* Opens the viewer for a file whose records are given by fetcher(signal), the fetch response of the inspection. */
+  function openSource(fetcher, name, scanner, label, trigger) {
+    return run(function(abort) { return readRecords(fetcher, abort); }, name, scanner, label, trigger);
+  }
+  async function run(read, name, scanner, label, trigger) {
     cancel();
+    if (trigger) {
+      panel.addEventListener('hidden.bs.modal', function() { if (trigger.isConnected) trigger.focus(); }, { once: true });
+    }
+    if (!panel.classList.contains('show')) bootstrap.Modal.getOrCreateInstance(panel).show(trigger);
     var mine = token;
     controller = new AbortController();
     var signal = controller.signal;
@@ -446,7 +491,7 @@
     document.getElementById('mapViewerFormat').textContent = label;
     statusLine.textContent = 'Reading the file extent\u2026';
     try {
-      var loaded = await Promise.all([loadOpenLayers(), loadBasemap(), records(download, scanner, signal)]);
+      var loaded = await Promise.all([loadOpenLayers(), loadBasemap(), read(signal)]);
       if (mine !== token) return;
       var result = extract(scanner, loaded[2].messages);
       await new Promise(function(resolve) {
@@ -466,5 +511,5 @@
         ' Downloads remain available.';
     }
   }
-  window.ecpdsMapViewer = { open: open, cancel: cancel, extract: extract, toLonLat: toLonLat, utmToLonLat: utmToLonLat, records: records, endpoint: endpoint };
+  window.ecpdsMapViewer = { open: open, openSource: openSource, cancel: cancel, extract: extract, toLonLat: toLonLat, utmToLonLat: utmToLonLat, records: records, endpoint: endpoint };
 }());
