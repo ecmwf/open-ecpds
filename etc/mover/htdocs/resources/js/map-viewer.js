@@ -204,11 +204,19 @@
     var n = Number(value);
     return isFinite(n) ? n : null;
   }
+  /* The extent the Inspector computed from the latitude and longitude variables: { box, cells } or null. */
+  function coordinateExtent(found) {
+    if (!found || typeof found.extent !== 'string') return null;
+    var box = validate(found.extent.split(',').map(Number));
+    return box ? { box: box, cells: found.basis === 'cell edges' } : null;
+  }
   /* Global attributes as { name: first value }, from a NetCDF attribute list or a Zarr attribute object. */
   function attributeValues(attributes) {
     var out = {};
     if (Array.isArray(attributes)) attributes.forEach(function(a) {
-      if (a && a.name && Array.isArray(a.values) && a.values.length) out[String(a.name).toLowerCase()] = a.values[0];
+      if (!a || !a.name) return;
+      if (Array.isArray(a.values) && a.values.length) out[String(a.name).toLowerCase()] = a.values[0];
+      else if (typeof a.value === 'string') out[String(a.name).toLowerCase()] = a.value;
     });
     else if (attributes && typeof attributes === 'object') Object.keys(attributes).forEach(function(k) {
       var v = attributes[k]; out[k.toLowerCase()] = Array.isArray(v) ? v[0] : v;
@@ -282,9 +290,12 @@
         });
       } else if (scanner === 'netcdf' || scanner === 'zarr') {
         var found = acdd(attributeValues(metadata.attributes));
+        var computed = coordinateExtent(metadata.coordinateExtent);
         if (found) add('Declared geospatial extent', found, 'extent');
+        else if (computed) add(computed.cells ? 'Extent of the grid cells' : 'Range of the coordinate values', computed.box, 'extent');
         else if (!seenNoExtent++) notes.push('The file does not declare its geographic extent in its global attributes ' +
-          '(geospatial_lat_min, geospatial_lat_max, geospatial_lon_min, geospatial_lon_max).');
+          '(geospatial_lat_min, geospatial_lat_max, geospatial_lon_min, geospatial_lon_max), and no latitude and ' +
+          'longitude coordinate variables could be read.');
       } else if (scanner === 'odim') {
         var corners = ['LL', 'UL', 'UR', 'LR'].map(function(c) { return [number(metadata[c + '_lon']), number(metadata[c + '_lat'])]; });
         if (corners.every(function(c) { return c[0] !== null && c[1] !== null; })) {

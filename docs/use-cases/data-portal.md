@@ -128,10 +128,17 @@ to it.
 
 - GRIB: GRIB2 regular latitude/longitude (template 0) and Gaussian (template 40)
   grids, from the first and last grid points. Other grids and GRIB1 are not placed.
-- NetCDF and Zarr: only a declared extent is shown (`geospatial_lat_min`,
-  `geospatial_lat_max`, `geospatial_lon_min`, `geospatial_lon_max`, or
-  `westernmost_longitude` and its three siblings). Coordinate variables are not read,
-  so a file without these attributes gets an explanation instead of an extent.
+- NetCDF and Zarr: the extent the file declares in its global attributes
+  (`geospatial_lat_min`, `geospatial_lat_max`, `geospatial_lon_min`,
+  `geospatial_lon_max`, or `westernmost_longitude` and its three siblings). Without
+  one, the Inspector reads the one or two-dimensional latitude and longitude variables
+  (recognised by `degrees_north`/`degrees_east` units, `standard_name`, or the names
+  `lat`, `latitude`, `lon`, `longitude`) and draws the area they cover: the grid cells
+  of a regular grid, otherwise the range of the values (for example the points of an
+  Anemoi dataset). This reads a small amount of data, within limits: at most 2 MiB per
+  variable for NetCDF, and a few chunks of one-dimensional arrays for Zarr (raw, gzip,
+  zlib and Blosc with LZ4; Zstandard-compressed arrays are not read). A file whose
+  location cannot be found gets an explanation instead of an extent.
 - ODIM: the radar site as a point, and for a composite the bounding box of its four
   corners (the true image edges curve slightly outside that box).
 

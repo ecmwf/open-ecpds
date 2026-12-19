@@ -886,21 +886,32 @@
         </div>
         <div class="modal-body px-4 pb-4">
           <div class="mb-3">
-            <p class="mb-2">Use the eye beside a supported file (or a Zarr folder) to inspect it on the server. Formats are grouped by family below. The page receives inspection results rather than the whole file; CSV, JSON and XML results include bounded samples of values from the file.</p>
+            <p class="mb-2">Use the eye beside a supported file (or a Zarr folder) to inspect it on the server. Only inspection results reach the page, with bounded samples of values for CSV, JSON and XML.</p>
             <div class="d-flex flex-wrap gap-2" role="group" aria-label="Inspector guide highlights">
               <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 fw-normal"><i class="bi bi-hdd-network me-1" aria-hidden="true"></i>Server-side inspection</span>
               <span class="badge bg-secondary bg-opacity-10 text-body border fw-normal"><i class="bi bi-card-list me-1" aria-hidden="true"></i>Bounded results</span>
               <span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25 fw-normal"><i class="bi bi-download me-1" aria-hidden="true"></i>Downloads remain available</span>
             </div>
           </div>
-          <div class="alert alert-warning d-flex align-items-start gap-2 py-2 px-3 mb-3 small" role="note">
+          <div class="alert alert-warning d-flex align-items-start gap-2 py-1 px-3 mb-3 small" role="note">
             <i class="bi bi-exclamation-triangle-fill flex-shrink-0 mt-1" aria-hidden="true"></i>
-            <span><strong>Best-effort overview:</strong> Results may be incomplete or inaccurate and do not validate or decode all content. This inspector does not replace authoritative format-specific tools such as ecCodes for GRIB.</span>
+            <span><strong>Best-effort overview:</strong> results may be incomplete and are not a validation. Use ecCodes and other format tools for authoritative answers.</span>
           </div>
 
-          <section class="mb-3" aria-labelledby="guideFamilyScience">
+          <ul class="nav nav-tabs sticky-top bg-body" id="inspectorGuideTabs" role="tablist" aria-label="Formats by family">
+            <li class="nav-item" role="presentation"><button class="nav-link active" id="guideTabScience" data-bs-toggle="tab" data-bs-target="#guidePaneScience" type="button" role="tab" aria-controls="guidePaneScience" aria-selected="true"><i class="bi bi-cloud-sun-fill me-1" aria-hidden="true"></i>Science</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabTables" data-bs-toggle="tab" data-bs-target="#guidePaneTables" type="button" role="tab" aria-controls="guidePaneTables" aria-selected="false"><i class="bi bi-table me-1" aria-hidden="true"></i>Tables</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabData" data-bs-toggle="tab" data-bs-target="#guidePaneData" type="button" role="tab" aria-controls="guidePaneData" aria-selected="false"><i class="bi bi-code-slash me-1" aria-hidden="true"></i>Text</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabGeo" data-bs-toggle="tab" data-bs-target="#guidePaneGeo" type="button" role="tab" aria-controls="guidePaneGeo" aria-selected="false"><i class="bi bi-globe-europe-africa me-1" aria-hidden="true"></i>Geospatial</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabMedia" data-bs-toggle="tab" data-bs-target="#guidePaneMedia" type="button" role="tab" aria-controls="guidePaneMedia" aria-selected="false"><i class="bi bi-camera-reels-fill me-1" aria-hidden="true"></i>Media</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabArchives" data-bs-toggle="tab" data-bs-target="#guidePaneArchives" type="button" role="tab" aria-controls="guidePaneArchives" aria-selected="false"><i class="bi bi-file-earmark-zip-fill me-1" aria-hidden="true"></i>Archives</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabDocuments" data-bs-toggle="tab" data-bs-target="#guidePaneDocuments" type="button" role="tab" aria-controls="guidePaneDocuments" aria-selected="false"><i class="bi bi-file-earmark-text-fill me-1" aria-hidden="true"></i>Documents</button></li>
+            <li class="nav-item" role="presentation"><button class="nav-link" id="guideTabResults" data-bs-toggle="tab" data-bs-target="#guidePaneResults" type="button" role="tab" aria-controls="guidePaneResults" aria-selected="false"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Reading results</button></li>
+          </ul>
+          <div class="tab-content">
+          <section class="tab-pane fade show active pt-3" id="guidePaneScience" role="tabpanel" aria-labelledby="guideTabScience" tabindex="0">
             <h3 id="guideFamilyScience" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-cloud-sun-fill text-primary" aria-hidden="true"></i>Meteorological and scientific data</h3>
-            <p class="small text-muted mb-2">Gridded fields, observations, radar and multi-dimensional datasets.</p>
+            <p class="small text-muted mb-2">Gridded fields, observations, radar and multi-dimensional datasets. The map icon beside the eye shows the extent of GRIB, NetCDF, ODIM and Zarr files when the file gives one.</p>
             <div class="row g-3">
             <div class="col-md-6 col-lg-4">
               <div class="card h-100 border-primary border-opacity-25">
@@ -937,7 +948,7 @@
                   <i class="bi bi-collection-fill text-info" aria-hidden="true"></i><strong class="small">Zarr</strong>
                   <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Version 2 / 3</span>
                 </div>
-                <div class="card-body small"><p class="mb-2">Groups, arrays, shapes, chunks, data types and codecs read from the metadata files of a store. Use the eye beside a <code>.zarr</code> folder. Chunk data are not read.</p>
+                <div class="card-body small"><p class="mb-2">Groups, arrays, shapes, chunks, data types and codecs read from the metadata files of a store. Use the eye beside a <code>.zarr</code> folder. Chunk data are not read, except the small latitude and longitude arrays used to place the store on the map.</p>
                   <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Very large stores can give partial results</span></div>
               </div>
             </div>
@@ -954,7 +965,7 @@
             </div>
           </section>
 
-          <section class="mb-3" aria-labelledby="guideFamilyTables">
+          <section class="tab-pane fade pt-3" id="guidePaneTables" role="tabpanel" aria-labelledby="guideTabTables" tabindex="0">
             <h3 id="guideFamilyTables" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-table text-primary" aria-hidden="true"></i>Tables and columnar data</h3>
             <p class="small text-muted mb-2">Schemas, columns and statistics; data pages are not read.</p>
             <div class="row g-3">
@@ -1017,7 +1028,7 @@
             </div>
           </section>
 
-          <section class="mb-3" aria-labelledby="guideFamilyData">
+          <section class="tab-pane fade pt-3" id="guidePaneData" role="tabpanel" aria-labelledby="guideTabData" tabindex="0">
             <h3 id="guideFamilyData" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-code-slash text-primary" aria-hidden="true"></i>Structured text</h3>
             <p class="small text-muted mb-2">Streamed structure summaries of JSON and XML.</p>
             <div class="row g-3">
@@ -1044,7 +1055,7 @@
             </div>
           </section>
 
-          <section class="mb-3" aria-labelledby="guideFamilyGeo">
+          <section class="tab-pane fade pt-3" id="guidePaneGeo" role="tabpanel" aria-labelledby="guideTabGeo" tabindex="0">
             <h3 id="guideFamilyGeo" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-globe-europe-africa text-primary" aria-hidden="true"></i>Geospatial</h3>
             <p class="small text-muted mb-2">Extents, coordinate systems and layers. Use the map icon beside the eye to see the extent of a file on a map.</p>
             <div class="row g-3">
@@ -1088,7 +1099,7 @@
             </div>
           </section>
 
-          <section class="mb-3" aria-labelledby="guideFamilyMedia">
+          <section class="tab-pane fade pt-3" id="guidePaneMedia" role="tabpanel" aria-labelledby="guideTabMedia" tabindex="0">
             <h3 id="guideFamilyMedia" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-camera-reels-fill text-primary" aria-hidden="true"></i>Images and video</h3>
             <p class="small text-muted mb-2">Container structure and dimensions; pixels and samples are not decoded.</p>
             <div class="row g-3">
@@ -1124,7 +1135,7 @@
             </div>
           </section>
 
-          <section class="mb-3" aria-labelledby="guideFamilyArchives">
+          <section class="tab-pane fade pt-3" id="guidePaneArchives" role="tabpanel" aria-labelledby="guideTabArchives" tabindex="0">
             <h3 id="guideFamilyArchives" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-file-earmark-zip-fill text-primary" aria-hidden="true"></i>Archives and compression</h3>
             <p class="small text-muted mb-2">Listings and headers only: nothing is extracted or decompressed.</p>
             <div class="row g-3">
@@ -1159,7 +1170,7 @@
             </div>
           </section>
 
-          <section class="mb-3" aria-labelledby="guideFamilyDocuments">
+          <section class="tab-pane fade pt-3" id="guidePaneDocuments" role="tabpanel" aria-labelledby="guideTabDocuments" tabindex="0">
             <h3 id="guideFamilyDocuments" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-file-earmark-text-fill text-primary" aria-hidden="true"></i>Documents</h3>
             <p class="small text-muted mb-2">Properties only; text and content are never read.</p>
             <div class="row g-3">
@@ -1185,6 +1196,7 @@
             </div>
           </section>
 
+          <div class="tab-pane fade pt-3" id="guidePaneResults" role="tabpanel" aria-labelledby="guideTabResults" tabindex="0">
           <div class="row g-3">
             <div class="col-md-6">
               <div class="card h-100">
@@ -1209,6 +1221,8 @@
                 <span>Inspection requires normal file access and counts towards your download traffic. Metadata may contain sensitive information, including location or device details. Ordinary files can change; GRIB immutable index actions, when available, describe their paired snapshot.</span>
               </div>
             </div>
+          </div>
+          </div>
           </div>
         </div>
       </div>
@@ -1520,6 +1534,31 @@
       panel.addEventListener('hidden.bs.modal', function() {
         if (trigger && trigger.isConnected) trigger.focus();
       });
+      // The Inspector Guide opens on the family of the last format inspected, with that format's card highlighted.
+      var guide = document.getElementById('inspectorGuide'), guideFormat = null;
+      function clearGuideFocus() {
+        guide.querySelectorAll('.guide-card-focus').forEach(function(card) {
+          card.classList.remove('guide-card-focus', 'border-primary', 'border-2', 'shadow');
+        });
+      }
+      if (guide) {
+        guide.addEventListener('show.bs.modal', function() {
+          clearGuideFocus();
+          if (!guideFormat) return;
+          var tab = document.getElementById('guideTab' + guideFormat.family.charAt(0).toUpperCase() + guideFormat.family.slice(1));
+          if (tab) bootstrap.Tab.getOrCreateInstance(tab).show();
+          guide.querySelectorAll('.tab-pane .card-header strong').forEach(function(title) {
+            var names = title.textContent.trim().split(/,\s*/);
+            if (names.indexOf(guideFormat.label) < 0 && names.indexOf(guideFormat.label + 's') < 0) return;
+            var card = title.closest('.card');
+            card.classList.add('guide-card-focus', 'border-primary', 'border-2', 'shadow');
+          });
+        });
+        guide.addEventListener('shown.bs.modal', function() {
+          var card = guide.querySelector('.guide-card-focus');
+          if (card) card.scrollIntoView({ block: 'nearest' });
+        });
+      }
       document.querySelectorAll('#listingTable tbody tr').forEach(function(row) {
         var link = row.querySelector('td:first-child > a');
         if (!link) return;
@@ -1542,6 +1581,7 @@
           var current = ++activation;
           var status = document.getElementById('gribInspectorStatus');
           trigger = button;
+          guideFormat = format;
           document.getElementById('gribInspectorName').textContent = link.textContent.trim();
           document.getElementById('gribInspectorFormat').textContent = format.label;
           document.getElementById('gribInspectorCsvNotice').hidden = !format.values;

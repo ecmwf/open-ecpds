@@ -19,7 +19,9 @@ import java.util.Objects;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import ucar.ma2.Array;
 import ucar.ma2.DataType;
+import ucar.ma2.IndexIterator;
 import ucar.nc2.Attribute;
 import ucar.nc2.Dimension;
 import ucar.nc2.Group;
@@ -38,10 +40,16 @@ public final class HdfInspectionWorker {
     private static final int MAX_ATTRIBUTE_VALUES = 1024;
     private static final String LOCATION = "inspection-synthetic";
     private static final String SCOPE = "CDM-exposed structural metadata only; not full HDF5 validation. "
-            + "HDF-EOS enhancement is disabled. Library opening may read metadata stored in datasets.";
+            + "HDF-EOS enhancement is disabled. Library opening may read metadata stored in datasets. "
+            + "The latitude and longitude coordinate variables are read, within a small limit, to compute an extent.";
 
     private HdfInspectionWorker() {
     }
+
+    /** The coordinate data are read only if the metadata used less than this, and never beyond the total (the parent stops at 8 MiB). */
+    private static final long MAX_METADATA_FETCH = 4L * 1024 * 1024;
+    private static final long MAX_TOTAL_FETCH = 6L * 1024 * 1024;
+    private static final long MAX_COORDINATE_BYTES = 2L * 1024 * 1024;
 
     public static void main(final String[] args) {
         Thread.ofPlatform().daemon().name("hdf-worker-deadline").start(() -> {
@@ -81,7 +89,7 @@ public final class HdfInspectionWorker {
                     if (!(file.getIosp() instanceof H5iospNew)) {
                         throw failure();
                     }
-                    result = capture.result(file.getRootGroup(), file.getFileTypeId());
+                    result = capture.result(file.getRootGroup(), file.getFileTypeId(), raf);
                 }
                 // IOSP probing and metadata handling can swallow I/O exceptions.
                 raf.checkFailure();
@@ -121,6 +129,22 @@ public final class HdfInspectionWorker {
         private final DataOutputStream output;
         private final long size;
         private boolean failed;
+        /** Bytes requested from the parent so far, and the limit set while the coordinate data are read. */
+        private long requested;
+        private long dataLimit = Long.MAX_VALUE;
+
+        /** Allows at most {@code bytes} more bytes to be requested; false if the metadata already used too much. */
+        boolean beginData(final long bytes) {
+            if (requested > MAX_METADATA_FETCH) {
+                return false;
+            }
+            dataLimit = Math.min(requested + bytes, MAX_TOTAL_FETCH);
+            return true;
+        }
+
+        void endData() {
+            dataLimit = Long.MAX_VALUE;
+        }
 
         RangeFile(final DataInputStream input, final DataOutputStream output, final long size) {
             super(RANGE_SIZE);
@@ -150,6 +174,11 @@ public final class HdfInspectionWorker {
         protected int read_(final long position, final byte[] target, final int offset, final int length)
                 throws IOException {
             checkFailure();
+            if (dataLimit != Long.MAX_VALUE && position < size
+                    && requested + Math.min(length, size - position) > dataLimit) {
+                // Not a transport failure: only the optional coordinate reading is abandoned.
+                throw new IOException("Coordinate data budget");
+            }
             try {
                 Objects.checkFromIndexSize(offset, length, target.length);
                 if (position < 0) {
@@ -176,6 +205,7 @@ public final class HdfInspectionWorker {
                     }
                     input.readFully(target, offset + received, count);
                     received += count;
+                    requested += count;
                 }
                 return received;
             } catch (final IOException | RuntimeException error) {
@@ -200,6 +230,7 @@ public final class HdfInspectionWorker {
         private final List<Map<String, Object>> fields = new ArrayList<>();
         private final List<Map<String, Object>> identities = new ArrayList<>();
         private final List<Map<String, Object>> groups = new ArrayList<>();
+        private final List<Coordinate> coordinates = new ArrayList<>();
 
         private boolean take() {
             if (elements == MAX_ELEMENTS) {
@@ -252,9 +283,17 @@ public final class HdfInspectionWorker {
             return result;
         }
 
-        Map<String, Object> result(final Group root, final String fileType) {
+        /** A latitude or longitude variable small enough to be read. */
+        private record Coordinate(CoordinateExtent.Role role, Variable variable, String group) {
+        }
+
+        Map<String, Object> result(final Group root, final String fileType, final RangeFile source) {
             format = fileType;
             final var metadata = group(root, "/", 0);
+            final var extent = coordinateExtent(source);
+            if (extent != null) {
+                metadata.put("coordinateExtent", extent);
+            }
             metadata.put("format", format);
             metadata.put("scope", SCOPE);
             metadata.put("groups", groups);
@@ -331,8 +370,79 @@ public final class HdfInspectionWorker {
                 partial = true;
                 metadata.put("omitted", "Detailed metadata for this type are not represented");
             }
+            final var role = CoordinateExtent.role(variable.getShortName(), attributeText(variable, "units"),
+                    attributeText(variable, "standard_name"));
+            if (role != null && coordinateType(dataType) && variable.getRank() >= 1 && variable.getRank() <= 2
+                    && !variable.isUnlimited() && !variable.isVariableLength()
+                    && variable.getSize() <= CoordinateExtent.MAX_VALUES
+                    && variable.getSize() * variable.getElementSize() <= MAX_COORDINATE_BYTES) {
+                coordinates.add(new Coordinate(role, variable, parent));
+            }
             fields.add(Map.of("index", fields.size() + 1, "metadata", metadata));
             identities.add(Map.of("format", format, "kind", "variable", "name", name, "type", type));
+        }
+
+        private static boolean coordinateType(final DataType type) {
+            return type == DataType.SHORT || type == DataType.INT || type == DataType.FLOAT || type == DataType.DOUBLE;
+        }
+
+        private static String attributeText(final Variable variable, final String name) {
+            final var attribute = variable.findAttribute(name);
+            return attribute != null && attribute.isString() ? attribute.getStringValue() : null;
+        }
+
+        private static double attributeNumber(final Variable variable, final String name, final double fallback) {
+            final var attribute = variable.findAttribute(name);
+            return attribute != null && !attribute.isString() && attribute.getLength() > 0
+                    ? attribute.getNumericValue().doubleValue() : fallback;
+        }
+
+        /**
+         * The extent covered by the first latitude and longitude variables of one group, read within a small budget.
+         * Any failure gives no extent: this part is optional and must never fail the inspection.
+         */
+        private Map<String, Object> coordinateExtent(final RangeFile source) {
+            Coordinate latitude = null;
+            Coordinate longitude = null;
+            for (final var candidate : coordinates) {
+                if (candidate.role() == CoordinateExtent.Role.LATITUDE && latitude == null) {
+                    latitude = candidate;
+                }
+            }
+            if (latitude == null) {
+                return null;
+            }
+            for (final var candidate : coordinates) {
+                if (candidate.role() == CoordinateExtent.Role.LONGITUDE && candidate.group().equals(latitude.group())) {
+                    longitude = candidate;
+                    break;
+                }
+            }
+            if (longitude == null || !source.beginData(MAX_COORDINATE_BYTES)) {
+                return null;
+            }
+            try {
+                return CoordinateExtent.result(axis(latitude.variable()), axis(longitude.variable()));
+            } catch (final IOException | RuntimeException unavailable) {
+                return null;
+            } finally {
+                source.endData();
+            }
+        }
+
+        private static CoordinateExtent.Axis axis(final Variable variable) throws IOException {
+            final var scale = attributeNumber(variable, "scale_factor", 1);
+            final var offset = attributeNumber(variable, "add_offset", 0);
+            final var fill = attributeNumber(variable, "_FillValue", Double.NaN);
+            final var missing = attributeNumber(variable, "missing_value", Double.NaN);
+            final Array data = variable.read();
+            final var axis = new CoordinateExtent.Axis(variable.getShortName());
+            final IndexIterator iterator = data.getIndexIterator();
+            while (iterator.hasNext()) {
+                final double raw = iterator.getDoubleNext();
+                axis.add(raw == fill || raw == missing ? Double.NaN : raw * scale + offset);
+            }
+            return axis;
         }
 
         private String dimensionPath(final Dimension dimension) {
