@@ -886,7 +886,7 @@
         </div>
         <div class="modal-body px-4 pb-4">
           <div class="mb-3">
-            <p class="mb-2">Use the eye beside a supported file (or a Zarr folder) to inspect it on the server. Only inspection results reach the page, with bounded samples of values for CSV, JSON and XML.</p>
+            <p class="mb-2">Use the eye beside a supported file (or a Zarr folder) to inspect it on the server. The page receives inspection results, not the whole file. Formats such as CSV, JSON, XML and Parquet may show bounded samples of values or text from the file.</p>
             <div class="d-flex flex-wrap gap-2" role="group" aria-label="Inspector guide highlights">
               <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 fw-normal"><i class="bi bi-hdd-network me-1" aria-hidden="true"></i>Server-side inspection</span>
               <span class="badge bg-secondary bg-opacity-10 text-body border fw-normal"><i class="bi bi-card-list me-1" aria-hidden="true"></i>Bounded results</span>
@@ -911,7 +911,7 @@
           <div class="tab-content">
           <section class="tab-pane fade show active pt-3" id="guidePaneScience" role="tabpanel" aria-labelledby="guideTabScience" tabindex="0">
             <h3 id="guideFamilyScience" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-cloud-sun-fill text-primary" aria-hidden="true"></i>Meteorological and scientific data</h3>
-            <p class="small text-muted mb-2">Gridded fields, observations, radar and multi-dimensional datasets. The map icon beside the eye shows the extent of GRIB, NetCDF, ODIM and Zarr files when the file gives one.</p>
+            <p class="small text-muted mb-2">Gridded fields, observations, radar and multi-dimensional datasets. The map icon beside the eye shows the extent of GRIB, NetCDF, ODIM and Zarr files when an extent can be found in the file.</p>
             <div class="row g-3">
             <div class="col-md-6 col-lg-4">
               <div class="card h-100 border-primary border-opacity-25">
@@ -919,7 +919,7 @@
                   <i class="bi bi-grid-3x3-gap-fill text-primary" aria-hidden="true"></i><strong class="small">GRIB</strong>
                   <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">GRIB1 / GRIB2</span>
                 </div>
-                <div class="card-body small"><p class="mb-0">Framing and selected field metadata.</p></div>
+                <div class="card-body small"><p class="mb-0">Framing, selected field metadata and, for GRIB2 latitude/longitude grids, the grid extent.</p></div>
               </div>
             </div>
             <div class="col-md-6 col-lg-4">
@@ -938,7 +938,7 @@
                   <i class="bi bi-database-fill text-info" aria-hidden="true"></i><strong class="small">NetCDF</strong>
                   <span class="badge bg-body-tertiary text-body border fw-normal ms-auto">Classic / HDF5</span>
                 </div>
-                <div class="card-body small"><p class="mb-2">Classic headers and NetCDF-4/HDF5 groups, dimensions, attributes and variables.</p>
+                <div class="card-body small"><p class="mb-2">Classic headers and NetCDF-4/HDF5 groups, dimensions, attributes and variables. The latitude and longitude variables are also read, within small limits, to place the file on a map.</p>
                   <span class="badge bg-warning bg-opacity-10 text-warning-emphasis border border-warning border-opacity-25 fw-normal text-wrap text-start">Some metadata may be partial</span></div>
               </div>
             </div>
@@ -967,7 +967,7 @@
 
           <section class="tab-pane fade pt-3" id="guidePaneTables" role="tabpanel" aria-labelledby="guideTabTables" tabindex="0">
             <h3 id="guideFamilyTables" class="h6 d-flex align-items-center gap-2 mb-1"><i class="bi bi-table text-primary" aria-hidden="true"></i>Tables and columnar data</h3>
-            <p class="small text-muted mb-2">Schemas, columns and statistics; data pages are not read.</p>
+            <p class="small text-muted mb-2">Schemas, layouts and statistics. CSV shows a bounded preview of rows; Parquet, ORC, Avro and Arrow data pages are not read.</p>
             <div class="row g-3">
             <div class="col-md-6 col-lg-4">
               <div class="card h-100 border-success border-opacity-25">
@@ -1242,7 +1242,7 @@
           <div id="mapViewerMap" class="border rounded w-100" style="height:55vh;min-height:320px" role="img" aria-label="Map showing the geographic extent of the file"></div>
           <ul id="mapViewerList" class="list-unstyled small mt-2 mb-1"></ul>
           <ul id="mapViewerNotes" class="small text-muted ps-3 mb-1" hidden></ul>
-          <p class="small text-muted mb-0">The map shows only the extent found by the Inspector in the file's metadata, over a basemap served by the Data Portal itself: no external map service is contacted and no data values are displayed.</p>
+          <p class="small text-muted mb-0">The map shows the extent of the file as reported by the Inspector, from its metadata or from its latitude and longitude values. It is not a preview of the data. Basemap: Natural Earth (public domain).</p>
         </div>
       </div>
     </div>

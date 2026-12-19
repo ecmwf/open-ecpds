@@ -44,7 +44,8 @@ The formats are grouped in families, as in the Inspector Guide.
 - **GRIB:** GRIB1/2 framing and selected field metadata. Browse one physical
   message at a time; group field identities by parameter, level or forecast step.
   Common-code meanings are limited and may depend on the originating centre and
-  table version. Packed values are not decoded, and maps are not produced.
+  table version. Packed values are not decoded. The map icon shows the grid extent of GRIB2
+  latitude/longitude and Gaussian grids.
 - **BUFR:** editions 3 and 4 identification: originating centre, data category,
   table versions, update sequence, date and time, number of subsets, the observed
   and compressed flags and the unexpanded descriptor list, with a consistency check
@@ -54,8 +55,10 @@ The formats are grouped in families, as in the Inspector Guide.
 - **NetCDF / HDF5:** classic CDF-1, CDF-2 and CDF-5 headers, and NetCDF-4/HDF5
   structural metadata, including groups, dimensions, attributes and variables.
   HDF-EOS interpretation and some complex types are partial. The inspector does
-  not request ordinary variable data, although the HDF5 reader may read metadata
-  stored in datasets while opening a file.
+  not request ordinary variable data, except the one- or two-dimensional latitude
+  and longitude variables, read within small limits to place the file on the map
+  (see Map viewer); the HDF5 reader may also read metadata stored in datasets
+  while opening a file.
 - **ODIM radar (HDF5):** for ODIM_H5 files, the object type (PVOL, SCAN, ...),
   source identifiers, nominal time, radar location, the `how` parameters and, for
   each dataset, the scan geometry, quantities and data arrays. Data values are
@@ -66,7 +69,9 @@ The formats are grouped in families, as in the Inspector Guide.
   `.zarr` folder (or beside `.zgroup`, `.zarray`, `.zattrs`, `.zmetadata` or
   `zarr.json` inside it). Only metadata files are read: the consolidated
   metadata when the store has it, otherwise the groups are walked and each child
-  directory is probed for its metadata file. Chunks are never read and the
+  directory is probed for its metadata file. Chunks are not read, except a few
+  chunks of the small latitude and longitude arrays used to place the store on
+  the map (see Map viewer), and the
   directories of the arrays are never listed, because a store can have hundreds
   of thousands of chunk files. Every metadata file is read with your normal
   permissions. When the root attributes describe an Anemoi dataset, a short
@@ -146,8 +151,8 @@ to it.
   Natural Earth, public domain, about 150 KB). No external map service is
   contacted, so the viewer works on a closed network.
 - The viewer reads the same inspection records as the Inspector and adds no
-  server-side processing. It shows extents only: no feature geometry, attribute or
-  pixel is drawn.
+  server-side processing. It shows extents only: no feature geometry, attribute, pixel
+  or data value is drawn.
 - Extents in longitude/latitude (WGS 84 and similar geographic systems), in Web
   Mercator (EPSG:3857) and in UTM (WGS 84 EPSG:326xx/327xx, ETRS89 EPSG:258xx,
   NAD83 EPSG:269xx) are placed. Other projected coordinate systems cannot be
