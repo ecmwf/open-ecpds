@@ -73,10 +73,13 @@ final class NetcdfInspectionScanner implements InspectionScanner {
         final int variableCount = reader.listCount(11);
         final var variables = new ArrayList<Map<String, Object>>();
         final var observations = new ArrayList<Observation>();
+        final var coordinates = new ArrayList<Coordinate>();
         for (int i = 0; i < variableCount; i++) {
             final String name = reader.name();
             final int rank = reader.count();
             final var shape = new ArrayList<String>(rank);
+            long elements = 1;
+            boolean record = false;
             for (int j = 0; j < rank; j++) {
                 final long index = reader.number(false);
                 if (index >= dimensionCount) {
@@ -87,6 +90,12 @@ final class NetcdfInspectionScanner implements InspectionScanner {
                     throw new InvalidFormat("Unlimited dimension is not first");
                 }
                 shape.add((String) dimension.get("name"));
+                if (dimension.get("length") instanceof Long length
+                        && !Boolean.TRUE.equals(dimension.get("unlimited"))) {
+                    elements = elements > CoordinateExtent.MAX_VALUES ? elements : elements * length;
+                } else {
+                    record = true;
+                }
             }
             final var attributes = reader.attributes();
             final Type type = reader.type();
@@ -99,6 +108,10 @@ final class NetcdfInspectionScanner implements InspectionScanner {
             metadata.put("attributes", attributes);
             metadata.put("storedSize", size);
             metadata.put("dataOffset", begin);
+            final var role = CoordinateExtent.role(name, text(attributes, "units"), text(attributes, "standard_name"));
+            if (role != null && !record && rank >= 1 && rank <= 2 && elements <= CoordinateExtent.MAX_VALUES) {
+                coordinates.add(new Coordinate(role, name, type, elements, attributes, begin));
+            }
             final Map<String, Object> variable = new LinkedHashMap<>();
             variable.put("index", i + 1);
             variable.put("metadata", metadata);
@@ -113,7 +126,14 @@ final class NetcdfInspectionScanner implements InspectionScanner {
         metadata.put("dimensions", dimensions);
         metadata.put("attributes", globalAttributes);
         metadata.put("headerBytes", reader.position);
-        metadata.put("scope", "header metadata only; variable data are not inspected");
+        metadata.put("scope", "header metadata and the latitude and longitude coordinate variables; other variable data"
+                + " are not inspected");
+        if (!coordinates.isEmpty() && input instanceof InspectionSeekable seekable) {
+            final var extent = coordinateExtent(input, seekable, coordinates);
+            if (extent != null) {
+                metadata.put("coordinateExtent", extent);
+            }
+        }
         final Map<String, Object> record = new LinkedHashMap<>();
         record.put("metadata", metadata);
         record.put("fields", variables);
@@ -133,6 +153,93 @@ final class NetcdfInspectionScanner implements InspectionScanner {
     }
 
     private record Type(String label, int size) {
+    }
+
+    /** A latitude or longitude variable stored in the data section, small enough to be read. */
+    private record Coordinate(CoordinateExtent.Role role, String name, Type type, long elements,
+            List<Map<String, Object>> attributes, long begin) {
+    }
+
+    /** The largest number of bytes read for one coordinate variable. */
+    private static final int MAX_COORDINATE_BYTES = 2 * 1024 * 1024;
+
+    private static Object attribute(final List<Map<String, Object>> attributes, final String name) {
+        for (final var attribute : attributes) {
+            if (name.equals(attribute.get("name"))) {
+                if (attribute.get("value") instanceof String text) {
+                    return text.trim();
+                }
+                if (attribute.get("values") instanceof List<?> values && !values.isEmpty()) {
+                    return values.get(0);
+                }
+            }
+        }
+        return null;
+    }
+
+    private static String text(final List<Map<String, Object>> attributes, final String name) {
+        return attribute(attributes, name) instanceof String text ? text : null;
+    }
+
+    private static double number(final List<Map<String, Object>> attributes, final String name, final double fallback) {
+        return attribute(attributes, name) instanceof Number number ? number.doubleValue() : fallback;
+    }
+
+    /**
+     * Reads the first latitude and longitude variables of the data section (unpacked with scale_factor and add_offset,
+     * fill values skipped) and computes the extent they cover. Anything unusual gives no extent, never an error.
+     */
+    private static Map<String, Object> coordinateExtent(final InputStream input, final InspectionSeekable seekable,
+            final List<Coordinate> candidates) {
+        try {
+            CoordinateExtent.Axis latitude = null;
+            CoordinateExtent.Axis longitude = null;
+            for (final var candidate : candidates) {
+                final boolean isLatitude = candidate.role() == CoordinateExtent.Role.LATITUDE;
+                if (isLatitude ? latitude != null : longitude != null) {
+                    continue;
+                }
+                final var axis = read(input, seekable, candidate);
+                if (isLatitude) {
+                    latitude = axis;
+                } else {
+                    longitude = axis;
+                }
+            }
+            return CoordinateExtent.result(latitude, longitude);
+        } catch (final IOException | RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private static CoordinateExtent.Axis read(final InputStream input, final InspectionSeekable seekable,
+            final Coordinate candidate) throws IOException {
+        final var type = candidate.type().label();
+        if (!List.of("short", "int", "float", "double").contains(type)
+                || candidate.elements() * candidate.type().size() > MAX_COORDINATE_BYTES) {
+            return null;
+        }
+        seekable.seek(candidate.begin());
+        final byte[] data = input.readNBytes((int) (candidate.elements() * candidate.type().size()));
+        if (data.length != candidate.elements() * candidate.type().size()) {
+            return null;
+        }
+        final var scale = number(candidate.attributes(), "scale_factor", 1);
+        final var offset = number(candidate.attributes(), "add_offset", 0);
+        final var fill = number(candidate.attributes(), "_FillValue", Double.NaN);
+        final var missing = number(candidate.attributes(), "missing_value", Double.NaN);
+        final var axis = new CoordinateExtent.Axis(candidate.name());
+        final var buffer = ByteBuffer.wrap(data);
+        for (long i = 0; i < candidate.elements(); i++) {
+            final double raw = switch (type) {
+            case "short" -> buffer.getShort();
+            case "int" -> buffer.getInt();
+            case "float" -> buffer.getFloat();
+            default -> buffer.getDouble();
+            };
+            axis.add(raw == fill || raw == missing ? Double.NaN : raw * scale + offset);
+        }
+        return axis;
     }
 
     private static final class Reader {

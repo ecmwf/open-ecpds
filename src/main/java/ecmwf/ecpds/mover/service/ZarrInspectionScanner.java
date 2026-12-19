@@ -23,10 +23,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import ecmwf.common.technical.Cnf;
 
 /**
- * Inspects a Zarr store (version 2 or 3) from its metadata files only: the chunks are never read and the directories of
- * the arrays are never listed (a store can have hundreds of thousands of chunk files). The groups and arrays are
- * discovered with the consolidated metadata when the store has it, otherwise by walking the groups: each child
- * directory of a group is probed for its metadata file.
+ * Inspects a Zarr store (version 2 or 3) from its metadata files: the only chunks read are those of the small latitude
+ * and longitude coordinate arrays (see {@link ZarrCoordinates}), and the directories of the arrays are never listed (a
+ * store can have hundreds of thousands of chunk files). The groups and arrays are discovered with the consolidated
+ * metadata when the store has it, otherwise by walking the groups: each child directory of a group is probed for its
+ * metadata file.
  */
 final class ZarrInspectionScanner implements InspectionScanner {
     /** The files identifying a store, in order of preference. */
@@ -463,7 +464,18 @@ final class ZarrInspectionScanner implements InspectionScanner {
             if (dataset != null) {
                 metadata.put("dataset", dataset);
             }
-            metadata.put("scope", "metadata files only; chunks are not read and array directories are not listed");
+            final var coordinateArrays = new ArrayList<ZarrCoordinates.Array>();
+            for (final var node : nodes) {
+                if (node.array() && node.definition() != null) {
+                    coordinateArrays.add(new ZarrCoordinates.Array(node.path(), node.definition(), node.attributes()));
+                }
+            }
+            final var extent = ZarrCoordinates.extent(store, version, coordinateArrays);
+            if (extent != null) {
+                metadata.put("coordinateExtent", extent);
+            }
+            metadata.put("scope", "metadata files and the chunks of the latitude and longitude coordinate arrays"
+                    + " (read within a small limit); other chunks are not read and array directories are not listed");
             final var record = new LinkedHashMap<String, Object>();
             record.put("metadata", metadata);
             record.put("fields", fields);
