@@ -100,6 +100,11 @@ final class OdimInspectionScanner implements InspectionScanner {
         for (final String key : List.of("xsize", "ysize", "xscale", "yscale", "projdef")) {
             put(metadata, key, where.get(key));
         }
+        // Corner coordinates of a cartesian image or composite (used by the map viewer).
+        for (final String corner : List.of("LL", "UL", "UR", "LR")) {
+            put(metadata, corner + "_lon", where.get(corner + "_lon"));
+            put(metadata, corner + "_lat", where.get(corner + "_lat"));
+        }
         final Map<String, Object> how = groups.getOrDefault("/how", Map.of());
         int taken = 0;
         for (final var entry : how.entrySet()) {

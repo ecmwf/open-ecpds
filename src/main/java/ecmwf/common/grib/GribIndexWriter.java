@@ -1350,6 +1350,38 @@ public final class GribIndexWriter {
         return encoded == 0xffffffffL ? "missing" : Long.toString(encoded);
     }
 
+    /**
+     * Geographic extent of a regular (template 0) or Gaussian (template 40) latitude/longitude grid, from the first and
+     * last grid points. Stored under hidden keys (leading underscore, so they stay out of field identities) for the map
+     * viewer: {@code _grid.extent} is {@code west,south,east,north} in degrees, east possibly above 180.
+     */
+    private static void gridExtent(Map<String, String> raw, byte[] grid) throws IOException {
+        if (grid.length < 72)
+            return;
+        int template = (int) number(grid, 12, 2);
+        if (template != 0 && template != 40)
+            return;
+        long basic = number(grid, 38, 4), subdivisions = number(grid, 42, 4);
+        double unit = basic == 0 || basic == 0xFFFFFFFFL ? 1e-6
+                : basic / (double) (subdivisions == 0 || subdivisions == 0xFFFFFFFFL ? 1_000_000L : subdivisions);
+        double lat1 = signedMagnitude(grid, 46, 4) * unit, lon1 = number(grid, 50, 4) * unit;
+        double lat2 = signedMagnitude(grid, 55, 4) * unit, lon2 = number(grid, 59, 4) * unit;
+        if (!(Math.abs(lat1) <= 90 && Math.abs(lat2) <= 90 && lon1 >= -180 && lon1 <= 360 && lon2 >= -180
+                && lon2 <= 360))
+            return;
+        double west = lon1, east = lon2 < lon1 ? lon2 + 360 : lon2;
+        if (west >= 180) {
+            west -= 360;
+            east -= 360;
+        }
+        raw.put("_grid.extent", degrees(Math.round(west * 1e6)) + "," + degrees(Math.round(Math.min(lat1, lat2) * 1e6))
+                + "," + degrees(Math.round(east * 1e6)) + "," + degrees(Math.round(Math.max(lat1, lat2) * 1e6)));
+        raw.put("_grid.kind", template == 0 ? "regular latitude/longitude" : "Gaussian");
+        long ni = number(grid, 30, 4), nj = number(grid, 34, 4);
+        if (ni > 0 && ni < 10_000_000L && nj > 0 && nj < 10_000_000L)
+            raw.put("_grid.size", ni + "x" + nj);
+    }
+
     private static String degrees(long microDegrees) {
         java.math.BigDecimal value = java.math.BigDecimal.valueOf(microDegrees, 6).stripTrailingZeros();
         return (value.scale() < 1 ? value.setScale(1) : value).toPlainString();
@@ -1597,8 +1629,10 @@ public final class GribIndexWriter {
                 raw.put("tablesVersion", Long.toString(number(id, 9, 1)));
                 raw.put("localTablesVersion", Long.toString(number(id, 10, 1)));
             }
-            if (grid != null && grid.length >= 14)
+            if (grid != null && grid.length >= 14) {
                 raw.put("gridDefinitionTemplateNumber", Long.toString(number(grid, 12, 2)));
+                gridExtent(raw, grid);
+            }
             if (product != null && product.length >= 9) {
                 int template = (int) number(product, 7, 2);
                 raw.put("productDefinitionTemplateNumber", Integer.toString(template));
