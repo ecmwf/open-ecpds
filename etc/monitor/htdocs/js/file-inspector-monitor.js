@@ -22,7 +22,32 @@
       button.title = 'Inspect ' + format.label + ' metadata';
       button.setAttribute('aria-label', button.title + ': ' + button.dataset.name);
       button.hidden = false;
+      if (format.map && !button.nextElementSibling?.classList.contains('ecpds-map')) {
+        var map = document.createElement('button');
+        map.type = 'button';
+        map.className = 'btn btn-sm btn-link text-secondary p-1 ecpds-map';
+        map.dataset.name = button.dataset.name;
+        map.dataset.context = button.dataset.context || '';
+        map.dataset.destination = button.dataset.destination || '';
+        map.dataset.transfer = button.dataset.transfer || '';
+        map.title = 'Show the ' + format.label + ' extent on a map';
+        map.setAttribute('aria-label', map.title + ': ' + button.dataset.name);
+        var icon = document.createElement('i');
+        icon.className = 'bi bi-map';
+        icon.setAttribute('aria-hidden', 'true');
+        map.appendChild(icon);
+        button.after(map);
+      }
     });
+  }
+
+  function inspectionRoute(button, format) {
+    if (!/^[0-9]+$/.test(button.dataset.transfer || '')) return null;
+    var path = (button.dataset.context || '') + '/do/transfer/destination/operations/' +
+      encodeURIComponent(button.dataset.destination) + '/inspect/' +
+      encodeURIComponent(button.dataset.transfer) + '/' + encodeURIComponent(format.id);
+    var url = new URL(path, location.href);
+    return url.origin === location.origin ? url : null;
   }
 
   prepare(document);
@@ -35,6 +60,20 @@
   }).observe(document.body, { childList: true, subtree: true });
 
   document.addEventListener('click', function (event) {
+    var mapButton = event.target.closest('.ecpds-map');
+    if (mapButton) {
+      var mapFormat = window.ecpdsInspectionFormats && window.ecpdsInspectionFormats.forName(mapButton.dataset.name || '');
+      var mapRoute = mapFormat && inspectionRoute(mapButton, mapFormat);
+      if (!mapRoute || !window.ecpdsMapViewer) return;
+      if (window.ecpdsInspectorGuide) window.ecpdsInspectorGuide.remember(mapFormat);
+      mapRoute.searchParams.set('from', '1');
+      mapRoute.searchParams.set('count', '64');
+      window.ecpdsMapViewer.openSource(function (signal) {
+        return fetch(mapRoute.href, { credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+          signal: signal, headers: { Accept: 'application/x-ndjson' } });
+      }, mapButton.dataset.name, mapFormat.id, mapFormat.label, mapButton);
+      return;
+    }
     var button = event.target.closest('.ecpds-inspect');
     if (!button || button.hidden || button.disabled) return;
     var format = window.ecpdsInspectionFormats && window.ecpdsInspectionFormats.forName(button.dataset.name || '');
@@ -45,6 +84,7 @@
     var route = new URL(path, location.href);
     if (route.origin !== location.origin) return;
     trigger = button;
+    if (window.ecpdsInspectorGuide) window.ecpdsInspectorGuide.remember(format);
     document.getElementById('gribInspectorName').textContent = button.dataset.name;
     document.getElementById('gribInspectorFormat').textContent = format.label;
     document.getElementById('gribInspectorCsvNotice').hidden = format.id !== 'csv';
@@ -83,7 +123,10 @@
     if (target) target.focus();
   }
   panel.addEventListener('hidden.bs.modal', function () {
-    if (!document.getElementById('inspectorGuide').classList.contains('show')) restoreFocus();
+    var guide = document.getElementById('inspectorGuide');
+    if (!guide || !guide.classList.contains('show')) restoreFocus();
   });
-  document.getElementById('inspectorGuide').addEventListener('hidden.bs.modal', restoreFocus);
+  document.addEventListener('hidden.bs.modal', function (event) {
+    if (event.target.id === 'inspectorGuide') restoreFocus();
+  });
 }());

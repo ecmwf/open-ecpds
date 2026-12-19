@@ -25,6 +25,12 @@ or Data File detail page to inspect its file. On a Data File page, choose the
 specific transfer in the transfers table. Access follows the transfer's
 destination permissions and download restrictions.
 
+On a destination page, the **Inspector Guide** button, to the left of the column
+selector, opens the same Guide as the Data Portal, with one tab per family of
+formats. Beside the name of a supported target, the eye inspects the file and, for
+the formats that carry a geographic extent, the map icon shows that extent on a
+map, as in the Data Portal. The map is drawn over a basemap served by the Monitor.
+
 The inspector supports meteorological, tabular, structured-text, geospatial, image,
 archive and document formats, among them GRIB, BUFR, NetCDF/HDF5, ODIM, CSV,
 Parquet, JSON, GeoTIFF and ZIP; Zarr stores are inspected from the Data Portal only.

@@ -45,30 +45,42 @@ public final class MonitorWebAppConfiguration {
 
     private static final class InspectorAssets extends HttpServlet {
         private static final long serialVersionUID = 1L;
+        /** The assets served, with the location of each below resources/ and its content type. */
+        private static final java.util.Map<String, String[]> ASSETS = java.util.Map.of("/file-inspection-formats.js",
+                new String[] { "js", "application/javascript" }, "/grib-inspector.js",
+                new String[] { "js", "application/javascript" }, "/inspector-guide.js",
+                new String[] { "js", "application/javascript" }, "/map-viewer.js",
+                new String[] { "js", "application/javascript" }, "/inspector-guide.html",
+                new String[] { "js", "text/html" }, "/world-110m.json",
+                new String[] { "geo", "application/json" });
 
         @Override
         protected void doGet(final HttpServletRequest request, final HttpServletResponse response) throws IOException {
             final var path = request.getPathInfo();
-            if (!"/file-inspection-formats.js".equals(path) && !"/grib-inspector.js".equals(path)) {
+            final var asset = path == null ? null : ASSETS.get(path);
+            if (asset == null) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return;
             }
+            // The directory of a development checkout is resources/js, the others are its siblings.
             final var directory = System.getProperty("ecpds.monitor.inspectorAssets");
             final var local = directory == null || directory.isBlank() ? null
-                    : Path.of(directory).resolve(path.substring(1));
+                    : "js".equals(asset[0]) ? Path.of(directory).resolve(path.substring(1))
+                            : Path.of(directory).resolveSibling(asset[0]).resolve(path.substring(1));
             if (local != null && !Files.isRegularFile(local)) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return;
             }
-            try (var asset = local != null ? Files.newInputStream(local)
-                    : MonitorWebAppConfiguration.class.getResourceAsStream("/META-INF/resources/resources/js" + path)) {
-                if (asset == null) {
+            try (var stream = local != null ? Files.newInputStream(local)
+                    : MonitorWebAppConfiguration.class
+                            .getResourceAsStream("/META-INF/resources/resources/" + asset[0] + path)) {
+                if (stream == null) {
                     response.sendError(HttpServletResponse.SC_NOT_FOUND);
                     return;
                 }
-                response.setContentType("application/javascript");
+                response.setContentType(asset[1]);
                 response.setCharacterEncoding("UTF-8");
-                asset.transferTo(response.getOutputStream());
+                stream.transferTo(response.getOutputStream());
             }
         }
     }
