@@ -1,0 +1,358 @@
+/*
+ * Map viewer of the Data Portal: shows on a map the geographic extent that the Inspector finds in a file.
+ *
+ * The viewer reads the same server inspection records as the Inspector (inspect/{scanner}/{path}) and draws the
+ * extents they contain over a self-hosted basemap (/geo/world-110m.json, Natural Earth, public domain). No external
+ * tile service is contacted and no data value of the file is displayed.
+ */
+(function() {
+  'use strict';
+  var panel = document.getElementById('mapViewer');
+  if (!panel) return;
+  var statusLine = document.getElementById('mapViewerStatus');
+  var mapElement = document.getElementById('mapViewerMap');
+  var list = document.getElementById('mapViewerList');
+  var notes = document.getElementById('mapViewerNotes');
+  var BASEMAP = '/geo/world-110m.json';
+  var RESPONSE_LIMIT = 4 * 1024 * 1024;
+  var MAX_SHAPES = 500;
+  var olLoading = null, basemapLoading = null, basemap = null;
+  var map = null, source = null, controller = null, token = 0;
+
+  function text(tag, value, className) {
+    var element = document.createElement(tag);
+    if (className) element.className = className;
+    element.textContent = value;
+    return element;
+  }
+  function number(value) {
+    if (value === null || value === undefined || value === '') return null;
+    var n = typeof value === 'number' ? value : Number(String(value).trim());
+    return isFinite(n) ? n : null;
+  }
+  function loadScript(src) {
+    return new Promise(function(resolve, reject) {
+      var script = document.createElement('script');
+      var timer = setTimeout(function() { script.remove(); reject(new Error('timeout')); }, 15000);
+      script.onload = function() { clearTimeout(timer); resolve(); };
+      script.onerror = function() { clearTimeout(timer); script.remove(); reject(new Error('unavailable')); };
+      script.src = src;
+      document.head.appendChild(script);
+    });
+  }
+  function loadOpenLayers() {
+    if (window.ol) return Promise.resolve();
+    if (!olLoading) {
+      olLoading = new Promise(function(resolve, reject) {
+        var link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = '/openlayer/ol.css?v=1';
+        document.head.appendChild(link);
+        loadScript('/openlayer/ol.js?v=1').then(resolve, reject);
+      }).catch(function(error) { olLoading = null; throw error; });
+    }
+    return olLoading;
+  }
+  function loadBasemap() {
+    if (basemap) return Promise.resolve(basemap);
+    if (!basemapLoading) {
+      basemapLoading = fetch(BASEMAP, { credentials: 'same-origin' }).then(function(response) {
+        if (!response.ok) throw new Error('basemap unavailable');
+        return response.json();
+      }).then(function(json) { basemap = json; return json; })
+        .catch(function(error) { basemapLoading = null; throw error; });
+    }
+    return basemapLoading;
+  }
+
+  /* The route of the server inspector for a download link (same mapping as the Inspector). */
+  function endpoint(url, scanner) {
+    var target = new URL(url, location.href);
+    if (target.origin !== location.origin) throw new Error('Unsupported download path');
+    var match = target.pathname.match(/^(.*\/home\/[^/]+\/)(.+)$/) ||
+      target.pathname.match(/^(.*\/ecpds\/)data\/file\/(.+)$/);
+    if (!match) throw new Error('Unsupported download path');
+    var path = decodeURIComponent(match[2]), bytes = new TextEncoder().encode(path), binary = '';
+    for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+    var encoded = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    return new URL(match[1] + 'inspect/' + encodeURIComponent(scanner) + '/' + encoded, target);
+  }
+
+  /* Reads the inspection records of a file: { messages, complete, reason }. */
+  async function records(url, scanner, signal) {
+    var request = endpoint(url, scanner);
+    request.searchParams.set('from', '1');
+    request.searchParams.set('count', '64');
+    var response = await fetch(request.href, { credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+      signal: signal, headers: { Accept: 'application/x-ndjson' } });
+    if (response.status === 401 || response.status === 403) throw new Error('Not authorized for this session.');
+    if (response.status === 404 || response.status === 501) throw new Error('The file or server scanner is unavailable.');
+    if (response.status === 429) throw new Error('The server inspector is busy. Try again later.');
+    if (!response.ok || !response.body) throw new Error('Inspection response unavailable.');
+    var reader = response.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
+    var pending = '', received = 0, result = { messages: [], complete: false, reason: '' };
+    function consume(line) {
+      if (!line.trim()) return;
+      var event = JSON.parse(line);
+      if (!event || typeof event !== 'object' || Array.isArray(event)) throw new Error('Invalid inspection record.');
+      if (event.type === 'message') result.messages.push(event);
+      else if (event.type === 'complete' || event.type === 'error') {
+        result.complete = event.type === 'complete' && event.status === 'complete';
+        result.reason = typeof event.message === 'string' ? event.message : (event.reason || '');
+        result.code = event.code;
+      }
+    }
+    for (;;) {
+      var chunk = await reader.read();
+      received += chunk.value ? chunk.value.length : 0;
+      if (received > RESPONSE_LIMIT) { await reader.cancel().catch(function() {}); throw new Error('Inspection result too large.'); }
+      pending += chunk.done ? decoder.decode() : decoder.decode(chunk.value, { stream: true });
+      var newline;
+      while ((newline = pending.indexOf('\n')) !== -1) { consume(pending.slice(0, newline)); pending = pending.slice(newline + 1); }
+      if (chunk.done) { consume(pending); break; }
+    }
+    return result;
+  }
+
+  /* ---- Extents ---- */
+
+  function code(value) {
+    var text = String(value === undefined || value === null ? '' : value).toUpperCase();
+    if (/CRS84|CRS:84/.test(text)) return 4326;
+    var match = text.match(/(\d{4,6})\s*$/);
+    return match ? Number(match[1]) : null;
+  }
+  function mercator(x, y) {
+    var r = 6378137;
+    return [x / r * 180 / Math.PI, (2 * Math.atan(Math.exp(y / r)) - Math.PI / 2) * 180 / Math.PI];
+  }
+  /* [minX, minY, maxX, maxY] in the CRS 'epsg' to [west, south, east, north] degrees; null when it cannot be placed. */
+  function toLonLat(box, epsg) {
+    if (!box || box.some(function(v) { return v === null; })) return null;
+    if (epsg === 3857 || epsg === 900913) {
+      var a = mercator(box[0], box[1]), b = mercator(box[2], box[3]);
+      return validate([a[0], a[1], b[0], b[1]]);
+    }
+    if (epsg === null || epsg === 4326 || epsg === 4258 || epsg === 4269 || epsg === 4283) return validate(box);
+    return null;
+  }
+  function validate(box) {
+    if (box.some(function(v) { return !isFinite(v); })) return null;
+    if (box[1] < -90.0001 || box[3] > 90.0001 || box[1] > box[3]) return null;
+    if (box[0] < -180.0001 || box[2] > 360.0001) return null;
+    return [box[0], Math.max(-90, box[1]), box[2], Math.min(90, box[3])];
+  }
+  function parseBox(value) {
+    var box = null;
+    if (Array.isArray(value)) box = value.length >= 4 ? value.slice(0, 4).map(number) : null;
+    else if (typeof value === 'string') {
+      var parts = value.split(',');
+      box = parts.length >= 4 ? parts.slice(0, 4).map(number) : null;
+    } else if (value && typeof value === 'object') {
+      if ('minX' in value) box = [number(value.minX), number(value.minY), number(value.maxX), number(value.maxY)];
+      else if ('xmin' in value) box = [number(value.xmin), number(value.ymin), number(value.xmax), number(value.ymax)];
+    }
+    return box && box.every(function(v) { return v !== null; }) ? box : null;
+  }
+
+  /* Returns { shapes: [{ label, box:[w,s,e,n], kind }], notes: [string] } from the records of a file. */
+  function extract(scanner, messages) {
+    var shapes = [], notes = [];
+    function add(label, box, kind) { if (box) shapes.push({ label: label, box: box, kind: kind }); }
+    messages.forEach(function(message) {
+      var metadata = message.metadata || {};
+      if (scanner === 'geojson') {
+        var crs = metadata.crs ? code(metadata.crs) : null;
+        if (metadata.coordinatesOutsideWgs84Range === 'true' && !metadata.crs)
+          notes.push('Some coordinates are outside the longitude/latitude range: the CRS is unknown, so they cannot be placed.');
+        var computed = toLonLat(parseBox(metadata.computedBbox), crs);
+        if (computed) add('Extent of all geometries', computed, 'extent');
+        else if (metadata.computedBbox) notes.push('The extent uses a coordinate system that cannot be placed on this map' +
+          (metadata.crs ? ' (' + metadata.crs + ').' : '.'));
+        var declared = toLonLat(parseBox(metadata.declaredBbox), crs);
+        if (declared && (!computed || declared.join() !== computed.join())) add('Declared bbox', declared, 'declared');
+        (Array.isArray(message.preview) ? message.preview : []).forEach(function(entry, i) {
+          add('Feature ' + (i + 1) + (entry.type ? ' (' + entry.type + ')' : ''), toLonLat(parseBox(entry.bbox), crs), 'feature');
+        });
+      } else if (scanner === 'tiff') {
+        var geo = metadata.geo;
+        if (!geo) { notes.push('The image has no georeferencing.'); return; }
+        var box = parseBox(geo.lonLatBbox);
+        if (box) add('Image extent', validate(box), 'extent');
+        else if (geo.modelType === 'geographic' || code(geo.crs) === 4326)
+          notes.push('The image extent is outside the valid longitude/latitude range, so it cannot be placed on the map.');
+        else notes.push('The image uses ' + (geo.crs || 'a coordinate system') +
+          ', which cannot be placed on this map without reprojection.');
+      } else if (scanner === 'geopackage') {
+        (message.fields || []).forEach(function(field) {
+          var layer = field.metadata || {};
+          var extent = parseBox(layer.extent);
+          if (!extent) return;
+          var label = layer.tableName || layer.identifier || 'Layer';
+          var epsg = layer.crs && layer.crs.label ? code(layer.crs.label) : code(layer.srsId);
+          var box = toLonLat(extent, epsg);
+          if (box) add(label, box, 'extent');
+          else notes.push('Layer ' + label + ' uses ' + (layer.crs && layer.crs.label ? layer.crs.label :
+            'EPSG:' + layer.srsId) + ', which cannot be placed on this map without reprojection.');
+        });
+      } else if (scanner === 'shapefile') {
+        var raw = parseBox(metadata.bbox);
+        var placed = toLonLat(raw, null);
+        if (placed && Math.abs(raw[0]) <= 180 && Math.abs(raw[2]) <= 180) {
+          add('Extent of the shapes', placed, 'extent');
+          notes.push('The projection file (.prj) is not read: coordinates are assumed to be longitude/latitude.');
+        } else if (raw) notes.push('The coordinates are not longitude/latitude and the projection file (.prj) is not read, ' +
+          'so the extent cannot be placed on this map.');
+      }
+    });
+    return { shapes: shapes.slice(0, MAX_SHAPES), notes: notes };
+  }
+
+  /* ---- Map ---- */
+
+  function colors() {
+    var style = getComputedStyle(mapElement);
+    function read(name, fallback) { return style.getPropertyValue(name).trim() || fallback; }
+    return { sea: read('--bs-secondary-bg', '#e9ecef'), land: read('--bs-body-bg', '#ffffff'),
+      line: read('--bs-border-color', '#adb5bd'), accent: read('--bs-primary', '#0d6efd'),
+      text: read('--bs-body-color', '#212529') };
+  }
+  function rectangles(box) {
+    var west = box[0], south = box[1], east = box[2], north = box[3];
+    if (west >= 180) { west -= 360; east -= 360; }
+    if (east > 180) return [[west, south, 180, north], [-180, south, east - 360, north]];
+    if (west > east) return [[west, south, 180, north], [-180, south, east, north]];
+    return [[west, south, east, north]];
+  }
+  function geometry(box) {
+    var parts = rectangles(box).map(function(r) {
+      return r[0] === r[2] && r[1] === r[3] ? new ol.geom.Point([r[0], r[1]]) : new ol.geom.Polygon([[
+        [r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]], [r[0], r[1]]]]);
+    });
+    return parts.length === 1 ? parts[0] : new ol.geom.GeometryCollection(parts);
+  }
+  function draw(shapes) {
+    var palette = colors();
+    if (!/^#[0-9a-f]{6}$/i.test(palette.accent)) palette.accent = '#0d6efd';
+    mapElement.style.background = palette.sea;
+    source = new ol.source.Vector({ wrapX: false });
+    var land = new ol.layer.Vector({
+      source: new ol.source.Vector({ features: new ol.format.GeoJSON().readFeatures(basemap), wrapX: false }),
+      style: new ol.style.Style({ fill: new ol.style.Fill({ color: palette.land }),
+        stroke: new ol.style.Stroke({ color: palette.line, width: 0.6 }) }),
+      updateWhileInteracting: false, updateWhileAnimating: false });
+    function styleOf(feature) {
+      var kind = feature.get('kind'), dashed = kind === 'declared';
+      var width = kind === 'feature' ? 1 : 2.5;
+      var stroke = new ol.style.Stroke({ color: palette.accent, width: width, lineDash: dashed ? [6, 4] : undefined });
+      return new ol.style.Style({ stroke: stroke,
+        fill: new ol.style.Fill({ color: kind === 'extent' ? palette.accent + '26' : 'rgba(0,0,0,0)' }),
+        image: new ol.style.Circle({ radius: 5, fill: new ol.style.Fill({ color: palette.accent }),
+          stroke: new ol.style.Stroke({ color: palette.land, width: 1.5 }) }) });
+    }
+    shapes.forEach(function(shape, i) {
+      var feature = new ol.Feature({ geometry: geometry(shape.box), kind: shape.kind });
+      feature.setId(i);
+      source.addFeature(feature);
+    });
+    var overlay = new ol.layer.Vector({ source: source, style: styleOf });
+    var view = new ol.View({ projection: 'EPSG:4326', center: [0, 20], zoom: 1, minZoom: 0, maxZoom: 12,
+      extent: [-180, -90, 180, 90], constrainOnlyCenter: true, constrainResolution: false });
+    if (map) map.setTarget(null);
+    map = new ol.Map({ target: mapElement, layers: [land, overlay], view: view,
+      controls: ol.control.defaults.defaults({ attribution: false, rotate: false }) });
+    map.updateSize();
+    fitAll(shapes);
+    return map;
+  }
+  function fitBox(box) {
+    if (!map) return;
+    var rects = rectangles(box), view = map.getView();
+    var extent = rects.reduce(function(acc, r) {
+      return acc ? ol.extent.extend(acc, r) : r.slice();
+    }, null);
+    if (extent[0] === extent[2] && extent[1] === extent[3]) {
+      view.animate({ center: [extent[0], extent[1]], zoom: 6, duration: 200 });
+    } else {
+      view.fit(extent, { padding: [30, 30, 30, 30], maxZoom: 9, duration: 200, size: map.getSize() });
+    }
+  }
+  function fitAll(shapes) {
+    var main = shapes.filter(function(s) { return s.kind === 'extent'; });
+    var chosen = main.length ? main : shapes;
+    if (!map) return;
+    if (!chosen.length) { map.getView().fit([-180, -90, 180, 90], { size: map.getSize(), padding: [10, 10, 10, 10] }); return; }
+    var box = chosen.reduce(function(acc, s) {
+      var r = rectangles(s.box).reduce(function(a, x) { return a ? ol.extent.extend(a, x) : x.slice(); }, null);
+      return acc ? ol.extent.extend(acc, r) : r;
+    }, null);
+    fitBox(box);
+  }
+  function describe(shape) {
+    function f(v) { return (Math.round(v * 1000) / 1000).toString(); }
+    return 'W ' + f(shape.box[0]) + '°, S ' + f(shape.box[1]) + '°, E ' + f(shape.box[2]) + '°, N ' + f(shape.box[3]) + '°';
+  }
+  function show(result) {
+    list.replaceChildren();
+    notes.replaceChildren();
+    result.notes.forEach(function(note) { notes.appendChild(text('li', note)); });
+    notes.hidden = !result.notes.length;
+    result.shapes.forEach(function(shape) {
+      var item = document.createElement('li');
+      var button = text('button', '', 'btn btn-sm btn-link text-start p-1');
+      button.type = 'button';
+      button.appendChild(text('span', shape.label, 'fw-semibold'));
+      button.appendChild(text('span', ' ' + describe(shape), 'text-muted small ms-2'));
+      button.addEventListener('click', function() { fitBox(shape.box); });
+      item.appendChild(button);
+      list.appendChild(item);
+    });
+  }
+
+  function cancel() {
+    token++;
+    if (controller) controller.abort();
+    controller = null;
+  }
+  panel.addEventListener('hide.bs.modal', cancel);
+  panel.addEventListener('hidden.bs.modal', function() {
+    if (map) { map.setTarget(null); map = null; }
+    source = null;
+    list.replaceChildren();
+  });
+
+  /* Opens the viewer for one file; 'download' is the link of the file in the listing. */
+  async function open(download, name, scanner, label) {
+    cancel();
+    var mine = token;
+    controller = new AbortController();
+    var signal = controller.signal;
+    list.replaceChildren();
+    notes.replaceChildren();
+    notes.hidden = true;
+    document.getElementById('mapViewerName').textContent = name;
+    document.getElementById('mapViewerFormat').textContent = label;
+    statusLine.textContent = 'Reading the file extent\u2026';
+    try {
+      var loaded = await Promise.all([loadOpenLayers(), loadBasemap(), records(download, scanner, signal)]);
+      if (mine !== token) return;
+      var result = extract(scanner, loaded[2].messages);
+      await new Promise(function(resolve) {
+        if (panel.classList.contains('show')) resolve(); else panel.addEventListener('shown.bs.modal', resolve, { once: true });
+      });
+      if (mine !== token) return;
+      draw(result.shapes);
+      show(result);
+      var partial = !loaded[2].complete;
+      statusLine.textContent = result.shapes.length
+        ? (partial ? 'PARTIAL: ' : '') + result.shapes.length + ' extent' + (result.shapes.length === 1 ? '' : 's') +
+          ' shown' + (partial ? '; the scan of the file was incomplete.' : '.')
+        : 'No extent can be placed on the map.' + (partial && loaded[2].reason ? ' ' + loaded[2].reason : '');
+    } catch (error) {
+      if (mine !== token || (error && error.name === 'AbortError')) return;
+      statusLine.textContent = 'UNAVAILABLE: ' + (error && error.message ? error.message : 'The map could not be shown.') +
+        ' Downloads remain available.';
+    }
+  }
+  window.ecpdsMapViewer = { open: open, cancel: cancel, extract: extract, toLonLat: toLonLat, records: records, endpoint: endpoint };
+}());

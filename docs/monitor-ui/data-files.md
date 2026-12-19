@@ -25,7 +25,9 @@ or Data File detail page to inspect its file. On a Data File page, choose the
 specific transfer in the transfers table. Access follows the transfer's
 destination permissions and download restrictions.
 
-The inspector supports GRIB, NetCDF, BUFR, CSV, PNG/JPEG and MP4-family files.
+The inspector supports meteorological, tabular, structured-text, geospatial, image,
+archive and document formats, among them GRIB, BUFR, NetCDF/HDF5, ODIM, CSV,
+Parquet, JSON, GeoTIFF and ZIP; Zarr stores are inspected from the Data Portal only.
 It reads metadata on the server rather than downloading the whole file to the
 browser. Results are a best-effort overview, not a complete validity check;
 unsupported or incomplete scans are identified. CSV previews may include cell

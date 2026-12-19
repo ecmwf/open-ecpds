@@ -368,9 +368,10 @@ systems build on it.
 
 Capabilities in this area include:
 
-- an in-browser **file inspector** in the Data Portal that reads supported
-  ECMWF GRIB2 files and shows their products without downloading them, with
-  progress and cancellation for large files
+- an in-browser **file inspector** in the Data Portal that reads the metadata of
+  GRIB, BUFR, NetCDF/HDF5, Zarr, CSV, Parquet, GeoTIFF, JSON, archives and many
+  other formats without downloading the files, with progress and cancellation
+  for large files
 - optional **GRIB indexes** for acquired files, so clients can download single
   messages by byte range (see `scheduler.gribIndex` in
   [Destination Options](destination-options.md))

@@ -34,10 +34,27 @@ final class InspectionInput extends InputStream implements PayloadSkipper, Inspe
     private long fetched;
     private ProxySocket firstProxy;
     private boolean failed;
+    private final Accounting accounting;
+
+    /** Receives the traffic of an input used among others for one inspection, which records a single event. */
+    interface Accounting {
+        void closed(ProxySocket firstProxy, long fetched, boolean failed);
+    }
 
     InspectionInput(final UserSession session, final DownloadFile download, final String etag, final long size,
             final InspectionService.Control control, final String scheme, final String localHost,
             final String remoteHost) {
+        this(session, download, etag, size, control, scheme, localHost, remoteHost, null);
+    }
+
+    /**
+     * Same as above, but the traffic is reported to the accounting when the input is closed (and no event is recorded
+     * by the input itself).
+     */
+    InspectionInput(final UserSession session, final DownloadFile download, final String etag, final long size,
+            final InspectionService.Control control, final String scheme, final String localHost,
+            final String remoteHost, final Accounting accounting) {
+        this.accounting = accounting;
         this.session = session;
         this.download = download;
         this.etag = etag;
@@ -46,7 +63,9 @@ final class InspectionInput extends InputStream implements PayloadSkipper, Inspe
         this.scheme = scheme;
         this.localHost = localHost;
         this.remoteHost = remoteHost;
-        session.startStreamOut();
+        if (accounting == null) {
+            session.startStreamOut();
+        }
     }
 
     @Override
@@ -209,6 +228,10 @@ final class InspectionInput extends InputStream implements PayloadSkipper, Inspe
 
     @Override
     public void close() throws IOException {
+        if (accounting != null) {
+            accounting.closed(firstProxy, fetched, failed);
+            return;
+        }
         try {
             if (firstProxy != null && fetched > 0) {
                 final var event = new ProxyEvent(firstProxy);

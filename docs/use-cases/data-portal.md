@@ -37,27 +37,139 @@ Access Guide. The file name helps select an inspector, and the server confirms
 the file format. Unsupported formats and incomplete scans are identified;
 ordinary downloads remain available.
 
+The formats are grouped in families, as in the Inspector Guide.
+
+### Meteorological and scientific data
+
 - **GRIB:** GRIB1/2 framing and selected field metadata. Browse one physical
   message at a time; group field identities by parameter, level or forecast step.
   Common-code meanings are limited and may depend on the originating centre and
   table version. Packed values are not decoded, and maps are not produced.
+- **BUFR:** editions 3 and 4 identification: originating centre, data category,
+  table versions, update sequence, date and time, number of subsets, the observed
+  and compressed flags and the unexpanded descriptor list, with a consistency check
+  of the message length. Observations are not decoded, so results are partial. An
+  optional preview of the first values of simple uncompressed messages is switched
+  off by default (`Inspection.bufrMaxPreviewValues`).
 - **NetCDF / HDF5:** classic CDF-1, CDF-2 and CDF-5 headers, and NetCDF-4/HDF5
   structural metadata, including groups, dimensions, attributes and variables.
   HDF-EOS interpretation and some complex types are partial. The inspector does
   not request ordinary variable data, although the HDF5 reader may read metadata
   stored in datasets while opening a file.
-- **BUFR:** editions 3 and 4 framing and identification headers. Descriptor tables
-  and observations are not decoded, so results are partial.
-- **CSV:** UTF-8 comma, semicolon, tab or pipe delimited records, with a bounded
-  preview of cell values. Delimiters are inferred from a sample; ambiguous
-  detection and truncated previews are marked partial. Headers and types are not
-  inferred.
+- **ODIM radar (HDF5):** for ODIM_H5 files, the object type (PVOL, SCAN, ...),
+  source identifiers, nominal time, radar location, the `how` parameters and, for
+  each dataset, the scan geometry, quantities and data arrays. Data values are
+  never read. It is built on the NetCDF/HDF5 worker, so the same limits apply.
+- **Zarr (version 2 and 3):** groups and arrays of a store, with their shape,
+  chunks, data type, codecs, fill value, dimension names and attributes, the
+  expected number of chunk files and the uncompressed size. Use the eye beside a
+  `.zarr` folder (or beside `.zgroup`, `.zarray`, `.zattrs`, `.zmetadata` or
+  `zarr.json` inside it). Only metadata files are read: the consolidated
+  metadata when the store has it, otherwise the groups are walked and each child
+  directory is probed for its metadata file. Chunks are never read and the
+  directories of the arrays are never listed, because a store can have hundreds
+  of thousands of chunk files. Every metadata file is read with your normal
+  permissions. When the root attributes describe an Anemoi dataset, a short
+  summary (dates, frequency, resolution, number of variables) is added, labelled
+  as declared by the store. Very large stores, oversized attributes and deep
+  hierarchies give partial results. The Monitor does not inspect Zarr stores.
+
+### Tables and columnar data
+
+- **CSV:** UTF-8, UTF-16 or ASCII comma, semicolon, tab or pipe delimited records,
+  with a bounded preview of cell values. Delimiters are inferred from a sample;
+  ambiguous detection and truncated previews are marked partial. The last record
+  carries a profile of the file: encoding, header detection, line terminator,
+  quoting, and for each column its type, null and empty counts, number of distinct
+  values (up to 1000) and numeric range.
+- **Parquet, ORC, Avro and Arrow (IPC/Feather):** the schema, the layout (row
+  groups, stripes, blocks or record batches), the compression and the row
+  count, read from the footer or header only. Parquet and ORC add column
+  statistics; Avro and Arrow add their embedded metadata. Data pages are never
+  read. ORC footers using a compression other than ZLIB cannot be read.
+- **SQLite:** the schema only: tables, indexes, views and triggers with their
+  columns and creation SQL, and the exact row count when a table is small.
+  The file is read by the Data Mover itself, never opened with SQLite, and
+  table rows are not scanned.
+
+### Structured text
+
+- **JSON and JSON Lines, XML (also GPX, KML, GML, XSD):** streamed structure
+  summaries: key paths or element paths with counts, types, array lengths,
+  numeric ranges, attribute names and up to three sample values. Sample values are
+  content of the file and may be sensitive. DTDs and external entities of XML are
+  never processed. Reading stops after 64 MiB with a partial result.
+
+### Geospatial
+
+- **GeoJSON:** geometry types, property keys, the declared and computed bounding
+  box, the CRS name and a preview of feature extents.
+- **GeoTIFF and Cloud Optimized GeoTIFF:** for each image and overview, the size,
+  bands, bit depth, compression, tiling and photometric interpretation; for
+  GeoTIFF the coordinate reference system, geotransform, extent and nodata value,
+  and an assessment of the COG layout with its reasons. Pixels are never read.
+- **GeoPackage:** layers with their extent, coordinate system, geometry type, tile
+  matrices, extensions and spatial indexes.
+- **Shapefile (.shp):** shape type, bounding box and the record count per shape
+  type. The attributes (`.dbf`), projection (`.prj`) and index (`.shx`) are
+  separate files and are not read.
+
+### Map viewer
+
+For GeoJSON, GeoTIFF, GeoPackage and Shapefile files a second icon (a map) appears
+beside the eye in the file listing. It opens a map showing the geographic extent
+that the Inspector finds in the file: the extent of all geometries (and a preview of
+the extent of individual GeoJSON features), the image extent of a GeoTIFF, the
+extent of each GeoPackage layer, or the bounding box of a Shapefile. Click an entry
+below the map to zoom to it.
+
+- The basemap is served by the Data Portal itself (country outlines derived from
+  Natural Earth, public domain, about 150 KB). No external map service is
+  contacted, so the viewer works on a closed network.
+- The viewer reads the same inspection records as the Inspector and adds no
+  server-side processing. It shows extents only: no feature geometry, attribute or
+  pixel is drawn.
+- Extents in longitude/latitude (WGS 84 and similar geographic systems) and in Web
+  Mercator (EPSG:3857) are placed. Other projected coordinate systems cannot be
+  placed without a reprojection library and are listed as such below the map. The
+  Shapefile `.prj` file is not read, so its coordinates are assumed to be
+  longitude/latitude when they fit that range.
+- Extents that cross the antimeridian are drawn on both sides of the map.
+
+### Images and video
+
 - **Images:** PNG and JPEG structure and dimensions. Pixel data and EXIF are not
   decoded, and PNG checksums other than the header and end marker are not checked.
   Animated PNG is partial.
+- **JPEG 2000:** the box structure and the codestream main header: dimensions,
+  components and precision, tiles, resolution levels, wavelet transform,
+  progression order, colour space and the presence of GeoJP2, XMP and Exif boxes.
 - **Video:** compatible MP4-family container and track metadata, including
   duration, dimensions and an estimated average frame rate when available.
   Media samples are not decoded, and fragmented files are partial.
+
+### Archives and compression
+
+- **ZIP / JAR and TAR:** the entries with their size, compressed size, ratio,
+  CRC32, method, date and type, read from the central directory (ZIP) or the
+  headers (TAR). Nothing is extracted. Path traversal names and extreme
+  compression ratios are flagged.
+- **GZIP, BZIP2, XZ and Zstandard:** headers and trailers only; the data is never
+  decompressed. GZIP shows the original name, date, CRC32 and the size modulo
+  4 GiB; XZ the check type, streams and the total uncompressed size from its
+  index; Zstandard the frames, window size, declared content size and checksum.
+
+### Documents
+
+- **PDF:** the structure without reading any page content: version, page count,
+  first-page size, the document properties (title, author, dates...), encryption
+  and permissions, and the presence of forms, layers, attachments and JavaScript.
+  Text, images, fonts and XMP are not decoded. Properties may contain personal
+  data and are not shown for encrypted files.
+- **Office (docx, xlsx, pptx, odt, ods, odp):** the document properties,
+  application, page, word and slide counts, sheet names, and whether the file
+  has macros, embedded objects or encryption. The body of the document is never
+  read.
 
 While a scan runs, the window shows a spinner, the elapsed time and a moving
 bar, and the summary is marked as not final. If no data arrives for 30 seconds a

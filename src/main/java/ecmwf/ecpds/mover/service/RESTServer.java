@@ -284,8 +284,13 @@ public final class RESTServer {
                     stream.flush();
                     return;
                 }
+                final var storeScanner = InspectionService.usesStore(scanner) ? InspectionService.scanner(scanner)
+                        : null;
                 InspectionService.stream(stream, scanner, first, pageSize, maxMessages, duration, control -> {
                     control.check();
+                    if (storeScanner != null) {
+                        return openInspectionStore(activeSession, storeScanner, path, ifMatch, control, scheme, remote);
+                    }
                     final var name = getFilename(activeSession, path);
                     final var download = activeSession.prepareDownload(name);
                     final var element = download.element();
@@ -328,6 +333,49 @@ public final class RESTServer {
                     InspectionService.release();
                 }
             }
+        }
+    }
+
+    /**
+     * Opens the files of a multi-file object (e.g. a Zarr store) for an inspection. The version of the object is the
+     * one of its first marker file; it is checked again when the inspection ends.
+     */
+    private InspectionService.Source openInspectionStore(final UserSession session, final InspectionScanner scanner,
+            final String path, final String ifMatch, final InspectionService.Control control, final String scheme,
+            final String remote) throws Exception {
+        final var root = scanner.storeRoot(path);
+        if (root == null) {
+            throw new IOException("Invalid inspection path");
+        }
+        final var store = new PortalInspectionStore(session, getFilename(session, root), control, scheme,
+                mover.getRoot(), remote);
+        try {
+            String marker = null;
+            String etag = null;
+            for (final var candidate : scanner.versionMarkers()) {
+                etag = store.etag(candidate);
+                if (etag != null) {
+                    marker = candidate;
+                    break;
+                }
+            }
+            if (etag == null) {
+                throw new InspectionScanner.UnsupportedFormat("Not a supported multi-file object");
+            }
+            final var version = etag;
+            final var versionMarker = marker;
+            if (ifMatch != null && !"*".equals(ifMatch) && !java.util.Arrays.stream(ifMatch.split(","))
+                    .anyMatch(value -> version.equals(value.trim()) || ("\"" + version + "\"").equals(value.trim()))) {
+                throw new InspectionService.VersionChanged();
+            }
+            return new InspectionService.Source(new PortalInspectionStore.Input(store), version, () -> {
+                if (!version.equals(store.etag(versionMarker))) {
+                    throw new InspectionService.VersionChanged();
+                }
+            }, store);
+        } catch (final Throwable failure) {
+            store.close();
+            throw failure;
         }
     }
 

@@ -34,12 +34,14 @@
   function observations(count) {
     return (isGrib() ? 'field' : 'observation') + (count === 1 ? '' : 's');
   }
+  // What the entries of a record are called for each format (default: Field).
+  var fieldTitles = { csv: 'Column', netcdf: 'Variable', video: 'Track', image: 'Image', zarr: 'Array', odim: 'Dataset',
+    parquet: 'Column', orc: 'Column', avro: 'Field', arrow: 'Field', sqlite: 'Object', geopackage: 'Layer',
+    shapefile: 'Shape type', tiff: 'Image', jp2: 'Component', zip: 'Entry', tar: 'Entry', office: 'Part', json: 'Path',
+    geojson: 'Property', xml: 'Element', pdf: 'Section', gzip: 'Member', bzip2: 'Stream', xz: 'Stream', zstd: 'Frame' };
   function fieldTitle() {
-    if (source && source.format && source.format.id === 'csv') return 'Column';
-    if (source && source.format && source.format.id === 'netcdf') return 'Variable';
-    if (source && source.format && source.format.id === 'video') return 'Track';
-    if (source && source.format && source.format.id === 'image') return 'Image';
-    return 'Field';
+    var id = source && source.format ? source.format.id : null;
+    return id && Object.prototype.hasOwnProperty.call(fieldTitles, id) ? fieldTitles[id] : 'Field';
   }
   function safeURL(value) {
     var url = new URL(value, location.href);
@@ -843,8 +845,10 @@
   }
   function endpoint(url, scanner) {
     var target = new URL(url);
+    // A file download link, or the listing link of a folder (a Zarr store): both name a path below the destination.
     var match = target.pathname.match(/^(.*\/home\/[^/]+\/)(.+)$/) ||
-      target.pathname.match(/^(.*\/ecpds\/)data\/file\/(.+)$/);
+      target.pathname.match(/^(.*\/ecpds\/)data\/file\/(.+)$/) ||
+      target.pathname.match(/^(.*\/ecpds\/)data\/list\/(.+?)\/*$/);
     if (!match) throw new Error('Unsupported download path');
     var path = decodeURIComponent(match[2]), bytes = new TextEncoder().encode(path), binary = '';
     for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
