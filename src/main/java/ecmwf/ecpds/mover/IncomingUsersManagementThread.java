@@ -71,7 +71,10 @@ final class IncomingUsersManagementThread extends ConfigurableLoopRunnable {
                 newConnections.addAll(_mover.getIncomingConnections());
                 final var currentTime = System.currentTimeMillis();
                 if (reset || currentTime - lastUpdate > maxWaitTime || !newConnections.equals(oldConnections)) {
-                    MoverServer._log.debug("Sending Incoming Connections to MasterServer ({})", newConnections.size());
+                    if (!newConnections.isEmpty()) {
+                        MoverServer._log.debug("Sending Incoming Connections to MasterServer ({})",
+                                newConnections.size());
+                    }
                     _mover.getMasterInterface().updateIncomingConnectionIds(_mover.getRoot(), newConnections);
                     oldConnections.clear();
                     oldConnections.addAll(newConnections);
