@@ -71,7 +71,8 @@
     var target = new URL(url, location.href);
     if (target.origin !== location.origin) throw new Error('Unsupported download path');
     var match = target.pathname.match(/^(.*\/home\/[^/]+\/)(.+)$/) ||
-      target.pathname.match(/^(.*\/ecpds\/)data\/file\/(.+)$/);
+      target.pathname.match(/^(.*\/ecpds\/)data\/file\/(.+)$/) ||
+      target.pathname.match(/^(.*\/ecpds\/)data\/list\/(.+?)\/*$/);
     if (!match) throw new Error('Unsupported download path');
     var path = decodeURIComponent(match[2]), bytes = new TextEncoder().encode(path), binary = '';
     for (var i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
@@ -198,11 +199,51 @@
   }
 
   /* Returns { shapes: [{ label, box:[w,s,e,n], kind }], notes: [string] } from the records of a file. */
+  function number(value) {
+    if (value === null || value === undefined || value === '') return null;
+    var n = Number(value);
+    return isFinite(n) ? n : null;
+  }
+  /* Global attributes as { name: first value }, from a NetCDF attribute list or a Zarr attribute object. */
+  function attributeValues(attributes) {
+    var out = {};
+    if (Array.isArray(attributes)) attributes.forEach(function(a) {
+      if (a && a.name && Array.isArray(a.values) && a.values.length) out[String(a.name).toLowerCase()] = a.values[0];
+    });
+    else if (attributes && typeof attributes === 'object') Object.keys(attributes).forEach(function(k) {
+      var v = attributes[k]; out[k.toLowerCase()] = Array.isArray(v) ? v[0] : v;
+    });
+    return out;
+  }
+  /* Extent declared with the ACDD (geospatial_*) or older (westernmost_longitude...) global attributes. */
+  function acdd(a) {
+    var names = [['geospatial_lon_min', 'geospatial_lat_min', 'geospatial_lon_max', 'geospatial_lat_max'],
+      ['westernmost_longitude', 'southernmost_latitude', 'easternmost_longitude', 'northernmost_latitude']];
+    for (var i = 0; i < names.length; i++) {
+      var box = names[i].map(function(n) { return number(a[n]); });
+      if (box.every(function(v) { return v !== null; })) {
+        var placed = validate(box);
+        if (placed) return placed;
+      }
+    }
+    return null;
+  }
   function extract(scanner, messages) {
     var shapes = [], notes = [];
     function add(label, box, kind) { if (box) shapes.push({ label: label, box: box, kind: kind }); }
+    var seenNoExtent = 0, seenGrids = {};
     messages.forEach(function(message) {
       var metadata = message.metadata || {};
+      if (scanner === 'grib') {
+        (message.fields || []).forEach(function(field) {
+          var raw = field.raw || {}, key = raw['_grid.extent'];
+          if (!key || seenGrids[key]) return;
+          seenGrids[key] = true;
+          var box = validate(key.split(',').map(Number));
+          add((raw['_grid.kind'] || 'Grid') + (raw['_grid.size'] ? ' ' + raw['_grid.size'] : ''), box, 'extent');
+        });
+        return;
+      }
       if (scanner === 'geojson') {
         var crs = metadata.crs ? code(metadata.crs) : null;
         if (metadata.coordinatesOutsideWgs84Range === 'true' && !metadata.crs)
@@ -239,6 +280,20 @@
           else notes.push('Layer ' + label + ' uses ' + (layer.crs && layer.crs.label ? layer.crs.label :
             'EPSG:' + layer.srsId) + ', which cannot be placed on this map without reprojection.');
         });
+      } else if (scanner === 'netcdf' || scanner === 'zarr') {
+        var found = acdd(attributeValues(metadata.attributes));
+        if (found) add('Declared geospatial extent', found, 'extent');
+        else if (!seenNoExtent++) notes.push('The file does not declare its geographic extent in its global attributes ' +
+          '(geospatial_lat_min, geospatial_lat_max, geospatial_lon_min, geospatial_lon_max).');
+      } else if (scanner === 'odim') {
+        var corners = ['LL', 'UL', 'UR', 'LR'].map(function(c) { return [number(metadata[c + '_lon']), number(metadata[c + '_lat'])]; });
+        if (corners.every(function(c) { return c[0] !== null && c[1] !== null; })) {
+          var lons = corners.map(function(c) { return c[0]; }), lats = corners.map(function(c) { return c[1]; });
+          add('Bounding box of the image corners', validate([Math.min.apply(null, lons), Math.min.apply(null, lats),
+            Math.max.apply(null, lons), Math.max.apply(null, lats)]), 'extent');
+        }
+        var lon = number(metadata.lon), lat = number(metadata.lat);
+        if (lon !== null && lat !== null) add('Radar site', validate([lon, lat, lon, lat]), 'point');
       } else if (scanner === 'shapefile') {
         var raw = parseBox(metadata.bbox);
         var placed = toLonLat(raw, null);

@@ -116,12 +116,24 @@ The formats are grouped in families, as in the Inspector Guide.
 
 ### Map viewer
 
-For GeoJSON, GeoTIFF, GeoPackage and Shapefile files a second icon (a map) appears
-beside the eye in the file listing. It opens a map showing the geographic extent
-that the Inspector finds in the file: the extent of all geometries (and a preview of
-the extent of individual GeoJSON features), the image extent of a GeoTIFF, the
-extent of each GeoPackage layer, or the bounding box of a Shapefile. Click an entry
-below the map to zoom to it.
+For GeoJSON, GeoTIFF, GeoPackage, Shapefile, GRIB, NetCDF, ODIM radar and Zarr files
+a second icon (a map) appears beside the eye in the file listing. It opens a map
+showing the geographic extent that the Inspector finds in the file: the extent of all
+geometries (and a preview of the extent of individual GeoJSON features), the image
+extent of a GeoTIFF, the extent of each GeoPackage layer, the bounding box of a
+Shapefile, the grid of each distinct GRIB2 latitude/longitude or Gaussian grid, the
+radar site (and the corners of a composite) of an ODIM file, or the extent declared by
+a NetCDF or Zarr file in its global attributes. Click an entry below the map to zoom
+to it.
+
+- GRIB: GRIB2 regular latitude/longitude (template 0) and Gaussian (template 40)
+  grids, from the first and last grid points. Other grids and GRIB1 are not placed.
+- NetCDF and Zarr: only a declared extent is shown (`geospatial_lat_min`,
+  `geospatial_lat_max`, `geospatial_lon_min`, `geospatial_lon_max`, or
+  `westernmost_longitude` and its three siblings). Coordinate variables are not read,
+  so a file without these attributes gets an explanation instead of an extent.
+- ODIM: the radar site as a point, and for a composite the bounding box of its four
+  corners (the true image edges curve slightly outside that box).
 
 - The basemap is served by the Data Portal itself (country outlines derived from
   Natural Earth, public domain, about 150 KB). No external map service is

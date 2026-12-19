@@ -42,7 +42,8 @@ final class BufrInspectionScanner implements InspectionScanner {
             while (matched < MAGIC.length && searched < SEARCH_LIMIT) {
                 final int value = reader.read();
                 if (value < 0) {
-                    // A WMO/GTS bulletin ends with a line ending, an ETX byte and possibly the digits of the next frame.
+                    // A WMO/GTS bulletin ends with a line ending, an ETX byte and possibly the digits of the next
+                    // frame.
                     if (searched > 0 && !(framing && searched <= MAX_TRAILER)) {
                         emit(consumer, searchStart, reader.position - searchStart, -1, Map.of(), "MALFORMED",
                                 "Trailing data without a BUFR header", "unknown");

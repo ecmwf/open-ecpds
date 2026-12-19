@@ -13,12 +13,12 @@
     { id: 'documents', label: 'Documents' }
   ];
   var formats = [
-    { id: 'grib', family: 'science', label: 'GRIB', unit: 'message', extensions: ['grib', 'grib1', 'grib2', 'grb', 'grb1', 'grb2'] },
+    { id: 'grib', family: 'science', label: 'GRIB', unit: 'message', extensions: ['grib', 'grib1', 'grib2', 'grb', 'grb1', 'grb2'], map: true },
     { id: 'bufr', family: 'science', label: 'BUFR', unit: 'message', extensions: ['bufr'] },
-    { id: 'odim', family: 'science', label: 'ODIM radar', unit: 'record', extensions: ['h5', 'hdf5', 'hdf'], namePattern: /(odim|pvol|cvol|radar)/i },
-    { id: 'netcdf', family: 'science', label: 'NetCDF', unit: 'record', extensions: ['nc', 'nc4', 'cdf', 'h5', 'hdf5'] },
+    { id: 'odim', family: 'science', label: 'ODIM radar', unit: 'record', extensions: ['h5', 'hdf5', 'hdf'], namePattern: /(odim|pvol|cvol|radar)/i, map: true },
+    { id: 'netcdf', family: 'science', label: 'NetCDF', unit: 'record', extensions: ['nc', 'nc4', 'cdf', 'h5', 'hdf5'], map: true },
     { id: 'zarr', family: 'science', label: 'Zarr', unit: 'record', extensions: [], directoryExtensions: ['zarr'],
-      names: ['.zgroup', '.zarray', '.zattrs', '.zmetadata', 'zarr.json'], values: true },
+      names: ['.zgroup', '.zarray', '.zattrs', '.zmetadata', 'zarr.json'], values: true, map: true },
     { id: 'csv', family: 'tables', label: 'CSV', unit: 'record', extensions: ['csv', 'tsv'], values: true },
     { id: 'parquet', family: 'tables', label: 'Parquet', unit: 'record', extensions: ['parquet'], values: true },
     { id: 'orc', family: 'tables', label: 'ORC', unit: 'record', extensions: ['orc'], values: true },
