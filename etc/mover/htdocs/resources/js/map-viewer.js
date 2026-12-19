@@ -16,6 +16,7 @@
   var BASEMAP = '/geo/world-110m.json';
   var RESPONSE_LIMIT = 4 * 1024 * 1024;
   var MAX_SHAPES = 500;
+  var MAX_LISTED = 25;
   var olLoading = null, basemapLoading = null, basemap = null;
   var map = null, source = null, controller = null, token = 0;
 
@@ -126,12 +127,52 @@
     var r = 6378137;
     return [x / r * 180 / Math.PI, (2 * Math.atan(Math.exp(y / r)) - Math.PI / 2) * 180 / Math.PI];
   }
+  /* UTM zone of an EPSG code: WGS 84 (326xx, 327xx), ETRS89 (258xx) and NAD83 (269xx); null for anything else. */
+  function utmZone(epsg) {
+    if (epsg >= 32601 && epsg <= 32660) return { zone: epsg - 32600, north: true };
+    if (epsg >= 32701 && epsg <= 32760) return { zone: epsg - 32700, north: false };
+    if (epsg >= 25828 && epsg <= 25838) return { zone: epsg - 25800, north: true };
+    if (epsg >= 26901 && epsg <= 26923) return { zone: epsg - 26900, north: true };
+    return null;
+  }
+  /* Inverse transverse Mercator (Snyder, WGS 84): UTM easting/northing in metres to [longitude, latitude] degrees. */
+  function utmToLonLat(zone, north, x, y) {
+    var a = 6378137, f = 1 / 298.257223563, k0 = 0.9996, e2 = f * (2 - f), ep2 = e2 / (1 - e2);
+    x -= 500000;
+    if (!north) y -= 10000000;
+    var mu = (y / k0) / (a * (1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * e2 * e2 * e2 / 256));
+    var e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+    var phi = mu + (3 * e1 / 2 - 27 * Math.pow(e1, 3) / 32) * Math.sin(2 * mu) +
+      (21 * e1 * e1 / 16 - 55 * Math.pow(e1, 4) / 32) * Math.sin(4 * mu) +
+      (151 * Math.pow(e1, 3) / 96) * Math.sin(6 * mu) + (1097 * Math.pow(e1, 4) / 512) * Math.sin(8 * mu);
+    var sin = Math.sin(phi), cos = Math.cos(phi), tan = Math.tan(phi);
+    var n1 = a / Math.sqrt(1 - e2 * sin * sin), t1 = tan * tan, c1 = ep2 * cos * cos;
+    var r1 = a * (1 - e2) / Math.pow(1 - e2 * sin * sin, 1.5), d = x / (n1 * k0);
+    var lat = phi - (n1 * tan / r1) * (d * d / 2 - (5 + 3 * t1 + 10 * c1 - 4 * c1 * c1 - 9 * ep2) * Math.pow(d, 4) / 24 +
+      (61 + 90 * t1 + 298 * c1 + 45 * t1 * t1 - 252 * ep2 - 3 * c1 * c1) * Math.pow(d, 6) / 720);
+    var lon = (d - (1 + 2 * t1 + c1) * Math.pow(d, 3) / 6 +
+      (5 - 2 * c1 + 28 * t1 - 3 * c1 * c1 + 8 * ep2 + 24 * t1 * t1) * Math.pow(d, 5) / 120) / cos;
+    return [zone * 6 - 183 + lon * 180 / Math.PI, lat * 180 / Math.PI];
+  }
   /* [minX, minY, maxX, maxY] in the CRS 'epsg' to [west, south, east, north] degrees; null when it cannot be placed. */
   function toLonLat(box, epsg) {
     if (!box || box.some(function(v) { return v === null; })) return null;
     if (epsg === 3857 || epsg === 900913) {
       var a = mercator(box[0], box[1]), b = mercator(box[2], box[3]);
       return validate([a[0], a[1], b[0], b[1]]);
+    }
+    var utm = utmZone(epsg);
+    if (utm) {
+      if (box[0] < 0 || box[2] > 1000000 || box[1] > box[3] || box[0] > box[2]) return null;
+      var west = Infinity, east = -Infinity, south = Infinity, north = -Infinity;
+      [box[0], (box[0] + box[2]) / 2, box[2]].forEach(function(x) {
+        [box[1], (box[1] + box[3]) / 2, box[3]].forEach(function(y) {
+          var p = utmToLonLat(utm.zone, utm.north, x, y);
+          west = Math.min(west, p[0]); east = Math.max(east, p[0]);
+          south = Math.min(south, p[1]); north = Math.max(north, p[1]);
+        });
+      });
+      return validate([west, south, east, north]);
     }
     if (epsg === null || epsg === 4326 || epsg === 4258 || epsg === 4269 || epsg === 4283) return validate(box);
     return null;
@@ -140,7 +181,8 @@
     if (box.some(function(v) { return !isFinite(v); })) return null;
     if (box[1] < -90.0001 || box[3] > 90.0001 || box[1] > box[3]) return null;
     if (box[0] < -180.0001 || box[2] > 360.0001) return null;
-    return [box[0], Math.max(-90, box[1]), box[2], Math.min(90, box[3])];
+    // Rounding noise such as 180.00000000000006 is clamped to the edge of the map.
+    return [Math.max(-180, box[0]), Math.max(-90, box[1]), box[2] > 180 && box[2] <= 180.0001 ? 180 : box[2], Math.min(90, box[3])];
   }
   function parseBox(value) {
     var box = null;
@@ -178,7 +220,9 @@
         var geo = metadata.geo;
         if (!geo) { notes.push('The image has no georeferencing.'); return; }
         var box = parseBox(geo.lonLatBbox);
+        var native = box ? null : toLonLat(parseBox(geo.bbox), code(geo.crs));
         if (box) add('Image extent', validate(box), 'extent');
+        else if (native) add('Image extent', native, 'extent');
         else if (geo.modelType === 'geographic' || code(geo.crs) === 4326)
           notes.push('The image extent is outside the valid longitude/latitude range, so it cannot be placed on the map.');
         else notes.push('The image uses ' + (geo.crs || 'a coordinate system') +
@@ -198,7 +242,7 @@
       } else if (scanner === 'shapefile') {
         var raw = parseBox(metadata.bbox);
         var placed = toLonLat(raw, null);
-        if (placed && Math.abs(raw[0]) <= 180 && Math.abs(raw[2]) <= 180) {
+        if (placed && Math.abs(raw[0]) <= 180.0001 && Math.abs(raw[2]) <= 180.0001) {
           add('Extent of the shapes', placed, 'extent');
           notes.push('The projection file (.prj) is not read: coordinates are assumed to be longitude/latitude.');
         } else if (raw) notes.push('The coordinates are not longitude/latitude and the projection file (.prj) is not read, ' +
@@ -297,7 +341,7 @@
     notes.replaceChildren();
     result.notes.forEach(function(note) { notes.appendChild(text('li', note)); });
     notes.hidden = !result.notes.length;
-    result.shapes.forEach(function(shape) {
+    result.shapes.slice(0, MAX_LISTED).forEach(function(shape) {
       var item = document.createElement('li');
       var button = text('button', '', 'btn btn-sm btn-link text-start p-1');
       button.type = 'button';
@@ -307,6 +351,8 @@
       item.appendChild(button);
       list.appendChild(item);
     });
+    if (result.shapes.length > MAX_LISTED)
+      list.appendChild(text('li', '\u2026 and ' + (result.shapes.length - MAX_LISTED) + ' more drawn on the map', 'text-muted small p-1'));
   }
 
   function cancel() {
@@ -354,5 +400,5 @@
         ' Downloads remain available.';
     }
   }
-  window.ecpdsMapViewer = { open: open, cancel: cancel, extract: extract, toLonLat: toLonLat, records: records, endpoint: endpoint };
+  window.ecpdsMapViewer = { open: open, cancel: cancel, extract: extract, toLonLat: toLonLat, utmToLonLat: utmToLonLat, records: records, endpoint: endpoint };
 }());
