@@ -129,8 +129,9 @@ below the map to zoom to it.
 - The viewer reads the same inspection records as the Inspector and adds no
   server-side processing. It shows extents only: no feature geometry, attribute or
   pixel is drawn.
-- Extents in longitude/latitude (WGS 84 and similar geographic systems) and in Web
-  Mercator (EPSG:3857) are placed. Other projected coordinate systems cannot be
+- Extents in longitude/latitude (WGS 84 and similar geographic systems), in Web
+  Mercator (EPSG:3857) and in UTM (WGS 84 EPSG:326xx/327xx, ETRS89 EPSG:258xx,
+  NAD83 EPSG:269xx) are placed. Other projected coordinate systems cannot be
   placed without a reprojection library and are listed as such below the map. The
   Shapefile `.prj` file is not read, so its coordinates are assumed to be
   longitude/latitude when they fit that range.

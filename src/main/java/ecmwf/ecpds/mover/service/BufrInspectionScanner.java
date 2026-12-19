@@ -26,6 +26,8 @@ final class BufrInspectionScanner implements InspectionScanner {
     private static final int MAX_PREVIEW_BYTES = Math.max(0,
             Math.min(1 << 20, Cnf.at("Inspection", "bufrMaxPreviewBytes", 4096)));
     private static final int SEARCH_LIMIT = 65536;
+    /** Longest run of framing bytes (control characters, spaces, digits) tolerated after the last message. */
+    private static final int MAX_TRAILER = 64;
     private static final byte[] MAGIC = { 'B', 'U', 'F', 'R' };
     private static final byte[] END = { '7', '7', '7', '7' };
 
@@ -36,10 +38,12 @@ final class BufrInspectionScanner implements InspectionScanner {
             final long searchStart = reader.position;
             int matched = 0;
             int searched = 0;
+            boolean framing = true;
             while (matched < MAGIC.length && searched < SEARCH_LIMIT) {
                 final int value = reader.read();
                 if (value < 0) {
-                    if (searched > 0) {
+                    // A WMO/GTS bulletin ends with a line ending, an ETX byte and possibly the digits of the next frame.
+                    if (searched > 0 && !(framing && searched <= MAX_TRAILER)) {
                         emit(consumer, searchStart, reader.position - searchStart, -1, Map.of(), "MALFORMED",
                                 "Trailing data without a BUFR header", "unknown");
                         throw new InvalidFormat("Trailing data without a BUFR header");
@@ -50,6 +54,9 @@ final class BufrInspectionScanner implements InspectionScanner {
                     throw new Partial("BUFR framing inspected; descriptors and observations were not decoded");
                 }
                 searched++;
+                if (value > 0x20 && (value < '0' || value > '9')) {
+                    framing = false;
+                }
                 matched = value == MAGIC[matched] ? matched + 1 : value == MAGIC[0] ? 1 : 0;
             }
             if (matched < MAGIC.length) {
