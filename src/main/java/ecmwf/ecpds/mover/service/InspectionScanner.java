@@ -45,4 +45,53 @@ interface InspectionScanner {
     }
 
     void scan(InputStream input, Consumer consumer) throws IOException;
+
+    /**
+     * Tells if the scanner inspects a multi-file object (e.g. a Zarr store) through an {@link InspectionStore} instead
+     * of a single file.
+     *
+     * @return true if {@link #scan(InputStream, InspectionStore, Consumer)} is used
+     */
+    default boolean usesStore() {
+        return false;
+    }
+
+    /**
+     * The files, in order of preference, whose version tag identifies the multi-file object.
+     *
+     * @return the paths relative to the root of the object
+     */
+    default List<String> versionMarkers() {
+        return List.of();
+    }
+
+    /**
+     * Finds the root of a multi-file object from the path selected by the user.
+     *
+     * @param path
+     *            the path of the selected directory or file
+     *
+     * @return the root without trailing separator, or null if the path is not valid
+     */
+    default String storeRoot(final String path) {
+        return null;
+    }
+
+    /**
+     * Scans a multi-file object.
+     *
+     * @param input
+     *            an empty stream, closed when the scan ends
+     * @param store
+     *            the access to the files of the object
+     * @param consumer
+     *            the consumer of the records
+     *
+     * @throws IOException
+     *             if the object cannot be scanned
+     */
+    default void scan(final InputStream input, final InspectionStore store, final Consumer consumer)
+            throws IOException {
+        scan(input, consumer);
+    }
 }

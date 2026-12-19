@@ -25,7 +25,8 @@ public final class MonitorInspection {
     }
 
     public static boolean supports(final String scanner) {
-        return InspectionService.supports(scanner);
+        // A multi-file object (e.g. a Zarr store) can only be inspected from the Data Portal.
+        return InspectionService.supports(scanner) && !InspectionService.usesStore(scanner);
     }
 
     public static boolean reserve() {

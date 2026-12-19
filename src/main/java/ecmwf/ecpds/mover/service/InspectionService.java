@@ -26,9 +26,30 @@ import ecmwf.common.technical.Cnf;
 final class InspectionService {
     private static final org.apache.logging.log4j.Logger LOG = LogManager.getLogger(InspectionService.class);
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Map<String, InspectionScanner> SCANNERS = Map.of("grib", new GribInspectionScanner(), "bufr",
-            new BufrInspectionScanner(), "csv", new CsvInspectionScanner(), "netcdf", new NetcdfInspectionScanner(),
-            "image", new ImageInspectionScanner(), "video", new VideoInspectionScanner());
+    private static final Map<String, InspectionScanner> SCANNERS = scanners(new Object[][] {
+            { "grib", new GribInspectionScanner() }, { "bufr", new BufrInspectionScanner() },
+            { "csv", new CsvInspectionScanner() }, { "netcdf", new NetcdfInspectionScanner() },
+            { "odim", new OdimInspectionScanner() }, { "zarr", new ZarrInspectionScanner() },
+            { "image", new ImageInspectionScanner() }, { "video", new VideoInspectionScanner() },
+            { "json", new JsonInspectionScanner() }, { "geojson", new GeoJsonInspectionScanner() },
+            { "xml", new XmlInspectionScanner() }, { "tiff", new TiffInspectionScanner() },
+            { "jp2", new Jp2InspectionScanner() }, { "parquet", new ParquetInspectionScanner() },
+            { "orc", new OrcInspectionScanner() }, { "avro", new AvroInspectionScanner() },
+            { "arrow", new ArrowInspectionScanner() }, { "sqlite", new SqliteInspectionScanner() },
+            { "geopackage", new GeopackageInspectionScanner() }, { "shapefile", new ShapefileInspectionScanner() },
+            { "zip", new ZipInspectionScanner() }, { "tar", new TarInspectionScanner() },
+            { "office", new OfficeInspectionScanner() }, { "gzip", new GzipInspectionScanner() },
+            { "bzip2", new Bzip2InspectionScanner() }, { "xz", new XzInspectionScanner() },
+            { "zstd", new ZstdInspectionScanner() }, { "pdf", new PdfInspectionScanner() } });
+
+    private static Map<String, InspectionScanner> scanners(final Object[][] entries) {
+        final var map = new java.util.LinkedHashMap<String, InspectionScanner>();
+        for (final var entry : entries) {
+            map.put((String) entry[0], (InspectionScanner) entry[1]);
+        }
+        return Map.copyOf(map);
+    }
+
     private static final int CAPACITY = Math.min(128, Math.max(1, Cnf.at("Inspection", "maxConcurrent", 8)));
     private static final java.util.concurrent.Semaphore ADMISSION = new java.util.concurrent.Semaphore(CAPACITY);
     private static final ThreadPoolExecutor WORKERS = new ThreadPoolExecutor(CAPACITY, CAPACITY, 0, TimeUnit.SECONDS,
@@ -57,7 +78,11 @@ final class InspectionService {
         void verify() throws Exception;
     }
 
-    record Source(InputStream input, String etag, Verifier verifier) {
+    record Source(InputStream input, String etag, Verifier verifier, InspectionStore store) {
+        Source(final InputStream input, final String etag, final Verifier verifier) {
+            this(input, etag, verifier, null);
+        }
+
         Source(final InputStream input, final String etag) {
             this(input, etag, () -> {
             });
@@ -140,6 +165,17 @@ final class InspectionService {
                 }
             }
         }
+    }
+
+    /** Tells if the scanner inspects a multi-file object through an {@link InspectionStore}. */
+    static boolean usesStore(final String scanner) {
+        final var found = SCANNERS.get(scanner);
+        return found != null && found.usesStore();
+    }
+
+    /** The scanner, or null. */
+    static InspectionScanner scanner(final String scanner) {
+        return SCANNERS.get(scanner);
     }
 
     static boolean supports(final String scanner) {
@@ -251,7 +287,7 @@ final class InspectionService {
                         control.check();
                         emit(queue, control, Map.of("type", "start", "scanner", scannerName, "etag", source.etag()));
                         try {
-                            scanner.scan(input, (record, identities) -> {
+                            final InspectionScanner.Consumer consumer = (record, identities) -> {
                                 control.check();
                                 final long index = count.incrementAndGet();
                                 fields.addAndGet(identities.size());
@@ -285,7 +321,16 @@ final class InspectionService {
                                 if (maxMessages > 0 && index >= maxMessages) {
                                     throw new MessageLimit();
                                 }
-                            });
+                            };
+                            if (scanner.usesStore()) {
+                                if (source.store() == null) {
+                                    throw new InspectionScanner.UnsupportedFormat(
+                                            "This format cannot be inspected from this source");
+                                }
+                                scanner.scan(input, source.store(), consumer);
+                            } else {
+                                scanner.scan(input, consumer);
+                            }
                         } catch (final MessageLimit limit) {
                             partialReason = "message-limit";
                         } catch (final InspectionScanner.Partial partial) {
