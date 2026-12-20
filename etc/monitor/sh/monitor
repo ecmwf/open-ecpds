@@ -52,7 +52,12 @@ if [ "$1" = start ]; then
     $echo "Monitor runtime $monitor_lib/ecpds-monitor.jar is missing" >&2
     exit 1
   fi
-  if [ "${MCP_ENABLED:-false}" = true ]; then
+  # MCP is on by default when its runtime is installed (MCP_ENABLED=false switches it off;
+  # MCP_ENABLED=true makes a missing runtime an error).
+  if [ -z "${MCP_ENABLED:-}" ]; then
+    if [ -r "$monitor_lib/mcp/ecpds-mcp.jar" ]; then MCP_ENABLED=true; else MCP_ENABLED=false; fi
+  fi
+  if [ "$MCP_ENABLED" = true ]; then
     if [ ! -r "$monitor_lib/mcp/ecpds-mcp.jar" ]; then
       $echo "Optional MCP runtime $monitor_lib/mcp/ecpds-mcp.jar is missing" >&2
       exit 1
@@ -80,6 +85,7 @@ JAVA_OPTS=$JAVA_OPTS" -Dmaster.address='$MASTER_ADDRESS'"
 JAVA_OPTS=$JAVA_OPTS" -Dkeystore.password='$KEYSTORE_PASSWORD'"
 JAVA_OPTS=$JAVA_OPTS" -Dclisharedsecret.value='$CLI_SHARED_SECRET'"
 JAVA_OPTS=$JAVA_OPTS" -Dmcp.enabled='${MCP_ENABLED:-false}'"
+JAVA_OPTS=$JAVA_OPTS" -Dmcp.publicUrl='${MONITOR_PUBLIC_URL:-}'"
 JAVA_OPTS=$JAVA_OPTS" -Dmcp.configurationFile='${MCP_CONFIG:-/etc/ecpds/mcp.properties}'"
 JAVA_OPTS=$JAVA_OPTS" -Dmonitor.useCache='$USE_CACHE'"
 JAVA_OPTS=$JAVA_OPTS" -Dmaster.urlList='$MASTER_URL_LIST'"

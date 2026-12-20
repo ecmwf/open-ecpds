@@ -144,14 +144,14 @@ content, not a path.
 
 ### Feature-specific sections
 
-The optional MCP endpoint and assistant widget have separate build, identity
-and browser-security requirements; their complete Monitor settings and setup
+The optional MCP endpoint and assistant widget have separate build and
+browser-security requirements; their complete Monitor settings and setup
 are documented in the [MCP guide](../mcp.md):
 
 | Section | Purpose | Detailed reference |
 |---------|---------|--------------------|
-| `[Mcp]` | `enabled` (default `no`) turns on the optional Monitor MCP runtime; `configurationFile` is the path of its properties file (required when enabled). | [Optional build](../mcp.md#optional-build) |
-| `[AssistantEmbed]` | Enables the optional assistant iframe for approved HTTPS origins. | [Optional Monitor assistant widget](../mcp.md#optional-monitor-assistant-widget) |
+| `[Mcp]` | MCP starts automatically when its runtime is installed and `MONITOR_PUBLIC_URL` is set; `enabled=false` (or `MCP_ENABLED=false`) switches it off. `configurationFile` is the optional properties file (`MCP_CONFIG`). | [Optional build](../mcp.md#optional-build) |
+| `[AssistantEmbed]` | Enables the optional assistant iframe (`enabled`, `monitorOrigin`, `assistantOrigin`: exact HTTPS origins on sibling hosts). | [Optional Monitor assistant widget](../mcp.md#optional-monitor-assistant-widget) |
 
 <!-- BEGIN PROPERTY CATALOGUE -->
 

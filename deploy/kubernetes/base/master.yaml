@@ -108,6 +108,10 @@ spec:
               fieldPath: metadata.name
         - name: ALLOCATED_MEMORY
           value: 1G
+        # Public HTTPS address of the Monitor (for example https://monitor.example.org:3443). MCP and the
+        # personal access tokens become active when it is set; use the same value on Master and Monitor.
+        - name: MONITOR_PUBLIC_URL
+          value: ''
         - name: EXTERNAL_ADDRESS
           value: 0.0.0.0
         - name: INTERNAL_ADDRESS

@@ -12,6 +12,9 @@ import java.util.Set;
 public final class PersonalTokens {
     public static final String PREFIX = "ecpds_pat_";
 
+    /** Client recorded on the short-lived tokens the Monitor mints for the signed-in web session. */
+    public static final String ASSISTANT_CLIENT = "monitor-assistant-sessions";
+
     private PersonalTokens() {
     }
 

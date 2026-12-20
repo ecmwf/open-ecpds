@@ -81,4 +81,14 @@ public interface OperationalApi {
     default PersonalTokens.Identity authenticatePersonalToken(String bearerToken) {
         throw new ApiException(Error.FORBIDDEN);
     }
+
+    /** Mints a short-lived token for an assistant session of an active web user (Monitor only). */
+    default PersonalTokens.Issued issueAssistantSession(String subject, int ttlSeconds) {
+        throw new ApiException(Error.FORBIDDEN);
+    }
+
+    /** Revokes an assistant-session token of the subject; false when there is none. */
+    default boolean revokeAssistantSession(String subject, String tokenId) {
+        throw new ApiException(Error.FORBIDDEN);
+    }
 }

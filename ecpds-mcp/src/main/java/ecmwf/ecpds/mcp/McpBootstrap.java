@@ -24,7 +24,6 @@ import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
-import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
@@ -73,7 +72,6 @@ public final class McpBootstrap {
         }
         var owners = new SessionOwners(settings);
         GenericWebApplicationContext application = new GenericWebApplicationContext();
-        GenericWebApplicationContext issuerApplication = null;
         io.modelcontextprotocol.server.McpSyncServer server = null;
         try {
             var mapper = new SafeMapper();
@@ -112,27 +110,25 @@ public final class McpBootstrap {
                 var headers = java.util.Collections.list(req.getHeaders("Authorization"));
                 if (headers.size() != 1 || !headers.getFirst().startsWith("Bearer ")
                         || headers.getFirst().length() > 8200) {
-                    unauthorized(res, settings);
+                    unauthorized(res);
                     return;
                 }
                 String bearer = headers.getFirst().substring(7);
-                org.springframework.security.oauth2.jwt.Jwt jwt;
+                Settings.Principal principal;
                 try {
-                    jwt = settings.authenticate(bearer);
+                    principal = settings.authenticate(bearer);
                 } catch (OperationalApi.ApiException failure) {
                     if (failure.error() == OperationalApi.Error.UNAVAILABLE
                             || failure.error() == OperationalApi.Error.TIMEOUT)
                         res.sendError(503);
                     else
-                        unauthorized(res, settings);
+                        unauthorized(res);
                     return;
                 } catch (RuntimeException invalid) {
-                    unauthorized(res, settings);
+                    unauthorized(res);
                     return;
                 }
-                var scopes = java.util.Set
-                        .copyOf(java.util.Arrays.asList(jwt.getClaimAsString("scope").trim().split("\\s+")));
-                req.setAttribute(Tools.ACCESS, new Tools.Access(bearer, scopes));
+                req.setAttribute(Tools.ACCESS, new Tools.Access(bearer, principal.scopes()));
                 HttpServletRequest bounded = normalizedHost(req, settings);
                 if ("POST".equals(req.getMethod())) {
                     if (req.getContentLengthLong() > settings.maxBytes) {
@@ -154,7 +150,7 @@ public final class McpBootstrap {
                     return;
                 }
                 String session = sessions.isEmpty() ? null : sessions.getFirst();
-                var owner = SessionOwners.owner(jwt, settings);
+                var owner = SessionOwners.owner(principal, settings);
                 if (mcp && session != null && !session.isBlank()) {
                     int status = owners.check(session, owner);
                     if (status != 200) {
@@ -217,116 +213,11 @@ public final class McpBootstrap {
             web.addServlet(servlet, "/mcp/*");
             web.addServlet(new ServletHolder("ecpds-operations", new OperationsServlet(tools)),
                     "/api/operations/v1/destinations/*");
-            var metadata = new ServletHolder("ecpds-mcp-metadata", new HttpServlet() {
-                @Override
-                protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-                    if (!validHost(request, settings)) {
-                        response.sendError(403);
-                        return;
-                    }
-                    response.setHeader("Cache-Control", "no-store");
-                    response.setContentType("application/json");
-                    var scopes = new java.util.ArrayList<>(
-                            java.util.List.of(OperationalApi.DESTINATION_SCOPE, OperationalApi.FAILURE_SCOPE));
-                    if (settings.knowledgeEnabled)
-                        scopes.add(Settings.KNOWLEDGE_SCOPE);
-                    response.getWriter()
-                            .write(new com.fasterxml.jackson.databind.ObjectMapper()
-                                    .writeValueAsString(Map.of("resource", settings.resource, "authorization_servers",
-                                            java.util.List.of(settings.issuer), "scopes_supported", scopes,
-                                            "bearer_methods_supported", java.util.List.of("header"))));
-                }
-            });
-            web.addServlet(metadata, "/.well-known/oauth-protected-resource/mcp/");
-            web.setAttribute("ecpds.mcp.personalTokens", settings.personalTokensEnabled);
-            if (settings.mode.equals("builtin")) {
-                issuerApplication = new GenericWebApplicationContext();
-                issuerApplication.setServletContext(web.getServletContext());
-                AnnotationConfigUtils.registerAnnotationConfigProcessors(issuerApplication);
-                issuerApplication.registerBean(Settings.class, () -> settings);
-                issuerApplication.registerBean(BuiltinIssuer.class);
-                issuerApplication.refresh();
-                var tokenExchange = new ReentrantLock();
-                var guard = new FilterHolder((Filter) (request, response, chain) -> {
-                    var req = (HttpServletRequest) request;
-                    var res = (HttpServletResponse) response;
-                    if (!validHost(req, settings)) {
-                        res.sendError(403);
-                        return;
-                    }
-                    res.setHeader("Cache-Control", "no-store");
-                    if (req.getQueryString() != null && req.getQueryString().length() > settings.maxBytes) {
-                        res.sendError(414);
-                        return;
-                    }
-                    if ("POST".equals(req.getMethod())
-                            && (req.getContentLengthLong() < 0 || req.getContentLengthLong() > settings.maxBytes
-                                    || req.getHeader("Transfer-Encoding") != null)) {
-                        res.sendError(413);
-                        return;
-                    }
-                    if (("/oauth2/authorize".equals(req.getRequestURI()) && "GET".equals(req.getMethod()))
-                            || ("/oauth2/token".equals(req.getRequestURI()) && "POST".equals(req.getMethod()))) {
-                        var resources = req.getParameterValues("resource");
-                        if (resources != null && (resources.length != 1 || resources[0].isBlank())) {
-                            res.setStatus(400);
-                            res.setContentType("application/json");
-                            res.getWriter().write("{\"error\":\"invalid_target\"}");
-                            return;
-                        }
-                    }
-                    if ("POST".equals(req.getMethod()) && "/oauth2/token".equals(req.getRequestURI())) {
-                        if (!tokenExchange.tryLock()) {
-                            res.sendError(503);
-                            return;
-                        }
-                        try {
-                            chain.doFilter(request, response);
-                        } finally {
-                            tokenExchange.unlock();
-                        }
-                    } else
-                        chain.doFilter(request, response);
-                });
-                guard.setAsyncSupported(true);
-                web.addFilter(guard, "/oauth2/*", EnumSet.of(DispatcherType.REQUEST));
-                web.addFilter(guard, "/.well-known/*", EnumSet.of(DispatcherType.REQUEST));
-                var security = new FilterHolder(issuerApplication.getBean("springSecurityFilterChain", Filter.class));
-                security.setAsyncSupported(true);
-                web.addFilter(security, "/oauth2/*", EnumSet.of(DispatcherType.REQUEST));
-                web.addFilter(security, "/.well-known/*", EnumSet.of(DispatcherType.REQUEST));
-                var issuerServlet = new ServletHolder("ecpds-mcp-issuer", new HttpServlet() {
-                });
-                web.addServlet(new ServletHolder("ecpds-assistant-session", new HttpServlet() {
-                    @Override
-                    protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
-                        var headers = java.util.Collections.list(request.getHeaders("Authorization"));
-                        try {
-                            if (headers.size() != 1 || !headers.getFirst().startsWith("Bearer ")
-                                    || headers.getFirst().length() > 8200)
-                                throw new IllegalArgumentException("Invalid bearer");
-                            var identity = settings.authenticateAssistant(headers.getFirst().substring(7));
-                            var challenges = java.util.Collections.list(request.getHeaders("X-ECPDS-Embed-Challenge"));
-                            if (challenges.size() > 1 || !challenges.isEmpty()
-                                    && !settings.host.consumeAssistantEmbedChallenge(challenges.getFirst(),
-                                            identity.getSubject(), identity.getClaimAsString("session_binding")))
-                                throw new IllegalArgumentException("Invalid embed challenge");
-                        } catch (RuntimeException invalid) {
-                            response.setStatus(401);
-                            response.setHeader("WWW-Authenticate", "Bearer");
-                            response.setContentType("application/json");
-                            response.getWriter().write("{\"error\":\"invalid_token\"}");
-                            return;
-                        }
-                        response.setContentType("application/json");
-                        response.getWriter().write("{\"active\":true}");
-                    }
-                }), "/oauth2/assistant-session");
-                web.addServlet(issuerServlet, "/oauth2/*");
-                web.addServlet(issuerServlet, "/.well-known/oauth-authorization-server");
-            }
+            web.setAttribute("ecpds.mcp.personalTokens", Boolean.TRUE);
+            if (settings.assistantEnabled)
+                web.addServlet(new ServletHolder("ecpds-assistant-session", new AssistantSessionServlet(settings,
+                        operations)), "/assistant/session");
             var finalServer = server;
-            var finalIssuerApplication = issuerApplication;
             var closed = new AtomicBoolean();
             web.addEventListener(new LifeCycle.Listener() {
                 private void close() {
@@ -337,13 +228,9 @@ public final class McpBootstrap {
                             try {
                                 application.close();
                             } finally {
-                                try {
-                                    if (finalIssuerApplication != null)
-                                        finalIssuerApplication.close();
-                                } finally {
-                                    tools.close();
-                                    owners.clear();
-                                }
+                                tools.close();
+                                owners.clear();
+                                settings.assistantSessions.clear();
                             }
                         }
                     }
@@ -363,8 +250,6 @@ public final class McpBootstrap {
             if (server != null)
                 server.close();
             application.close();
-            if (issuerApplication != null)
-                issuerApplication.close();
             tools.close();
             owners.clear();
             throw failure;
@@ -383,7 +268,7 @@ public final class McpBootstrap {
                 .contentType(MediaType.APPLICATION_JSON).body(body);
     }
 
-    private static boolean validHost(HttpServletRequest request, Settings settings) {
+    static boolean validHost(HttpServletRequest request, Settings settings) {
         var hosts = java.util.Collections.list(request.getHeaders("Host"));
         var origins = java.util.Collections.list(request.getHeaders("Origin"));
         if (!request.isSecure()
@@ -438,9 +323,8 @@ public final class McpBootstrap {
         };
     }
 
-    private static void unauthorized(HttpServletResponse response, Settings settings) throws IOException {
-        response.setHeader("WWW-Authenticate",
-                "Bearer resource_metadata=\"" + settings.publicUrl + "/.well-known/oauth-protected-resource/mcp/\"");
+    static void unauthorized(HttpServletResponse response) throws IOException {
+        response.setHeader("WWW-Authenticate", "Bearer realm=\"ecpds-mcp\"");
         response.sendError(401);
     }
 

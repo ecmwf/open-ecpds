@@ -18,8 +18,9 @@ ENV INTERNAL_ADDRESS=localhost
 ENV MASTER_ADDRESS=localhost
 ENV KEYSTORE_PASSWORD=""
 ENV CLI_SHARED_SECRET=""
-ENV MCP_ENABLED=false
+# MCP starts automatically when its runtime is installed and the public URL is known.
 ENV MCP_CONFIG=/etc/ecpds/mcp.properties
+ENV MONITOR_PUBLIC_URL=""
 ENV USE_CACHE=no
 ENV MASTER_URL_LIST=""
 ENV DEFAULT_SOURCE_HOST_ID=""

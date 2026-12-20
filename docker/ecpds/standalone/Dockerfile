@@ -93,8 +93,9 @@ ENV DEFAULT_SOURCE_HOST_ID=""
 ENV MONITOR_NICKNAME="PDS"
 ENV MONITOR_TITLE="Personal Data Store"
 ENV MONITOR_COLOR="#0079d3"
-ENV MCP_ENABLED=false
+# MCP starts automatically; MONITOR_PUBLIC_URL is the address users type in the browser.
 ENV MCP_CONFIG=/etc/ecpds/mcp.properties
+ENV MONITOR_PUBLIC_URL=https://localhost:8443
 ENV ASSISTANT_ENABLED=false
 
 # ── Install MariaDB, tools, and supervisord ────────────────────────────────────

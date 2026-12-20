@@ -251,21 +251,13 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     private transient volatile OperationalService operationalService;
 
     private OperationalService operationalService() {
-        if (!Cnf.at("OperationalApi", "enabled", false))
+        if (!PersonalTokenService.operationalEnabled())
             throw new ecmwf.ecpds.api.OperationalApi.ApiException(ecmwf.ecpds.api.OperationalApi.Error.UNAVAILABLE);
         var result = operationalService;
         if (result == null) {
             synchronized (this) {
                 if ((result = operationalService) == null) {
                     try {
-                        final var mode = Cnf.at("OperationalApi", "issuerMode", "builtin");
-                        if (!java.util.Set.of("builtin", "external").contains(mode))
-                            throw new IllegalArgumentException("Invalid issuer mode");
-                        final var verifier = new ecmwf.ecpds.api.OperationalTokens(Cnf.at("OperationalApi", "issuer"),
-                                Cnf.at("OperationalApi", "audience"), "external".equals(mode),
-                                java.nio.file.Path.of(Cnf.at("OperationalApi", "jwkSetFile")),
-                                java.nio.file.Path.of(Cnf.at("OperationalApi", "clientsFile")),
-                                java.time.Clock.systemUTC());
                         result = new OperationalService(new OperationalService.Backend() {
                             public boolean active(final String subject) throws Exception {
                                 return ecpds.isOperationalSubjectActive(subject);
@@ -286,12 +278,13 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
                                 return ecpds.getOperationalFailures(destination, from, until, beforeTime, beforeId,
                                         limit);
                             }
-                        }, (bearer,
-                                correlation) -> bearer != null
-                                        && bearer.startsWith(ecmwf.ecpds.api.PersonalTokens.PREFIX)
-                                                ? master.personalTokens().caller(bearer, correlation)
-                                                : verifier.verify(bearer, correlation),
-                                java.time.Clock.systemUTC());
+                        }, (bearer, correlation) -> {
+                            // Only personal and assistant-session tokens exist: anything else is refused.
+                            if (bearer == null || !bearer.startsWith(ecmwf.ecpds.api.PersonalTokens.PREFIX))
+                                throw new ecmwf.ecpds.api.OperationalApi.ApiException(
+                                        ecmwf.ecpds.api.OperationalApi.Error.FORBIDDEN);
+                            return master.personalTokens().caller(bearer, correlation);
+                        }, java.time.Clock.systemUTC());
                         operationalService = result;
                     } catch (final Exception e) {
                         throw new ecmwf.ecpds.api.OperationalApi.ApiException(
@@ -330,9 +323,31 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     }
 
     @Override
+    public ecmwf.ecpds.api.PersonalTokens.Issued issueAssistantSession(final String subject, final int ttlSeconds) {
+        try {
+            return master.personalTokens().createSession(subject, ttlSeconds);
+        } catch (final ecmwf.ecpds.api.OperationalApi.ApiException e) {
+            throw e;
+        } catch (final Exception e) {
+            throw new ecmwf.ecpds.api.OperationalApi.ApiException(ecmwf.ecpds.api.OperationalApi.Error.UNAVAILABLE);
+        }
+    }
+
+    @Override
+    public boolean revokeAssistantSession(final String subject, final String tokenId) {
+        try {
+            return master.personalTokens().revokeSession(subject, tokenId);
+        } catch (final ecmwf.ecpds.api.OperationalApi.ApiException e) {
+            throw e;
+        } catch (final Exception e) {
+            throw new ecmwf.ecpds.api.OperationalApi.ApiException(ecmwf.ecpds.api.OperationalApi.Error.UNAVAILABLE);
+        }
+    }
+
+    @Override
     public boolean isOperationalSubjectActive(final String subject) {
         try {
-            return Cnf.at("OperationalApi", "enabled", false) && subject != null && subject.length() <= 128
+            return PersonalTokenService.operationalEnabled() && subject != null && subject.length() <= 128
                     && ecpds.isOperationalSubjectActive(subject);
         } catch (final Exception e) {
             return false;

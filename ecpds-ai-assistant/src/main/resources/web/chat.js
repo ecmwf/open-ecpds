@@ -1,12 +1,10 @@
 "use strict";
 (() => {
     const byId = id => document.getElementById(id);
-    const embedded = location.pathname === "/embed";
+    const embedded = true;
     let csrf = "", conversationId = "", controller, authenticated = false, historyTurns = 6, monitorOrigin = "", mode = "operational";
     let bound = false, bindingState = null;
     if (embedded) {
-        byId("login").target = "_blank";
-        byId("login").rel = "noopener noreferrer";
         window.addEventListener("message", event => {
             if (!monitorOrigin || event.source !== window.parent || event.origin !== monitorOrigin
                     || !event.data || event.data.type !== "ecpds-assistant-compose"
@@ -61,8 +59,6 @@
         if (controller) controller.abort();
         conversationId = "";
         byId("messages").replaceChildren();
-        byId("login").hidden = false;
-        byId("logout").hidden = false;
         byId("new").hidden = true;
         byId("identity").hidden = true;
         controls(false);
@@ -86,33 +82,30 @@
         return {article, content};
     }
     async function identity() {
-        let response = await fetch("/api/session", {cache: "no-store"});
-        if (!response.ok && response.status !== 401)
-            throw new Error("Assistant unavailable. Reload to try again.");
-        authenticated = response.ok;
-        byId("login").hidden = authenticated;
-        byId("logout").hidden = !authenticated;
-        byId("new").hidden = !authenticated;
-        byId("identity").hidden = !authenticated;
-        if (!authenticated && embedded)
-            status("Sign in in a separate tab, complete consent, then reload the Monitor page.");
-        if (authenticated) {
-            let info = await response.json();
-            monitorOrigin = info.monitorUrl;
-            csrf = info.csrf;
-            if (embedded) {
-                try {
-                    response = await fetch("/api/embed/session", {
-                        cache: "no-store", headers: {"X-ECPDS-Embed-Challenge": await challenge()}
-                    });
-                    if (!response.ok) throw bindingError(response.status === 401 || response.status === 403
-                        ? "Monitor session changed. Sign in again and reload."
-                        : "Assistant unavailable. Reload to try again.");
-                    info = await response.json();
-                } catch (error) {
-                    invalidateEmbedding(error.message); return;
-                }
-            }
+        if (window.parent === window) {
+            status("Open the assistant from the Monitor.");
+            return;
+        }
+        let info;
+        try {
+            const config = await fetch("/api/embed/config", {cache: "no-store"});
+            if (!config.ok) throw bindingError("Assistant unavailable. Reload to try again.");
+            monitorOrigin = (await config.json()).monitorUrl;
+            const response = await fetch("/api/embed/session", {
+                cache: "no-store", headers: {"X-ECPDS-Embed-Challenge": await challenge()}
+            });
+            if (!response.ok) throw bindingError(response.status === 401 || response.status === 403
+                ? "Monitor session changed. Sign in again and reload."
+                : "Assistant unavailable. Reload to try again.");
+            info = await response.json();
+        } catch (error) {
+            invalidateEmbedding(error.message); return;
+        }
+        authenticated = true;
+        byId("new").hidden = false;
+        byId("identity").hidden = false;
+        monitorOrigin = info.monitorUrl;
+        {
             csrf = info.csrf;
             historyTurns = info.historyTurns;
             mode = info.mode === "knowledge" ? "knowledge" : "operational";
@@ -129,21 +122,8 @@
             status(mode === "knowledge" ? "Ready. Search documentation for: <query> or Search source for: <query>" : "Ready. Use an exact destination identifier.");
         }
         controls(false);
-        if (embedded) setBinding(authenticated);
+        setBinding(authenticated);
     }
-    byId("logout").addEventListener("click", async () => {
-        const wasBound = bound;
-        if (embedded) setBinding(false);
-        if (controller) controller.abort();
-        const response = await fetch("/logout", {method: "POST", headers: {"X-ECPDS-CSRF": csrf}});
-        if (!response.ok) {
-            if (embedded && authenticated && wasBound) setBinding(true);
-            status("Sign out could not complete."); return;
-        }
-        conversationId = ""; csrf = ""; byId("messages").replaceChildren();
-        await identity();
-        status("Signed out. Monitor sign-out also invalidates delegated access.");
-    });
     byId("new").addEventListener("click", () => {
         conversationId = ""; byId("messages").replaceChildren(); byId("message").focus();
     });
@@ -159,16 +139,14 @@
         let completed = false;
         try {
             const headers = {"Content-Type": "application/json", "X-ECPDS-CSRF": csrf};
-            if (embedded) headers["X-ECPDS-Embed-Challenge"] = await challenge();
-            const response = await fetch(embedded ? "/api/embed/chat" : "/api/chat", {
+            const response = await fetch("/api/embed/chat", {
                 method: "POST", signal: controller.signal,
                 headers,
                 body: JSON.stringify({message, conversationId})
             });
             if (!response.ok) {
                 if (response.status === 401 || embedded && response.status === 403) {
-                    if (embedded) throw bindingError("Authorization or Monitor session changed. Sign in again and reload.");
-                    authenticated = false; byId("login").hidden = false;
+                    throw bindingError("Authorization or Monitor session changed. Sign in again and reload.");
                 }
                 throw new Error(response.status === 401 || embedded && response.status === 403 ? "Authorization or Monitor session changed. Sign in again and reload."
                     : response.status === 429 ? "Request quota reached. Please wait."

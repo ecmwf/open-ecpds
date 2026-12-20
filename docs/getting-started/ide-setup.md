@@ -161,6 +161,13 @@ the Spring/Jakarta dependencies. A separately imported Monitor project is not
 required for this launch. If the Monitor classes or resources are missing, run
 **Maven → Update Project...** on `open-ecpds` and **Project → Clean...** to rebuild
 the Monitor classes and copy its resources.
+The Monitor launch passes `-Dmcp.enabled=true` and
+`-Dmcp.publicUrl=https://localhost:3443`, and the Master launch passes
+`-Dmonitor.publicUrl=https://localhost:3443`, so the [MCP service](../mcp.md) is
+always on in Eclipse and **MCP access tokens** appears in the user menu. The
+`eclipse-m2e` profile adds the `ecpds-mcp` module. If you browse the Monitor under
+another address, change the value in both launches. After pulling these changes,
+update the Maven projects (**Maven → Update Project...**).
 Keep `src/main/resources` on the root project's Java build path: it supplies the
 Monitor message bundle and transfer-option definitions. A missing message bundle
 can break the authenticated landing page even when login itself succeeds.

@@ -9,8 +9,6 @@ if [ "${MODEL_DATA_POLICY:-}" != approved ]; then
     fail "Set MODEL_DATA_POLICY=approved only after approving prompts and observations for this model."
 fi
 [[ "${MODEL_NAME:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9._:/-]{0,199}$ ]] || fail "Set MODEL_NAME to an installed tool-calling model."
-[[ "${ASSISTANT_DESTINATIONS:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}(,[A-Za-z0-9_][A-Za-z0-9._-]{0,127})*$ ]] ||
-    fail "Set ASSISTANT_DESTINATIONS to an explicit comma-separated destination allowlist."
 model_url=${MODEL_BASE_URL:-http://host.docker.internal:11434/v1}
 # The offline helper deliberately supports only this local evaluation recipe.
 # General HTTPS providers use the separate assistant's configuration file.
@@ -32,9 +30,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-java -cp '/usr/local/ecpds/lib/*' ecmwf.ecpds.api.OperationalKeys \
-    "$output/monitor/signing-private.json" "$output/public/signing-public.json"
-kid=$(jq -er '.keys[0].kid' "$output/public/signing-public.json")
 openssl rand -hex 24 > "$output/assistant/storepass"
 # Ollama ignores this compatibility token. It is not authentication for Ollama.
 printf 'ollama-local-evaluation\n' > "$output/assistant/model-api-key"
@@ -58,35 +53,17 @@ keytool -importcert -noprompt -alias local-monitor-ca -file "$output/public/ca.c
 
 cat > "$output/public/mcp.properties" <<EOF
 publicUrl=https://monitor.localhost:8443
-issuerMode=builtin
-issuer=https://monitor.localhost:8443
-jwkSetFile=$runtime/public/signing-public.json
-signingKeyFile=$runtime/monitor/signing-private.json
-signingKeyId=$kid
-clientsFile=$runtime/public/clients.properties
+assistant.enabled=true
 idleTimeoutSeconds=300
 maxSessions=32
 maxConcurrent=4
 requestTimeoutSeconds=10
 maxRequestBytes=65536
 EOF
-cat > "$output/public/clients.properties" <<EOF
-client.operational-assistant.redirectUris=https://assistant.localhost:8444/callback
-client.operational-assistant.scopes=ecpds:assistant:chat,ecpds:destination:read,ecpds:failure:read
-client.operational-assistant.destinations=$ASSISTANT_DESTINATIONS
-client.operational-assistant.assistantResource=https://assistant.localhost:8444/api/
-client.monitor-personal-tokens.scopes=ecpds:destination:read,ecpds:failure:read
-client.monitor-personal-tokens.destinations=$ASSISTANT_DESTINATIONS
-EOF
 cat > "$output/public/master.properties" <<EOF
 [OperationalApi]
 enabled=yes
-personalTokensEnabled=yes
-issuerMode=builtin
-issuer=https://monitor.localhost:8443
 audience=https://monitor.localhost:8443/mcp/
-jwkSetFile=$runtime/public/signing-public.json
-clientsFile=$runtime/public/clients.properties
 EOF
 cat > "$output/monitor/monitor.properties" <<EOF
 [Security]
@@ -101,8 +78,6 @@ EOF
 cat > "$output/assistant/assistant.properties" <<EOF
 publicUrl=https://assistant.localhost:8444
 monitorUrl=https://monitor.localhost:8443
-clientId=operational-assistant
-jwkSetFile=$runtime/public/signing-public.json
 bindAddress=0.0.0.0
 port=8444
 tls.keyStore=$runtime/assistant/server.p12

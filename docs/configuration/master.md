@@ -208,7 +208,7 @@ duplicated here:
 
 | Section | Purpose | Detailed reference |
 |---------|---------|--------------------|
-| `[OperationalApi]` | Optional read-only API used by the MCP service. | [Configure the integrated issuer](../mcp.md#configure-the-integrated-issuer) |
+| `[OperationalApi]` | Read-only API used by the MCP service; `enabled` defaults to `yes` and `audience` defaults to `<MONITOR_PUBLIC_URL>/mcp/`. | [Quick start: personal tokens only](../mcp.md#quick-start-personal-tokens-only) (keys `enabled`, `audience`, `personalTokensEnabled`, `personalTokenDefaultDays`, `personalTokenMaxDays`, `personalTokenMaxActive`) |
 | `[HostPasswordRotation]` | Stopped-destination credential rotation settings. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
 | `[NotificationHistory]` | Native notification history, retention, replay and MQTT CloudEvents. | [Notification history and replay](../notifications/history.md#enable-history) |
 

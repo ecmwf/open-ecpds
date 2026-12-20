@@ -21,7 +21,7 @@
     <div class="card-header fw-semibold">Create a token</div>
     <div class="card-body">
       <p class="small">Maximum <c:out value="${tokenMaxActive}"/> active tokens.</p>
-      <form method="post" action="<c:out value='${pageContext.request.contextPath}'/>/do/mcptokens">
+      <form id="create-token-form" method="post" action="<c:out value='${pageContext.request.contextPath}'/>/do/mcptokens">
         <input type="hidden" name="operation" value="create">
         <input type="hidden" name="csrf" value="<c:out value='${tokenCsrf}'/>">
         <input type="hidden" name="nonce" value="<c:out value='${tokenNonce}'/>">
@@ -45,8 +45,8 @@
           <c:forEach var="row" items="${tokenRows}"><tr>
             <td class="text-break"><c:out value="${row.name}"/></td><td><c:out value="${row.created}"/></td>
             <td><c:out value="${row.expires}"/></td><td><c:out value="${row.lastUsed}"/></td>
-            <td><c:out value="${row.status}"/></td><td>
-              <c:if test="${row.status == 'Active'}"><form method="post" action="<c:out value='${pageContext.request.contextPath}'/>/do/mcptokens" data-confirm="Revoke this token?">
+            <td><c:out value="${row.status}"/></td><td class="text-end">
+              <c:if test="${row.status == 'Active'}"><form class="m-0" method="post" action="<c:out value='${pageContext.request.contextPath}'/>/do/mcptokens" data-confirm="Revoke this token?">
                 <input type="hidden" name="operation" value="revoke">
                 <input type="hidden" name="csrf" value="<c:out value='${tokenCsrf}'/>">
                 <input type="hidden" name="id" value="<c:out value='${row.id}'/>">
@@ -61,6 +61,28 @@
 </section>
 <script>
 (() => {
+    // Create the token in the background and show the result in place: the address stays an ordinary page
+    // load, so reloading never offers to re-submit the (single-use) form.
+    const form = document.getElementById("create-token-form");
+    if (form && window.fetch) {
+        form.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            try {
+                const response = await fetch(form.action, {
+                    method: "POST", credentials: "same-origin", cache: "no-store",
+                    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+                    body: new URLSearchParams(new FormData(form))
+                });
+                const html = await response.text();
+                if (!(response.headers.get("Content-Type") || "").includes("text/html")) throw new Error();
+                document.open();
+                document.write(html);
+                document.close();
+            } catch (_) {
+                form.submit();
+            }
+        });
+    }
     const token = document.getElementById("issued-token");
     const button = document.getElementById("copy-token");
     if (!token || !button) return;

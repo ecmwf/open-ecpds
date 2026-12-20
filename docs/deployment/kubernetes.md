@@ -79,6 +79,12 @@ are case-sensitive and must match the configured services.
 | `hawtio-credentials` | `HAWTIO_USER`, `HAWTIO_PASSWORD` |
 | `openbao-tls` | `tls.crt`, `tls.key` |
 
+Set the `MONITOR_PUBLIC_URL` environment variable (the Monitor's public HTTPS
+origin as users type it, for example `https://monitor.example:3443`, with no
+path) to the same value on the Master and Monitor workloads. The base manifests
+define it with an empty value. It enables the [MCP service](../mcp.md) with
+personal access tokens; while it is empty, MCP is not started.
+
 Use the same Jolokia authentication across the configured Hawtio connections.
 Jolokia is exposed via separate internal Services, not via a NodePort.
 

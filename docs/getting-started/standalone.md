@@ -23,9 +23,12 @@ files from any domain; the FDB example illustrates one specialized backend, not
 a requirement for general file transfer. The arrows show data flow, not which
 side initiates a network connection.
 
-An optional [read-only MCP runtime](../mcp.md) can be included at build time.
-Its integrated issuer uses the ordinary Monitor login, without an external
-identity or model provider; it remains disabled until explicitly configured.
+A [read-only MCP service](../mcp.md) is included and on by default. Web users
+read it with personal access tokens generated in the Monitor, without an
+external identity or model provider. The image sets
+`MONITOR_PUBLIC_URL=https://localhost:8443`; override it with
+`-e MONITOR_PUBLIC_URL=https://<host>:8443` when you browse from another name
+or port. Build with `MCP=false` to leave the runtime out.
 An optional [local-model assistant](../assistant.md#standalone-with-a-local-model)
 can connect the Monitor to an existing Ollama or other OpenAI-compatible server
 on the container host. It runs in a separate JVM and is disabled by default;
