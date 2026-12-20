@@ -144,9 +144,10 @@ content, not a path.
 
 ### Feature-specific sections
 
-The optional MCP endpoint and assistant widget have separate build and
-browser-security requirements; their complete Monitor settings and setup
-are documented in the [MCP guide](../mcp.md):
+The MCP endpoint (on by default once `MONITOR_PUBLIC_URL` is set) and the
+optional assistant widget have their own settings and browser-security
+requirements; their complete Monitor settings and setup are documented in the
+[MCP guide](../mcp.md):
 
 | Section | Purpose | Detailed reference |
 |---------|---------|--------------------|
