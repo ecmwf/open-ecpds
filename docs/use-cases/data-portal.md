@@ -237,17 +237,13 @@ for inspection limits.
 
 Inside a destination the **Metadata search** button opens a panel that finds the files whose metadata
 (`stream`, `type`, `time`, `step` and any other `key=value` the producer attached) match all the rules, over a
-period of up to 31 days (the last seven by default). The same search is available over HTTPS:
+period of up to 31 days (the last seven by default). For example `meta.type=fc meta.step>=24 meta.step<=48`
+finds the forecast files for steps 24 to 48.
 
-```bash
-curl -u "$USER" --get "https://<data-mover>/data/search/<destination>" \
-  --data-urlencode "q=meta.type=fc meta.step>=24 meta.step<=48" \
-  --data-urlencode "from=2026-12-13" --data-urlencode "to=2026-12-20" --data-urlencode "limit=100"
-```
-
-The answer is JSON (`count`, `truncated` and `files`, each with `path`, `size`, `time`, `dataTransferId`, `etag`).
 Rules are `meta.<name>` followed by `=`, `!=`, `>`, `>=`, `<` or `<=` and a value; `*` and `?` are wildcards and
 numbers compare as numbers (`24` matches `024`). The user needs the same permission as for listing the destination.
+The same search is available from scripts through the `data/search` route, described with the other routes in
+[Data Portal REST Routes](data-portal-rest-api.md#search-by-metadata).
 `[DataFileAccess] searchMaxDays` and `searchMaxResults` bound the period and the number of files.
 
 ## Acquired GRIB index generations
@@ -521,6 +517,7 @@ destination before retrying.
 
 - [ECPDS command-line Tool](ecpds-cli.md)
 - [System Messages](../administration/system-messages.md) — service-wide banners shown on the Data Portal
+- [Data Portal REST Routes](data-portal-rest-api.md) — list, search, download, upload and inspect from scripts
 - [Data Users](data-users.md) — Portal Service modes, authentication, admin management
 - [Data User Options](data-portal-user-options.md) — per-user `portal.*` configuration
 - [Portal Transfer Module](../transfer-modules/portal.md)

@@ -233,7 +233,7 @@ meta.stream=oper meta.type=fc meta.step>=24 meta.step<=48
 - The visual query builder has a "Metadata" row for the same rules.
 
 The Data Portal offers the same search in each destination (**Metadata search**) and the Client REST API
-as `GET /data/search/<destination>?q=<rules>&from=<date>&to=<date>&limit=<n>` (see [Data Portal](../use-cases/data-portal.md#searching-by-metadata)). The search covers
+as `GET /ecpds/data/search/<destination>?q=<rules>&from=<date>&to=<date>&limit=<n>` (see [Data Portal REST Routes](../use-cases/data-portal-rest-api.md#search-by-metadata)). The search covers
 the most recent days only, seven by default and at most `[DataFileAccess] searchMaxDays` (31) days, and returns
 at most `[DataFileAccess] searchMaxResults` (1000) files.
 

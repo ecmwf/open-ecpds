@@ -2738,6 +2738,9 @@ public final class RESTServer {
             if (message.contains("Destination not found") || message.contains("does not exists")) {
                 throw newException(e, 404, "Not Found: " + message);
             }
+            if (message.contains("Permission denied")) {
+                throw newException(e, 403, "Forbidden: " + message);
+            }
             throw newException(e, message.contains("DataBase error") ? 500 : 400, message);
         } catch (final Throwable t) {
             _log.warn("dataSearchGet", t);
