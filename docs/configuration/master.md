@@ -264,6 +264,15 @@ Database broker and JDBC configuration. `initSleep` is seconds; `purge` is hours
 | `subProtocol` | `null` (no reader fallback) | `mariadb` | [ECaccessServer:166](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L166) |
 | `user` | `null` (no reader fallback) | `master` | [ECaccessServer:167](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L167) |
 
+### [DataFileAccess]
+
+Limits of the search on the metadata of the files (Data Portal **Metadata search** and the `data/search` route).
+
+| Option | Code fallback when absent | Shipped value | Reader |
+|--------|---------------------------|---------------|--------|
+| `searchMaxDays` | `31` days (kept between 1 and 366) | - | [DataFileAccessImpl:1020](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/DataFileAccessImpl.java#L1020) |
+| `searchMaxResults` | `1000` files (kept between 1 and 10000) | - | [DataFileAccessImpl:1016](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/DataFileAccessImpl.java#L1016) |
+
 ### [ECaccessScheduler]
 
 Shared scheduler's minimum wait duration.

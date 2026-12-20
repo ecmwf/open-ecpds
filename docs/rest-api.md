@@ -6,6 +6,9 @@ title: REST API
 
 OpenECPDS exposes a versioned JSON REST API that allows external systems to manage incoming users, destinations, metadata, monitoring data, and data files programmatically.
 
+This is the management API. To list, search, download or upload files as a Data User, see
+[Data Portal REST Routes](use-cases/data-portal-rest-api.md).
+
 The optional [read-only MCP integration](mcp.md) uses a separate OAuth bearer
 boundary for its operational observations; it does not change this API's
 authentication or permissions.
