@@ -12,10 +12,12 @@ For help finding a guide rather than a definition, see the [Documentation Guide]
 | **Data Dissemination** | The service that automatically delivers data products to remote sites. See [Dissemination](use-cases/dissemination.md). |
 | **Data File** | The record of a product, including its size and provider metadata. Several Data Transfers can reference the same Data File. See [Entities](concepts/entities.md#data-files-and-data-transfers). |
 | **Data File ID** | The unique identifier assigned by the Master to a registered file. See [ECPDS command-line tool](use-cases/ecpds-cli.md). |
+| **Data Portal REST routes** | The HTTP routes under `/data/` that a Data User calls to list, search, download and upload files. They are separate from the management REST API. See [Data Portal REST Routes](use-cases/data-portal-rest-api.md). |
 | **Data Portal** | The service through which remote users initiate uploads or downloads, using protocols such as FTP/FTPS, SFTP, HTTPS, WebDAV, or S3. See [Data Portal](use-cases/data-portal.md). |
 | **Data Store** | The OpenECPDS repository. It manages file metadata and can store file contents itself or retrieve them from a source when needed. See [Architecture Overview](architecture/overview.md). |
 | **Data Transfer** | A transfer request linked to a unique data file, with schedule, priority, status, rate, errors, and history. See [Entities](concepts/entities.md#data-files-and-data-transfers). |
 | **Data User (Incoming User)** | An account used to upload or download files through the Data Portal. See [Data Users](use-cases/data-users.md). |
+| **File Inspector** | A viewer, in the Monitor and the Data Portal, that shows the content and structure of a supported file format without a separate download. See [File Inspector](monitor-ui/data-files.md#file-inspector). |
 | **Destination** | A logical queue and configuration for acquisition, dissemination, or Portal access. It can serve as a Portal bucket without a dissemination Host. See [Destinations](concepts/entities.md#destinations-and-aliases). |
 | **ECtrans** | The transfer framework used for outgoing connections to remote systems. See [ECtrans common options](transfer-modules/ectrans.md). |
 | **Fetch Mode** | Submission mode in which metadata is registered first and content is retrieved asynchronously. See [Transfer Lifecycle](architecture/data-transfer-lifecycle.md#fetch-mode). |
@@ -23,9 +25,14 @@ For help finding a guide rather than a definition, see the [Documentation Guide]
 | **Host Directory** | A Host field whose meaning depends on its type: for example, a remote path or a script. See [Host Directory](host-directory/index.md). |
 | **Push Mode** | Submission mode in which metadata and file content are supplied directly. See [Transfer Lifecycle](architecture/data-transfer-lifecycle.md#push-mode). |
 | **Standby** | A state in which a transfer is not picked up by the dissemination scheduler until activated. See [Transfer Lifecycle](architecture/data-transfer-lifecycle.md#data-portal). |
+| **Metadata search** | A search for the Data Files of a Destination by their metadata (`stream`, `type`, `time`, `step` and any other `key=value` pair that the producer attached). It is available in the Data Portal, in the Monitor Destination page and as a REST route. See [Data Portal](use-cases/data-portal.md). |
+| **Time base** | The reference date and time of a product, in UTC (for example the start of a forecast cycle). It is stored with the Data File and appears as `TimeBase` in event logs. Metadata search uses it for its From and To period. See [Data Portal REST Routes](use-cases/data-portal-rest-api.md). |
 | **Transfer Method** | The configuration selected on a Host that identifies which Transfer Module to use. See [Transfer Methods](concepts/entities.md#transfer-methods). |
 | **Transfer Module (ECtrans module)** | A pluggable implementation for an outgoing protocol or backend, such as FTP, SFTP, WebDAV, or S3. See [Transfer Modules](transfer-modules/index.md). |
 | **Web User** | An account that uses the Monitor web interface; its permissions govern which data and actions it can access. See [Web Users](use-cases/web-users.md). |
+| **Data Policy** | A named group of Destinations that an operator assigns to a Data User, instead of associating the Destinations one by one. See [Data Users](use-cases/data-users.md). |
+| **Web Category** | A named group of Monitor permissions assigned to Web Users. See [Web Users](use-cases/web-users.md). |
+| **Rotation Grant** | A separate permission, given to one Web User for one Destination, to rotate the SFTP password of that Destination's dedicated Host. See [Credential rotation](deployment/kubernetes.md#credential-rotation-enablement). |
 
 ## Architecture, scheduling and storage
 
@@ -35,7 +42,7 @@ For help finding a guide rather than a definition, see the [Documentation Guide]
 | **Acquisition Scheduler** | The scheduler that triggers remote file discovery on Acquisition Hosts. See [Discovery](use-cases/acquisition.md#discovery). |
 | **Continental Data Mover** | A Data Mover deployed near receiving sites to shorten the final delivery path. See [Continental Data Movers](architecture/continental-data-movers.md). |
 | **Dissemination Host** | A Host that defines where and how a Destination sends files to a target system. See [Dissemination Hosts](concepts/host-types.md#dissemination). |
-| **ETag (entity tag)** | An object identifier used to distinguish content in the Data Store. See [Object Storage](concepts/object-storage.md). |
+| **ETag (entity tag)** | A string that identifies one version of an object's content, used by S3 and HTTP clients to detect changes. See [Object Storage](concepts/object-storage.md). |
 | **Host Failover** | Switching to another eligible Host when a connection fails. It is not whole-platform high availability. See [Failover](architecture/failover.md). |
 | **Master Server** | The central coordinator: authentication, metadata, scheduling, Data Mover allocation. See [Components](architecture/components.md#master-server). |
 | **Monitor Server** | The service that provides the web interface for monitoring and managing OpenECPDS. See [Components](architecture/components.md#monitor-server). |
@@ -52,6 +59,10 @@ For help finding a guide rather than a definition, see the [Documentation Guide]
 | **Transfer Group** | A named group of Data Movers used during allocation. See [Transfer Group Resolution](architecture/datamover-allocation.md#transfer-group-resolution). |
 | **Transfer Scheduler** | The per-Destination scheduler that controls priorities, parallel transmissions, and retries. See [Destinations](concepts/entities.md#destinations-and-aliases). |
 | **User Data Mover** | In Data Portal workflows, the Data Mover the remote user connects to. See [Data Portal](use-cases/data-portal.md). |
+| **ADC (Application Delivery Controller)** | The load balancer in front of the User Data Movers. It chooses the User Data Mover that accepts a client connection, before the Master allocates a Target Data Mover. See [Data Mover allocation](architecture/datamover-allocation.md). |
+| **Galera** | The MariaDB clustering technology used for the production database, with several nodes (three in the ECMWF production infrastructure) that hold the same data. See [Database](architecture/database.md). |
+| **FDB (Fields DataBase)** | The ECMWF object store for meteorological fields. The FDB transfer module can write GRIB fields to it. See [FDB](transfer-modules/fdb.md). |
+| **ReQueued** | The status of a transfer that failed with an error that is not final and was queued again for a new attempt. See [Data transfer lifecycle](architecture/data-transfer-lifecycle.md). |
 
 ## Notifications and event-driven acquisition
 
@@ -77,17 +88,34 @@ For help finding a guide rather than a definition, see the [Documentation Guide]
 |------|------------|
 | **Delay Notification** | The Monitor workflow for preparing notifications about late or potentially late products. See [Delay Notification](monitoring/delay-notification.md). |
 | **ECPDS CLI** | The command-line client for submitting files to OpenECPDS. See [ECPDS CLI](getting-started/ecpds-cli.md). |
-| **Event Categories (PRS, RET, UPH, INH, ERR, CPY, DEA, NTF)** | Identifiers for structured operational log records. `NTF`, for example, records MQTT notification outcomes. See [Event Categories](event-logging/overview.md#event-categories). |
+| **Event Categories (PRS, RET, UPH, INH, ERR, CPY, DEA, DUP, NTF)** | Identifiers for structured operational log records. `NTF`, for example, records MQTT notification outcomes. See [Event Categories](event-logging/overview.md#event-categories). |
+| **MCP (Model Context Protocol)** | A protocol that lets a client call a service's tools. OpenECPDS offers an optional, read-only MCP service for destination status and recent transfer problems. See [Read-only MCP](mcp.md). |
 | **Hawtio** | A web console for browsing and managing Java components exposed through JMX. See [JMX Monitoring](monitoring/jmx-export.md). |
 | **JMX (Java Management Extensions)** | The Java interface used to expose service metrics and management operations. See [JMX Monitoring](monitoring/jmx-export.md). |
+| **Management REST API** | The versioned JSON API under `/ecpds/v1/`, protected by Basic authentication, for managing users, destinations, metadata, monitoring data and Data Files. See [REST API](rest-api.md). |
 | **Network Weather** | Optional diagnostics that combine transfer observations with network probes on approved paths. See [Network Weather](monitor-ui/admin.md#network-weather). |
 | **OpenID Connect (OIDC)** | An optional way to sign in to the Monitor through an external identity provider. See [OpenID Connect Login](administration/openid-connect.md). |
 | **OpenTelemetry (OTel)** | A standard way to collect and export logs, metrics, and traces. OTLP is the protocol used to send that telemetry. See [Event Logging](event-logging/overview.md). |
+| **Operational Event Routing** | The Monitor page (**System Configuration**) that selects, for each event category, whether events go to the Splunk file, to OpenTelemetry, or to both. See [Per-category routing](event-logging/overview.md#per-category-routing). |
 | **OpenTelemetry Journal** | An optional bounded database buffer that lets the service retry delivery of persisted operational events. It is not an audit trail or the Notification Outbox. See [Durable Database Journal](event-logging/overview.md#durable-database-journal). |
+| **Personal access token** | A token a Monitor user generates to give an MCP client read-only access without the OAuth login flow. See [Personal access tokens](mcp.md#personal-access-tokens). |
 | **Prometheus** | A monitoring system that scrapes service metrics, including those exposed by the JMX exporter. See [JMX and Prometheus](monitoring/jmx-export.md). |
-| **REST API** | The versioned HTTP interface for programmatic access to OpenECPDS resources. See [REST API](rest-api.md). |
+| **Model and chat assistant** | An optional, separate service that answers operator questions about destination status and recent transfer problems, using an approved language model and the read-only MCP service. See [Assistant](assistant.md). |
+| **REST API** | The versioned HTTP interface for programmatic access to OpenECPDS resources. OpenECPDS has two: the [management REST API](rest-api.md) and the [Data Portal REST routes](use-cases/data-portal-rest-api.md). |
 | **TLS (Transport Layer Security)** | The protocol used to encrypt and authenticate supported connections, including HTTPS. See [TLS Certificates](administration/certificates.md). |
 | **TOTP (Time-based One-Time Password)** | A short-lived code generated by an authenticator app. The configured authentication provider determines how it is used. See [TOTP Authentication](administration/totp.md). |
+| **HMAC (hash-based message authentication code)** | A value computed from a message and a shared secret. It proves that the sender knows the secret without sending it. See [Mover control channel security](administration/mover-control-channel-security.md). |
+| **Jolokia** | A Java agent that exposes JMX data over HTTP. Hawtio uses it to read the services. See [JMX Monitoring](monitoring/jmx-export.md). |
+| **OpenBao** | The secret store (an open-source fork of HashiCorp Vault) that can hold the credentials of Hosts and other secrets instead of the database. See [Standalone with OpenBao](deployment/standalone-openbao.md). |
+| **PKCE (Proof Key for Code Exchange)** | An extension of the OAuth 2.0 authorization-code flow that stops a stolen authorization code from being used. OpenECPDS requires the S256 method. See [OpenID Connect](administration/openid-connect.md). |
+| **PKCS#12** | A file format (`.p12`, `.pfx`) that holds a private key and its certificate chain in one password-protected file. See [TLS Certificates](administration/certificates.md). |
+| **CSR (Certificate Signing Request)** | A file that asks a certificate authority to issue a certificate for a key. See [TLS Certificates](administration/certificates.md). |
+| **SAN (Subject Alternative Name)** | The list of host names and addresses a TLS certificate is valid for. A client rejects a certificate whose SAN list does not contain the name it connected to. See [TLS Certificates](administration/certificates.md). |
+| **MQTTS** | MQTT over TLS. See [MQTT overview](notifications/mqtt-overview.md). |
+| **RMI (Remote Method Invocation)** | The Java mechanism the Master, Monitor and Data Movers use to call each other. Its connections are protected with TLS. See [Architecture overview](architecture/overview.md). |
+| **SPI (service provider interface)** | The Java interfaces that an extension implements to add behaviour, such as a login provider. See [Plugin infrastructure](concepts/plugin-infrastructure.md). |
+| **Splunk** | A log-search platform that can receive OpenECPDS events. See [Event Logging](event-logging/overview.md). |
+| **Fluent Bit** | A log forwarder that can receive OpenECPDS events over OTLP. See [Event Logging](event-logging/overview.md). |
 
 ## Related
 

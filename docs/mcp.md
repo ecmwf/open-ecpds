@@ -12,7 +12,7 @@ operational observations on the Monitor's existing HTTPS listener. It does not
 start another server, run a language model, add a chat widget, or permit changes
 to destinations and transfers. No model provider is required.
 
-The first tool set is deliberately small:
+The tool set is deliberately small:
 
 | Tool | Required scope | Result |
 |---|---|---|
@@ -85,7 +85,7 @@ Grant `ecpds:knowledge:read` explicitly in the approved client's scopes; it
 does not grant operational access, and operational scopes do not grant it.
 Existing client and bearer checks still apply. A knowledge-only client needs
 no destination allowlist; operational scopes still require one. External
-issuers must issue the new scope explicitly. A mixed-scope token also requires
+issuers must issue this scope explicitly. A mixed-scope token also requires
 its full scopes to be approved by the Master for operational calls.
 
 The search accepts `query` (up to 128 characters), `limit` (1–5) and an
@@ -384,7 +384,51 @@ GET /api/operations/v1/destinations/{destination}/failures?from=...&until=...&li
 
 Send `Authorization: Bearer <access-token>`; use the same MCP resource audience.
 This adapter and the MCP tools invoke the same authorized Master operations.
-It is separate from the existing `/ecpds/v1/` Basic-authenticated API.
+It is separate from the Basic-authenticated `/ecpds/v1/` [REST API](rest-api.md).
+The first route needs the scope `ecpds:destination:read`; the second needs
+`ecpds:failure:read`. `from` and `until` are UTC ISO-8601 instants, at most 24
+hours apart and within the last seven days. `limit` is 1 to 100; `cursor` is
+optional.
+
+```bash
+curl --fail -H "Authorization: Bearer $TOKEN" \
+  "https://monitor.example/api/operations/v1/destinations/example-destination"
+```
+
+```json
+{
+  "destination": "example-destination",
+  "active": true,
+  "schedulerStatus": "WAIT",
+  "observedAt": "2025-02-12T11:00:00Z",
+  "build": "<version>-<build>"
+}
+```
+
+```bash
+curl --fail -H "Authorization: Bearer $TOKEN" \
+  "https://monitor.example/api/operations/v1/destinations/example-destination/failures?from=2025-02-12T10:00:00Z&until=2025-02-12T11:00:00Z&limit=10"
+```
+
+```json
+{
+  "destination": "example-destination",
+  "from": "2025-02-12T10:00:00Z",
+  "until": "2025-02-12T11:00:00Z",
+  "observedAt": "2025-02-12T11:00:00Z",
+  "problems": [
+    { "transferId": 123456789, "lastProblemAt": "2025-02-12T10:30:00Z", "currentStatus": "WAIT" }
+  ],
+  "truncated": false,
+  "coverage": "Latest recorded problem per retained transfer; not a complete attempt history",
+  "build": "<version>-<build>"
+}
+```
+
+The status codes in the examples are illustrative. When `truncated` is `true`, the response also contains `nextCursor`; repeat the
+request with the same parameters plus `cursor=<nextCursor>`. Errors return
+`{"error": {"code": "<CODE>"}}` with HTTP status 400 (`INVALID_ARGUMENT`),
+403 (`FORBIDDEN`), 404 (`NOT_FOUND`), 504 (`TIMEOUT`) or 503 (`UNAVAILABLE`).
 
 ## Personal access tokens
 

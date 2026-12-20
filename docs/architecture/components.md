@@ -25,8 +25,8 @@ The `ecpds` command-line client uses its separate socket protocol; see the
 
 The **Mover Server**, or **Data Mover**, is responsible for moving bytes. It:
 
-- Connects to remote systems using the appropriate [transfer module](../transfer-modules/index.md)
-  based on the protocol defined in the host configuration.
+- Connects to remote systems using the [transfer module](../transfer-modules/index.md)
+  that matches the protocol defined in the host configuration.
 - Receives file content (push), retrieves it (acquisition/fetch), or streams it for
   dissemination.
 - Stores content in the Data Store and replicates it across file systems and locations.

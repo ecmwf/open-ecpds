@@ -47,7 +47,17 @@ reports a partial result. NetCDF-4/HDF5 inspection runs in a separate worker on
 the Data Mover serving the file and may return partial results when its limits
 are reached. See the [Data Portal guide](../use-cases/data-portal.md#inspecting-files)
 for format coverage and limitations. Administrators can configure
-[Monitor inspection limits](../configuration/monitor.md#inspection).
+[inspection limits](../configuration/mover.md#inspection).
+
+
+## Meta Data
+
+Opened from **Data Storage → Meta Data** (`/do/datafile/metadata`). Lists the
+metadata attributes attached to data files and transfers, with a **Name** and a
+**Value** column. Select an attribute name to list every value recorded for it.
+Use the page-size selector (10 to 250 rows) to control the length of the list.
+To search data files on their metadata values, see
+[Searching on the metadata of the files](destinations.md#searching-on-the-metadata-of-the-files).
 
 
 ## Transfer Groups

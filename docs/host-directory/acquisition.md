@@ -59,7 +59,7 @@ Each non-empty line in the *Directory* field describes one remote path to list. 
 | Part | Example | Description |
 |---|---|---|
 | `[options]` | `[filesize>1000;fileage<24h]` | Per-line option overrides, separated by `;` or `,`. Override host-level `acquisition.*` settings for this line only. |
-| path | `/data/feed/$date/` | Remote directory path. Supports `$date`, `$dirdate`, and `$host[field]` tokens. |
+| path | `/data/feed/$date/` | Remote directory path. Supports `$date` and `$host[field]` tokens. |
 | `{regex}` | `{.*\.nc}` | Java regex matched against each filename. Only entries whose name matches are selected. Omit to match all files. |
 
 In the `[options]` block a comparison option is written with the operator directly after the name, for example `filesize>1000`, `fileage<=24h` or `filesize==1024`; other options use `name=value`.
@@ -79,8 +79,8 @@ In the `[options]` block a comparison option is written with the operator direct
 | `$date` | Replaced with the current date/time formatted according to `acquisition.dateformat` (default `yyyyMMdd`) and shifted by `acquisition.datedelta`. |
 | `$date[dateformat=…,datedelta=…]` | Per-token overrides. E.g. `$date[dateformat=yyyy/MM,datedelta=-1d]` gives yesterday's year/month. |
 | `$date[datesource=…,datepattern=…]` | Parse date from an external string instead of using the current time. `datesource` is the string, `datepattern` is the Java `SimpleDateFormat` pattern to parse it. |
-| `$dirdate` | Same as `$date` but uses options from the line options block (`[...]`) rather than the global host settings. |
-| `$timestamp` | Replaced with the file's modification time in milliseconds (Unix epoch, rounded to seconds). Available in `acquisition.target`, `acquisition.metadata` etc. |
+| `$dirdate` | Used only in `acquisition.target` and `acquisition.metadata`. Same as `$date`, but the format and delta come from the `[options]` block of the directory line that listed the file, instead of the host-level `acquisition.*` settings. In the path of a directory line, `$date` already uses the options of that line. |
+| `$timestamp` | Replaced with the file's modification time in milliseconds (Unix epoch, rounded down to whole seconds). Available in `acquisition.target` and `acquisition.metadata`. |
 
 ### Host field tokens
 
@@ -96,7 +96,7 @@ Available in the Directory field for dynamic path construction. They are substit
 
 #### Date
 
-`$date` `$date[dateformat=…,datedelta=…]` `$dirdate`
+`$date` `$date[dateformat=…,datedelta=…]`
 
 ### Script mode
 
@@ -182,7 +182,7 @@ When the resolved output contains one or more file paths/URIs, a **Preview File 
 
 ### Wildcard filter
 
-The `acquisition.wildcardFilter` option appends a glob-style wildcard to the path sent to the remote server before listing. This lets the transfer module filter server-side, reducing the number of entries returned. The `acquisition.regexPattern` option applies an additional server-side regex filter at the listing call level.
+The `acquisition.wildcardFilter` option appends a glob-style wildcard to the path sent to the remote server before listing. This lets the transfer module filter server-side, reducing the number of entries returned. The `acquisition.regexPattern` option applies an additional regex filter at the listing call, on the Data Mover, before the Master receives the entries.
 
 ## File selection
 
@@ -228,7 +228,7 @@ Before scheduling, the scheduler checks whether the file already exists in the d
 | Option | Default | Description |
 |---|---|---|
 | `acquisition.uniqueByTargetOnly` | `false` | If `true`, the unique key is the target filename only (ignoring the original full path). Two files with the same target name are treated as the same file regardless of their remote location. |
-| `acquisition.useTargetAsUniqueName` | `false` | Use the *initial* target (before `acquisition.target` substitution) as the uniqueness key rather than the original full path. |
+| `acquisition.useTargetAsUniqueName` | `false` | Use the *initial* target (before `acquisition.target` substitution) as the uniqueness key rather than the original full path. Has no effect when `acquisition.uniqueByTargetOnly` is `true`. |
 | `acquisition.uniqueByNameAndTime` | `false` | Append the file modification timestamp to the unique key so that the same filename with a different mtime is treated as a new file. |
 
 ### Re-queueing
@@ -238,9 +238,9 @@ If a file already exists in the database, the scheduler evaluates whether it sho
 | Option | Default | Description |
 |---|---|---|
 | `acquisition.requeueon` | — | A JavaScript expression that evaluates to `true` to re-queue. Variables: `$time1`/`$size1` (existing DB record), `$time2`/`$size2` (new remote values, in ms and bytes), `$destination`, `$target`, `$original`. Example: `$time2 > $time1 && $size2 != $size1` |
-| `acquisition.requeueonupdate` | `false` | Re-queue when the remote modification time is newer than the stored one. Ignored if `requeueon` is set. |
-| `acquisition.requeueonsamesize` | `false` | When combined with `requeueonupdate`, also re-queue when size differs. Ignored if `requeueon` is set. |
-| `acquisition.requeueOnFailure` | `false` | If `true` and a retrieval fails, put the transfer back to `SCHE` (re-scheduled) rather than marking it `FAIL`. Allows automatic retry on next acquisition cycle. |
+| `acquisition.requeueonupdate` | `false` | Re-queue when the remote modification time is newer than the stored one **and** the size is different. Same as `requeueon = "$time2 > $time1 && $size2 != $size1"`. Ignored if `requeueon` is set. |
+| `acquisition.requeueonsamesize` | `false` | Only used together with `requeueonupdate`: re-queue when the remote modification time is newer, even if the size is the same. Same as `requeueon = "$time2 > $time1"`. Has no effect on its own. Ignored if `requeueon` is set. |
+| `acquisition.requeueOnFailure` | `false` | If `true` and a retrieval fails, put the transfer back to `SCHE` (scheduled) rather than marking it `FAIL`, so that the retrieval is attempted again. |
 
 ### Target & metadata
 
@@ -258,7 +258,7 @@ If a file already exists in the database, the scheduler evaluates whether it sho
 | `acquisition.standby` | `false` | If `true`, the transfer is created in standby mode and will not be retrieved until explicitly released. |
 | `acquisition.groupby` | *auto* | Group key used to batch transfers together (default: `ACQ_{destination}_{host}`). |
 | `acquisition.transferGroup` | — | Override the transfer group used for the retrieval DataMover selection. |
-| `acquisition.event` | `false` | If `true`, trigger an event notification when the file is scheduled. |
+| `acquisition.event` | `false` | If `true`, emit an event (for example an MQTT notification) once the data is available. |
 | `acquisition.recordDUP` | `false` | Emit a [DUP operational event](../event-logging/dup-fields.md) for discovered files ignored as duplicates. Independent of `acquisition.event`; select outputs under System Configuration / Operational Event Routing. |
 | `acquisition.noretrieval` | `false` | Register the transfer in the database but skip the actual retrieval (metadata-only scheduling). |
 | `acquisition.deleteoriginal` | `false` | Delete the remote file after it has been successfully retrieved. |
@@ -279,8 +279,8 @@ If a file already exists in the database, the scheduler evaluates whether it sho
 
 | Option | Default | Description |
 |---|---|---|
-| `acquisition.maximumDuration` | *server default (`10m`)* | Per-host maximum run time. If the AcquisitionThread runs longer than this it is automatically interrupted. Overrides the server-wide `Scheduler.maximumDurationAcquisitionThread` setting for this host. |
-| `acquisition.interruptSlow` | *server default* | Override the server-wide `Scheduler.interruptSlowAcquisitionThread` flag for this host. Set to `false` to allow this host to exceed the maximum duration without being killed. |
+| `acquisition.maximumDuration` | *server default (`10m` in the shipped configuration)* | Per-host maximum run time. If the AcquisitionThread runs longer than this it is automatically interrupted. Overrides the server-wide `[Scheduler] maximumDurationAcquisitionThread` setting of the Master configuration for this host. |
+| `acquisition.interruptSlow` | *server default* | Overrides the server-wide `[Scheduler] interruptSlowAcquisitionThread` flag (`yes` in the shipped configuration) for this host. Set to `false` to allow this host to exceed the maximum duration without being killed. |
 
 ### Pattern matching
 

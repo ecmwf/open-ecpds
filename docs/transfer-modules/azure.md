@@ -1,19 +1,20 @@
 # Azure Blob Storage Transfer Module
 
 !!! info
-    All options use the `azure.` prefix. Four authentication modes are supported: **Shared Key** (host Login/Password = account name/key), **SAS Token** (`azure.sasUrl` + `azure.sasSubscriptionKey`), **Managed Identity** (`azure.userAssignedClientId`) and a **Microsoft Entra ID service principal** (`azure.tenantId`). Prefer a SAS token or a service principal limited to one container over the account key, which gives access to the whole storage account.
+    All options use the `azure.` prefix. Options are written one `key=value` pair per line in the Host's option editor (see [Option syntax](index.md#option-syntax) for the notation of durations, byte sizes and booleans). The module also accepts the [ECtrans common options](ectrans.md) (`ectrans.*`).
+    Four authentication modes are supported: **Shared Key** (host Login/Password = account name/key), **SAS Token** (`azure.sasUrl` + `azure.sasSubscriptionKey`), **Managed Identity** (`azure.userAssignedClientId`) and a **Microsoft Entra ID service principal** (`azure.tenantId`). Prefer a SAS token or a service principal limited to one container over the account key, which gives access to the whole storage account.
 
 ## Connection
 
 ### Endpoint URL
 
-By default the module constructs the endpoint as `{scheme}://{host}:{port}` using the host record. Use `azure.url` to override with a full URL (e.g. Azurite emulator or sovereign cloud endpoint).
+By default the module constructs the endpoint as `{scheme}://{host}:{port}` using the host record. Use `azure.url` to override with a full URL (for example the Azurite emulator or the endpoint of a sovereign cloud).
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `azure.url` | *scheme://host:port* | Full endpoint URL override (e.g. `http://127.0.0.1:10000/devstoreaccount1` for Azurite) |
 | `azure.scheme` | `https` | URL scheme (`https` for production, `http` for local emulator) |
-| `azure.port` | `443` | Port when constructing the endpoint URL from host + scheme |
+| `azure.port` | `443` | TCP port used to build the endpoint URL when `azure.url` is not set (the port is omitted from the URL when it is `80`) |
 | `azure.region` | *empty* | Optional Azure region used to place the host approximately on maps; does not change the storage endpoint |
 
 ### Quick-start examples
@@ -32,7 +33,7 @@ azure.scheme = "http"
 
 ### Mode 1 — Shared Key (Storage Account Key)
 
-The simplest method. Set the host *Login* to the storage account name and *Password* to the account key (base64-encoded). This is the default when no SAS URL or Managed Identity is configured.
+The simplest method. Set the Host *Login* to the storage account name and *Password* to the account key (base64-encoded). This is the default when no SAS URL or Managed Identity is configured.
 
 | Field | Value |
 | --- | --- |
@@ -59,11 +60,11 @@ Obtain a Shared Access Signature token from a REST endpoint on each connection. 
 
 ### Mode 3 — Managed Identity
 
-Use an Azure user-assigned managed identity. No passwords stored in the host record. Requires the ECpds host to run in Azure (VM, AKS, App Service, etc.) and have the identity assigned.
+Use an Azure user-assigned managed identity. No passwords stored in the host record. Requires the Data Mover to run in Azure (a virtual machine, Azure Kubernetes Service or Azure App Service) with the identity assigned to it.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `azure.userAssignedClientId` | *empty* | Client ID of the user-assigned managed identity. When set, Managed Identity authentication is used (Shared Key and SAS are ignored). |
+| `azure.userAssignedClientId` | *empty* | Client ID of the user-assigned managed identity. Managed Identity authentication is used when this option is set, `azure.tenantId` is empty, the Host *Login* and *Password* are not both set, and the SAS options are not both set (see [Auth priority](#auth-priority)). |
 
 ### Mode 4 — Microsoft Entra ID service principal
 
@@ -138,9 +139,9 @@ Small files (below `azure.multipartSize`) are uploaded in a single PUT. Larger f
 | Option | Default | Description |
 | --- | --- | --- |
 | `azure.multipartSize` | `256m` | Files at or above this size use parallel block upload; smaller files use a single PUT |
-| `azure.blockSize` | `10k` | Size of each block in a parallel block-blob upload (e.g. `4m`, `100m`) |
+| `azure.blockSize` | `10k` | Size of each block in a parallel block-blob upload (for example `4m`, `100m`) |
 | `azure.numBuffers` | `5` | Maximum number of concurrent block upload buffers (parallelism) |
-| `azure.chunkSize` | `0` (disabled) | Flux buffer chunk size when reading the input stream (0 = unbuffered). Rarely needs changing. |
+| `azure.chunkSize` | `0` (disabled) | Size of the chunks used to read the input stream into the upload (`0` = no extra buffering). Leave it at `0` unless advised otherwise |
 
 !!! info "Memory usage"
     Peak memory per transfer for files at or above `azure.multipartSize` (or of unknown size) is

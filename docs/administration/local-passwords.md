@@ -6,7 +6,7 @@ respective authentication mechanisms. OpenBao is not required.
 
 Standalone generates unique initial account credentials on first startup; see
 the [standalone guide](../getting-started/standalone.md#access). Other database
-bootstraps may still include sample credentials, which must not be used in production.
+bootstraps can include sample credentials, which must not be used in production.
 
 The Monitor cannot display a stored password. Leave the password field blank
 when editing other settings. Copy generated passwords before saving; the

@@ -33,7 +33,7 @@ incoming.event="yes"
 notification.aviso="yes"
 ```
 
-For acquisition, use the existing Host `acquisition.event=yes` trigger instead
+For acquisition, use the Host option `acquisition.event=yes` instead
 of the destination's `incoming.event`. A transfer must have its event trigger
 enabled as well as destination Aviso opt-in to generate Aviso history.
 

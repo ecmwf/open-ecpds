@@ -11,6 +11,9 @@ capabilities:
 A user connecting to the OpenECPDS web interface will come across each of these entities,
 which are related to each other through the different services.
 
+Hosts also come in four further types (proxy, source, backup and replication) that
+support these workflows; they are described in [Host Types](host-types.md).
+
 ![OpenECPDS entities in the web interface](../img/Figure24.png){ width="600" }
 
 ## Data files and data transfers

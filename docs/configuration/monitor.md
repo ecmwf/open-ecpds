@@ -29,8 +29,8 @@ else from `/usr/local/ecpds/monitor/webapp`, which is filled from the jar at sta
 it is missing or empty. Changes made to the pages are picked up without a restart. Any
 other value of `WEB_RESOURCES` is used as the directory instead. A directory that is not
 empty must already contain `WEB-INF/jsp/spring/layout.jsp` (the Monitor refuses to start
-otherwise). After a Monitor upgrade, make sure the directory holds the new pages (empty
-`webapp`, or unset `WEB_RESOURCES`) so that it does not keep old ones.
+otherwise). The directory keeps the pages it already holds when the Monitor is replaced by another build. To use the pages of the
+running build, empty the `webapp` directory (or unset `WEB_RESOURCES`) before starting the Monitor.
 
 The Monitor's Jakarta dependencies are isolated under
 `/usr/local/ecpds/lib/monitor`. Build the Monitor RPM with
@@ -58,6 +58,30 @@ globeLabelsCacheDir=/var/lib/ecpds/monitor/globe-labels
 Create persistent cache directories with write access for the Monitor service
 account. Restart the Monitor after configuration changes unless the relevant
 feature explicitly supports live updates.
+
+### Overriding values in a container or Kubernetes deployment
+
+The image contains the shipped `ecmwf.properties`; do not edit it inside a running
+container, because the change is lost when the container is replaced. Instead,
+supply a small override file that holds only the sections and keys to change, and
+make it appear in the container as `/etc/ecpds/monitor/ecmwf.properties` (the
+directory that `#include` reads). With Docker or Compose, use a read-only bind
+mount of a file from the host. With Kubernetes, put the file in a ConfigMap (or a
+Secret when it contains passwords) and mount it at that path, for example with a
+`subPath` volume mount. Launcher-level values (addresses, ports, passwords passed
+through `monitor.cnf`) are set as environment variables of the container instead.
+
+### Applying and checking a change
+
+1. Edit the override file and restart the Monitor (restart the container or pod).
+   Most options are read once at start-up.
+2. Look at the Monitor log after the restart. A file that cannot be found or parsed
+   is reported as a warning (`Could not load configuration (file ... not found)`
+   or `Could not load configuration (error on line: N)`). With debug logging
+   enabled, each loaded file is listed (`Loading configuration file <path>`).
+3. Confirm the effect of the option itself, for example through the feature it
+   controls, using the description in the catalogue below. A misspelled section or
+   key name is silently ignored, so check the spelling against the catalogue.
 
 ## Reading this reference
 
@@ -97,7 +121,7 @@ authentication or configure the OTP provider. See
 [TOTP Authentication](../administration/totp.md).
 
 `wantClientAuth=yes` asks for optional TLS client certificates; it does not
-require clients to present one. The retained template flags `checkIsSecure`
+require clients to present one. The template flags `checkIsSecure`
 and `production` have no direct readers in the current Monitor implementation;
 they must not be treated as HTTPS enforcement or security-hardening switches.
 See [TLS Certificates](../administration/certificates.md).
@@ -107,7 +131,7 @@ the latter controls shared Jetty sizing and HTTP/2 settings. TLS stores can
 also be overridden by `[HttpPluginSSL]`.
 
 `[Server] eventRepository` and `[StorageRepository] eventSize/eventDelay` are
-retained shared template entries, not controls for the Master's event journal.
+template entries shared with the other services, not controls for the Master's event journal.
 Configure operational-event export and journaling on the
 [Master](master.md), not the Monitor.
 
@@ -280,37 +304,7 @@ Interruptible RMI stream-buffer pooling. Buffer size is bytes and buffer TTL is 
 
 ### [Inspection]
 
-Limits for server-side file inspection in the Monitor. Record counts refer to
-scanner records, such as GRIB messages or CSV rows. The elapsed-time limit is
-measured in seconds; it does not guarantee a deadline for a blocked response.
-
-| Option | Code fallback when absent | Shipped value | Reader |
-|--------|---------------------------|---------------|--------|
-| `monitorMaxSeconds` | `60` (clamped to 1–3600) | - | [MonitorInspection](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/MonitorInspection.java) |
-| `monitorMaxMessages` | `100000` (minimum 1) | - | [MonitorInspection](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/MonitorInspection.java) |
-| `maxConcurrent` | `8` (clamped to 1–128) | - | [InspectionService](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/InspectionService.java) |
-| `responseStartSeconds` | `60` (minimum 1) | - | [InspectionService](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/InspectionService.java) |
-
-`responseStartSeconds` is the number of seconds the Mover waits for the caller to
-start reading an inspection response. If nothing reads it in that time, the
-Mover releases the resources held for that inspection.
-
-Each format scanner also has its own limits, all in `[Inspection]`. A scanner that
-reaches one of them returns the result so far and marks it partial. The defaults
-keep the memory of an inspection in the low megabytes.
-
-| Format | Options and defaults | Reader |
-|--------|----------------------|--------|
-| Parquet, ORC, Avro, Arrow | `parquetMaxFooterBytes` 8 MiB, `parquetMaxColumns` 20000, `parquetMaxRowGroupDetails` 20; `orcMaxFooterBytes` 4 MiB, `orcMaxColumns` 20000, `orcMaxStripeDetails` 100; `avroMaxHeaderBytes` 2 MiB, `avroMaxBlocks` 200000, `avroMaxFetchedBytes` 16 MiB; `arrowMaxFooterBytes` 4 MiB, `arrowMaxBatches` 1000, `arrowMaxFetchedBytes` 16 MiB; `columnarMaxBufferedBytes` 8 MiB (input without random access) | [ParquetInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/ParquetInspectionScanner.java), [OrcInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/OrcInspectionScanner.java), [AvroInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/AvroInspectionScanner.java), [ArrowInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/ArrowInspectionScanner.java) |
-| Zarr | `zarrMaxNodes` 1000, `zarrMaxFileBytes` 1 MiB, `zarrMaxTotalBytes` 16 MiB, `zarrMaxAttributeBytes` 256 KiB, `zarrMaxTotalAttributeBytes` 4 MiB, `zarrMaxDepth` 16, `zarrMaxListing` 10000, `zarrMaxCoordinateBytes` 4 MiB (compressed chunks read for the map extent) | [ZarrInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/ZarrInspectionScanner.java) |
-| BUFR | `bufrMaxDescriptors` 1000, `bufrMaxPreviewValues` 0 (preview off), `bufrMaxPreviewBytes` 4096 | [BufrInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/BufrInspectionScanner.java) |
-| CSV | `csvMaxBytes` 64 MiB | [CsvInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/CsvInspectionScanner.java) |
-| JSON, GeoJSON, XML | `jsonMaxBytes`, `geojsonMaxBytes`, `xmlMaxBytes` 64 MiB; `jsonMaxPaths` 2000, `jsonMaxPathDepth` 8, `jsonMaxNesting` 100; `geojsonMaxCoordinates` 5000000, `geojsonMaxProperties` 500, `geojsonMaxPreview` 200; `xmlMaxPaths` 5000, `xmlMaxPathDepth` 12, `xmlMaxDepth` 1000, `xmlMaxMarkupBytes` 1 MiB | [JsonInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/JsonInspectionScanner.java), [GeoJsonInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/GeoJsonInspectionScanner.java), [XmlInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/XmlInspectionScanner.java) |
-| GeoTIFF, JPEG 2000 | `tiffMaxIfds` 64, `tiffMaxTags` 512, `tiffMaxTagBytes` 64 KiB, `tiffMaxTotalBytes` 4 MiB, `tiffMaxSubIfds` 16, `tiffMaxMetadataItems` 50, `tiffPreviewSize` 512, `tiffPreviewMaxBytes` 8 MiB, `tiffPreviewMaxPixels` 32 Mi, `tiffPreviewMaxPngBytes` 1 MiB; `jp2MaxBoxes` 10000, `jp2MaxDepth` 6, `jp2MaxHeaderBytes` 1 MiB, `jp2MaxMarkers` 4096, `jp2MaxComponents` 16 | [TiffInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/TiffInspectionScanner.java), [Jp2InspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/Jp2InspectionScanner.java) |
-| SQLite, GeoPackage, Shapefile | `sqliteMaxPages` 2000, `sqliteMaxCountPages` 200, `sqliteMaxFetchBytes` 16 MiB, `sqliteMaxObjects` 5000, `sqliteMaxColumns` 20000 (the same keys with the `geopackage` prefix); `geopackageMaxRows` 5000, `geopackageMaxLayers` 2000; `shapefileMaxRecords` 5000000, `shapefileMaxFetchBytes` 32 MiB | [SqliteReader](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/SqliteReader.java), [ShapefileInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/ShapefileInspectionScanner.java) |
-| ZIP, TAR, Office | `zipMaxEntries` 10000, `zipMaxCounted` 1000000, `zipMaxDirectoryBytes` 64 MiB, `zipSuspiciousRatio` 1000; `tarMaxEntries` 100000, `tarMaxListed` 10000, `tarMaxFetchedBytes` 128 MiB; `officeMaxPartBytes` 1 MiB, `officeMaxRatio` 1000, `officeMaxSheets` 1000, `officeMaxXmlEvents` 200000 | [ZipInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/ZipInspectionScanner.java), [TarInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/TarInspectionScanner.java), [OfficeInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/OfficeInspectionScanner.java) |
-| GZIP, BZIP2, XZ, Zstandard | `xzMaxStreams` 16, `xzMaxRecords` 1000000, `xzMaxIndexBytes` 16 MiB; `zstdMaxBlocks` 2000000, `zstdMaxFetchedBytes` 64 MiB, `zstdMaxFrames` 1000000, `zstdMaxFrameDetails` 20; `gzipMaxSubfields` 256 | [CompressionSupport](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/CompressionSupport.java) |
-| PDF | `pdfMaxObjects` 300, `pdfMaxFetchBytes` 8 MiB, `pdfMaxInflateBytes` 4 MiB, `pdfMaxXrefSections` 64 | [PdfInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/PdfInspectionScanner.java) |
+The file inspection runs in the Data Mover, which reads its limits. See [`[Inspection]` in the Data Mover configuration](mover.md#inspection).
 
 ### [Login]
 
@@ -397,7 +391,7 @@ destinations. Without this option, association history is in memory only.
 
 ### [Other]
 
-Shared utilities. `buffer` is an I/O buffer size in bytes; `ticketWaitDuration` is a raw millisecond timeout. `ecauthTokenCache` enables token caching. `dontCheckIp` bypasses the provider's client-address check during subscription. `tmp` is retained in templates; the launcher separately sets the JVM temporary directory.
+Shared utilities. `buffer` is an I/O buffer size in bytes; `ticketWaitDuration` is a raw millisecond timeout. `ecauthTokenCache` enables token caching. `dontCheckIp` bypasses the provider's client-address check during subscription. `tmp` appears in the templates but has no effect; the launcher sets the JVM temporary directory.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -406,7 +400,7 @@ Shared utilities. `buffer` is an I/O buffer size in bytes; `ticketWaitDuration` 
 
 ### [PluginList]
 
-Template-defined configuration; see the reader links for its consuming component.
+Network services started by the Monitor. The value is the Java class of the plugin, optionally followed by `@` and the path of the plugin's resources. The shipped `http` entry starts the web interface; removing it leaves the Monitor without a user interface. Restart the Monitor after changing this section.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -425,7 +419,7 @@ Template port substitutions. Most keys are only referenced by listener sections 
 
 ### [RMIClientSocketFactory]
 
-Template-defined configuration; see the reader links for its consuming component.
+Socket settings for the RMI connections this process opens to other OpenECPDS services. `listenAddress` and `publicAddress` are the local and advertised addresses (the internal interface in the shipped file); `keepAlive` (`yes`/`no`) enables TCP keep-alive; `interruptible=yes` allows blocked reads to be cancelled. Values that are absent are inherited from `[SocketConfig]`. Restart the service after changing them.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -436,7 +430,7 @@ Template-defined configuration; see the reader links for its consuming component
 
 ### [RMIServerSocketFactory]
 
-Template-defined configuration; see the reader links for its consuming component.
+Socket settings for the RMI server sockets this process exposes to other OpenECPDS services. `listenAddress` is the address the sockets bind to and `publicAddress` the address advertised to clients (the internal interface in the shipped file); `keepAlive` (`yes`/`no`) enables TCP keep-alive; `interruptible=yes` allows blocked reads to be cancelled. Values that are absent are inherited from `[SocketConfig]`. Restart the service after changing them.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -471,7 +465,7 @@ JavaScript/Graal engine settings. `runningTimeout` and `longRunningTime` are mil
 
 ### [Security]
 
-Authentication, secret protection, socket TLS and optional HTTPS store defaults. SSL store readers can fall back to JVM `javax.net.ssl.*` properties; HTTPS has its own fallback path. JCE settings protect stored secrets and are not HTTPS cipher settings. `checkCertificates=no` disables certificate checks. See the TLS and control-channel guides before changing these values.
+Authentication, secret protection, socket TLS and optional HTTPS store defaults. SSL store readers can fall back to JVM `javax.net.ssl.*` properties; HTTPS has its own fallback path. The `JCE*` options (Master only) are listed in the [Master reference](master.md#security). `checkCertificates=no` disables certificate checks. See the TLS and control-channel guides before changing these values.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -496,7 +490,7 @@ Authentication, secret protection, socket TLS and optional HTTPS store defaults.
 
 ### [Server]
 
-Per-process service switches and local paths. Master readers enable schedulers/repositories; Mover readers enable its own repositories/accounting. `dontRecord*` suppresses management-action history, not native telemetry globally. Globe cache settings belong to the Monitor. `providerMBeanTimeout` is milliseconds; topology probe timeout is a duration.
+Settings of the Monitor web interface. `anonymousUser` and `anonymousPass` name the account used for unauthenticated access. `globeImageryCacheDir`, `globeImageryMinHeapMB` and `globeLabelsCacheDir` configure the Live Earth monitoring globe. `maxIncomingConnections` is the default (10) offered for the `maxConnections` option of the Data Portal user connection options in the editors. The scheduler and repository switches belong to the Master. Read at start-up; a restart is needed.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -507,6 +501,7 @@ Per-process service switches and local paths. Master readers enable schedulers/r
 | `globeImageryCacheDir` | `System.getProperty("java.io.tmpdir") + File.separator + "ecpds-globe-imagery"` | - | [GlobeImageryProvisioner:133](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/GlobeImageryProvisioner.java#L133) |
 | `globeImageryMinHeapMB` | `1024` | - | [GlobeImageryProvisioner:115](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/GlobeImageryProvisioner.java#L115) |
 | `globeLabelsCacheDir` | `System.getProperty("java.io.tmpdir") + File.separator + "ecpds-globe-labels"` | - | [GlobeLabelsProvisioner:107](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/http/GlobeLabelsProvisioner.java#L107) |
+| `maxIncomingConnections` | `10` | - | [ECtransOptions:1817](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ectrans/ECtransOptions.java#L1817) |
 
 ### [SessionCache]
 

@@ -97,7 +97,7 @@ Data Users are the external users who access data through the **Data Portal**.
 External authentication for synchronized Data Users is controlled at the
 individual user level via the **External authentication** toggle
 (`isSynchronized`). The selected Master authentication provider validates their
-credentials. Non-synchronized and self-service users retain their existing
+credentials. Non-synchronized and self-service users use
 local-password/subscriber-password handling.
 
 | Authentication provider | Per-user synchronization toggle | Result |

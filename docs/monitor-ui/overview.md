@@ -40,11 +40,17 @@ The start page and navigation menu provide these main areas:
 
 | Section | Purpose |
 |---|---|
-| **Operations** | Monitoring overview, acquisition, dissemination, topology and live activity |
-| **Transmission** | Destinations, hosts, transfer history, methods, and modules |
-| **Data Storage** | Data file inventory, transfer groups, movers, and traffic stats |
-| **Access Control** | Data portal users, web users, API clients, categories, policies, and resources |
-| **Admin** | System-wide tools: metadata, requeue, upload, and audit |
+| **Operations** | Monitoring Overview, Dissemination, Acquisition, Live Earth, System Topology, MQTT Activity, Delay Notification and OpenTelemetry Journal |
+| **Transmission** | [Data Transfers](data-transfers.md), [Destinations](destinations.md), [Transfer Hosts](hosts.md), [Transfer History](transfer-history.md), [Transfer Methods and Transfer Modules](transfer-methods-modules.md) |
+| **Data Storage** | Data Files, Meta Data, Transfer Groups, Data Movers, Retrieval Rates, Download Activity, Data Rates and Portal Traffic |
+| **Access Control** | Web Users, Rotation Grants, Web Categories, Web Resources, Web Events Log, Data Users, Data Policies, Data Events Log, API Clients and API Events Log |
+| **Administrative Tools** | Outstanding Transfers, Scheduler Traffic, Network Weather, Upload Files, Compress Files, User Feedback and Purge All Data |
+| **System Configuration** | Metadata Fields, Storage Lifecycle Policies, TLS Certificates, Critical Password, Origin Location, Product Descriptions, Product Messages, Monitoring Status Colors, Operational Event Routing, System Messages and Login Page Content |
+| **Assistant** | Chat assistant, shown only when it is enabled (see [Assistant](../assistant.md)) |
+
+Each section appears in the menu only if the signed-in user may open at least one of its pages.
+The user menu in the page header also offers **MCP access tokens**, which let external AI
+tools connect to the Monitor (see [MCP](../mcp.md)).
 
 The Operations page is a useful starting point for investigating live status:
 

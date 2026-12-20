@@ -1,7 +1,10 @@
 # FTP Transfer Module
 
 !!! info
-    All options use the `ftp.` prefix. The host *Login* and *Password* fields provide the default credentials but can be overridden with `ftp.login` and `ftp.password`.
+    All options use the `ftp.` prefix. The Host *Login* and *Password* fields provide the default credentials but can be overridden with `ftp.login` and `ftp.password`.
+    Options are written one `key=value` pair per line in the Host's option editor (see [Option syntax](index.md#option-syntax) for the notation of durations, byte sizes and booleans).
+    Options marked *DissFTPd extension* only work with a DissFTPd server, the FTP server shipped with OpenECPDS; other FTP servers refuse them.
+    The module also accepts the [ECtrans common options](ectrans.md) (`ectrans.*`).
 
 ## Connection
 
@@ -39,8 +42,8 @@ The host name / IP and port are taken from the host record. Use the options belo
 | `ftp.login` | *from host* | FTP username |
 | `ftp.password` | *from host* | FTP password |
 | `ftp.sharedKey` | *none* | Additional per-account DissFTPd HMAC-SHA256 key (64 hexadecimal characters); requires the password as well |
-| `ftp.nopassword` | `false` | Authenticate without sending a password (anonymous-style) |
-| `ftp.listenAddress` | *none* | Local IP address to bind for data connections |
+| `ftp.nopassword` | `false` | When `true`, the `PASS` command is not sent after `USER`. Use it for servers that accept a login without a password |
+| `ftp.listenAddress` | *none* | Local IP address of the Data Mover to bind sockets to. When unset, the operating system chooses the address |
 
 ### DissFTPd shared-key authentication
 
@@ -116,10 +119,10 @@ or properties.
 
 | Option | Default | Description |
 |---|---|---|
-| `ftp.passive` | `no` | `no` = active, `yes` = passive (PASV), `shared` = passive with shared data connection |
-| `ftp.extended` | `false` | Use EPSV/EPRT (IPv6-friendly extended passive/active) |
+| `ftp.passive` | `no` | `no` = active mode (the server connects back to the Data Mover), `yes` = passive mode (PASV, or EPSV when `ftp.extended` is `true`; the Data Mover connects to the server), `shared` = passive mode, and also asks a DissFTPd server to share its passive data port (DissFTPd extension) |
+| `ftp.extended` | `false` | Use the extended commands EPSV and EPRT instead of PASV and PORT. They also work with IPv6 |
 | `ftp.lowPort` | `false` | Use low port numbers (<1024) for active mode data connections |
-| `ftp.dataAlive` | `false` | Keep the data connection alive between transfers |
+| `ftp.dataAlive` | `false` | Ask a DissFTPd server to keep the data connection alive between transfers (DissFTPd extension) |
 
 ### Timeouts & keep-alive
 
@@ -128,22 +131,22 @@ or properties.
 | `ftp.commTimeOut` | `1m` | Control connection command timeout |
 | `ftp.dataTimeOut` | `1m` | Data connection read/write timeout |
 | `ftp.portTimeOut` | `1m` | Timeout waiting for the data port to open |
-| `ftp.keepAlive` | `0` | Duration to cache and reuse FTP connections (e.g. `30s`); 0 disables caching |
-| `ftp.useNoop` | `0` | Send NOOP commands on idle connections at this interval to keep them alive |
-| `ftp.keepControlConnectionAlive` | `false` | Prevent the control connection from timing out during long data transfers |
+| `ftp.keepAlive` | `0` | How long an idle FTP connection is kept in a cache for reuse by the next transfer (for example `30s`). `0` disables caching |
+| `ftp.useNoop` | `0` | Interval at which NOOP commands are sent on idle connections to keep them open (for example `30s`). `0` disables it |
+| `ftp.keepControlConnectionAlive` | `false` | Keep the control connection from timing out during long data transfers (it is checked with a NOOP when the transfer ends) |
 
 ### Buffer sizes
 
 | Option | Default | Description |
 |---|---|---|
-| `ftp.sendBuffSize` | *OS default* | TCP send buffer size (e.g. `256k`) |
-| `ftp.receiveBuffSize` | *OS default* | TCP receive buffer size |
+| `ftp.sendBuffSize` | *OS default* | TCP send buffer size (for example `256k`). When unset, the operating system default is used |
+| `ftp.receiveBuffSize` | *OS default* | TCP receive buffer size (for example `256k`). When unset, the operating system default is used |
 
 ### NOOP command customisation
 
 | Option | Default | Description |
 |---|---|---|
-| `ftp.setNoop` | *none* | Custom command to send instead of NOOP (e.g. `STAT`) |
+| `ftp.setNoop` | *none* | FTP command to send instead of `NOOP` when a keep-alive command is needed (for example `STAT`). When unset, `NOOP` is used |
 
 ### Quick-start examples
 
@@ -165,32 +168,32 @@ ftp.useNoop = "30s"
 
 | Option | Default | Description |
 |---|---|---|
-| `ftp.usetmp` | `true` | Upload to a `.tmp` file and rename on completion |
-| `ftp.prefix` | *empty* | Prefix to prepend to the remote filename during upload |
-| `ftp.suffix` | *empty* | Suffix to append to the remote filename during upload |
-| `ftp.mksuffix` | `false` | Generate a unique suffix automatically |
-| `ftp.usesuffix` | `false` | Keep the generated suffix in the final remote name |
-| `ftp.useAppend` | `false` | Use APPE (append) instead of STOR for uploads |
-| `ftp.deleteOnRename` | `true` | Delete existing destination file before rename |
+| `ftp.usetmp` | `true` | Upload to a temporary name and rename the file to its final name when the upload is complete. The temporary name is the final name with `ftp.prefix` and `ftp.suffix` added; when both are empty (and `ftp.mksuffix` is `false`) the suffix `.tmp` is used |
+| `ftp.prefix` | *empty* | Text added before the file name to build the temporary name. Only used when `ftp.usetmp` is `true` |
+| `ftp.suffix` | *empty* | Text added after the file name to build the temporary name. Only used when `ftp.usetmp` is `true` |
+| `ftp.mksuffix` | `false` | Use a temporary suffix made of a dot and three random characters (for example `.k3x`), so that each upload has its own temporary name. Replaces `ftp.suffix`, unless `ftp.usesuffix` is `true` |
+| `ftp.usesuffix` | `false` | Only used with `ftp.mksuffix`. When `true`, the value of `ftp.suffix` is added after the random suffix |
+| `ftp.useAppend` | `false` | Use `APPE` (append) instead of `STOR` for uploads |
+| `ftp.deleteOnRename` | `true` | Delete an existing file with the final name before renaming the temporary file to it |
 
 ### Parallelism & integrity
 
 | Option | Default | Description |
 |---|---|---|
-| `ftp.parallelStreams` | `0` | Number of parallel data streams for GET/PUT (0 = single stream) |
-| `ftp.ignoreCheck` | `true` | Skip post-transfer integrity check (SIZE command) |
-| `ftp.retryAfterTimeoutOnCheck` | `false` | Retry the integrity check after a timeout instead of failing |
-| `ftp.ignoreDelete` | `true` | Ignore errors when deleting remote files |
+| `ftp.parallelStreams` | `0` | Number of parallel TCP data streams for a GET or a PUT (DissFTPd extension). `0` uses a single stream |
+| `ftp.ignoreCheck` | `true` | When `true`, the size of the uploaded file is not verified. When `false`, the Data Mover sends `SIZE` after the upload and fails the transfer if the remote size differs from the number of bytes sent |
+| `ftp.retryAfterTimeoutOnCheck` | `false` | When the server's final reply to a transfer times out, log in again and continue with the check instead of failing the transfer |
+| `ftp.ignoreDelete` | `true` | When `true`, nothing is deleted before an upload. When `false`, an existing file with the temporary name, and an existing checksum sidecar file, are deleted first (errors from these deletions are ignored) |
 | `ftp.md5Ext` | `.md5` | Extension used for the checksum sidecar file when `ectrans.checksumAlgorithm` is `MD5` (default) and `ectrans.checksumExt` is not set. For other algorithms, or to override regardless of algorithm, use `ectrans.checksumExt` (see [ECtrans Common Options](ectrans.md)) |
 
 ### Directory listing
 
 | Option | Default | Description |
 |---|---|---|
-| `ftp.usenlist` | `false` | Use NLST instead of LIST for directory listing |
-| `ftp.ftpLike` | `true` | When using NLST, reformat entries to look like LIST output |
-| `ftp.ftpuser` | *from host login* | Owner user shown in generated directory listings |
-| `ftp.ftpgroup` | *from host login* | Owner group shown in generated directory listings |
+| `ftp.usenlist` | `false` | Use `NLST` instead of `LIST` for directory listing |
+| `ftp.ftpLike` | `true` | When using `NLST`, present the entries in the format of a `LIST` reply (permissions, owner, size, date) |
+| `ftp.ftpuser` | *from host login* | Owner user name shown in the generated listing lines |
+| `ftp.ftpgroup` | *from host login* | Owner group name shown in the generated listing lines |
 
 ### Quick-start examples
 
@@ -211,16 +214,16 @@ ftp.passive = "yes"
 
 | Option | Default | Description |
 |---|---|---|
-| `ftp.cwd` | *from host path* | Remote working directory (CWD) to change to after login |
-| `ftp.usecleanpath` | `false` | Normalise remote paths (remove double slashes, etc.) |
+| `ftp.cwd` | *from host path* | Remote directory to change to (`CWD`) after login. When unset, the Host *Directory* field is used |
+| `ftp.usecleanpath` | `false` | Clean the remote path of each directory the Data Mover creates: backslashes become `/`, repeated slashes are collapsed and a trailing slash is removed |
 
 ### Directory creation (mkdirs)
 
 | Option | Default | Description |
 |---|---|---|
-| `ftp.mkdirs` | `yes` | `yes` = create directories locally before transfer, `no` = never create, `remote` = send MKD commands to the server |
-| `ftp.mkdirsCmdIndex` | `0` | Path component depth at which to start creating directories |
-| `ftp.ignoreMkdirsCmdErrors` | `false` | Ignore MKD command errors (useful when directory may already exist) |
+| `ftp.mkdirs` | `yes` | `yes` = the Data Mover creates missing directories itself, by sending `MKD` for each missing path component; `no` = never create directories; `remote` = ask a DissFTPd server to create them (DissFTPd extension, no `MKD` is sent) |
+| `ftp.mkdirsCmdIndex` | `0` | Selects the path components for which `ftp.preMkdirsCmd` and `ftp.postMkdirsCmd` run. A positive value N selects the first N components, a negative value -N selects the last N components, `0` (the default) runs the commands for none |
+| `ftp.ignoreMkdirsCmdErrors` | `false` | Ignore errors returned by `ftp.preMkdirsCmd` and `ftp.postMkdirsCmd` |
 
 ### Quick-start example
 
@@ -234,6 +237,10 @@ ftp.cwd = "/data/incoming"
 
 !!! warning
     Hook commands are sent as raw FTP commands. Syntax errors may abort the transfer.
+
+A hook option can hold several commands separated by `;`; they are sent one after the other. In the file hooks
+(`prePutCmd`, `postPutCmd`, `preGetCmd`, `postGetCmd`) the text `$filename` is replaced by the name of the remote file.
+In the mkdirs hooks `$dirname` is replaced by the directory path being created and `$uid` by the FTP login.
 
 ### Connection hooks
 

@@ -8,13 +8,13 @@ OpenECPDS supports complementary extension points for identity and data exchange
 - **Server Plugins** — extend *incoming* connections (Data Portal)
 - **Notification Profiles** — interpret MQTT acquisition messages without owning transport or scheduling
 
-Implement the relevant interface and explicitly register its implementation.
-Transfer modules and server plugins retain their existing loaders; identity
-and remote-service extensions use explicit startup-only registration.
+Implement the relevant interface and register its implementation explicitly.
+Transfer modules and server plugins are loaded by their own loaders; identity
+and remote-service extensions are registered in the configuration at startup only.
 
 ## Identity extensions
 
-The `ecmwf.ecpds.extension` package provides the initial OpenECPDS Extension SPI:
+The `ecmwf.ecpds.extension` package provides the OpenECPDS Extension SPI (service provider interface: the Java interfaces an extension implements):
 
 | Interface | Purpose |
 |---|---|
@@ -49,8 +49,7 @@ endpoint=https://directory.example.invalid
 
 The example class names illustrate administrator-supplied implementations;
 they are not bundled providers. The bundled
-`ecmwf.ecpds.extension.ecmwf.EcmwfTotpAuthenticationProvider` adapts the
-existing ECMWF `[TOTP]` endpoint for Master WebUser and synchronized
+`ecmwf.ecpds.extension.ecmwf.EcmwfTotpAuthenticationProvider` adapts the ECMWF `[TOTP]` endpoint for Master WebUser and synchronized
 FTP/SFTP/Data Portal credential checks. With a blank `class`, that provider is
 selected automatically when `[TOTP] active=true`; otherwise blank preserves
 local WebUser password validation. Setting a class explicitly replaces the
@@ -110,8 +109,7 @@ an outage. Imported users do not automatically receive a WebUser or permissions.
 Providers can override `authenticateIdentity` to return an accepted result with
 fresh ECUser data. The core verifies the exact requested name and persists the
 update before accepting login; failed persistence fails authentication. Providers
-that implement only `authenticate` retain their original behavior. Existing
-scheduled ECUser refreshes, when configured, also use the directory lookup hook.
+that implement only `authenticate` return only the accept or reject result. Scheduled ECUser refreshes, when configured, also use the directory lookup hook.
 
 ### Minimal authentication implementation
 
@@ -209,7 +207,7 @@ and protocol validation returning `ExternalIdentity(issuer, subject)`.
 
 The Master owns random state, nonce, S256 PKCE secrets, expiry, single-use
 transactions and explicit local-account mapping. The Monitor keeps a random
-binding in its HTTPS browser session and uses the existing management connection
+binding in its HTTPS browser session and uses the management connection to the Master
 to start and complete login. Neither the Monitor nor a browser may submit a
 trusted username or identity in place of protocol verification.
 
@@ -273,8 +271,7 @@ returns results to the transfer engine.
 Optional modules can define their own typed options without adding constants to
 the core `ECtransOptions` enum. Built-ins and extensions share the
 `ECtransOptionDefinition` contract, accepted by `ECtransSetup` getters, setters,
-script lookup and normalization. Existing enum-based methods remain available
-for already compiled modules.
+script lookup and normalization. Enum-based methods are also available for compiled modules.
 
 Implement `ecmwf.common.ectrans.ECtransOptionProvider` in the extension:
 
@@ -357,9 +354,7 @@ a message or throw `IOException` for invalid input. The acquisition engine manag
 MQTT connections, file registration and scheduling.
 
 For profile-backed files, the generic acquisition engine carries attribution
-through its listing envelope, persists it in existing file metadata and verifies
-producer-advertised integrity during retrieval, in addition to existing OpenECPDS
-integrity controls. Profiles use the shared inline-file ingestion path. The
+through its listing envelope, persists it in the file metadata and verifies the integrity value advertised by the producer during retrieval, in addition to the standard OpenECPDS integrity controls. Profiles use the shared inline-file ingestion path. The
 bundled `wis2` implementation is explicitly opt-in; `script` selects custom
 message extraction.
 
@@ -399,13 +394,13 @@ The base classes in `ecmwf.common.plugin` provide:
 
 Built-in server plugins on the Data Mover:
 
-| Plugin class | Protocol | Incoming port |
+| Plugin class | Protocol | Port (key in the `[Ports]` section) |
 |---|---|---|
-| `ecmwf.common.ftpd.FtpPlugin` | FTP | configurable (`PORT_FTP`) |
-| `ecmwf.ecpds.mover.plugin.ssh.SshPlugin` | SFTP / SCP | configurable (`PORT_SSH`) |
-| `ecmwf.ecpds.mover.plugin.http.HttpPlugin` | HTTPS / S3 / WebDAV | configurable (`PORT_HTTPS`) |
-| `ecmwf.ecpds.mover.plugin.mqtt.MqttPlugin` | MQTTS | configurable (`PORT_MQTTS`) |
-| `ecmwf.ecpds.mover.plugin.ecproxy.ECproxyPlugin` | ECproxy (internal) | configurable |
+| `ecmwf.common.ftpd.FtpPlugin` | FTP | `ftp` |
+| `ecmwf.ecpds.mover.plugin.ssh.SshPlugin` | SFTP / SCP | `ssh` |
+| `ecmwf.ecpds.mover.plugin.http.HttpPlugin` | HTTPS / S3 / WebDAV | `https` |
+| `ecmwf.ecpds.mover.plugin.mqtt.MqttPlugin` | MQTTS | `mqtts` |
+| `ecmwf.ecpds.mover.plugin.ecproxy.ECproxyPlugin` | ECproxy (internal) | `ecproxy` |
 
 Plugins are registered in `ecmwf.properties` under `[PluginList]`:
 

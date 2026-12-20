@@ -1,18 +1,21 @@
 # ECtrans Common Options
 
 !!! info
-    These options apply to **every** transfer module (FTP, SFTP, S3, Azure, etc.). They are
-    configured in the host's option editor alongside module-specific options, using the
+    These options apply to **every** transfer module (FTP, FTPS, SFTP, HTTP, WebDAV, S3, GCS, Azure, ECauth, FDB). They are
+    configured in the Host's option editor (one `key=value` pair per line) alongside the module-specific options, using the
     `ectrans.` prefix. Settings here control connection retries, timeouts, stream buffering,
-    compression, external handlers, notifications, and low-level TCP tuning.
+    compression, external handlers, notifications, and low-level TCP tuning. Value notation for durations and
+    byte sizes (for example `30s`, `10MB`) is described in [Option syntax](index.md#option-syntax). An option that is
+    not set uses the default shown in the tables below.
 
 ## Connection & DNS
 
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `ectrans.connectTimeOut` | Duration | `1m` | Maximum time to wait when establishing a connection to the remote site |
-| `ectrans.usednsname` | Boolean | `false` | Pass the hostname verbatim to the transfer module instead of resolving it to an IP first. Useful when the target uses dynamic DNS (DDNS), virtual hosting, or certificate validation based on the hostname |
+| `ectrans.usednsname` | Boolean | `false` | Pass the hostname verbatim to the transfer module instead of resolving it to an IP first. Use it when the target uses dynamic DNS, virtual hosting, or certificate validation based on the hostname |
 | `ectrans.hostSelector` | String | *none* | Override the hostname or IP used to connect. Accepts multi-line rules in the format `({key} {operator} {value}) {hostname-or-IP}`. Operators: `==`, `!=`, `.=` (starts-with), `=.` (ends-with). Available placeholders: `$mover`, `$host`, `$network`, `$group`. The first line may be a bare placeholder as a fallback (e.g. `$host`). Example: `($host == 192.0.2.1) backend.example.com` |
+| `ectrans.sharedConnectionLimit` | Boolean | `false` | Controls how the Host's *Max Connections* limit is counted. When `false`, each Destination that uses the Host has its own limit. When `true`, all Destinations that use this Host on the same Master share one limit. See [file-transfer connection limits](../host-directory/index.md#file-transfer-connection-limits) |
 | `ectrans.debug` | Boolean | `false` | Emit additional debug messages in the data mover logs for transfer module activity on this host |
 
 ### Quick-start example
@@ -120,6 +123,18 @@ ectrans.putHandlerExitCode = "0"
 |---|---|---|---|
 | `ectrans.usemget` | Boolean | `false` | When retrieving via index files, delegate the entire multi-file retrieval directly to the transfer module (ECauth optimisation). When `false`, ECtrans iterates the index and retrieves each file individually |
 | `ectrans.multipleInputStream` | String | *none* | Fine-tune parallel retrieval when `ectrans.usemget` is `false`. Comma-separated key=value pairs: `retryCount` (default `1`), `retryFrequency` (default `1000` ms), `useCache` (default `false`), `cacheSize` (default `655360` bytes), `queueSize` (default `3`). Example: `retryCount=2,queueSize=4,useCache=yes` |
+
+## Values set by the system
+
+Some `ectrans.*` values are written by OpenECPDS and are not configuration options. Do not set them in a Host
+or Destination.
+
+| Option | Set by | Meaning |
+|--------|--------|---------|
+| `ectrans.initialInputFilter` | Data Mover | The input filter in effect for the file. A filtered input is never retrieved in chunks |
+| `ectrans.initialInputSize` | Data Mover | The size in bytes of the file before filtering |
+| `ectrans.initialInputMd5` | Data Mover | Reserved; it is not set at present |
+| `ectrans.lastupdate` | Master | The time (milliseconds since the epoch) of the last change of the Host data. It is used to detect that two people edited the same Host at the same time |
 
 ## Notifications
 

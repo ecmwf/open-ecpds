@@ -2,8 +2,7 @@
 
 **Operations → Delay Notification** (`/do/monitoring/delaynotification`) lets operators send a single, consistent
 notice for all the products and cycles affected by a delay, then tell the same users when it is resolved. It is
-available to users who can access the monitoring pages. The page is also available from existing `/do/monitoring*`
-links and bookmarks.
+available to users who can access the monitoring pages.
 
 ## Send a notice
 
@@ -35,7 +34,7 @@ Notification** disabled are never listed.
    *Include destinations not showing in the monitor* is on. Contacts are resolved from current destination metadata,
    de-duplicated and recomputed when the notice is registered. Inactive and deleted destinations are excluded.
    Monitoring and the Client API use the same association history and current-address resolver.
-   Recipient snapshots already stored with registered notices are not retroactively rewritten.
+   The recipient list stored with a registered notice does not change afterwards.
 4. Choose a predefined reason or select **Other (enter a reason)** and enter a free-text reason in the adjacent field.
    The reason, ETA and expected delay are added to the message. ETA and expected delay are optional: leave
    **Expected delay** at **-**, or use the ETA clear button, to show **-** instead of an estimate in the mail.
@@ -102,7 +101,7 @@ The register keeps every notice until an operator deletes it. For an active or p
   recipients.
 - **Cancel** closes the notice without resolution.
 
-Resolved and cancelled notices can no longer be updated. **Delete** removes a notice from the register.
+Resolved and cancelled notices cannot be updated. **Delete** removes a notice from the register.
 
 Notices are kept as a permanent history (the page shows the latest 100 and can load older
 ones). The Master allocates references atomically, so several Monitors can register notices
@@ -129,4 +128,4 @@ Outlook actions do not register a notice; **Copy BCC Emails** copies the explici
 - **Register Resumed Notice** opens the *Sent notices* tab with the resolution form of the open notice covering that
   product and cycle (only that cycle ticked). If no open notice covers it, a warning is shown.
 
-In both cases the message is registered and must be confirmed as sent, as usual.
+In both cases the message is registered and must be confirmed as sent (see step 5 above).

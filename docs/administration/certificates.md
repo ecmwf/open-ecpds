@@ -121,7 +121,7 @@ Use **New Key + CSR** when rotating the private key. Enter the Common Name and a
 
 After the CA returns the signed PEM certificate and any intermediate certificates, select **Import signed certificate** and upload a PEM file with the leaf certificate first, followed by its intermediate chain. OpenECPDS checks certificate validity, chain ordering/signatures where supplied, requested SAN coverage, and that the leaf public key matches the pending private key before replacing the active keystore and hot-reloading this Monitor. The pending key is retained if validation or reload fails. You can discard an unused request without affecting the active certificate.
 
-The generated pending keystore uses the configured Monitor keystore password and file permissions. Keep the pending request on the same Monitor until activation or discard; the private key is not included in the downloaded CSR. Once activated, use **Deploy to All Movers** and/or **Deploy to All Monitors** if appropriate and if the requested SANs cover those hosts.
+The generated pending keystore uses the configured Monitor keystore password and file permissions. Keep the pending request on the same Monitor until activation or discard; the private key is not included in the downloaded CSR. Once activated, use **Deploy to All Movers** and **Deploy to All Monitors** to copy the certificate to the other components. Do this only if the requested SANs cover the hostnames of those components.
 
 ### Import Certificate
 
@@ -164,7 +164,7 @@ fingerprint does not change. PKCS#12 files use AES-256/PBES2 protection with
 PBKDF2-HMAC-SHA256 and a SHA-256 MAC and can be read directly by OpenSSL.
 
 Master, Monitor and Mover HTTP/MQTT services check private-key PKCS#12 protection
-at startup and write this format when needed. The configured password, certificate,
+at startup and write this format when the existing protection is weaker. The configured password, certificate,
 private key, complete chain, SHA-256 fingerprint, file permissions and ownership
 are preserved. Writes are validated before atomic replacement. JKS and
 certificate-only truststores are not rewritten. Unreadable keystores and unsupported
@@ -211,7 +211,7 @@ SSLKeyStore=${monitor.etc}/ecpds-monitor.pfx
 SSLKeyStorePassword=<your-password>
 ```
 
-The `SSLKeyStore` path must point to a PKCS#12 (default) or JKS keystore. The UI will continue to read from and write to this location.
+The `SSLKeyStore` path must point to a PKCS#12 (default) or JKS keystore. The UI reads from and writes to this location.
 
 You can also use the `[HttpPluginSSL]` section for an override that takes precedence over `[Security]`:
 

@@ -40,7 +40,7 @@ The Data User detail page includes a **Current Sessions** table showing all live
 | Column | Description |
 |--------|-------------|
 | **Session ID** | Internal session identifier |
-| **Protocol** | Connection protocol: `https`, `sftp`, `ftp`, `mqtt`, `webdav`, etc. |
+| **Protocol** | Connection protocol: `https`, `sftp`, `ftp`, `mqtt` or `webdav` |
 | **Remote IP** | Client IP address |
 | **Data Mover** | Which Data Mover is serving the session |
 | **Start Time (UTC)** | When the session was opened (UTC) |
@@ -135,6 +135,32 @@ protect credentials or authenticate callback peers. Set
 
 ---
 
+## Event logs
+
+Three pages under **Access Control** record who did what. Each page shows one day
+at a time: use the date selector to move between days, the page-size selector
+(10 to 250 rows) to set the table length, and **Cols** to choose the visible columns.
+
+| Menu entry | Content | Filters |
+|---|---|---|
+| **Web Events Log** | Audit log of the significant actions performed by Web Users (login and logout events are not listed). Columns: Time, Web User, Action, Status, Entity (the affected object, with a link while it exists), Detail and Ref. | **Web User** box and search box (Action, Status or Entity ID) |
+| **Data Events Log** | Data Portal and protocol transfers by Data Users. Columns: Data User, Destination, Transfer Server, Protocol, File Name, Start Time, Finish Time and Mbits/s. | Search box on the file name (case-sensitive) |
+| **API Events Log** | One row per access check made by an API client. Columns: Time, Client, Service, Host, Result (authorised or denied) and Message (the reason for a denial, empty on success). | **Client ID** box and search box (service, host or message) |
+
+
+## Rotation Grants
+
+Opened from **Access Control → Rotation Grants** (`/do/user/rotationGrants/`). Lists
+which Web Users may rotate Host passwords for which destinations. Enter a
+**Web User login** and select **Show grants** to see that user's grants. To add a
+grant, type a destination name in the **Destination** box and select **Grant**;
+**Grant all eligible visible destinations** grants every eligible destination in one step,
+and **Revoke** removes a grant. A grant does not give access to view a destination or to
+its Destination Operations. It requires at least one eligible dedicated SFTP Host (shared
+Hosts cannot be rotated). The **Rotation Grants Guide** button opens a longer reference.
+See also [Resources](#resources) for the permission that protects this page.
+
+
 ## TOTP Authentication
 
 OpenECPDS can delegate Web User and Data User credential validation to a configured
@@ -147,7 +173,7 @@ Time-based One-time Password (TOTP) passcodes.
   Without a configured provider, that user's login fails.
 
 The ECMWF provider detects a **one-time passcode** (exactly 6 or 8 digits) or
-a **password** and routes it to the appropriate endpoint client. Other providers
+a **password** and routes it to the endpoint client that handles that kind of credential. Other providers
 may use different rules.
 
 For full configuration details and a behaviour reference table, see the [TOTP Authentication](../administration/totp.md) administration page.

@@ -21,7 +21,7 @@ Click **Proceed to final confirmation** to advance to step 2. The button is disa
 
 ### Step 2 — Final confirmation
 
-Three controls are presented:
+Four controls are presented:
 
 | Control | Required | Description |
 |---|---|---|

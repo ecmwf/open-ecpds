@@ -21,7 +21,7 @@ make render PROFILE=cluster > /path/to/review.yaml
 | `local` | Single-node development using retained static local volumes. Only Monitor HTTPS has a NodePort by default. |
 | `existing` | Reuses bound claims and exposes the four core services through NodePorts. Review or explicitly pin existing NodePort assignments. |
 
-These compatibility profiles include Hawtio and OpenBao. Append `-agent` to
+These profiles include Hawtio and OpenBao. Append `-agent` to
 add the OpenBao Agent sidecar, or maintain a site overlay under `overlays/`
 to select different add-ons and settings. If omitting Hawtio or OpenBao,
 omit any matching storage declaration too. OpenECPDS service images default to
@@ -40,17 +40,17 @@ export STORAGE_CLASS=my-storage-class
 make storage PROFILE=cluster
 ```
 
-For dynamic storage, select an appropriate StorageClass or omit `STORAGE_CLASS`
+For dynamic storage, select a StorageClass or omit `STORAGE_CLASS`
 only if you intend to use the cluster default. Keep the same class selected for
 `apply`, which also configures the OpenBao claim template. Verify reclaim policies, capacity
 and compatible placement for claims that the same Pod mounts. For the `local`
 profile, unset `STORAGE_CLASS` and supply `LOCAL_NODE` as the node's `kubernetes.io/hostname` label. Create the
-`/mnt/data/<claim-name>` directories on that node and set their appropriate
-permissions before running `make storage PROFILE=local LOCAL_NODE=...`.
+`/mnt/data/<claim-name>` directories on that node and set permissions that allow the
+application's user to write to them before running `make storage PROFILE=local LOCAL_NODE=...`.
 Local PV names are cluster-scoped; use only one installation with those names
 per cluster.
 
-The application still expects writable configuration at its original mount
+The application expects writable configuration at its original mount
 paths. Provision site configuration on the relevant claims before starting:
 MariaDB configuration must listen on 3309; Monitor and Mover configuration
 must preserve their logical `[Login] hostName` and any `[Login] root` overrides.
@@ -209,8 +209,8 @@ For deployments that cannot match the internal addresses to certificate
 names, use the [trusted callback TLS configuration](../use-cases/data-portal.md#direct-upload-data-path)
 instead. It verifies certificate trust but does not check hostnames and does
 not restrict a peer to a particular hostname. Credential rotation supports
-either mutual-TLS policy. In trusted mode, any appropriately trusted peer
-certificate can authenticate, so restrict the internal trust store to authorized
+either mutual-TLS policy. In trusted mode, any peer certificate
+issued by a trusted CA can authenticate, so restrict the internal trust store to authorized
 services. The plaintext alternative and its risks are described
 under [credential rotation enablement](#credential-rotation-enablement).
 
@@ -341,8 +341,8 @@ rotation callbacks. It does not override an enabled TLS policy or allow an unkno
 callback factory. **Plaintext RMI does not authenticate peers or protect traffic.**
 Passwords, activation credentials, session tokens and other control data can be
 observed or modified, and an attacker with network access can impersonate a
-service. Use it only when these risks are explicitly accepted and the network is
-appropriately isolated. Credentials are also exposed on plaintext Master-to-Mover
+service. Use it only when you have accepted these risks and the network is
+isolated from untrusted hosts. Credentials are also exposed on plaintext Master-to-Mover
 callbacks. Continental relays require verified HTTPS and control-channel signing,
 but can read the credentials. The Monitor web page itself still requires HTTPS.
 
@@ -364,9 +364,9 @@ passwords after retirement; protect them and their access. Deleting a database
 value is not secure erasure.
 
 The selected backend must remain available for all pending, active and previous
-credentials. Changing it does not migrate secrets; a reference unavailable in
-the selected backend fails closed. Do not change backend for enrolled Hosts
-without a separately planned migration and reconciliation.
+credentials. Changing it does not copy secrets to the new backend; a reference unavailable in
+the selected backend fails closed. Do not change the backend for enrolled Hosts
+unless you first copy their secrets to the new backend and check that every Host still works.
 
 Changing configuration or module approvals invalidates existing probe evidence.
 Use **Stage** and **Test**, stop the destination and wait for shutdown to
@@ -402,9 +402,9 @@ Self-service approval mutation defaults to enabled. The Master requires
 Monitor session and a current destination rotation grant. The final Mover's
 `[PasswordProbe] dynamicApprovals=true` (enabled by default)
 accepts independently verified approvals over the configured transport; it
-does not replace the rotation transport policy. Existing static endpoint
-approvals remain supported. An approval does not revoke already issued in-flight
-requests.
+does not replace the rotation transport policy. Hosts whose IDs are listed in
+the Mover's `[PasswordProbeHosts]` section (static approvals) are accepted as well.
+An approval does not revoke already issued in-flight requests.
 
 The Host editor rejects password changes while a rotation is pending or active,
 and when its rotation state cannot be checked. Other Host configuration changes
@@ -490,7 +490,7 @@ administrative access to Monitor, forward the port from a trusted workstation:
 kubectl --context="$CONTEXT" --namespace="$NAMESPACE" port-forward service/ecpds-monitor 3443:3443
 ```
 
-Master and Mover retain their FTP passive Service ports (`60000–60009` and
+Master and Mover Services expose the FTP passive ports (`60000–60009` and
 `60010–60019`). Set each application's `[FTPPassiveSocket]` configuration
 (`privilegedLocalPort=yes`, `minPrivilegedPort` and `maxPrivilegedPort`) to
 match; local `run/` files may specify a different range. External FTP requires a TCP exposure mechanism that maps
@@ -534,7 +534,7 @@ it. Do not run two writers against the same state.
 
 `make delete-workloads PROFILE=<profile>` removes the selected controllers
 but retains Services, policies, Secrets and storage. `make delete` is an
-alias for this non-purging operation; `build` and `start` only alias `apply`.
+alias for this non-purging operation; `build` and `start` are aliases for `apply`.
 
 To delete one unused claim deliberately after backing it up, use
 `make purge-data PROFILE=<profile> CLAIM=<claim> CONFIRM_DATA=<context>/<namespace>/<claim>`.

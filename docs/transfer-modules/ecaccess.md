@@ -7,7 +7,8 @@ filtering, size queries, deletion, directory creation/removal and moving files.
 
 This is **not** the built-in [ECauth module](ecauth.md). ECauth is an SSH/Telnet
 authentication transport; ECaccessModule transfers through an external ECaccess
-gateway discovered through ECCMD.
+gateway discovered through ECCMD (the ECaccess service that the Master queries to find gateways).
+The module is not installed by default.
 
 ## Deployment
 
@@ -58,7 +59,7 @@ and accepts 1 through 60,000 milliseconds. It bounds ECCMD gateway discovery,
 including registry lookup and host failover, not the subsequent gateway transfer.
 Each provider admits at most eight concurrent discovery requests; excess requests
 fail immediately. These deadlines do not shorten the shared Master RMI socket
-timeouts. Preserve the site's existing RMI transport/network policy.
+timeouts. Do not change the site's RMI transport and network settings for this extension.
 
 Keep the shared Master read timeout suitable for synchronous Master-to-Mover
 retrieval calls. See [RMI timeout configuration](../administration/ecaccess-identity.md#master-configuration)
@@ -78,15 +79,14 @@ Mover ECaccessModule
   -> existing external gateway
 ```
 
-Subsequent control calls use that Master relay, retaining the existing
-Master-mediated gateway-access topology. The core contains only generic
+Subsequent control calls use that Master relay, so the Master always mediates access to the gateway. The core contains only generic
 remote-service registration, lifecycle and lookup hooks. All gateway operations,
 ECCMD types and relay implementation live in the optional jar.
 
 File bytes do **not** pass through the Master RMI channel. The inherited
 `ProxyModule` creates a ticket and advertises the Mover's `ECproxyPlugin` callback
-address through `ProxySocket`. Keep the existing public address, listener port,
-TLS and shared-secret configuration compatible with the external gateway. A
+address through `ProxySocket`. Keep the public address, listener port,
+TLS and shared-secret configuration of the Mover compatible with the external gateway. A
 working RMI connection alone does not establish that this callback is reachable.
 
 The module requires **Master RMI connectivity**. REST-only connections fail
@@ -112,7 +112,7 @@ ecaccess.destination = "genericFtp"
 |---|---|
 | `ecaccess.gateway` | Ordered gateway names known to ECCMD; default `mover`. These are not ECCMD server hostnames. |
 | `ecaccess.loadbalancing` | Default `false`; when enabled, start after the gateway recorded in `ecaccess.lastused`, then wrap around. |
-| `ecaccess.lastused` | Updated in the transfer setup after successful selection; existing setup persistence remains responsible for retaining it. |
+| `ecaccess.lastused` | Name of the gateway selected last. It is written by the module after a gateway is selected successfully; do not set it. |
 | `ecaccess.destination` | Remote gateway destination definition; default `genericFtp`, also supports `genericSftp`, `genericExec` and `genericFile`. |
 
 Without load balancing, selection starts with the first gateway. Missing,
@@ -121,7 +121,7 @@ Once an operation starts, a failed upload, delete, move or other mutation is
 **not replayed or switched to another gateway within that attempt**. Normal
 ECPDS scheduling and retry policy governs subsequent attempts.
 
-The gateway receives the existing ECUser, a detached MSUser association, the
+The gateway receives the ECUser, a detached MSUser association, the
 inactive destination override and a transfer cookie suffixed with `@gateway`.
 Source filter, initial size and MD5 metadata are forwarded for gateway-side
 processing. Checksum verification is delegated to the gateway;

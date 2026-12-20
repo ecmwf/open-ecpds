@@ -14,7 +14,7 @@ display maintenance notices.
   table; **Cancel** leaves the draft unchanged.
 - **Format** selects Plain text (default) or Restricted Markdown, with the same
   emphasis/list rendering as System Messages. Line breaks require Markdown.
-  Markdown links must still point into the OpenECPDS documentation site.
+  Markdown links must point into the OpenECPDS documentation site.
 - **Documentation article** is optional. Choose a suggested path or enter a path
   within the OpenECPDS documentation, such as `why-openecpds/` or
   `use-cases/data-portal/`. Paths must end in `/`; external URLs, queries and

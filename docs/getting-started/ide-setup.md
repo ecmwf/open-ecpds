@@ -1,9 +1,8 @@
 # IDE Setup for OpenECPDS Development
 
 OpenECPDS includes configuration files for both **Visual Studio Code** and **Eclipse**,
-so you can choose the development environment you are most comfortable with. Simply
-select your preferred IDE, and you will find ready-to-use settings tailored to
-streamline your work with OpenECPDS.
+so you can choose the development environment you are most comfortable with. Select
+your preferred IDE below to find its ready-to-use settings.
 
 ## Prerequisite: start the database
 
@@ -159,14 +158,14 @@ The **OpenECPDS Monitor Server** launch selects `open-ecpds`, like the Master an
 Mover launches. Its automatically activated `eclipse-m2e` profile includes the
 Spring Monitor sources from `ecpds-monitor/src/main/java`, the JSP resources and
 the Spring/Jakarta dependencies. A separately imported Monitor project is not
-required for this launch. After updating an existing workspace, run
+required for this launch. If the Monitor classes or resources are missing, run
 **Maven → Update Project...** on `open-ecpds` and **Project → Clean...** to rebuild
 the Monitor classes and copy its resources.
 Keep `src/main/resources` on the root project's Java build path: it supplies the
 Monitor message bundle and transfer-option definitions. A missing message bundle
 can break the authenticated landing page even when login itself succeeds.
-The Monitor launch includes the project's classes and Maven dependencies. If an
-existing launch still omits Spring dependencies, use **Restore Default Entries**
+The Monitor launch includes the project's classes and Maven dependencies. If the
+launch fails because Spring classes are missing, use **Restore Default Entries**
 on its **Classpath** tab; do not configure an empty custom classpath.
 The Eclipse Monitor launch sets `ecpds.monitor.webResources` to
 `ecpds-monitor/src/main/webapp` in the checkout so JSPs are read directly from
@@ -215,7 +214,7 @@ After completing these steps, the OpenECPDS project should be ready to work with
 Eclipse, with access to any required dependencies and configurations.
 
 Eclipse does not natively support development containers, and this is not required for
-simply running and debugging OpenECPDS within Eclipse. To build the OpenECPDS Docker
+running and debugging OpenECPDS within Eclipse. To build the OpenECPDS Docker
 images, the development container can be manually created as outlined in
 [Installation](installation.md).
 

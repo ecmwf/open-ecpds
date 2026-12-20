@@ -49,7 +49,7 @@ portal for a given Data User. The setting is managed with the user's account.
     :material-lock: **Pre-configured credentials required**
 
 Visitors must authenticate with a username and password (or TOTP passcode) that an
-administrator has configured in advance. This is the classic mode suitable for
+administrator has configured in advance. This mode is suitable for
 organisations or individuals who need controlled, audited access.
 
 - Supports **TOTP** (Time-based One-Time Password) two-factor authentication
@@ -97,7 +97,7 @@ inherit it automatically.
    The *Share registration link* item appears automatically in the portal menu for Self-Service users.
    Optionally, set per-user properties in the Data User's **Properties** field:
    ```properties
-   portal.registrationAutoApprove = "true"       # activate on email click (recommended for testing)
+   portal.registrationAutoApprove = "true"       # activate on email click (activates subscribers without administrator review)
    portal.registrationAdminEmail = "you@org.com" # optional: notify an admin on each new registration
    ```
 2. **Administrator** shares the registration link. When logged into the data portal as
@@ -170,7 +170,7 @@ Destinations — these users would never be able to access any data.
 Navigate to `/do/user/incoming` and click **Create**. The minimum required fields are:
 
 1. **Data Login** — unique, alphanumeric + `_` and `.` only
-2. **Portal Service** — choose the appropriate mode
+2. **Portal Service** — choose [Standard Login, Open Access or Self-Service](#portal-service-modes)
 3. **Password** (local Standard Login) — use *Generate* for a secure random password,
    or enable external authentication for the user
 4. At least one **Destination** or **Data Policy** association
