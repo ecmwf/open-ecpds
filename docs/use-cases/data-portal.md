@@ -124,13 +124,20 @@ The formats are grouped in families, as in the Inspector Guide.
 For GeoJSON, GeoTIFF, GeoPackage, Shapefile, GRIB, NetCDF, ODIM radar and Zarr files
 a second icon (a map) appears beside the eye in the file listing. It opens a map
 showing the geographic extent that the Inspector finds in the file: the extent of all
-geometries (and a preview of the extent of individual GeoJSON features), the image
-extent of a GeoTIFF, the extent of each GeoPackage layer, the bounding box of a
+geometries (and, for a GeoJSON file of up to 2 MiB, the geometries themselves drawn from the file), the image
+extent of a GeoTIFF (and, for a raster in EPSG:4326 or EPSG:3857, a low-resolution picture of it drawn on the map), the extent of each GeoPackage layer, the bounding box of a
 Shapefile, the grid of each distinct GRIB2 latitude/longitude or Gaussian grid, the
 radar site (and the corners of a composite) of an ODIM file, or the extent declared by
 a NetCDF or Zarr file in its global attributes. Click an entry below the map to zoom
 to it.
 
+- GeoTIFF picture: the server decodes the smallest overview of at least 512 pixels (or
+  the image itself if it is small enough) from uncompressed, Deflate, LZW, PackBits,
+  Zstandard or JPEG tiles and strips with 8, 16 or 32 bit integer or 32 or 64 bit float
+  samples, and sends a PNG of at most 512 pixels on a side. Rasters in other
+  projections, with other compressions or with no overview small enough (at most 8 MiB
+  of compressed tiles are read) are shown by their extent only. Values that are not 8
+  bit are stretched between their 2nd and 98th percentiles.
 - GRIB: GRIB2 regular latitude/longitude (template 0) and Gaussian (template 40)
   grids, from the first and last grid points. Other grids and GRIB1 are not placed.
 - NetCDF and Zarr: the extent the file declares in its global attributes
@@ -142,7 +149,7 @@ to it.
   of a regular grid, otherwise the range of the values (for example the points of an
   Anemoi dataset). This reads a small amount of data, within limits: at most 2 MiB per
   variable for NetCDF, and a few chunks of one-dimensional arrays for Zarr (raw, gzip,
-  zlib and Blosc with LZ4; Zstandard-compressed arrays are not read). A file whose
+  zlib, Zstandard, and Blosc with LZ4, zlib or Zstandard). A file whose
   location cannot be found gets an explanation instead of an extent.
 - ODIM: the radar site as a point, and for a composite the bounding box of its four
   corners (the true image edges curve slightly outside that box).

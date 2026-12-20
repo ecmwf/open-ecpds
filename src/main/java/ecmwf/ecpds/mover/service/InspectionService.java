@@ -26,21 +26,22 @@ import ecmwf.common.technical.Cnf;
 final class InspectionService {
     private static final org.apache.logging.log4j.Logger LOG = LogManager.getLogger(InspectionService.class);
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Map<String, InspectionScanner> SCANNERS = scanners(new Object[][] {
-            { "grib", new GribInspectionScanner() }, { "bufr", new BufrInspectionScanner() },
-            { "csv", new CsvInspectionScanner() }, { "netcdf", new NetcdfInspectionScanner() },
-            { "odim", new OdimInspectionScanner() }, { "zarr", new ZarrInspectionScanner() },
-            { "image", new ImageInspectionScanner() }, { "video", new VideoInspectionScanner() },
-            { "json", new JsonInspectionScanner() }, { "geojson", new GeoJsonInspectionScanner() },
-            { "xml", new XmlInspectionScanner() }, { "tiff", new TiffInspectionScanner() },
-            { "jp2", new Jp2InspectionScanner() }, { "parquet", new ParquetInspectionScanner() },
-            { "orc", new OrcInspectionScanner() }, { "avro", new AvroInspectionScanner() },
-            { "arrow", new ArrowInspectionScanner() }, { "sqlite", new SqliteInspectionScanner() },
-            { "geopackage", new GeopackageInspectionScanner() }, { "shapefile", new ShapefileInspectionScanner() },
-            { "zip", new ZipInspectionScanner() }, { "tar", new TarInspectionScanner() },
-            { "office", new OfficeInspectionScanner() }, { "gzip", new GzipInspectionScanner() },
-            { "bzip2", new Bzip2InspectionScanner() }, { "xz", new XzInspectionScanner() },
-            { "zstd", new ZstdInspectionScanner() }, { "pdf", new PdfInspectionScanner() } });
+    private static final Map<String, InspectionScanner> SCANNERS = scanners(
+            new Object[][] { { "grib", new GribInspectionScanner() }, { "bufr", new BufrInspectionScanner() },
+                    { "csv", new CsvInspectionScanner() }, { "netcdf", new NetcdfInspectionScanner() },
+                    { "odim", new OdimInspectionScanner() }, { "zarr", new ZarrInspectionScanner() },
+                    { "image", new ImageInspectionScanner() }, { "video", new VideoInspectionScanner() },
+                    { "json", new JsonInspectionScanner() }, { "geojson", new GeoJsonInspectionScanner() },
+                    { "xml", new XmlInspectionScanner() }, { "tiff", new TiffInspectionScanner() },
+                    { "tiffpreview", new TiffInspectionScanner(true) }, { "jp2", new Jp2InspectionScanner() },
+                    { "parquet", new ParquetInspectionScanner() }, { "orc", new OrcInspectionScanner() },
+                    { "avro", new AvroInspectionScanner() }, { "arrow", new ArrowInspectionScanner() },
+                    { "sqlite", new SqliteInspectionScanner() }, { "geopackage", new GeopackageInspectionScanner() },
+                    { "shapefile", new ShapefileInspectionScanner() }, { "zip", new ZipInspectionScanner() },
+                    { "tar", new TarInspectionScanner() }, { "office", new OfficeInspectionScanner() },
+                    { "gzip", new GzipInspectionScanner() }, { "bzip2", new Bzip2InspectionScanner() },
+                    { "xz", new XzInspectionScanner() }, { "zstd", new ZstdInspectionScanner() },
+                    { "pdf", new PdfInspectionScanner() } });
 
     private static Map<String, InspectionScanner> scanners(final Object[][] entries) {
         final var map = new java.util.LinkedHashMap<String, InspectionScanner>();
@@ -327,9 +328,9 @@ final class InspectionService {
                                     throw new InspectionScanner.UnsupportedFormat(
                                             "This format cannot be inspected from this source");
                                 }
-                                scanner.scan(input, source.store(), consumer);
+                                scanner.instance().scan(input, source.store(), consumer);
                             } else {
-                                scanner.scan(input, consumer);
+                                scanner.instance().scan(input, consumer);
                             }
                         } catch (final MessageLimit limit) {
                             partialReason = "message-limit";

@@ -46,6 +46,11 @@ final class Jp2InspectionScanner implements InspectionScanner {
     private long ihdrHeight = -1;
 
     @Override
+    public InspectionScanner instance() {
+        return new Jp2InspectionScanner();
+    }
+
+    @Override
     public void scan(final InputStream input, final Consumer consumer) throws IOException {
         src = RasterSource.open(input, MAX_BUFFER);
         try {

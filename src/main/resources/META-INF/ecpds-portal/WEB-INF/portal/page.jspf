@@ -1029,7 +1029,7 @@
   <script src="/datatables/js/dataTables.min.js"></script>
   <script src="/datatables/js/dataTables.bootstrap5.min.js"></script>
   <script src="/js/chart.umd.min.js"></script>
-  <script src="/js/file-inspection-formats.js?v=4"></script>
+  <script src="/js/file-inspection-formats.js?v=5"></script>
   <script src="/js/inspector-guide.js?v=1"></script>
   <script src="/js/grib-pairs.js?v=5"></script>
   <script>
@@ -1232,7 +1232,7 @@
           mapButton.addEventListener('click', function() {
             if (!mapLoading) mapLoading = new Promise(function(resolve, reject) {
               var script = document.createElement('script');
-              script.src = '/js/map-viewer.js?v=3';
+              script.src = '/js/map-viewer.js?v=5';
               script.onload = resolve;
               script.onerror = function() { script.remove(); reject(new Error('Map viewer unavailable')); };
               document.head.appendChild(script);

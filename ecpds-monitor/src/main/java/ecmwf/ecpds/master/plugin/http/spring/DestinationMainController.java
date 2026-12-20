@@ -91,7 +91,7 @@ public class DestinationMainController {
 
     @GetMapping(value = "/transfer/destination/{id}", params = "!json")
     public ModelAndView main(@PathVariable("id") final String id, final HttpServletRequest request,
-            final HttpServletResponse response) throws ECMWFException {
+            final HttpServletResponse response) throws ECMWFException, java.io.IOException {
         final var auth = MonitorAuthorization.check(request, response, request.getPathInfo());
         if (auth != MonitorAuthorization.Result.ALLOWED)
             return switch (auth) {
@@ -154,6 +154,12 @@ public class DestinationMainController {
             }
             return view;
         } catch (final Exception e) {
+            if (MonitorErrorController.isMissingNamedRecord(e, "Destination", id)) {
+                request.setAttribute(MonitorErrorController.NOT_FOUND_DETAIL,
+                        "The destination " + id + " does not exist. It may have been removed or its name may be misspelled.");
+                response.sendError(HttpServletResponse.SC_NOT_FOUND);
+                return null;
+            }
             throw new ECMWFException("Could not load destination", e);
         }
     }

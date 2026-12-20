@@ -31,7 +31,7 @@
       '<ul id="mapViewerList" class="list-unstyled small mt-2 mb-1"></ul>' +
       '<ul id="mapViewerNotes" class="small text-muted ps-3 mb-1" hidden></ul>' +
       '<p class="small text-muted mb-0">The map shows the extent of the file as reported by the Inspector, from its metadata ' +
-      'or from its latitude and longitude values. It is not a preview of the data. Basemap: Natural Earth (public domain).</p>' +
+      'or from its latitude and longitude values. For a GeoJSON file the geometries are also drawn from the file, and for a GeoTIFF in EPSG:4326 or EPSG:3857 a low-resolution picture of the raster is drawn on the map. Apart from that it is not a preview of the data. Basemap: Natural Earth (public domain).</p>' +
       '</div></div></div>';
     document.body.appendChild(panel);
   }
@@ -44,8 +44,11 @@
   var RESPONSE_LIMIT = 4 * 1024 * 1024;
   var MAX_SHAPES = 500;
   var MAX_LISTED = 25;
+  var GEOMETRY_BYTES = 2 * 1024 * 1024;
+  var MAX_FEATURES = 5000;
+  var MAX_VERTICES = 300000;
   var olLoading = null, basemapLoading = null, basemap = null;
-  var map = null, source = null, controller = null, token = 0;
+  var map = null, source = null, controller = null, token = 0, palette = null;
 
   function text(tag, value, className) {
     var element = document.createElement(tag);
@@ -214,7 +217,9 @@
   function validate(box) {
     if (box.some(function(v) { return !isFinite(v); })) return null;
     if (box[1] < -90.0001 || box[3] > 90.0001 || box[1] > box[3]) return null;
-    if (box[0] < -180.0001 || box[2] > 360.0001) return null;
+    if (box[0] < -180.0001 || box[2] > 361) return null;
+    // A grid of 0 to 360 degrees padded by half a cell ends a little past 360.
+    if (box[2] > 360) box = [box[0], box[1], 360, box[3]];
     // Rounding noise such as 180.00000000000006 is clamped to the edge of the map.
     return [Math.max(-180, box[0]), Math.max(-90, box[1]), box[2] > 180 && box[2] <= 180.0001 ? 180 : box[2], Math.min(90, box[3])];
   }
@@ -272,7 +277,7 @@
   function extract(scanner, messages) {
     var shapes = [], notes = [];
     function add(label, box, kind) { if (box) shapes.push({ label: label, box: box, kind: kind }); }
-    var seenNoExtent = 0, seenGrids = {};
+    var seenNoExtent = 0, seenGrids = {}, drawable = false;
     messages.forEach(function(message) {
       var metadata = message.metadata || {};
       if (scanner === 'grib') {
@@ -290,6 +295,7 @@
         if (metadata.coordinatesOutsideWgs84Range === 'true' && !metadata.crs)
           notes.push('Some coordinates are outside the longitude/latitude range: the CRS is unknown, so they cannot be placed.');
         var computed = toLonLat(parseBox(metadata.computedBbox), crs);
+        drawable = (crs === null || crs === 4326) && metadata.coordinatesOutsideWgs84Range !== 'true';
         if (computed) add('Extent of all geometries', computed, 'extent');
         else if (metadata.computedBbox) notes.push('The extent uses a coordinate system that cannot be placed on this map' +
           (metadata.crs ? ' (' + metadata.crs + ').' : '.'));
@@ -348,7 +354,7 @@
           'so the extent cannot be placed on this map.');
       }
     });
-    return { shapes: shapes.slice(0, MAX_SHAPES), notes: notes };
+    return { shapes: shapes.slice(0, MAX_SHAPES), notes: notes, drawable: drawable };
   }
 
   /* ---- Map ---- */
@@ -375,7 +381,7 @@
     return parts.length === 1 ? parts[0] : new ol.geom.GeometryCollection(parts);
   }
   function draw(shapes) {
-    var palette = colors();
+    palette = colors();
     if (!/^#[0-9a-f]{6}$/i.test(palette.accent)) palette.accent = '#0d6efd';
     mapElement.style.background = palette.sea;
     source = new ol.source.Vector({ wrapX: false });
@@ -407,6 +413,96 @@
     map.updateSize();
     fitAll(shapes);
     return map;
+  }
+  /* Counts the positions of a GeoJSON geometry, stopping above the limit. */
+  function vertices(node, limit) {
+    if (!node || typeof node !== 'object') return 0;
+    if (Array.isArray(node)) {
+      if (node.length && typeof node[0] === 'number') return 1;
+      var total = 0;
+      for (var i = 0; i < node.length && total <= limit; i++) total += vertices(node[i], limit - total);
+      return total;
+    }
+    if (node.type === 'GeometryCollection') return vertices(node.geometries, limit);
+    if (node.type === 'Feature') return vertices(node.geometry, limit);
+    if (node.type === 'FeatureCollection') return vertices(node.features, limit);
+    return vertices(node.coordinates, limit);
+  }
+  /* Reads at most 'limit' bytes of a response as text. */
+  async function readText(response, limit) {
+    var declared = Number(response.headers.get('Content-Length'));
+    if (declared > limit) return null;
+    var reader = response.body.getReader(), decoder = new TextDecoder('utf-8', { fatal: true });
+    var received = 0, out = '';
+    for (;;) {
+      var chunk = await reader.read();
+      if (chunk.done) return out + decoder.decode();
+      received += chunk.value.length;
+      if (received > limit) { await reader.cancel().catch(function() {}); return null; }
+      out += decoder.decode(chunk.value, { stream: true });
+    }
+  }
+  /* Draws the geometries of a GeoJSON file (read from the file itself) below the extent boxes; returns a note. */
+  async function drawGeometries(fetchFile, signal) {
+    var response = await fetchFile(signal);
+    if (!response.ok || !response.body) return 'The geometries could not be read from the file.';
+    var body = await readText(response, GEOMETRY_BYTES);
+    if (body === null) return 'The file is larger than ' + (GEOMETRY_BYTES / 1048576) + ' MiB: only its extent is shown.';
+    var json = JSON.parse(body);
+    if (!json || typeof json !== 'object') return 'The file is not a GeoJSON object.';
+    if (json.type !== 'FeatureCollection' && json.type !== 'Feature') json = { type: 'Feature', geometry: json, properties: {} };
+    var features = json.type === 'Feature' ? [json] : (Array.isArray(json.features) ? json.features : []);
+    var kept = features.slice(0, MAX_FEATURES);
+    var count = vertices({ type: 'FeatureCollection', features: kept }, MAX_VERTICES);
+    if (count > MAX_VERTICES) return 'The geometries have more than ' + MAX_VERTICES + ' vertices: only the extent is shown.';
+    var read = new ol.format.GeoJSON().readFeatures({ type: 'FeatureCollection', features: kept },
+      { dataProjection: 'EPSG:4326', featureProjection: 'EPSG:4326' });
+    read.forEach(function(feature) { feature.set('kind', 'geometry'); });
+    var layer = new ol.layer.Vector({ source: new ol.source.Vector({ features: read, wrapX: false }),
+      style: function() {
+        return new ol.style.Style({ stroke: new ol.style.Stroke({ color: palette.accent, width: 1.5 }),
+          fill: new ol.style.Fill({ color: palette.accent + '33' }),
+          image: new ol.style.Circle({ radius: 3.5, fill: new ol.style.Fill({ color: palette.accent }),
+            stroke: new ol.style.Stroke({ color: palette.land, width: 1 }) }) });
+      }, updateWhileInteracting: false, updateWhileAnimating: false });
+    if (!map) return '';
+    map.getLayers().insertAt(1, layer);
+    // The outlines of the features' bounding boxes are redundant once the geometries themselves are drawn.
+    if (source) source.getFeatures().filter(function(f) { return f.get('kind') === 'feature'; })
+      .forEach(function(f) { source.removeFeature(f); });
+    return features.length > kept.length ? 'Only the first ' + MAX_FEATURES + ' of ' + features.length + ' features are drawn.'
+      : read.length + ' feature' + (read.length === 1 ? '' : 's') + ' drawn from the file (up to ' + (GEOMETRY_BYTES / 1048576) + ' MiB).';
+  }
+  /* Draws a low-resolution picture of a GeoTIFF, made by the server from an overview of the raster; returns a note. */
+  async function drawImagery(readPreview, signal) {
+    var loaded = await readPreview(signal);
+    var message = loaded.messages[0], preview = message && message.metadata && message.metadata.preview;
+    if (!preview) return 'The raster is not drawn' + (loaded.reason ? ': ' + loaded.reason : '.');
+    var box = Array.isArray(preview.bbox) ? preview.bbox.map(Number) : [];
+    var geographic = preview.crs === 'EPSG:4326';
+    if (box.length !== 4 || !box.every(isFinite) || box[0] >= box[2] || box[1] >= box[3] ||
+        !(geographic || preview.crs === 'EPSG:3857' || preview.crs === 'EPSG:900913') ||
+        typeof preview.data !== 'string' || !/^[A-Za-z0-9+/]+={0,2}$/.test(preview.data)) {
+      return 'The raster picture returned by the server is not valid.';
+    }
+    if (!map) return '';
+    var layer = new ol.layer.Image({ opacity: 0.9, source: new ol.source.ImageStatic({
+      url: 'data:image/png;base64,' + preview.data, imageExtent: box, projection: geographic ? 'EPSG:4326' : 'EPSG:3857' }) });
+    map.getLayers().insertAt(1, layer);
+    if (geographic && box[2] > 180) { // longitudes from 0 to 360: the part beyond 180 is shown again on the western side
+      map.getLayers().insertAt(1, new ol.layer.Image({ opacity: 0.9, source: new ol.source.ImageStatic({
+        url: 'data:image/png;base64,' + preview.data, imageExtent: [box[0] - 360, box[1], box[2] - 360, box[3]],
+        projection: 'EPSG:4326' }) }));
+    }
+    var full = Number(preview.imageWidth) > 0 && Number(preview.imageHeight) > 0 &&
+      (preview.imageWidth !== preview.width || preview.imageHeight !== preview.height)
+      ? ', sampled from the ' + preview.imageWidth + '\u00d7' + preview.imageHeight + ' image' : '';
+    var note = 'Low-resolution picture of the raster (' + preview.width + '\u00d7' + preview.height + ' pixels' + full + ').';
+    if (Array.isArray(preview.stretch)) {
+      note += ' The values ' + preview.stretch.map(function(v) { return Math.round(v * 1000) / 1000; }).join(' to ') +
+        ' are stretched to the colour range.';
+    }
+    return note;
   }
   function fitBox(box) {
     if (!map) return;
@@ -469,13 +565,17 @@
   /* Opens the viewer for one file; 'download' is the link of the file in the listing, 'trigger' the button to give the
      focus back to when the viewer is closed. */
   function open(download, name, scanner, label, trigger) {
-    return run(function(abort) { return records(download, scanner, abort); }, name, scanner, label, trigger);
+    return run(function(abort) { return records(download, scanner, abort); }, name, scanner, label, trigger, {
+      file: function(abort) { return fetch(download, { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: abort }); },
+      preview: function(abort) { return records(download, 'tiffpreview', abort); } });
   }
-  /* Opens the viewer for a file whose records are given by fetcher(signal), the fetch response of the inspection. */
-  function openSource(fetcher, name, scanner, label, trigger) {
-    return run(function(abort) { return readRecords(fetcher, abort); }, name, scanner, label, trigger);
+  /* Opens the viewer for a file whose records are given by fetcher(signal), the fetch response of the inspection;
+     content.file(signal) may give the fetch response of the file itself, to draw its geometries, and
+     content.preview(signal) the inspection records of the picture of a raster. */
+  function openSource(fetcher, name, scanner, label, trigger, content) {
+    return run(function(abort) { return readRecords(fetcher, abort); }, name, scanner, label, trigger, content);
   }
-  async function run(read, name, scanner, label, trigger) {
+  async function run(read, name, scanner, label, trigger, content) {
     cancel();
     if (trigger) {
       panel.addEventListener('hidden.bs.modal', function() { if (trigger.isConnected) trigger.focus(); }, { once: true });
@@ -505,11 +605,25 @@
         ? (partial ? 'PARTIAL: ' : '') + result.shapes.length + ' extent' + (result.shapes.length === 1 ? '' : 's') +
           ' shown' + (partial ? '; the scan of the file was incomplete.' : '.')
         : 'No extent can be placed on the map.' + (partial && loaded[2].reason ? ' ' + loaded[2].reason : '');
+      var drawing = scanner === 'geojson' && result.drawable && content && content.file ? content.file
+        : scanner === 'tiff' && content && content.preview ? content.preview : null;
+      if (drawing && result.shapes.length) {
+        try {
+          var note = await (scanner === 'tiff' ? drawImagery : drawGeometries)(drawing, signal);
+          if (mine !== token) return;
+          if (note) { notes.appendChild(text('li', note)); notes.hidden = false; }
+        } catch (error) {
+          if (mine !== token || (error && error.name === 'AbortError')) return;
+          notes.appendChild(text('li', 'The ' + (scanner === 'tiff' ? 'raster' : 'geometries') + ' could not be drawn: ' +
+            (error && error.message ? error.message : 'unreadable file') + '.'));
+          notes.hidden = false;
+        }
+      }
     } catch (error) {
       if (mine !== token || (error && error.name === 'AbortError')) return;
       statusLine.textContent = 'UNAVAILABLE: ' + (error && error.message ? error.message : 'The map could not be shown.') +
         ' Downloads remain available.';
     }
   }
-  window.ecpdsMapViewer = { open: open, openSource: openSource, cancel: cancel, extract: extract, toLonLat: toLonLat, utmToLonLat: utmToLonLat, records: records, endpoint: endpoint };
+  window.ecpdsMapViewer = { open: open, openSource: openSource, cancel: cancel, extract: extract, toLonLat: toLonLat, utmToLonLat: utmToLonLat, records: records, readRecords: readRecords, endpoint: endpoint };
 }());
