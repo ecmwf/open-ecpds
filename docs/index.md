@@ -198,8 +198,8 @@ geographically distributed dissemination.
   files with the CLI, and integrate transfer workflows using scripts and handlers.
   See [REST API](rest-api.md), [ECPDS CLI](getting-started/ecpds-cli.md)
   and [Transfer Reliability & Automation](concepts/additional-features.md#transfer-reliability-automation).
-- **Optional Model and Chat Assistant** — a separate service uses delegated,
-  read-only observations to provide operator-facing chat without placing model
+- **Optional Model and Chat Assistant** — a separate service, used inside the Monitor and linked to the web
+  user's session, uses read-only observations to provide operator-facing chat without placing model
   execution inside the Monitor. It is not included in ordinary builds.
   See [Model and Chat Assistant](assistant.md).
 - **Extensible plugin architecture** — new outgoing protocols are added via the

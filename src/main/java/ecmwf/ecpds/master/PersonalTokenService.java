@@ -4,10 +4,7 @@
  */
 package ecmwf.ecpds.master;
 
-import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.time.Clock;
@@ -16,7 +13,6 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -32,7 +28,12 @@ final class PersonalTokenService {
     private static final org.apache.logging.log4j.Logger AUDIT = org.apache.logging.log4j.LogManager
             .getLogger("ecmwf.ecpds.operations.audit");
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final Set<String> ALLOWED = Set.of(OperationalApi.DESTINATION_SCOPE, OperationalApi.FAILURE_SCOPE);
+    static final int MIN_SESSION_SECONDS = 60;
+    static final int MAX_SESSION_SECONDS = 3600;
+    private static final int MAX_LIVE_SESSIONS = 50;
+    /** Fixed policy of assistant-session tokens: read-only, narrowed per call by the owner's own permissions. */
+    private static final ClientPolicy SESSION_POLICY = new ClientPolicy(PersonalTokens.ASSISTANT_CLIENT,
+            Set.of(OperationalApi.DESTINATION_SCOPE, OperationalApi.FAILURE_SCOPE), Set.of("*"));
     private static final Object[] LOCKS = new Object[64];
     static {
         Arrays.setAll(LOCKS, i -> new Object());
@@ -97,7 +98,7 @@ final class PersonalTokenService {
                 return base.isOperationalSubjectActive(owner);
             }
         }, clock, PersonalTokenService::configuredPolicy, PersonalTokenService::configuredClientPolicy,
-                () -> Cnf.at("OperationalApi", "issuer", ""));
+                PersonalTokenService::configuredIssuer);
     }
 
     PersonalTokenService(final Store store, final Clock clock,
@@ -111,10 +112,40 @@ final class PersonalTokenService {
         this.issuerSource = issuerSource;
     }
 
+    /** Client recorded with every user-created personal token. */
+    static final String PERSONAL_CLIENT = "monitor-personal-tokens";
+
+    /**
+     * The MCP resource URL: the configured {@code [OperationalApi] audience}, or the Monitor's public URL (system
+     * property {@code monitor.publicUrl}, from {@code MONITOR_PUBLIC_URL}) followed by {@code /mcp/}. Empty when
+     * neither is set, which keeps the feature off.
+     */
+    static String audience() {
+        final var configured = Cnf.at("OperationalApi", "audience", "").trim();
+        if (!configured.isEmpty())
+            return configured;
+        final var url = System.getProperty("monitor.publicUrl", "").trim();
+        return url.isEmpty() ? "" : (url.endsWith("/") ? url.substring(0, url.length() - 1) : url) + "/mcp/";
+    }
+
+    /** True when the read-only operational API is on (the default) and the Monitor's public URL is known. */
+    static boolean operationalEnabled() {
+        return Cnf.at("OperationalApi", "enabled", true) && !audience().isEmpty();
+    }
+
     static boolean enabled() {
-        return Cnf.at("OperationalApi", "enabled", false)
-                && "builtin".equals(Cnf.at("OperationalApi", "issuerMode", "builtin"))
-                && Cnf.at("OperationalApi", "personalTokensEnabled", true);
+        return operationalEnabled() && Cnf.at("OperationalApi", "personalTokensEnabled", true);
+    }
+
+    /** The issuer recorded with each token: the origin of the audience. */
+    static String configuredIssuer() {
+        try {
+            final var audience = java.net.URI.create(audience());
+            return audience.getScheme() == null || audience.getRawAuthority() == null ? ""
+                    : audience.getScheme() + "://" + audience.getRawAuthority();
+        } catch (final IllegalArgumentException e) {
+            return "";
+        }
     }
 
     PersonalTokens.Policy policy() {
@@ -144,7 +175,7 @@ final class PersonalTokenService {
     private static PersonalTokens.Policy configuredPolicy() {
         return boundedPolicy(enabled(), Cnf.at("OperationalApi", "personalTokenDefaultDays", 7),
                 Cnf.at("OperationalApi", "personalTokenMaxDays", 30),
-                Cnf.at("OperationalApi", "personalTokenMaxActive", 10), Cnf.at("OperationalApi", "audience", ""));
+                Cnf.at("OperationalApi", "personalTokenMaxActive", 10), audience());
     }
 
     static PersonalTokens.Policy boundedPolicy(final boolean enabled, final int configuredDefault,
@@ -157,7 +188,7 @@ final class PersonalTokenService {
 
     List<PersonalTokens.Token> list(final String owner) throws Exception {
         requireEnabled();
-        return store.list(owner).stream().map(PersonalTokenService::metadata).toList();
+        return store.list(owner).stream().filter(row -> !isSession(row)).map(PersonalTokenService::metadata).toList();
     }
 
     PersonalTokens.Issued create(final String owner, final String label, final int days) throws Exception {
@@ -172,7 +203,7 @@ final class PersonalTokenService {
             requireEnabled();
             final var now = clock.instant();
             store.purge(owner, now.toEpochMilli());
-            if (store.list(owner).size() >= policy.maxActive())
+            if (store.list(owner).stream().filter(row -> !isSession(row)).count() >= policy.maxActive())
                 throw new OperationalApi.ApiException(OperationalApi.Error.INVALID_ARGUMENT);
             final var id = random(16);
             final var secret = PersonalTokens.PREFIX + id + "." + random(32);
@@ -184,6 +215,54 @@ final class PersonalTokenService {
             AUDIT.info("Personal token issued: subject={} tokenId={}", owner, id);
             return new PersonalTokens.Issued(metadata(row), secret);
         }
+    }
+
+    /**
+     * Short-lived token bound to a web session of the owner (assistant widget). It is a normal personal-token row but
+     * is neither listed nor counted against the per-user maximum.
+     */
+    PersonalTokens.Issued createSession(final String owner, final int ttlSeconds) throws Exception {
+        requireEnabled();
+        final var policy = policy();
+        if (owner == null || !owner.matches("[A-Za-z0-9_.@:-]{1,128}") || ttlSeconds < MIN_SESSION_SECONDS
+                || ttlSeconds > MAX_SESSION_SECONDS)
+            throw new OperationalApi.ApiException(OperationalApi.Error.INVALID_ARGUMENT);
+        if (!store.active(owner))
+            throw forbidden();
+        synchronized (LOCKS[(owner.hashCode() & Integer.MAX_VALUE) % LOCKS.length]) {
+            requireEnabled();
+            final var now = clock.instant();
+            store.purge(owner, now.toEpochMilli());
+            if (store.list(owner).stream().filter(PersonalTokenService::isSession).count() >= MAX_LIVE_SESSIONS)
+                throw new OperationalApi.ApiException(OperationalApi.Error.INVALID_ARGUMENT);
+            final var id = random(16);
+            final var secret = PersonalTokens.PREFIX + id + "." + random(32);
+            final var row = new PersonalTokenRow(id, owner, "Assistant session", digest(secret),
+                    PersonalTokens.ASSISTANT_CLIENT,
+                    SESSION_POLICY.scopes().stream().sorted().collect(Collectors.joining(" ")), "*", issuerSource.get(),
+                    policy.resource(), now.toEpochMilli(), now.plusSeconds(ttlSeconds).toEpochMilli(), 0, false);
+            store.insert(row);
+            AUDIT.info("Assistant session issued: subject={} tokenId={}", owner, id);
+            return new PersonalTokens.Issued(metadata(row), secret);
+        }
+    }
+
+    /** Revokes an assistant-session token of the owner; user-created tokens are never touched here. */
+    boolean revokeSession(final String owner, final String id) throws Exception {
+        requireEnabled();
+        if (owner == null || id == null || !id.matches("[A-Za-z0-9_-]{22}"))
+            return false;
+        final var row = store.get(id);
+        if (row == null || !isSession(row) || !owner.equals(row.owner()))
+            return false;
+        final var revoked = store.revoke(owner, id);
+        if (revoked)
+            AUDIT.info("Assistant session revoked: subject={} tokenId={}", owner, id);
+        return revoked;
+    }
+
+    private static boolean isSession(final PersonalTokenRow row) {
+        return PersonalTokens.ASSISTANT_CLIENT.equals(row.client());
     }
 
     boolean revoke(final String owner, final String id) throws Exception {
@@ -233,7 +312,7 @@ final class PersonalTokenService {
         if (row == null || row.revoked() || row.expires() <= clock.millis() || !MessageDigest
                 .isEqual(HexFormat.of().parseHex(row.digest()), HexFormat.of().parseHex(digest(bearer))))
             throw forbidden();
-        final var client = clientSource.call();
+        final var client = PersonalTokens.ASSISTANT_CLIENT.equals(row.client()) ? SESSION_POLICY : clientSource.call();
         if (!client.id().equals(row.client()) || !row.issuer().equals(issuerSource.get())
                 || !row.resource().equals(policy().resource()) || !store.active(row.owner()))
             throw forbidden();
@@ -255,32 +334,16 @@ final class PersonalTokenService {
     record ClientPolicy(String id, Set<String> scopes, Set<String> destinations) {
     }
 
-    private static ClientPolicy configuredClientPolicy() throws IOException {
-        final var client = Cnf.at("OperationalApi", "personalTokenClientId", "monitor-personal-tokens");
-        final var issuer = Cnf.at("OperationalApi", "issuer", "");
-        final var audience = Cnf.at("OperationalApi", "audience", "");
-        final var props = new Properties();
-        try (var input = Files.newInputStream(Path.of(Cnf.at("OperationalApi", "clientsFile", "")))) {
-            final var bytes = input.readNBytes(65537);
-            if (bytes.length > 65536)
-                throw new IOException("Client configuration too large");
-            props.load(new java.io.ByteArrayInputStream(bytes));
-        }
-        return validateClientPolicy(client, issuer, audience, props);
-    }
-
-    static ClientPolicy validateClientPolicy(final String client, final String issuer, final String audience,
-            final Properties props) {
-        if (!client.matches("[A-Za-z0-9_.@:-]{1,128}") || !issuer.startsWith("https://") || issuer.length() > 2048
-                || !audience.startsWith("https://") || audience.length() > 2048)
+    private static ClientPolicy configuredClientPolicy() {
+        final var audience = audience();
+        final var issuer = configuredIssuer();
+        if (!issuer.startsWith("https://") || issuer.length() > 2048 || !audience.startsWith("https://")
+                || audience.length() > 2048)
             throw forbidden();
-        final var scopes = values(props.getProperty("client." + client + ".scopes"));
-        final var destinations = values(props.getProperty("client." + client + ".destinations"));
-        if (scopes.isEmpty() || !ALLOWED.containsAll(scopes) || destinations.isEmpty() || destinations.size() > 100
-                || destinations.stream()
-                        .anyMatch(d -> !d.equals("*") && !d.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")))
-            throw forbidden();
-        return new ClientPolicy(client, scopes, destinations);
+        // Read-only access to the destinations the token's owner can already access: "*" is narrowed on every call
+        // by the owner's own permissions, so there is no destination list to maintain.
+        return new ClientPolicy(PERSONAL_CLIENT, Set.of(OperationalApi.DESTINATION_SCOPE, OperationalApi.FAILURE_SCOPE),
+                Set.of("*"));
     }
 
     private static Set<String> values(final String value) {

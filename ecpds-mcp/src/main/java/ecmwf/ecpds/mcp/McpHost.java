@@ -4,8 +4,9 @@
  */
 package ecmwf.ecpds.mcp;
 
+import java.util.Optional;
+
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Monitor-owned bridge to an already verified interactive login. Bindings must be opaque random values, not servlet
@@ -18,9 +19,11 @@ public interface McpHost {
 
     boolean isSessionActive(String subject, String binding);
 
-    default boolean consumeAssistantEmbedChallenge(String challenge, String subject, String binding) {
-        return false;
+    /**
+     * Consumes a single-use embed challenge issued to a signed-in web session and returns that session's owner, or
+     * nothing when the challenge is unknown, used, expired or its session is no longer active.
+     */
+    default Optional<AssistantOwner> consumeAssistantChallenge(String challenge) {
+        return Optional.empty();
     }
-
-    void requireLogin(HttpServletRequest request, HttpServletResponse response);
 }

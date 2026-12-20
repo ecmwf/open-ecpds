@@ -41,8 +41,9 @@ MONITOR_UI_PORT ?= 8443
 JAVADOC_SRC := ecpds-core/target/site/apidocs
 SITE_DIR    := site
 MONITOR_DOCS_DIR := etc/monitor/htdocs/docs
-# Include the optional MCP runtime in Monitor/standalone images.
-MCP ?= false
+# Include the MCP runtime (personal access tokens) in Monitor/standalone images.
+# It is built in by default; set MCP=false to leave it out.
+MCP ?= true
 ASSISTANT ?= false
 FDB_IMAGE ?= open-ecpds/fdb:5.25.3
 MCP_MAVEN_PROFILE = $(if $(filter true,$(MCP) $(ASSISTANT)),-Pmcp-build,) $(if $(filter true,$(ASSISTANT)),-Passistant-build,)

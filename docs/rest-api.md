@@ -9,8 +9,8 @@ OpenECPDS exposes a versioned JSON REST API that allows external systems to mana
 This is the management API. To list, search, download or upload files as a Data User, see
 [Data Portal REST Routes](use-cases/data-portal-rest-api.md).
 
-The optional [read-only MCP integration](mcp.md) uses a separate OAuth bearer
-boundary for its operational observations; it does not change this API's
+The optional [read-only MCP integration](mcp.md) uses a separate authentication boundary (a personal access token) for its
+operational observations; it does not change this API's
 authentication or permissions.
 
 ## Base URL

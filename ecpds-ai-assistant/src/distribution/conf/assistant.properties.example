@@ -1,7 +1,5 @@
 publicUrl=https://assistant.example:8444
 monitorUrl=https://monitor.example:8443
-clientId=operational-assistant
-jwkSetFile=/secure/mcp-signing-public.json
 bindAddress=127.0.0.1
 port=8444
 tls.keyStore=/secure/assistant.p12
@@ -19,7 +17,7 @@ model.tokenLimitParameter=max_completion_tokens
 # Both services must explicitly enable embedding; no cross-site cookie fallback is provided.
 embed.enabled=false
 # Dedicated documentation-only mode: no model or operational read scopes are used.
-# Requires the Monitor's separately attested knowledge index and client knowledge scope.
+# Requires the Monitor's separately attested knowledge index (knowledge.enabled=true in its MCP configuration).
 knowledge.only=false
 maxConcurrent=4
 maxSessions=32

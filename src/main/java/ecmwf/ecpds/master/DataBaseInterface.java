@@ -1889,6 +1889,10 @@ public interface DataBaseInterface extends Remote {
 
     ecmwf.ecpds.api.PersonalTokens.Identity authenticatePersonalToken(String bearer) throws RemoteException;
 
+    ecmwf.ecpds.api.PersonalTokens.Issued issueAssistantSession(String subject, int ttlSeconds) throws RemoteException;
+
+    boolean revokeAssistantSession(String subject, String tokenId) throws RemoteException;
+
     boolean isOperationalSubjectActive(String subject) throws RemoteException;
 
     ApiClient getApiClient(String id) throws DataBaseException, RemoteException;

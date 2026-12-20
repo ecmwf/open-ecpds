@@ -8,8 +8,6 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.springframework.security.oauth2.jwt.Jwt;
-
 /** Separate from SDK internals: ownership is checked on every authenticated HTTP request. */
 final class SessionOwners {
     record Owner(String issuer, String subject, String client, String binding) {
@@ -28,12 +26,8 @@ final class SessionOwners {
         idleNanos = Duration.ofSeconds(settings.idle).toNanos();
     }
 
-    static Owner owner(Jwt jwt, Settings settings) {
-        String client = jwt.getClaimAsString("azp");
-        if (client == null)
-            client = jwt.getClaimAsString("client_id");
-        return new Owner(settings.issuer, jwt.getSubject(), client,
-                settings.mode.equals("builtin") ? jwt.getClaimAsString("session_binding") : null);
+    static Owner owner(Settings.Principal principal, Settings settings) {
+        return new Owner(settings.publicUrl, principal.subject(), principal.clientId(), principal.binding());
     }
 
     private void expire(long now) {

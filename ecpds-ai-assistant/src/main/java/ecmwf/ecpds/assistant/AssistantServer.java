@@ -52,31 +52,23 @@ import tools.jackson.databind.json.JsonMapper;
 
 final class AssistantServer implements AutoCloseable {
     private static final String COOKIE = "ecpds_assistant";
-    private static final String LOGIN_COOKIE = "ecpds_assistant_login";
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final JsonMapper JSON = JsonMapper.builder(JsonFactory.builder()
             .streamReadConstraints(StreamReadConstraints.builder().maxNestingDepth(32).maxStringLength(65536).build())
             .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).build()).build();
     private final AssistantSettings settings;
-    private final AssistantCredentials credentials;
     private final ChatEngine engine;
     private final HttpClient http;
     private final Server server;
     private final Semaphore admission;
     private final ThreadPoolExecutor workers;
-    private final Map<String, Login> logins = new ConcurrentHashMap<>();
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
     private final Map<String, Conversation> conversations = new ConcurrentHashMap<>();
     private final Map<String, Rate> rates = new LinkedHashMap<>();
 
-    private record Login(String state, String verifier, Instant expires, String chat,
-            AssistantCredentials.Identity owner) {
-    }
-
     private static final class Session {
-        final String chat;
-        final String mcp;
-        final AssistantCredentials.Identity identity;
+        final String token;
+        final String subject;
         final Instant expires;
         final String csrf = random();
         final AtomicBoolean busy = new AtomicBoolean();
@@ -84,10 +76,9 @@ final class AssistantServer implements AutoCloseable {
         volatile AtomicBoolean cancelled = new AtomicBoolean();
         volatile Future<?> running;
 
-        Session(String chat, String mcp, AssistantCredentials.Identity identity, Instant expires) {
-            this.chat = chat;
-            this.mcp = mcp;
-            this.identity = identity;
+        Session(String token, String subject, Instant expires) {
+            this.token = token;
+            this.subject = subject;
             this.expires = expires;
         }
 
@@ -113,7 +104,6 @@ final class AssistantServer implements AutoCloseable {
     AssistantServer(AssistantSettings settings, ChatEngine engine, SSLContext tls) throws Exception {
         this.settings = settings;
         this.engine = engine;
-        credentials = new AssistantCredentials(settings);
         http = HttpClient.newBuilder().sslContext(tls).connectTimeout(Duration.ofSeconds(5))
                 .followRedirects(HttpClient.Redirect.NEVER).build();
         admission = new Semaphore(settings.maxConcurrent());
@@ -167,14 +157,16 @@ final class AssistantServer implements AutoCloseable {
 
     @Override
     public void close() throws Exception {
-        sessions.values().forEach(Session::revoke);
+        sessions.values().forEach(value -> {
+            value.revoke();
+            revokeRemote(value);
+        });
         workers.shutdownNow();
         server.stop();
         workers.awaitTermination(5, TimeUnit.SECONDS);
         http.close();
         engine.close();
         sessions.clear();
-        logins.clear();
         conversations.clear();
         synchronized (rates) {
             rates.clear();
@@ -195,7 +187,7 @@ final class AssistantServer implements AutoCloseable {
                     error(response, 403, "untrusted_origin");
                     return;
                 }
-                for (var header : List.of("Authorization", "X-ECPDS-MCP-Authorization", "X-ECPDS-CSRF", "Content-Type",
+                for (var header : List.of("Authorization", "X-ECPDS-CSRF", "Content-Type",
                         "X-ECPDS-Embed-Challenge"))
                     if (java.util.Collections.list(request.getHeaders(header)).size() > 1)
                         throw new Denied(400, "duplicate_header");
@@ -208,23 +200,16 @@ final class AssistantServer implements AutoCloseable {
                                     + "base-uri 'none'; frame-ancestors " + settings.monitorUrl()
                                     + "; form-action 'self'");
                     resource(response, "chat.html");
-                } else if ("GET".equals(method) && Set.of("/", "/chat.js", "/chat.css").contains(path)) {
-                    resource(response, "/".equals(path) ? "chat.html" : path.substring(1));
+                } else if ("GET".equals(method) && Set.of("/chat.js", "/chat.css").contains(path)) {
+                    resource(response, path.substring(1));
                 } else if ("GET".equals(method) && "/health".equals(path)) {
                     json(response, 200, Map.of("status", "ready"));
-                } else if ("GET".equals(method) && "/login".equals(path)) {
-                    login(response, null, null);
-                } else if ("GET".equals(method) && "/callback".equals(path)) {
-                    callback(request, response);
-                } else if (("/api/session".equals(path) || settings.embedEnabled() && "/api/embed/session".equals(path))
-                        && "GET".equals(method)) {
-                    var session = authenticate(request);
-                    if ("/api/embed/session".equals(path))
-                        requireEmbed(request, session);
-                    else
-                        requireActive(session);
+                } else if (settings.embedEnabled() && "GET".equals(method) && "/api/embed/config".equals(path)) {
+                    json(response, 200, Map.of("monitorUrl", settings.monitorUrl().toString()));
+                } else if (settings.embedEnabled() && "/api/embed/session".equals(path) && "GET".equals(method)) {
+                    var session = embedSession(request, response);
                     json(response, 200,
-                            Map.of("subject", session.identity.subject(), "csrf", session.csrf, "expiresAt",
+                            Map.of("subject", session.subject, "csrf", session.csrf, "expiresAt",
                                     session.expires.toString(), "historyTurns", settings.historyTurns(), "monitorUrl",
                                     settings.monitorUrl().toString(), "mode",
                                     settings.knowledgeOnly() ? "knowledge" : "operational"));
@@ -233,10 +218,11 @@ final class AssistantServer implements AutoCloseable {
                     csrf(request, session);
                     session.revoke();
                     sessions.values().removeIf(value -> value == session);
-                    conversations.values().removeIf(value -> value.owner().equals(session.identity.owner()));
+                    conversations.values().removeIf(value -> value.owner().equals(session.subject));
+                    revokeRemote(session);
                     cookie(response, COOKIE, "", 0);
                     json(response, 200, Map.of("loggedOut", true));
-                } else if (("/api/chat".equals(path) || settings.embedEnabled() && "/api/embed/chat".equals(path))
+                } else if (settings.embedEnabled() && "/api/embed/chat".equals(path)
                         && "POST".equals(method)) {
                     chat(request, response);
                 } else {
@@ -265,160 +251,117 @@ final class AssistantServer implements AutoCloseable {
 
     private synchronized void prune() {
         var now = Instant.now();
-        logins.values().removeIf(value -> !value.expires().isAfter(now));
         sessions.values().removeIf(value -> {
             if (value.expires.isAfter(now))
                 return false;
             value.revoke();
+            revokeRemote(value);
             return true;
         });
         conversations.values().removeIf(value -> !value.expires().isAfter(now));
     }
 
-    private synchronized void login(HttpServletResponse response, String chat, AssistantCredentials.Identity owner)
-            throws Exception {
-        if (logins.size() >= settings.maxSessions())
-            throw new Denied(503, "login_capacity");
-        var id = random();
-        var flow = new Login(random(), random() + random(), Instant.now().plusSeconds(120), chat, owner);
-        logins.put(id, flow);
-        cookie(response, LOGIN_COOKIE, id, 120);
-        var challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(
-                MessageDigest.getInstance("SHA-256").digest(flow.verifier().getBytes(StandardCharsets.US_ASCII)));
-        var parameters = Map.of("response_type", "code", "client_id", settings.clientId(), "redirect_uri",
-                settings.callback(), "state", flow.state(), "code_challenge", challenge, "code_challenge_method",
-                "S256", "resource", chat == null ? settings.audience() : settings.mcpAudience(), "scope",
-                chat == null ? AssistantCredentials.CHAT_SCOPE : settings.knowledgeOnly()
-                        ? AssistantCredentials.KNOWLEDGE_SCOPE : "ecpds:destination:read ecpds:failure:read");
-        response.sendRedirect(settings.monitorUrl() + "/oauth2/authorize?" + form(parameters));
-    }
-
-    private void callback(HttpServletRequest request, HttpServletResponse response) throws Exception {
-        var id = cookie(request, LOGIN_COOKIE);
-        var flow = id == null ? null : logins.remove(id);
-        if (flow == null || !flow.expires().isAfter(Instant.now()) || !equal(flow.state(), parameter(request, "state")))
-            throw new Denied(400, "invalid_login_state");
-        var code = parameter(request, "code");
-        if (code == null || code.length() > 4096)
-            throw new Denied(400, "invalid_code");
-        var tokenRequest = HttpRequest.newBuilder(settings.monitorUrl().resolve("/oauth2/token"))
-                .timeout(Duration.ofSeconds(5)).header("Content-Type", "application/x-www-form-urlencoded")
-                .POST(HttpRequest.BodyPublishers
-                        .ofString(form(Map.of("grant_type", "authorization_code", "client_id", settings.clientId(),
-                                "redirect_uri", settings.callback(), "code", code, "code_verifier", flow.verifier(),
-                                "resource", flow.chat() == null ? settings.audience() : settings.mcpAudience()))))
-                .build();
-        var tokenResponse = http.send(tokenRequest, BoundedHttp.bytes(32768));
-        if (tokenResponse.statusCode() != 200)
-            throw new Denied(401, "authorization_failed");
-        var node = JSON.readTree(tokenResponse.body());
-        var bearer = node.path("access_token").asText("");
-        if (!"Bearer".equalsIgnoreCase(node.path("token_type").asText("")))
-            throw new Denied(401, "authorization_failed");
-        if (flow.chat() == null) {
-            var identity = credentials.chat(bearer);
-            login(response, bearer, identity);
-            return;
+    /** Best effort: ask the Monitor to revoke the session token; never blocks or fails the caller. */
+    private void revokeRemote(Session session) {
+        try {
+            http.sendAsync(HttpRequest.newBuilder(settings.monitorUrl().resolve("/assistant/session"))
+                    .timeout(Duration.ofSeconds(5)).header("Authorization", "Bearer " + session.token).DELETE()
+                    .build(), BoundedHttp.bytes(1024)).exceptionally(failure -> null);
+        } catch (Exception ignored) {
+            // The token expires by itself.
         }
-        var chatIdentity = credentials.chat(flow.chat());
-        var mcpIdentity = credentials.mcp(bearer);
-        if (!flow.owner().sameOwner(chatIdentity) || !chatIdentity.sameOwner(mcpIdentity))
-            throw new Denied(401, "delegation_mismatch");
-        var expires = chatIdentity.expiresAt().isBefore(mcpIdentity.expiresAt()) ? chatIdentity.expiresAt()
-                : mcpIdentity.expiresAt();
-        var session = new Session(flow.chat(), bearer, chatIdentity, expires);
-        requireActive(session);
-        synchronized (this) {
-            var old = cookie(request, COOKIE);
-            var previous = old == null ? null : sessions.remove(old);
-            if (previous != null) {
-                previous.revoke();
-                conversations.values().removeIf(value -> value.owner().equals(previous.identity.owner()));
-            }
-            if (sessions.size() >= settings.maxSessions())
-                throw new Denied(503, "session_capacity");
-            var sessionId = random();
-            sessions.put(sessionId, session);
-            cookie(response, COOKIE, sessionId, (int) Duration.between(Instant.now(), expires).toSeconds());
-        }
-        cookie(response, LOGIN_COOKIE, "", 0);
-        response.sendRedirect("/");
     }
 
     private Session authenticate(HttpServletRequest request) {
-        var authorization = request.getHeader("Authorization");
-        if (authorization != null) {
-            var chat = bearer(authorization);
-            var mcp = bearer(request.getHeader("X-ECPDS-MCP-Authorization"));
-            var identity = credentials.chat(chat);
-            var delegated = credentials.mcp(mcp);
-            if (!identity.sameOwner(delegated))
-                throw new Denied(401, "delegation_mismatch");
-            try {
-                var key = "bearer:" + Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest
-                        .getInstance("SHA-256").digest((chat + "\n" + mcp).getBytes(StandardCharsets.UTF_8)));
-                synchronized (this) {
-                    var existing = sessions.get(key);
-                    if (existing != null)
-                        return existing;
-                    if (sessions.size() >= settings.maxSessions())
-                        throw new Denied(503, "session_capacity");
-                    var result = new Session(chat, mcp, identity, identity.expiresAt().isBefore(delegated.expiresAt())
-                            ? identity.expiresAt() : delegated.expiresAt());
-                    sessions.put(key, result);
-                    return result;
-                }
-            } catch (java.security.NoSuchAlgorithmException exception) {
-                throw new IllegalStateException(exception);
-            }
-        }
         var id = cookie(request, COOKIE);
         var session = id == null ? null : sessions.get(id);
         if (session == null || session.revoked.get() || !session.expires.isAfter(Instant.now()))
             throw new Denied(401, "login_required");
-        credentials.chat(session.chat);
-        credentials.mcp(session.mcp);
         return session;
+    }
+
+    private void dropSession(Session session) {
+        session.revoke();
+        sessions.values().removeIf(value -> value == session);
+        conversations.values().removeIf(value -> value.owner().equals(session.subject));
     }
 
     private void requireActive(Session session) throws Exception {
         if (session.revoked.get() || !session.expires.isAfter(Instant.now()))
             throw new Denied(401, "reauthorization_required");
         var response = http.send(
-                HttpRequest.newBuilder(settings.monitorUrl().resolve("/oauth2/assistant-session"))
-                        .timeout(Duration.ofSeconds(5)).header("Authorization", "Bearer " + session.chat).GET().build(),
+                HttpRequest.newBuilder(settings.monitorUrl().resolve("/assistant/session"))
+                        .timeout(Duration.ofSeconds(5)).header("Authorization", "Bearer " + session.token).GET().build(),
                 BoundedHttp.bytes(1024));
-        if (response.statusCode() != 200 || !JSON.readTree(response.body()).path("active").asBoolean(false)) {
-            session.revoke();
-            sessions.values().removeIf(value -> value == session);
-            conversations.values().removeIf(value -> value.owner().equals(session.identity.owner()));
+        if (response.statusCode() != 200) {
+            dropSession(session);
             throw new Denied(401, "reauthorization_required");
         }
     }
 
     private void csrf(HttpServletRequest request, Session session) {
-        if (request.getHeader("Authorization") == null
-                && (!settings.publicUrl().toString().equals(request.getHeader("Origin"))
-                        || !equal(session.csrf, request.getHeader("X-ECPDS-CSRF"))))
+        if (!settings.publicUrl().toString().equals(request.getHeader("Origin"))
+                || !equal(session.csrf, request.getHeader("X-ECPDS-CSRF")))
             throw new Denied(403, "csrf_required");
     }
 
-    private void requireEmbed(HttpServletRequest request, Session session) throws Exception {
+    /** Returns the live cookie session or redeems the Monitor challenge into a new one. */
+    private Session embedSession(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        var id = cookie(request, COOKIE);
+        var existing = id == null ? null : sessions.get(id);
+        if (existing != null && !existing.revoked.get() && existing.expires.isAfter(Instant.now())) {
+            try {
+                requireActive(existing);
+                return existing;
+            } catch (Denied denied) {
+                // Fall through: the Monitor session ended or changed, try the challenge.
+            }
+        }
         var challenge = request.getHeader("X-ECPDS-Embed-Challenge");
         if (challenge == null || !challenge.matches("[A-Za-z0-9_-]{43}"))
             throw new Denied(403, "embed_binding_required");
-        var response = http.send(HttpRequest.newBuilder(settings.monitorUrl().resolve("/oauth2/assistant-session"))
-                .timeout(Duration.ofSeconds(5)).header("Authorization", "Bearer " + session.chat)
-                .header("X-ECPDS-Embed-Challenge", challenge).GET().build(), BoundedHttp.bytes(1024));
-        if (response.statusCode() != 200 || !JSON.readTree(response.body()).path("active").asBoolean(false))
+        var redeemed = http.send(HttpRequest.newBuilder(settings.monitorUrl().resolve("/assistant/session"))
+                .timeout(Duration.ofSeconds(5)).header("X-ECPDS-Embed-Challenge", challenge)
+                .POST(HttpRequest.BodyPublishers.noBody()).build(), BoundedHttp.bytes(4096));
+        int status = redeemed.statusCode();
+        if (status == 401 || status == 403)
             throw new Denied(403, "embed_binding_required");
+        if (status != 200)
+            throw new Denied(503, "assistant_unavailable");
+        var node = JSON.readTree(redeemed.body());
+        var token = node.path("token").asText("");
+        var subject = node.path("subject").asText("");
+        Instant expires;
+        try {
+            expires = Instant.parse(node.path("expiresAt").asText(""));
+        } catch (java.time.format.DateTimeParseException exception) {
+            throw new Denied(503, "assistant_unavailable");
+        }
+        if (!token.matches("ecpds_pat_[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}") || subject.isEmpty()
+                || subject.length() > 256 || !expires.isAfter(Instant.now()))
+            throw new Denied(503, "assistant_unavailable");
+        var session = new Session(token, subject, expires);
+        synchronized (this) {
+            if (existing != null) {
+                sessions.values().removeIf(value -> value == existing);
+                existing.revoke();
+                revokeRemote(existing);
+                conversations.values().removeIf(value -> value.owner().equals(existing.subject));
+            }
+            if (sessions.size() >= settings.maxSessions())
+                throw new Denied(503, "session_capacity");
+            var sessionId = random();
+            sessions.put(sessionId, session);
+            cookie(response, COOKIE, sessionId, (int) Math.max(1, Duration.between(Instant.now(), expires).toSeconds()));
+        }
+        return session;
     }
 
     private void rate(Session session) {
         synchronized (rates) {
             var now = Instant.now();
             rates.values().removeIf(value -> value.start().plusSeconds(60).isBefore(now));
-            var key = session.identity.issuer() + "\n" + session.identity.subject();
+            var key = session.subject;
             var previous = rates.get(key);
             if (previous == null && rates.size() >= settings.maxSessions() * 4
                     || previous != null && previous.count() >= settings.requestsPerMinute())
@@ -431,8 +374,6 @@ final class AssistantServer implements AutoCloseable {
     private void chat(HttpServletRequest request, HttpServletResponse response) throws Exception {
         var session = authenticate(request);
         csrf(request, session);
-        if ("/api/embed/chat".equals(request.getRequestURI()))
-            requireEmbed(request, session);
         if (request.getContentType() == null
                 || !request.getContentType().toLowerCase(java.util.Locale.ROOT).split(";", 2)[0].strip()
                         .equals("application/json"))
@@ -459,7 +400,7 @@ final class AssistantServer implements AutoCloseable {
         synchronized (this) {
             var conversation = conversations.get(conversationId);
             if (conversation == null && !id.isEmpty()
-                    || conversation != null && !conversation.owner().equals(session.identity.owner()))
+                    || conversation != null && !conversation.owner().equals(session.subject))
                 throw new Denied(404, "conversation_not_found");
             if (conversation == null && conversations.size() >= settings.maxSessions() * 2)
                 throw new Denied(503, "conversation_capacity");
@@ -484,7 +425,7 @@ final class AssistantServer implements AutoCloseable {
                 synchronized (this) {
                     if (conversations.size() >= settings.maxSessions() * 2)
                         throw new Denied(503, "conversation_capacity");
-                    reserved = new Conversation(session.identity.owner(), session.expires, List.of());
+                    reserved = new Conversation(session.subject, session.expires, List.of());
                     conversations.put(conversationId, reserved);
                 }
             }
@@ -510,7 +451,7 @@ final class AssistantServer implements AutoCloseable {
             };
             events.emit("start", Map.of("conversationId", conversationId, "correlationId", correlation));
             pending = workers
-                    .submit(() -> engine.chat(List.copyOf(messages), session.mcp, correlation, events, cancelled::get));
+                    .submit(() -> engine.chat(List.copyOf(messages), session.token, correlation, events, cancelled::get));
             session.running = pending;
             var deadline = Instant.now().plusSeconds(settings.timeoutSeconds());
             if (session.expires.isBefore(deadline))
@@ -559,7 +500,7 @@ final class AssistantServer implements AutoCloseable {
             synchronized (this) {
                 if (!cancelled.get() && !session.revoked.get())
                     conversations.put(conversationId,
-                            new Conversation(session.identity.owner(), session.expires, List.copyOf(history)));
+                            new Conversation(session.subject, session.expires, List.copyOf(history)));
             }
             outcome = "ok";
         } catch (Denied denied) {
@@ -601,13 +542,6 @@ final class AssistantServer implements AutoCloseable {
         }
     }
 
-    private static String parameter(HttpServletRequest request, String name) {
-        var values = request.getParameterValues(name);
-        if (values == null || values.length != 1)
-            return null;
-        return values[0];
-    }
-
     private static String cookie(HttpServletRequest request, String name) {
         String result = null;
         var values = request.getCookies();
@@ -628,12 +562,6 @@ final class AssistantServer implements AutoCloseable {
                 name + "=" + value + "; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=" + age);
     }
 
-    private static String bearer(String header) {
-        if (header == null || !header.startsWith("Bearer ") || header.length() > 16400)
-            throw new Denied(401, "authorization_required");
-        return header.substring(7);
-    }
-
     private static boolean equal(String first, String second) {
         return first != null && second != null && MessageDigest.isEqual(first.getBytes(StandardCharsets.UTF_8),
                 second.getBytes(StandardCharsets.UTF_8));
@@ -643,13 +571,6 @@ final class AssistantServer implements AutoCloseable {
         var bytes = new byte[32];
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-    }
-
-    private static String form(Map<String, String> fields) {
-        var result = new ArrayList<String>();
-        fields.forEach((key, value) -> result.add(URLEncoder.encode(key, StandardCharsets.UTF_8) + "="
-                + URLEncoder.encode(value, StandardCharsets.UTF_8)));
-        return String.join("&", result);
     }
 
     private static void error(HttpServletResponse response, int status, String code) throws IOException {

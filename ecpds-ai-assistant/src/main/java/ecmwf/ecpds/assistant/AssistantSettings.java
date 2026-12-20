@@ -9,7 +9,7 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.util.Properties;
 import java.util.Set;
 
-record AssistantSettings(URI publicUrl, URI monitorUrl, String clientId, Path jwkSetFile, Path keyStore,
+record AssistantSettings(URI publicUrl, URI monitorUrl, Path keyStore,
         Path passwordFile, URI modelBaseUrl, String modelName, Path apiKeyFile, String bindAddress, int port,
         int maxConcurrent, int maxSessions, int maxRequestBytes, int historyTurns, int timeoutSeconds,
         int requestsPerMinute, int maxToolCalls, int maxOutputTokens, boolean embedEnabled, boolean knowledgeOnly,
@@ -28,9 +28,6 @@ record AssistantSettings(URI publicUrl, URI monitorUrl, String clientId, Path jw
         var monitor = origin(required(properties, "monitorUrl"));
         if (origin.equals(monitor))
             throw new IllegalArgumentException("The assistant must have a separate HTTPS origin");
-        var client = required(properties, "clientId");
-        if (!client.matches("[A-Za-z0-9._:@-]{1,128}"))
-            throw new IllegalArgumentException("Invalid clientId");
         var model = knowledgeOnly ? null : URI.create(required(properties, "model.baseUrl"));
         var localHttp = properties.getProperty("model.allowLocalHttp", "false");
         if (!"true".equals(localHttp) && !"false".equals(localHttp))
@@ -45,7 +42,7 @@ record AssistantSettings(URI publicUrl, URI monitorUrl, String clientId, Path jw
             throw new IllegalArgumentException("Invalid embed.enabled");
         if ("true".equals(embed) && origin.getHost().equalsIgnoreCase(monitor.getHost()))
             throw new IllegalArgumentException("Embedding requires distinct assistant and Monitor hostnames");
-        return new AssistantSettings(origin, monitor, client, Path.of(required(properties, "jwkSetFile")),
+        return new AssistantSettings(origin, monitor,
                 Path.of(required(properties, "tls.keyStore")), Path.of(required(properties, "tls.passwordFile")), model,
                 knowledgeOnly ? null : required(properties, "model.name"),
                 knowledgeOnly ? null : Path.of(required(properties, "model.apiKeyFile")),
@@ -73,16 +70,8 @@ record AssistantSettings(URI publicUrl, URI monitorUrl, String clientId, Path jw
                 "Model requires HTTPS, or explicit model.allowLocalHttp=true for a loopback/container-host endpoint");
     }
 
-    String audience() {
-        return publicUrl + "/api/";
-    }
-
     String mcpAudience() {
         return monitorUrl + "/mcp/";
-    }
-
-    String callback() {
-        return publicUrl + "/callback";
     }
 
     static URI origin(String text) {

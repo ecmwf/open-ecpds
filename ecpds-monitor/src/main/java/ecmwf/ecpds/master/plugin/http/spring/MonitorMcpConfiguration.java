@@ -46,7 +46,7 @@ import ecmwf.ecpds.master.MasterManager;
 import ecmwf.ecpds.master.plugin.http.model.users.User;
 import ecmwf.ecpds.master.plugin.http.services.users.MonitorAccess;
 
-/** Optional boundary: ordinary Monitor launches never load Spring AI or OAuth. */
+/** Optional boundary: ordinary Monitor launches never load Spring AI. */
 public final class MonitorMcpConfiguration {
     public static final String SESSION_BINDING = "ecpds.mcp.binding";
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -71,13 +71,27 @@ public final class MonitorMcpConfiguration {
     static void configure(final WebAppContext web) throws Exception {
         if (!Cnf.at("Mcp", "enabled", false))
             return;
-        final var configuration = Cnf.at("Mcp", "configurationFile");
+        // The configuration file is optional: the only required setting, the Monitor's public URL, can also come from
+        // MONITOR_PUBLIC_URL (system property mcp.publicUrl).
+        final var configuration = Cnf.at("Mcp", "configurationFile", "");
         final var settings = new Properties();
-        try (var input = Files.newInputStream(Path.of(configuration))) {
-            final var bytes = input.readNBytes(65537);
-            if (bytes.length > 65536)
-                throw new IllegalArgumentException("MCP configuration is too large");
-            settings.load(new ByteArrayInputStream(bytes));
+        if (!configuration.isBlank() && Files.isRegularFile(Path.of(configuration))) {
+            try (var input = Files.newInputStream(Path.of(configuration))) {
+                final var bytes = input.readNBytes(65537);
+                if (bytes.length > 65536)
+                    throw new IllegalArgumentException("MCP configuration is too large");
+                settings.load(new ByteArrayInputStream(bytes));
+            }
+        }
+        if (settings.getProperty("publicUrl", "").isBlank()) {
+            final var url = System.getProperty("mcp.publicUrl", "").trim();
+            if (url.isEmpty()) {
+                org.apache.logging.log4j.LogManager.getLogger(MonitorMcpConfiguration.class).info(
+                        "MCP is not started: set MONITOR_PUBLIC_URL (the Monitor's public HTTPS URL) or publicUrl in {}",
+                        configuration);
+                return;
+            }
+            settings.setProperty("publicUrl", url.endsWith("/") ? url.substring(0, url.length() - 1) : url);
         }
         final var hostClass = Class.forName("ecmwf.ecpds.mcp.McpHost");
         final var owner = new MonitorMcpConfiguration();
@@ -86,22 +100,7 @@ public final class MonitorMcpConfiguration {
                 case "authenticatedSubject" -> owner.subject((HttpServletRequest) args[0]);
                 case "sessionBinding" -> owner.binding((HttpServletRequest) args[0]);
                 case "isSessionActive" -> owner.active((String) args[0], (String) args[1]);
-                case "consumeAssistantEmbedChallenge" -> consumeEmbedChallenge((String) args[0], (String) args[1],
-                        (String) args[2]);
-                case "requireLogin" -> {
-                    final var request = (HttpServletRequest) args[0];
-                    final var response = (HttpServletResponse) args[1];
-                    final var uri = request.getRequestURI();
-                    if (!uri.startsWith("/oauth2/")
-                            || request.getQueryString() != null && request.getQueryString().length() > 8192) {
-                        response.sendError(400);
-                    } else {
-                        request.getSession().setAttribute(MonitorAccess.RETURN_AFTER_LOGIN_KEY,
-                                uri + (request.getQueryString() == null ? "" : "?" + request.getQueryString()));
-                        response.sendRedirect("/do/login?auto=false");
-                    }
-                    yield null;
-                }
+                case "consumeAssistantChallenge" -> owner.consumeAssistantChallenge((String) args[0]);
                 case "toString" -> "MonitorMcpHost";
                 case "hashCode" -> System.identityHashCode(proxy);
                 case "equals" -> proxy == args[0];
@@ -150,23 +149,37 @@ public final class MonitorMcpConfiguration {
             }
 
             public ecmwf.ecpds.api.PersonalTokens.Identity authenticatePersonalToken(final String bearer) {
-                java.util.concurrent.Future<ecmwf.ecpds.api.PersonalTokens.Identity> pending = null;
-                try {
-                    pending = owner.identities.submit(() -> MasterManager.getDB().authenticatePersonalToken(bearer));
-                    return pending.get(1500, TimeUnit.MILLISECONDS);
-                } catch (final InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new ApiException(Error.UNAVAILABLE);
-                } catch (final Exception e) {
-                    if (e.getCause() instanceof ApiException denied)
-                        throw denied;
-                    throw new ApiException(Error.UNAVAILABLE);
-                } finally {
-                    if (pending != null && !pending.isDone())
-                        pending.cancel(true);
-                }
+                return owner.master(() -> MasterManager.getDB().authenticatePersonalToken(bearer));
+            }
+
+            public ecmwf.ecpds.api.PersonalTokens.Issued issueAssistantSession(final String subject,
+                    final int ttlSeconds) {
+                return owner.master(() -> MasterManager.getDB().issueAssistantSession(subject, ttlSeconds));
+            }
+
+            public boolean revokeAssistantSession(final String subject, final String tokenId) {
+                return owner.master(() -> MasterManager.getDB().revokeAssistantSession(subject, tokenId));
             }
         };
+    }
+
+    /** Bounded call to the Master on the small identity pool. */
+    private <T> T master(final java.util.concurrent.Callable<T> call) {
+        java.util.concurrent.Future<T> pending = null;
+        try {
+            pending = identities.submit(call);
+            return pending.get(1500, TimeUnit.MILLISECONDS);
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new OperationalApi.ApiException(OperationalApi.Error.UNAVAILABLE);
+        } catch (final Exception e) {
+            if (e.getCause() instanceof OperationalApi.ApiException denied)
+                throw denied;
+            throw new OperationalApi.ApiException(OperationalApi.Error.UNAVAILABLE);
+        } finally {
+            if (pending != null && !pending.isDone())
+                pending.cancel(true);
+        }
     }
 
     private boolean subjectActive(final String subject) {
@@ -256,12 +269,33 @@ public final class MonitorMcpConfiguration {
         }
     }
 
-    static synchronized boolean consumeEmbedChallenge(final String value, final String subject, final String binding) {
+    /** Consumes a challenge and returns the web user and binding it was issued for, if still valid. */
+    static synchronized java.util.Optional<Binding> resolveEmbedChallenge(final String value) {
         if (value == null || !value.matches("[A-Za-z0-9_-]{43}"))
-            return false;
+            return java.util.Optional.empty();
         final var challenge = embedChallenges.remove(value);
         return challenge != null && challenge.expires().isAfter(Instant.now())
-                && challenge.binding().subject().equals(subject) && challenge.binding().id().equals(binding)
-                && activeSession(binding, challenge.session().get());
+                && activeSession(challenge.binding().id(), challenge.session().get())
+                        ? java.util.Optional.of(challenge.binding()) : java.util.Optional.empty();
+    }
+
+    static boolean consumeEmbedChallenge(final String value, final String subject, final String binding) {
+        return resolveEmbedChallenge(value).filter(b -> b.subject().equals(subject) && b.id().equals(binding))
+                .isPresent();
+    }
+
+    /** Host bridge: the McpHost owner record is built reflectively because the MCP module is optional. */
+    private Object consumeAssistantChallenge(final String value) {
+        final var resolved = resolveEmbedChallenge(value);
+        if (resolved.isEmpty())
+            return java.util.Optional.empty();
+        try {
+            final var type = Class.forName("ecmwf.ecpds.mcp.AssistantOwner");
+            return java.util.Optional.of(
+                    type.getConstructor(String.class, String.class).newInstance(resolved.get().subject(),
+                            resolved.get().id()));
+        } catch (final ReflectiveOperationException | LinkageError e) {
+            return java.util.Optional.empty();
+        }
     }
 }

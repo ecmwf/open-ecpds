@@ -140,6 +140,17 @@ final class DataBaseProxy implements DataBaseInterface {
     }
 
     @Override
+    public ecmwf.ecpds.api.PersonalTokens.Issued issueAssistantSession(final String subject, final int ttlSeconds)
+            throws RemoteException {
+        return dataBaseInterface.issueAssistantSession(subject, ttlSeconds);
+    }
+
+    @Override
+    public boolean revokeAssistantSession(final String subject, final String tokenId) throws RemoteException {
+        return dataBaseInterface.revokeAssistantSession(subject, tokenId);
+    }
+
+    @Override
     public boolean isOperationalSubjectActive(final String subject) throws RemoteException {
         return dataBaseInterface.isOperationalSubjectActive(subject);
     }

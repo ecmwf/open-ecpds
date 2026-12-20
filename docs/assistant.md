@@ -4,12 +4,17 @@ title: Model and chat assistant
 
 # Model and chat assistant
 
-The optional assistant is a **separate JVM service**, with its own HTTPS browser
-page and authenticated streaming Chat API. Spring AI connects to an explicitly
-approved OpenAI-compatible, tool-calling model. All operational observations pass
-through [read-only MCP](mcp.md), using the signed-in user's delegated permissions.
-There is no direct database or Master connection and no model execution inside
-the Monitor. Ordinary builds and service launches do not include the assistant.
+The optional assistant is a **separate JVM service** that the Monitor shows as
+an **Assistant** page and a widget. It is used only inside the Monitor, by a
+signed-in web user. Spring AI connects to an explicitly approved
+OpenAI-compatible, tool-calling model. All operational observations pass
+through [read-only MCP](mcp.md), using a short-lived token that is linked to
+the user's Monitor session. There is no direct database or Master connection,
+no model execution inside the Monitor, and no separate assistant login. Ordinary
+builds and service launches do not include the assistant.
+
+To use MCP from an external client such as Claude Code, use a
+[personal access token](mcp.md#personal-access-tokens) instead.
 
 The assistant can consult destination status and bounded recent transfer
 failures. Generated interpretation is displayed separately from the original
@@ -17,44 +22,89 @@ tool observations, timestamps and Monitor links. It abstains when no authorized
 observation succeeds. An answer is not an authoritative incident diagnosis:
 check its evidence, including failure coverage and truncation. Tool data can
 contain untrusted text; model instructions are not an authorization boundary.
-MCP and the Master independently restrict every observation.
+MCP and the Master independently restrict every observation to what the signed-in
+user can access in the Monitor.
 
-The [optional Monitor integration](mcp.md#optional-monitor-assistant-widget)
-lets an operator open the assistant from a destination and prepare status,
-recent-problem or deterministic-diagnosis questions. These controls fill a draft
-only; the operator reviews it and selects **Send**. They neither overwrite an
-existing draft nor perform a model or tool request on navigation.
+On a destination page, **Ask assistant** opens the assistant with that
+destination selected. The **Status**, **Recent problems** and **Diagnose**
+buttons fill a draft only; the user reviews it and selects **Send**. See the
+[widget description](mcp.md#optional-monitor-assistant-widget).
 
-## Build and run
+The assistant supports a narrow request form for diagnosis: `Diagnose destination
+ID from <ISO-8601 timestamp> until <ISO-8601 timestamp>, limit N.` (or `between
+... and ...`). It requires an explicit single destination, window and maximum;
+it will not infer a cursor or substitute arguments. For this request the
+assistant calls the diagnostic tool directly and generates its answer from
+validated evidence, without consulting the model. The answer reports each
+observation time separately, the bounded page and its limitations; it does not
+infer a cause. Other operational requests are model-assisted.
 
-Use the project's Java 25 toolchain:
+## Session linkage
 
-```bash
-make assistant
-# Equivalent:
-mvn -B -ntp -Passistant-build -pl ecpds-ai-assistant package
-```
+The assistant has no password, no login page and no consent step. It is bound
+to the web session of the Monitor user who opens it:
 
-The ZIP `ecpds-ai-assistant/target/ecpds-ai-assistant-*-distribution.zip`
-contains `bin/assistant`, the runtime JARs, configuration example and dependency
-licenses. Extract it into a dedicated service directory. Run it as a separate,
-unprivileged identity:
+1. The Monitor page `/do/assistant` embeds the assistant's `/embed` page in an
+   iframe, and asks the Monitor for a single-use challenge (valid for 30
+   seconds) that is tied to the user's current web session.
+2. The assistant redeems the challenge with `POST /assistant/session` on the
+   Monitor. The Monitor returns a short-lived, read-only assistant-session
+   token owned by that user and bound to that web session. It is valid for
+   `assistantSessionSeconds` (default 900) at most.
+3. The assistant checks liveness with `GET /assistant/session` before every
+   request, and calls MCP with that token. Browser tokens stay on the server;
+   the page receives only a Secure, HttpOnly, SameSite cookie and a CSRF value.
+4. When the user signs out of the Monitor, the web session ends, or the token
+   expires, the next request fails and the widget asks the user to reload.
+   The assistant also sends `DELETE /assistant/session` when its own session
+   ends. A request that is already running can continue until cancellation or
+   its short deadline.
 
-```bash
-/opt/ecpds-assistant/bin/assistant /etc/ecpds/assistant.properties
-```
+The token authorizes the same read-only tools as a personal token for the
+destinations the user can access, and (if enabled) the knowledge search. It
+cannot be used for anything else, and a Monitor restart invalidates all
+assistant sessions. Conversations exist only in bounded process memory, belong
+to the user and Monitor session, and disappear on expiry, sign-out or restart.
+**New conversation** starts a separate history.
 
-Copy `conf/assistant.properties.example` and replace its placeholders. Required
-settings are listed below. `bindAddress` (default `127.0.0.1`) and `port`
-(default: the port of `publicUrl`, or 443) are optional but shown for clarity;
-the `model.*` settings are not needed in knowledge-only mode.
+## Setup
 
+1. **MCP.** MCP is on by default (see the
+   [MCP quick start](mcp.md#quick-start-personal-tokens-only)). Add `assistant.enabled=true` to `mcp.properties`. The Master must keep
+   `personalTokensEnabled=yes` (the default), because assistant-session
+   tokens use the same Master service.
+2. **Build and run the assistant.** Use the project's Java 25 toolchain:
+
+    ```bash
+    make assistant
+    # Equivalent:
+    mvn -B -ntp -Passistant-build -pl ecpds-ai-assistant package
+    ```
+
+    The ZIP `ecpds-ai-assistant/target/ecpds-ai-assistant-*-distribution.zip`
+    contains `bin/assistant`, the runtime JARs, configuration example and
+    dependency licenses. Extract it into a dedicated service directory and run
+    it as a separate, unprivileged identity:
+
+    ```bash
+    /opt/ecpds-assistant/bin/assistant /etc/ecpds/assistant.properties
+    ```
+
+3. **Configure it.** Copy `conf/assistant.properties.example` and replace its
+   placeholders (see [Settings](#settings)).
+4. **Enable the widget on the Monitor** with the `[AssistantEmbed]` section
+   described in [Optional Monitor assistant widget](mcp.md#optional-monitor-assistant-widget),
+   and restart the Monitor.
+5. Sign in to the Monitor and select **Assistant**.
+
+Choose distinct HTTPS sibling hostnames on the same browser site, such as
+`monitor.example.org` and `assistant.example.org`.
+
+## Settings
 
 ```properties
-publicUrl=https://assistant.example:8444
-monitorUrl=https://monitor.example:8443
-clientId=operational-assistant
-jwkSetFile=/secure/mcp-signing-public.json
+publicUrl=https://assistant.example.org:8444
+monitorUrl=https://monitor.example.org:8443
 bindAddress=127.0.0.1
 port=8444
 tls.keyStore=/secure/assistant.p12
@@ -63,37 +113,47 @@ model.baseUrl=https://approved-model.example/v1
 model.name=OPERATOR_SELECTED_TOOL_CALLING_MODEL
 model.apiKeyFile=/secure/model-api-key
 model.dataPolicy=approved
+embed.enabled=true
 ```
 
-Both public URLs must be exact HTTPS origins, without paths or trailing slashes.
-They must differ; the configured public port must match the listener's external
-port. The service does not trust forwarded headers or terminate TLS at an HTTP
-proxy. Use direct HTTPS or TLS passthrough. For remote access, explicitly choose
-a bind address and firewall policy that match your network.
+| Setting | Meaning |
+|---|---|
+| `publicUrl` | Exact HTTPS origin of the assistant; must match the Monitor's `assistantOrigin`. |
+| `monitorUrl` | Exact HTTPS origin of the Monitor; must match its `monitorOrigin` and the MCP `publicUrl`. |
+| `bindAddress`, `port` | Listener address (default `127.0.0.1`) and port (default: the port of `publicUrl`, or 443). |
+| `tls.keyStore`, `tls.passwordFile` | The assistant's own HTTPS key store and its password file. |
+| `model.baseUrl`, `model.name`, `model.apiKeyFile` | The approved provider endpoint, model name and API key file. Not needed in knowledge-only mode. |
+| `model.dataPolicy` | Must be `approved`: an operator acknowledgement that prompts, bounded history and observations are sent to that provider. |
+| `model.allowLocalHttp`, `model.tokenLimitParameter` | For local evaluation models; see [Reaching host Ollama](#reaching-host-ollama). |
+| `embed.enabled` | Must be `true`; the assistant is only reachable through the Monitor widget. |
+| `knowledge.only` | `true` for a documentation-only assistant; see [Optional knowledge index](mcp.md#optional-knowledge-index). |
+
+Both public URLs must be exact HTTPS origins, without paths or trailing
+slashes. They must differ and be on sibling hosts; the configured public port
+must match the listener's external port. The service does not trust forwarded
+headers or terminate TLS at an HTTP proxy. Use direct HTTPS or TLS passthrough.
+For remote access, explicitly choose a bind address and firewall policy that
+match your network.
 
 The provider endpoint is `model.baseUrl` followed by `/chat/completions`.
 Include `/v1` only if the approved provider requires it. No provider, model or
-download is selected automatically. `model.dataPolicy=approved` is an explicit
-operator acknowledgement: user prompts, bounded conversation history and
-authorized observations are sent to that provider. Approve its retention,
-location and operational-data handling before enabling it.
+download is selected automatically. Approve the provider's retention, location
+and operational-data handling before enabling it.
 
 The TLS password and model API key files must be owner-only, nonempty files
-(for example mode `0600`), readable by the assistant identity. Protect the
-keystore and configuration similarly. The pinned JWKS contains **public
-signing keys only**; never give the assistant the Monitor's private signing key.
-Use normal JVM TLS trust for Monitor and provider certificates. For private
-CAs, provision a dedicated JVM truststore through the service's JVM options;
-do not disable certificate or hostname verification. Redirects are not followed.
+(for example mode `0600`), readable by the assistant identity. Use normal JVM
+TLS trust for Monitor and provider certificates. For private CAs, provision a
+dedicated JVM truststore through the service's JVM options; do not disable
+certificate or hostname verification. Redirects are not followed.
 
 ## Standalone with a local model
 
 The standalone evaluation image can optionally run the assistant as a separate,
-unprivileged JVM alongside Monitor. **Ollama is a suitable local API, but the
-selected model must support streaming tool calls and still needs quality and
-latency evaluation.** OpenECPDS does not install, start, pull or select a model.
-Use an already installed local model, not an Ollama cloud model, for local-only
-processing.
+unprivileged JVM alongside the Monitor. **Ollama is a suitable local API, but
+the selected model must support streaming tool calls and still needs quality
+and latency evaluation.** OpenECPDS does not install, start, pull or select a
+model. Use an already installed local model, not an Ollama cloud model, for
+local-only processing.
 
 From the checkout, build the optional image (this also includes MCP):
 
@@ -104,9 +164,9 @@ export ASSISTANT_IMAGE=open-ecpds/standalone:YOUR_BUILT_TAG
 
 Ordinary images omit the assistant. Including it does not enable it. Prepare
 a **new empty directory** with the explicit offline command below. Replace
-`YOUR_INSTALLED_MODEL` with the exact name from `ollama list` on your host and
-choose the destinations this assistant client may read. Approval means that
-the selected model receives user prompts and authorized operational observations.
+`YOUR_INSTALLED_MODEL` with the exact name from `ollama list` on your host.
+Approval means that the selected model receives user prompts and authorized
+operational observations.
 
 ```bash
 mkdir assistant-runtime
@@ -115,19 +175,20 @@ docker run --rm --network none \
   --entrypoint /bin/bash \
   -e MODEL_DATA_POLICY=approved \
   -e MODEL_NAME=YOUR_INSTALLED_MODEL \
-  -e ASSISTANT_DESTINATIONS=hourly_aq \
   --mount "type=bind,src=$ASSISTANT_RUNTIME,dst=/assistant-setup" \
   "$ASSISTANT_IMAGE" /usr/local/ecpds/standalone/prepare-assistant.sh
 ```
 
-This provisions dedicated signing keys, separate HTTPS keys, a local evaluation
-CA, exact client origins and an explicit destination allowlist. It never opens
-a database or contacts a model and refuses existing output rather than rotating
-credentials. Keep and back up the directory; private subdirectories belong to
-the container's Monitor UID 12003 and assistant UID 12004. On native Linux,
-administrative privileges are needed to inspect or edit these files.
-The checkout's `assistant-runtime/` path is Git-ignored; never commit or share
-its private contents, even if you choose a different output path.
+This generates separate HTTPS keys, a local evaluation CA, the Monitor MCP
+settings (`mcp.properties`, with `assistant.enabled=true`), the Master
+`[OperationalApi]` section, the Monitor `[AssistantEmbed]` section and the
+assistant configuration. It never opens a database or contacts a model, and
+refuses existing output rather than overwriting credentials. Keep and back up
+the directory; private subdirectories belong to the container's Monitor UID
+12003 and assistant UID 12004. On native Linux, administrative privileges are
+needed to inspect or edit these files. The checkout's `assistant-runtime/` path
+is Git-ignored; never commit or share its private contents, even if you choose a
+different output path.
 
 Trust `assistant-runtime/public/ca.crt` in your **evaluation browser**.
 The certificate names are `monitor.localhost` and `assistant.localhost`; these
@@ -158,15 +219,13 @@ docker compose -p ecpds-assistant \
   exec standalone cat /data/lib/standalone/initial-accounts
 ```
 
-Open `https://monitor.localhost:8443`, sign in, and select **Assistant**.
-Follow **Sign in to the assistant**, consent, then reload the Monitor page.
-The assistant is also available at `https://assistant.localhost:8444`.
-Current Monitor permissions remain authoritative; the allowlist does not grant
-access. Health includes the assistant HTTPS listener, **not model readiness**.
-An unavailable model does not prevent Monitor startup; chat reports failure,
-and starting the model later requires no container rebuild. Change the installed
-model name or endpoint in `assistant/assistant.properties` as its administrator
-and recreate the container to apply it. No service is restarted by setup.
+Open `https://monitor.localhost:8443`, sign in, and select **Assistant**. Your
+Monitor permissions determine which destinations it can read. Health includes
+the assistant HTTPS listener, **not model readiness**. An unavailable model does
+not prevent Monitor startup; chat reports failure, and starting the model later
+requires no container rebuild. Change the installed model name or endpoint in
+`assistant/assistant.properties` as its administrator and recreate the
+container to apply it. No service is restarted by setup.
 
 ### Reaching host Ollama
 
@@ -210,47 +269,6 @@ For remote providers, use authenticated, certificate-verified HTTPS and the
 general assistant configuration above, with an approved data policy. This
 local setup does not send operational data or change the request deadline.
 
-## Approve the assistant client
-
-First enable and configure the Monitor's built-in issuer and the Master's
-independent operational authorization as described in [read-only MCP](mcp.md).
-The assistant login requires this built-in issuer. External-issuer mode is
-available to other MCP clients but is not an assistant login mode.
-
-Add a dedicated client to the approved clients file used by Monitor and Master:
-
-```properties
-client.operational-assistant.redirectUris=https://assistant.example:8444/callback
-client.operational-assistant.scopes=ecpds:assistant:chat,ecpds:destination:read,ecpds:failure:read
-client.operational-assistant.destinations=DESTINATION_ONE,DESTINATION_TWO
-client.operational-assistant.assistantResource=https://assistant.example:8444/api/
-```
-
-Use explicit destination identifiers, never broaden the allowlist to compensate
-for an authorization failure. Existing Monitor account/category/resource
-permissions still apply. The Chat scope does not grant operational access.
-
-Open the assistant's HTTPS page and select **Sign in with Monitor**. The browser
-completes two distinct authorization-code/S256 PKCE grants and consent steps:
-one for the Chat API resource with `ecpds:assistant:chat`, and one for the Monitor
-`/mcp/` resource with both read scopes. The assistant verifies signature, issuer,
-single audience, client, subject, scopes, expiry and shared Monitor-session
-binding. Chat and MCP tokens are not interchangeable.
-
-Browser tokens remain server-side; the page receives only a Secure, HttpOnly,
-SameSite session cookie and a CSRF value. Browser mutations require the exact
-assistant Origin and CSRF header. Before each model request, the assistant checks
-the current Monitor session through `/oauth2/assistant-session`. Monitor logout
-revokes subsequent use; an already running request can continue until cancellation
-or its short deadline. Assistant sign-out cancels its own active reply and clears
-its conversations. It does not sign the user out of Monitor.
-
-Tokens expire within five minutes and are not refreshed. Reauthorize when the
-session expires. Conversations exist only in bounded process memory, belong to
-the delegated user/client/Monitor session and disappear on expiry, sign-out or
-restart. **New conversation** starts a separate history; old histories remain
-subject to those same bounds and expiry.
-
 ## Limits and streaming API
 
 Defaults, configurable within the hard startup bounds shown in the Range column:
@@ -258,7 +276,7 @@ Defaults, configurable within the hard startup bounds shown in the Range column:
 | Setting | Default | Range | Meaning |
 |---|---:|---|---|
 | `maxConcurrent` | 4 | 1 to 32 | Model requests admitted without a work queue. |
-| `maxSessions` | 32 | 1 to 1024 | Session and pending-login capacity; conversation capacity is twice this value. |
+| `maxSessions` | 32 | 1 to 1024 | Session capacity; conversation capacity is twice this value. |
 | `maxRequestBytes` | 8192 | 1024 to 65536 | Chat request body limit; each message is also limited to 4,000 characters. |
 | `historyTurns` | 6 | 1 to 16 | Completed turns retained per conversation. |
 | `timeoutSeconds` | 45 | 5 to 120 | Overall model/tool request deadline, further shortened by token expiry. |
@@ -267,8 +285,8 @@ Defaults, configurable within the hard startup bounds shown in the Range column:
 | `maxOutputTokens` | 1024 | 64 to 4096 | Provider completion-token limit per model round. |
 
 Tool arguments, observations and generated output also have independent size
-limits. Only the two approved read-only tools can execute. A model-requested
-tool name, destination or parameter never bypasses MCP authorization.
+limits. Only the approved read-only tools can execute. A model-requested tool
+name, destination or parameter never bypasses MCP authorization.
 The assistant also checks tool destinations against explicit user requests
 before opening MCP. Ambiguous or unsupported wording can require clarification;
 use an exact, case-sensitive identifier, for example `status of destination
@@ -278,8 +296,8 @@ authorization or make generated interpretations authoritative.
 The listener admits at most 64 connections. Saturation, quotas and expired
 credentials fail rather than queuing unlimited work.
 
-`GET /api/session` returns identity, expiry and the browser CSRF value.
-`POST /api/chat` accepts JSON:
+The page uses `GET /api/embed/session` (identity, expiry and CSRF value) and
+`POST /api/embed/chat`, which accepts JSON:
 
 ```json
 {"message":"What is the current status of DESTINATION_ONE?"}
@@ -289,30 +307,16 @@ To continue a history, also send its returned `conversationId`. The response is
 `text/event-stream`: `start`, `progress`, `tool`, `delta`, heartbeat `ping`, then
 `done` or `error`. `done` contains `answer`, `evidence`, `conversationId` and
 `correlationId`. Each evidence item contains the tool name, original JSON
-observation and a canonical Monitor link. Consumers must render model and tool
-text as text, not executable markup. Early failures use JSON error codes and
-HTTP status; failures after streaming begins use a generic `error` event.
-
-A non-browser client must obtain the same two short-lived, session-bound grants
-and send both headers:
-
-```text
-Authorization: Bearer <chat-audience-token>
-X-ECPDS-MCP-Authorization: Bearer <mcp-audience-token>
-Content-Type: application/json
-```
-
-An MCP bearer alone, Basic credentials or a Chat token from another user/session
-does not authenticate this API. Do not put either token in a URL or model prompt.
-Cookie-authenticated clients additionally send the exact `Origin` and
-`X-ECPDS-CSRF` returned by `/api/session`. `POST /logout` uses the same
-authentication and browser CSRF checks. There is no cross-origin API allowance.
+observation and a canonical Monitor link. Rendered model and tool text is shown
+as text, not executable markup. Browser mutations require the exact assistant
+`Origin` and the `X-ECPDS-CSRF` header. There is no cross-origin API allowance
+and no bearer-token access to this API; it is for the embedded page only.
 
 The browser's **Cancel** aborts the stream. Heartbeat writes detect disconnects
 and cancel pending model work; deadlines provide a second bound. Cancellation
 does not guarantee that the provider stops billing work it has already accepted.
-MCP clients are per reply; size the Monitor's MCP session capacity/idle expiry
-for this workload because MCP sessions expire by idle timeout rather than DELETE.
+MCP sessions expire by idle timeout, so size the Monitor's `maxSessions` and
+`idleTimeoutSeconds` for this workload.
 
 `GET /health` checks listener readiness only, not model availability. Logs contain
 correlation IDs, outcome and duration rather than prompts, observations or
@@ -330,12 +334,20 @@ docker build --build-arg JAVA_IMAGE=YOUR_APPROVED_JAVA25_IMAGE \
 
 The distribution must already be built. The image runs as UID/GID `12004` and
 requires a base image whose JRE and shell are readable by that identity. Mount
-configuration, TLS material, pinned public keys, truststore and API-key files
+configuration, TLS material, truststore and API-key files
 read-only, with permissions that make them readable only by that identity (for example mode `0400`); set `bindAddress`
 explicitly for container networking. Do not bake credentials into an image.
 
-The separate browser page is included. An optional embedded Monitor widget
-requires explicit configuration on both services; see the
-[embedding prerequisites](mcp.md#optional-monitor-assistant-widget). Knowledge-only
-assistant mode is separate from operational mode; see
-the [knowledge index guide](mcp.md#optional-knowledge-index).
+Knowledge-only assistant mode is separate from operational mode; see the
+[knowledge index guide](mcp.md#optional-knowledge-index).
+
+## Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| **Assistant** is not shown in the Monitor | `[Mcp] enabled`, `[AssistantEmbed] enabled` or the origins are not configured, or the user cannot access Operations. |
+| The widget is blank or refused | The assistant `publicUrl`/`monitorUrl` do not exactly match `assistantOrigin`/`monitorOrigin`, `embed.enabled` is not `true`, or the hosts are not on the same browser site. |
+| The widget asks to reload or sign in again | The Monitor session ended, or the assistant session expired (`assistantSessionSeconds`). Reload the page. |
+| The widget reports a binding error | The Monitor rejects the challenge with `401` when it expired (30 seconds), was already used or its web session ended, with `403` when the assistant reaches the Monitor under another host or origin, and with `429` when the user has too many open assistant sessions. If `assistant.enabled=true` is missing in `mcp.properties`, the session endpoint does not exist. |
+| Answers fail, Monitor works | The model endpoint is unreachable, the model does not support tool calls, or `model.dataPolicy` is not `approved`. Health does not check the model. |
+| Tool results are refused | The user cannot access that destination in the Monitor, or the Master's `[OperationalApi]` is disabled or has a wrong `audience`. |

@@ -43,6 +43,9 @@ public class MonitorErrorController {
     /** Request attribute holding a specific "not found" sentence for the 404 page. */
     static final String NOT_FOUND_DETAIL = "ecpds.notFoundDetail";
 
+    /** Optional explanation shown under "Access denied" (401/403) on the error page. */
+    static final String ERROR_DETAIL = "ecpds.errorDetail";
+
     /**
      * Tells if the failure comes from a record, found by its name, that does not exist.
      *
@@ -96,6 +99,8 @@ public class MonitorErrorController {
         final var view = new ModelAndView("spring/error");
         view.addObject("errorStatus", status);
         if (status == 404 && request.getAttribute(NOT_FOUND_DETAIL) instanceof String detail)
+            view.addObject("errorDetail", detail);
+        else if ((status == 401 || status == 403) && request.getAttribute(ERROR_DETAIL) instanceof String detail)
             view.addObject("errorDetail", detail);
         final var original = request.getAttribute(RequestDispatcher.ERROR_REQUEST_URI);
         if (original instanceof String path)

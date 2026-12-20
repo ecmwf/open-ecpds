@@ -37,6 +37,7 @@ public final class PersonalTokensController {
     private static final String FEATURE = "ecpds.mcp.personalTokens";
     private static final String CSRF = PersonalTokensController.class.getName() + ".csrf";
     private static final String NONCE = PersonalTokensController.class.getName() + ".nonce";
+    private static final String FLASH = PersonalTokensController.class.getName() + ".flash";
 
     interface Backend {
         PersonalTokens.Policy policy(User actor) throws Exception;
@@ -89,7 +90,7 @@ public final class PersonalTokensController {
             final boolean post) {
         response.setHeader("Cache-Control", "no-store, max-age=0");
         response.setHeader("Pragma", "no-cache");
-        response.setHeader("Referrer-Policy", "no-referrer");
+        response.setHeader("Referrer-Policy", "same-origin");
         response.setHeader("X-Content-Type-Options", "nosniff");
         if (!Boolean.TRUE.equals(request.getServletContext().getAttribute(FEATURE))) {
             response.setStatus(404);
@@ -117,7 +118,7 @@ public final class PersonalTokensController {
                 return null;
             }
             if (!sameOrigin(request, policy, post)) {
-                response.setStatus(403);
+                wrongAddress(request, response, policy);
                 return null;
             }
             PersonalTokens.Issued issued = null;
@@ -178,7 +179,24 @@ public final class PersonalTokensController {
                     return null;
                 }
             }
-            return render(request, user, policy, issued, notice);
+            if (post && issued == null) {
+                // Post/Redirect/Get for results that hold no secret (a reload must not re-submit the form). A newly
+                // issued token is never stored in the session: it is shown only in the response that creates it.
+                synchronized (session) {
+                    session.setAttribute(FLASH, notice);
+                }
+                response.setStatus(HttpServletResponse.SC_SEE_OTHER);
+                response.setHeader("Location", request.getContextPath() + "/do/mcptokens");
+                return null;
+            }
+            String flash = null;
+            if (!post) {
+                synchronized (session) {
+                    flash = session.getAttribute(FLASH) instanceof String value ? value : null;
+                    session.removeAttribute(FLASH);
+                }
+            }
+            return render(request, user, policy, issued, post ? notice : flash);
         } catch (final Exception e) {
             response.setStatus(503);
             return null;
@@ -257,34 +275,77 @@ public final class PersonalTokensController {
         return equal(single(request, "csrf"), session.getAttribute(CSRF));
     }
 
+    /** Asks the standard error page to explain which address to use; the text only holds the configured URL. */
+    private static void wrongAddress(final HttpServletRequest request, final HttpServletResponse response,
+            final PersonalTokens.Policy policy) {
+        try {
+            final var resource = URI.create(policy.resource());
+            request.setAttribute(MonitorErrorController.ERROR_DETAIL,
+                    "MCP access tokens are only available at the Monitor's configured public address, "
+                            + resource.getScheme() + "://" + resource.getRawAuthority()
+                            + ". Open the Monitor at that address and sign in again.");
+            response.sendError(HttpServletResponse.SC_FORBIDDEN);
+        } catch (final Exception ignored) {
+            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        }
+    }
+
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager
+            .getLogger(PersonalTokensController.class);
+
     private static boolean sameOrigin(final HttpServletRequest request, final PersonalTokens.Policy policy,
+            final boolean post) {
+        final var reason = originMismatch(request, policy, post);
+        if (reason != null) {
+            try {
+                LOG.warn("MCP access tokens refused: {} (method={}, protocol={}, secure={}, server={}:{}, host={}, "
+                        + "origin={}, expected={})", reason, request.getMethod(), request.getProtocol(),
+                        request.isSecure(), request.getServerName(), request.getServerPort(),
+                        request.getHeader("Host"), request.getHeader("Origin"), policy.resource());
+            } catch (final RuntimeException ignored) {
+                // Diagnostics only: never change the outcome.
+            }
+        }
+        return reason == null;
+    }
+
+    /** Returns why the request does not come from the configured public origin, or null when it does. */
+    private static String originMismatch(final HttpServletRequest request, final PersonalTokens.Policy policy,
             final boolean post) {
         final var headers = Collections.list(request.getHeaders("Origin"));
         final var hosts = Collections.list(request.getHeaders("Host"));
-        if (headers.size() > 1 || post && headers.size() != 1 || hosts.size() > 1)
-            return false;
+        if (headers.size() > 1)
+            return "several Origin headers";
+        if (post && headers.size() != 1)
+            return "the Origin header is missing on a form submission";
+        if (hosts.size() > 1)
+            return "several Host headers";
         try {
             final var resource = URI.create(policy.resource());
             final var authority = resource.getRawAuthority();
-            if (!request.isSecure()
-                    || !unbracket(resource.getHost()).equalsIgnoreCase(unbracket(request.getServerName()))
-                    || request.getServerPort() != (resource.getPort() < 0 ? 443 : resource.getPort())
-                    || !hosts.isEmpty() && !authority.equalsIgnoreCase(hosts.getFirst()))
-                return false;
+            if (!request.isSecure())
+                return "the connection is not HTTPS";
+            if (!unbracket(resource.getHost()).equalsIgnoreCase(unbracket(request.getServerName())))
+                return "the server name differs from the public address";
+            if (request.getServerPort() != (resource.getPort() < 0 ? 443 : resource.getPort()))
+                return "the server port differs from the public address";
+            if (!hosts.isEmpty() && !authority.equalsIgnoreCase(hosts.getFirst()))
+                return "the Host header differs from the public address";
             if (!headers.isEmpty()) {
                 final var origin = URI.create(headers.getFirst());
                 if (!"https".equalsIgnoreCase(origin.getScheme()) || origin.getRawAuthority() == null
                         || !authority.equalsIgnoreCase(origin.getRawAuthority()) || origin.getUserInfo() != null
                         || origin.getRawQuery() != null || origin.getRawFragment() != null
                         || !origin.getRawPath().isEmpty())
-                    return false;
+                    return "the Origin header differs from the public address";
             }
             if (!"HTTP/2.0".equals(request.getProtocol()))
-                return hosts.size() == 1;
+                return hosts.size() == 1 ? null : "the Host header is missing";
             final var jetty = org.eclipse.jetty.ee11.servlet.ServletContextRequest.getServletContextRequest(request);
-            return authority.equalsIgnoreCase(jetty.getHttpURI().getAuthority());
+            return authority.equalsIgnoreCase(jetty.getHttpURI().getAuthority()) ? null
+                    : "the HTTP/2 authority differs from the public address";
         } catch (final RuntimeException e) {
-            return false;
+            return "the request could not be checked (" + e.getClass().getSimpleName() + ")";
         }
     }
 
