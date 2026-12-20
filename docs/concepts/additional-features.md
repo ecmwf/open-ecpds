@@ -187,8 +187,8 @@ See [Destination Options](destination-options.md).
 
 ## Distributed Data Mover Allocation
 
-OpenECPDS is designed for distributed transfer infrastructure,
-not only for single-node gateways.
+OpenECPDS is designed for transfer infrastructure spread over many servers and sites,
+not only for a single server that handles all transfers.
 Hosts can direct acquisition, dissemination, processing, and backup work to specific
 Data Movers based on transfer groups,
 and proxy paths can hand work to continental or remote movers when that topology is more

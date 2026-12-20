@@ -22,7 +22,7 @@ Many platforms can transfer files securely.
 OpenECPDS is designed for teams that also need to **scale distribution**,
 **orchestrate multiple data movers**,
 **integrate with business, scientific and operational workflows**,
-and **operate the whole system as infrastructure** rather than as a single gateway.
+and **operate the whole system as infrastructure** rather than as a single server through which all transfers pass.
 
 If you are evaluating OpenECPDS against traditional MFT products,
 this page explains where it overlaps,
@@ -416,7 +416,7 @@ Typical candidates include:
   pace
 
 OpenECPDS scales down as well as up — the standalone container runs comfortably on a
-laptop, and a minimal single-node deployment works well as a centralised file gateway or
+laptop, and a minimal single-node deployment works well as a centralised file hub or
 personal data store. Whether the challenge is a small internal hub, a self-hosted file
 sharing service, or large-scale multi-node dissemination to thousands of destinations,
 the same platform and the same operational model apply.

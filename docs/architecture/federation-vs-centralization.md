@@ -24,7 +24,7 @@ federated ecosystem of independently run instances are compatible, not competing
 Keeping these three layers distinct avoids a common misreading: that a centrally
 *operated* ECPDS service implies a centralised, closed, or proprietary *architecture*.
 It does not. ECMWF's operational deployment is one instance of an open-source platform
-that speaks open protocols — not a gateway that other systems must be architecturally
+that speaks open protocols — not a single access point that other systems must be architecturally
 tied to.
 
 ## Centralised governance does not require centralised infrastructure
