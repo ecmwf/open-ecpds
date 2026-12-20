@@ -4,8 +4,8 @@ The `fdb` module archives and retrieves GRIB fields using the FDB remote
 protocol. It is not general file storage. Configure the destination/host location
 as `fdb://host[:port]` or `host[:port]` (bracket IPv6 addresses). Host options
 `fdb.port`, `fdb.connections` (1 or 2), and `fdb.timeout` override the
-`[FdbModule]` defaults; timeout must be positive and at most five minutes.
-Timeout values use the usual ECtrans duration syntax. Each FDB Host must also
+`[FdbModule]` defaults of the Mover configuration (see the [option reference](#option-reference)); timeout must be positive and at most five minutes.
+Timeout values use the usual ECtrans duration syntax (for example `30s`). Each FDB Host must also
 set a positive `fdb.maxStagingSize`; this per-transfer limit is not a shared
 disk quota. Use a dedicated temporary filesystem with an enforced quota and
 capacity monitoring; concurrent transfers can consume their combined limits.
@@ -33,7 +33,7 @@ This client connects to a remote FDB server and its advertised stores; it does
 not load a filesystem-backed FDB configuration or connect to MARS servers.
 The remote protocol has no
 authentication or TLS: protect all catalogue and store connections using an
-appropriately isolated network.
+isolated network that only trusted systems can reach.
 
 The shared `ectrans.socketStatistics` switch and TCP-tuning properties apply
 to catalogue and store sockets in both connection modes, including auxiliary
@@ -47,6 +47,24 @@ the operating system. Statistics are refreshed during collection and before
 orderly shutdown; aborted connections retain any previously collected values
 without delaying cancellation. FDB protocol deadlines remain controlled by
 `fdb.timeout`, alongside the generic ECtrans operation timeouts.
+
+## Option reference
+
+All options use the `fdb.` prefix and are written one `key=value` pair per line in the Host's option editor. The module
+also accepts the [ECtrans common options](ectrans.md) (`ectrans.*`). FDB (Fields DataBase) is ECMWF's store for
+meteorological fields.
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `fdb.port` | Integer | `9000` | TCP port of the FDB catalogue server. The default can be changed with `port` in the `[FdbModule]` section of the Mover configuration |
+| `fdb.connections` | Integer | `2` | Connection mode: `1` or `2` connections to the server. The default can be changed with `connections` in `[FdbModule]` |
+| `fdb.timeout` | Duration | `30s` | Deadline of the FDB protocol operations. Must be positive and at most 5 minutes. The default can be changed with `timeoutSeconds` in `[FdbModule]` |
+| `fdb.maxStagingSize` | ByteSize | *none* | Largest amount of data staged in the Mover's temporary directory for one transfer. **Required**: it must be set to a positive value on every FDB Host |
+| `fdb.maxFields` | Integer | `10000` | Largest number of fields one selection may return (counted before duplicates are removed). Range 1 to 1,000,000 |
+| `fdb.retrievalThreads` | Integer | `1` | Number of independent FDB clients that download the fields of one selection (1 to 8) |
+| `fdb.requests` | String | *none* | JSON object that maps names to complete selection texts (see [Long and named selections](#long-and-named-selections)) |
+| `fdb.expectedKeys` | String | *none* | JSON array of the complete field keys that every selection of the Host must return (see [Optional completeness checks](#optional-completeness-checks)) |
+| `fdb.expectedKeysBySelection` | String | *none* | JSON object that maps a selection to its own array of expected keys. It overrides `fdb.expectedKeys` for that selection |
 
 ## Dissemination
 
@@ -67,8 +85,8 @@ For example, to archive GRIB data to a private FDB server:
 
    Use the actual catalogue address and port, and choose a connection mode
    supported by the server. Movers must also reach the advertised stores.
-   Set a positive staging limit appropriate for the transfer and available
-   disk space.
+   Set a positive staging limit that is at least as large as the largest
+   transfer and smaller than the free disk space of the temporary filesystem.
 3. Associate the Host with the Destination and submit a supported GRIB file to
    that Destination for dissemination. Do not configure compression of the
    input sent to FDB.
@@ -127,8 +145,8 @@ class=ea,expver=1,stream=oper,date=$date,time=00,domain=g,type=fc,levtype=sfc,st
 ```
 
 The usual acquisition `$date` substitution applies. JavaScript and Python
-Directory scripts can instead return newline-separated request lines, just as
-for other acquisition Hosts. For example, in JavaScript mode:
+Directory scripts can instead return newline-separated request lines, in the same way
+as for other acquisition Hosts. For example, in JavaScript mode:
 
 ```javascript
 var date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
@@ -207,8 +225,8 @@ For different completeness requirements on the same Host, use
 `fdb.expectedKeysBySelection`. This JSON object maps exact Directory selection
 text, or a named selection such as `@cycle`, to its array of expected keys.
 An entry overrides `fdb.expectedKeys` for that selection; selections without an
-entry retain the Host-wide setting. Arrays must be nonempty and contain complete
-canonical string-valued keys, just as for `fdb.expectedKeys`. To acquire steps
+entry use the Host-wide setting. Arrays must be nonempty and contain complete
+canonical string-valued keys, like `fdb.expectedKeys`. To acquire steps
 0 and 6 separately, configure the named selections and their complete expected
 keys together:
 
@@ -280,7 +298,7 @@ fields in their original Inspect order, retain field-length and fresh-descriptor
 checks, and use the same per-transfer staging limit. A failure discards the
 staged result; it does not return a successful partial acquisition.
 Additional clients increase catalogue and store connections, so choose a value
-appropriate for the server and Mover capacity.
+that the server and the Mover can serve (start with 2 and increase gradually).
 
 Parallel downloads transfer the returned fields without splitting the selection
 into separate requests.

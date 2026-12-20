@@ -45,7 +45,10 @@ unprivileged identity:
 ```
 
 Copy `conf/assistant.properties.example` and replace its placeholders. Required
-settings are:
+settings are listed below. `bindAddress` (default `127.0.0.1`) and `port`
+(default: the port of `publicUrl`, or 443) are optional but shown for clarity;
+the `model.*` settings are not needed in knowledge-only mode.
+
 
 ```properties
 publicUrl=https://assistant.example:8444
@@ -66,7 +69,7 @@ Both public URLs must be exact HTTPS origins, without paths or trailing slashes.
 They must differ; the configured public port must match the listener's external
 port. The service does not trust forwarded headers or terminate TLS at an HTTP
 proxy. Use direct HTTPS or TLS passthrough. For remote access, explicitly choose
-the appropriate bind address and firewall policy.
+a bind address and firewall policy that match your network.
 
 The provider endpoint is `model.baseUrl` followed by `/chat/completions`.
 Include `/v1` only if the approved provider requires it. No provider, model or
@@ -211,9 +214,8 @@ local setup does not send operational data or change the request deadline.
 
 First enable and configure the Monitor's built-in issuer and the Master's
 independent operational authorization as described in [read-only MCP](mcp.md).
-The assistant's initial login integration requires this built-in issuer.
-External-issuer mode remains available to other MCP clients, but is not an
-assistant login mode.
+The assistant login requires this built-in issuer. External-issuer mode is
+available to other MCP clients but is not an assistant login mode.
 
 Add a dedicated client to the approved clients file used by Monitor and Master:
 
@@ -251,18 +253,18 @@ subject to those same bounds and expiry.
 
 ## Limits and streaming API
 
-Defaults, configurable within hard startup bounds:
+Defaults, configurable within the hard startup bounds shown in the Range column:
 
-| Setting | Default | Meaning |
-|---|---:|---|
-| `maxConcurrent` | 4 | Model requests admitted without a work queue. |
-| `maxSessions` | 32 | Session and pending-login capacity; conversation capacity is twice this value. |
-| `maxRequestBytes` | 8192 | Chat request body limit; each message is also limited to 4,000 characters. |
-| `historyTurns` | 6 | Completed turns retained per conversation. |
-| `timeoutSeconds` | 45 | Overall model/tool request deadline, further shortened by token expiry. |
-| `requestsPerMinute` | 10 | Per-user fixed-window request quota, shared across that user's sessions. |
-| `maxToolCalls` | 4 | Maximum delegated tool calls per reply. |
-| `maxOutputTokens` | 1024 | Provider completion-token limit per model round. |
+| Setting | Default | Range | Meaning |
+|---|---:|---|---|
+| `maxConcurrent` | 4 | 1 to 32 | Model requests admitted without a work queue. |
+| `maxSessions` | 32 | 1 to 1024 | Session and pending-login capacity; conversation capacity is twice this value. |
+| `maxRequestBytes` | 8192 | 1024 to 65536 | Chat request body limit; each message is also limited to 4,000 characters. |
+| `historyTurns` | 6 | 1 to 16 | Completed turns retained per conversation. |
+| `timeoutSeconds` | 45 | 5 to 120 | Overall model/tool request deadline, further shortened by token expiry. |
+| `requestsPerMinute` | 10 | 1 to 60 | Per-user fixed-window request quota, shared across that user's sessions. |
+| `maxToolCalls` | 4 | 1 to 8 | Maximum delegated tool calls per reply. |
+| `maxOutputTokens` | 1024 | 64 to 4096 | Provider completion-token limit per model round. |
 
 Tool arguments, observations and generated output also have independent size
 limits. Only the two approved read-only tools can execute. A model-requested
@@ -329,7 +331,7 @@ docker build --build-arg JAVA_IMAGE=YOUR_APPROVED_JAVA25_IMAGE \
 The distribution must already be built. The image runs as UID/GID `12004` and
 requires a base image whose JRE and shell are readable by that identity. Mount
 configuration, TLS material, pinned public keys, truststore and API-key files
-read-only with permissions appropriate to that identity; set `bindAddress`
+read-only, with permissions that make them readable only by that identity (for example mode `0400`); set `bindAddress`
 explicitly for container networking. Do not bake credentials into an image.
 
 The separate browser page is included. An optional embedded Monitor widget

@@ -25,6 +25,11 @@ The destination detail page shows transfer requests and their statuses. Use the
 status and production-date buttons to narrow the table, or enter a query and
 press Enter. The toolbar provides destination actions and configuration.
 
+The address of the page ends with the destination name (`/do/transfer/destination/<name>`). If no destination has that
+name, for example because the name is mistyped or the destination was deleted, every page of a destination shows a
+**Not found** page (HTTP status 404) that says the destination does not exist. If the destination exists but your
+account cannot read it, the page is refused instead.
+
 
 ![Destination Detail](img/destination-detail.png)
 
@@ -156,11 +161,11 @@ that identity. These snapshots do not include Host credentials.
 Host events show **vs Previous** only: comparing an association or a global Host
 state with the current Destination settings would be misleading. Ordinary
 Destination settings retain both comparison tabs. Unchanged priorities/states and
-failed actions do not create Host-change entries. Unrecorded changes cannot be
-reconstructed.
-The existing anonymous-user and `dontRecordActions` exclusions still apply.
-As with existing settings history, database recording failures are logged but do
-not roll back a completed configuration change.
+failed actions do not create Host-change entries. Changes made by other means
+are not recorded and cannot be reconstructed.
+Actions by the anonymous user and actions listed in the `dontRecordActions`
+setting of the `[Server]` section are not recorded. If the database cannot record an entry, the failure is logged
+and the completed configuration change is kept.
 
 ### Transfer Timeline search
 
@@ -194,7 +199,6 @@ Comparison is exact and case-sensitive; names are not inferred from comments.
 
 In the destination queue, choose **Cols → Custom** and enable **Delivered**
 to display it immediately after **Target**. The column is not included in Auto, All, Compact or Small modes.
-Existing saved column selections are preserved.
 
 Use `delivered=*/in/*` to search this field, or combine it with other conditions,
 for example `target=*.dat delivered=archive/* case=i`. Wildcards, quoting and
@@ -203,7 +207,7 @@ and filtered basket selection. Only **DONE** transfers match `delivered=`.
 When their stored delivered name is NULL, `delivered=` searches **Target** instead.
 Sorting uses the same effective filename. This does not change stored values.
 Failed, queued, running and other non-DONE transfers show an empty Delivered
-value and do not match a delivered filename filter, even if an older name remains
+value and do not match a delivered filename filter, even if a name from an earlier attempt remains
 stored. DONE transfers without a reported name use the Target fallback;
 unrecorded remote filenames cannot be recovered.
 
@@ -211,8 +215,7 @@ The field describes the latest delivery attempt, not a history of remote names.
 It is cleared when a new Mover delivery attempt starts and populated on success.
 Only successful delivery reports populate this field.
 
-Recording the name uses the existing transfer update path: there is no additional
-database request per transfer or parsing of history messages. The text field is
+The delivered name is stored with the transfer record. The text field is
 not indexed. Searching or sorting it can cost more on large result
 sets; destination and time/status filters still constrain the existing queries.
 ### Searching on the metadata of the files

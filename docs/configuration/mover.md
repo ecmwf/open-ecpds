@@ -43,6 +43,30 @@ maxConcurrentSessions=100
 Restart the affected Mover after changing service configuration unless a feature
 explicitly supports live updates.
 
+### Overriding values in a container or Kubernetes deployment
+
+The image contains the shipped `ecmwf.properties`; do not edit it inside a running
+container, because the change is lost when the container is replaced. Instead,
+supply a small override file that holds only the sections and keys to change, and
+make it appear in the container as `/etc/ecpds/mover/ecmwf.properties` (the
+directory that `#include` reads). With Docker or Compose, use a read-only bind
+mount of a file from the host. With Kubernetes, put the file in a ConfigMap (or a
+Secret when it contains passwords) and mount it at that path, for example with a
+`subPath` volume mount. Launcher-level values (addresses, ports, passwords passed
+through `mover.cnf`) are set as environment variables of the container instead.
+
+### Applying and checking a change
+
+1. Edit the override file and restart the Mover (restart the container or pod).
+   Most options are read once at start-up.
+2. Look at the Mover log after the restart. A file that cannot be found or parsed
+   is reported as a warning (`Could not load configuration (file ... not found)`
+   or `Could not load configuration (error on line: N)`). With debug logging
+   enabled, each loaded file is listed (`Loading configuration file <path>`).
+3. Confirm the effect of the option itself, for example through the feature it
+   controls, using the description in the catalogue below. A misspelled section or
+   key name is silently ignored, so check the spelling against the catalogue.
+
 ## Reading this reference
 
 **Code fallback** means the reader's value when the option is absent, not the
@@ -106,6 +130,7 @@ administration workflows:
 |---------|---------|--------------------|
 | `[FdbModule]` | Defaults for Mover connections to remote FDB catalogues and stores. | [FDB transfer module](../transfer-modules/fdb.md) |
 | `[NotificationHistorySSE]` | Limits for the Mover's notification-history event stream: `maxStreams`, `pollInterval` and `maxDuration`. | [Aviso client API](../notifications/history.md#aviso-client-api) |
+| `[HostPasswordRotation]` | `allowPlaintextCallbacks` (default `yes`, shipped `yes`) lets credential-rotation callbacks use plaintext RMI when TLS is not required; set it to `no` to forbid this. Restart the Mover after changing it. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
 | `[PasswordProbe]` | `dynamicApprovals=true` (the default) accepts Master-approved, per-request SFTP endpoints. Existing static Host approvals remain supported. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
 | `[PasswordDelivery]` | Optional final-Mover configuration for credential-rotation delivery. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
 
@@ -126,6 +151,25 @@ Exported callback endpoint. `serverFactory` and `clientFactory` are Java socket-
 | `requireMutualTls` | `false` | - | [CallBackObject:66](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L66); [ConnectionManager:190](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ConnectionManager.java#L190) |
 | `serverFactory` | `null` (no reader fallback) | `ecmwf.common.rmi.TrustedRmiTlsSocketFactory` | [CallBackObject:117](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L117) |
 
+### [ChunkedRetrieval]
+
+Limits of the [retrieval by chunks](../use-cases/acquisition-options.md#retrieval-by-chunks) of a large file. The
+options of a Host (`retrieval.chunk*`) choose whether and how a file is split; these settings bound them.
+
+| Option | Code fallback when absent | Shipped value | Reader |
+|--------|---------------------------|---------------|--------|
+| `maximumChunks` | `10000` | - | [ChunkPlan](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ChunkPlan.java) |
+| `maximumConnections` | `16` | - | [ChunkPlan](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ChunkPlan.java) |
+| `minimumChunkSize` | `1048576` bytes (1 MiB) | - | [ChunkPlan](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ChunkPlan.java) |
+| `preallocate` | `true` | - | [ECtransInputStream](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECtransInputStream.java) |
+| `retries` | `3` (minimum 1) | - | [ECtransInputStream](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECtransInputStream.java) |
+
+`maximumChunks` is the most chunks one file can be split into: a larger chunk size is used when needed.
+`maximumConnections` is the most connections used at the same time for one file, whatever the Host option asks.
+`minimumChunkSize` is the smallest chunk: a smaller configured chunk size is raised to it.
+`preallocate=false` only checks the free space instead of reserving it. `retries` is the number of attempts
+for a chunk that fails.
+
 ### [Command]
 
 External helper commands. `ecauth` overrides the token-generation executable; `sh` selects the ECios shell command.
@@ -140,19 +184,27 @@ Public endpoint hints and protocol visibility in portal pages. Empty public URLs
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `ftpEnabled` | `true`, gated by running listener permitting plaintext login | - | [RESTServer:3794](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3794) |
-| `ftpPublicHost` | Empty string | - | [RESTServer:3784](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3784) |
-| `ftpPublicPort` | Empty string | - | [RESTServer:3785](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3785) |
-| `ftpsEnabled` | `true`, gated by running TLS listener | - | [RESTServer:3796](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3796) |
-| `ftpsPublicHost` | Empty string | - | [RESTServer:3786](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3786) |
-| `ftpsPublicPort` | Empty string | - | [RESTServer:3787](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3787) |
-| `httpsPublicBaseUrl` | Empty string | - | [RESTServer:3782](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3782) |
-| `registrationAdminEmail` | Empty string | - | [RESTServer:3055](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3055); [RESTServer:3055](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3055) |
-| `s3Enabled` | `true` | - | [RESTServer:3790](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3790) |
-| `s3PublicEndpointUrl` | Empty string | - | [RESTServer:3783](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3783) |
-| `sftpEnabled` | `true` | - | [RESTServer:3798](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3798) |
-| `sftpPublicHost` | Empty string | - | [RESTServer:3788](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3788) |
-| `sftpPublicPort` | Empty string | - | [RESTServer:3789](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3789) |
+| `ftpEnabled` | `true`, gated by running listener permitting plaintext login | - | [RESTServer:3965](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3965) |
+| `ftpPublicHost` | Empty string | - | [RESTServer:3954](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3954) |
+| `ftpPublicPort` | Empty string | - | [RESTServer:3955](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3955) |
+| `ftpsEnabled` | `true`, gated by running TLS listener | - | [RESTServer:3966](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3966) |
+| `ftpsPublicHost` | Empty string | - | [RESTServer:3956](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3956) |
+| `ftpsPublicPort` | Empty string | - | [RESTServer:3957](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3957) |
+| `httpsPublicBaseUrl` | Empty string | - | [RESTServer:3952](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3952) |
+| `registrationAdminEmail` | Empty string | - | [RESTServer:3225](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3225); [RESTServer:3225](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3225) |
+| `s3Enabled` | `true` | - | [RESTServer:3960](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3960) |
+| `s3PublicEndpointUrl` | Empty string | - | [RESTServer:3953](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3953) |
+| `sftpEnabled` | `true` | - | [RESTServer:3968](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3968) |
+| `sftpPublicHost` | Empty string | - | [RESTServer:3958](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3958) |
+| `sftpPublicPort` | Empty string | - | [RESTServer:3959](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3959) |
+
+### [DirectUpload]
+
+Security switch for the direct upload path of the Data Portal (browser upload sent straight to a Data Mover). `allowPlaintextCallbacks` (default `no`) must stay `no` unless the Master and the User Data Mover are on an isolated network: `yes` allows the upload pre-flight check and the accounting messages to travel over unauthenticated, unencrypted RMI, which anyone with network access can observe or modify. It must be set identically on the Master and on the Mover. Restart the service after changing it. See the [Data Portal upload path](../use-cases/data-portal.md#direct-upload-data-path).
+
+| Option | Code fallback when absent | Shipped value | Reader |
+|--------|---------------------------|---------------|--------|
+| `allowPlaintextCallbacks` | `false` | `no` | [CallBackObject:102](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L102); [MoverProvider:1769](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L1769) |
 
 ### [ECauthModule]
 
@@ -161,7 +213,7 @@ ECauth connection and host-list cache. Durations control connection timeout, ref
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `connectionTimeout` | `10000` ms (duration fallback) | `30s` | [Tools:163](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/Tools.java#L163); [Tools:253](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/Tools.java#L253); [Tools:359](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/Tools.java#L359) |
-| `hostListManagerDelay` | `10000` ms (duration fallback) | `10s` | [ECauthModule:1271](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L1271) |
+| `hostListManagerDelay` | `10000` ms (duration fallback) | `10s` | [ECauthModule:1309](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L1309) |
 | `hostListManagerFrequency` | `params.length > 2 ? Format.getDuration(params[2]) : 5 * Timer.ONE_MINUTE` ms (duration fallback) | `5m` | [ECauthModule:444](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L444) |
 | `hostListManagerLifeTime` | `3600000` ms (duration fallback) | `1h` | [ECauthModule:443](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/ECauthModule.java#L443) |
 | `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[internalAddress]}` | [Template:177](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L177) |
@@ -193,7 +245,7 @@ for details.
 
 ### [ECpdsPlugin]
 
-Master ECpds listener and request-processing behaviour. `checkPort` requires a privileged client source port when enabled. `SocketSoTimeout` applies to accepted request sockets in milliseconds. `resetDataTransferSchedulesByGroup` resets schedules on group completion. The section also accepts named socket options.
+Address of the Master's ECpds service, which the Mover contacts (for example to report transfers and uploads). `host` is the Master host name and `port` is its TCP port. The other options of this section (`checkPort`, `SocketSoTimeout`, `resetDataTransferSchedulesByGroup` and similar) belong to the Master's ECpds listener; they are described in the [Master reference](master.md#ecpdsplugin) and have no effect in the Mover. Restart the Mover after changing them.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -289,15 +341,7 @@ Virtual FTP/SFTP domain mappings; arbitrary domain names are supported. `*` is t
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `*` | `null` (no reader fallback) | `*` | [DOMAIN:47](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DOMAIN.java#L47); [MinaFileSystemAccessor:871](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ssh/MinaFileSystemAccessor.java#L871) |
-| `data` | No mapping; uses `*` fallback | `data:` | [Template:278](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L278) |
-
-### [FtpModuleList]
-
-Legacy FTP extension-module lists. The native Apache FTPServer listener no longer loads extension modules, so nothing reads this section.
-
-| Option | Code fallback when absent | Shipped value | Reader |
-|--------|---------------------------|---------------|--------|
-| `*` | Empty list | - | |
+| `data` | No mapping; uses `*` fallback | `data:` | [Template:281](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L281) |
 
 ### [FtpPlugin]
 
@@ -316,6 +360,7 @@ port ranges do not configure this listener. See
 | `browser` | Empty content | `${mover.conf}/ftp/browser.txt` | [FtpPlugin:643](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L643) |
 | `dataTimeOut` | `600000` ms | `600000` | [FtpPlugin:456](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L456) |
 | `enabledProtocols` | `TLSv1.3,TLSv1.2` | `TLSv1.3,TLSv1.2` | [FtpPlugin:516](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L516) |
+| `ext` | Empty list | Empty | [Util:190](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/Util.java#L190) |
 | `extended` | `true` | `yes` | [FtpPlugin:439](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L439) |
 | `hidden` | Empty list | Empty string | [DOMAIN:53](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DOMAIN.java#L53) |
 | `implicitTlsPort` | `0` (disabled) | `0` | [FtpPlugin:205](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L205) |
@@ -324,7 +369,7 @@ port ranges do not configure this listener. See
 | `keyPassword` | Effective keystore password | - | [FtpPlugin:493](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L493) |
 | `keyStoreType` | HTTPS type, then `PKCS12` | - | [FtpPlugin:484](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L484) |
 | `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [FtpPlugin:450](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L450) |
-| `maxLoginFailures` | `3` | - | [FtpPlugin:228](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L228) |
+| `maxLoginFailures` | `3` | `3` | [FtpPlugin:228](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L228) |
 | `maxThreads` | `0`: as many threads as `maxConnections` | `0` | [FtpPlugin:226](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L226) |
 | `passive` | `true` | `yes` | [FtpPlugin:436](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L436) |
 | `passiveAddress` | Control connection's local address | - | [FtpPlugin:458](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L458) |
@@ -340,9 +385,7 @@ port ranges do not configure this listener. See
 | `tail` | `Direct comments to ecaccess@ecmwf.int` | `${mover.title}` | Not read by the native listener |
 | `welcome` | Empty content | `${mover.conf}/ftp/welcome.txt` | [FtpPlugin:643](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L643) |
 
-The template's `help`, `ext`, `tail` and `alwaysCheckOnRETR` entries do not
-control the native listener's built-in HELP, extension dispatch, command-reply
-text or retrieval checks.
+`ext` lists prefixes: a client path that starts with `NAME:` for a listed `NAME` (case-insensitive) is passed to the file system unchanged instead of being resolved against the current directory. The template's `help`, `tail` and `alwaysCheckOnRETR` entries do not control the native listener's built-in HELP, command-reply text or retrieval checks.
 Standalone applies its own TLS-required, passive-only configuration; see
 [standalone FTPS](../getting-started/standalone.md#ftps).
 
@@ -392,7 +435,7 @@ compiled pages.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `checkControlChannelIsSecure` | `false` | - | [RESTServer:4701](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L4701) |
+| `checkControlChannelIsSecure` | `false` | - | [RESTServer:4870](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L4870) |
 | `compression` | `true` | - | [HttpPlugin:585](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L585) |
 | `compressionTypes` | Text types: `text/html`, `text/plain`, `text/css`, `text/csv`, `text/xml`, `text/javascript`, `application/json`, `application/javascript`, `application/xml`, `image/svg+xml` | - | [HttpPlugin:742](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L742) |
 | `corsAllowOrigin` | Empty string | - | [HttpPlugin:467](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L467) |
@@ -407,7 +450,7 @@ compiled pages.
 | `idleTimeout` | `120000` | - | [HttpPlugin:678](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L678); [HttpPlugin:678](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L678) |
 | `jspTempDirectory` | `${mover.tmp}/portal-jsp`, or `portal-jsp` under the Java temporary directory if `mover.tmp` is unset | - | [HttpPlugin](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java) |
 | `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [HttpPlugin:381](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L381) |
-| `logHeadersAndUri` | `false` | - | [RESTServer:4338](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L4338); [RESTServer:4338](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L4338) |
+| `logHeadersAndUri` | `false` | - | [RESTServer:4507](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L4507); [RESTServer:4507](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L4507) |
 | `loginFile` | `null` (no reader fallback) | `${mover.conf}/http/login.html` | [RESTServer:146](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L146) |
 | `maxThreads` | `400` | - | [HttpPlugin:387](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L387) |
 | `minThreads` | `40` | - | [HttpPlugin:388](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L388) |
@@ -422,11 +465,11 @@ compiled pages.
 | `s3ListCacheSize` | `16` | - | [BlobStore:187](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/BlobStore.java#L187) |
 | `s3ListCacheTimeout` | `5000` | - | [BlobStore:184](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/BlobStore.java#L184) |
 | `s3MaximumTimeSkew` | `900` | - | [HttpPlugin:454](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L454) |
-| `s3ServicePath` | `/s3` | - | [HttpPlugin:446](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L446); [HttpPlugin:446](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L446); [RESTServer:3779](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3779) |
+| `s3ServicePath` | `/s3` | - | [HttpPlugin:446](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L446); [HttpPlugin:446](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L446); [RESTServer:3949](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3949) |
 | `s3V4MaxNonChunkedRequestSize` | `33554432` | - | [HttpPlugin:452](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L452) |
 | `wantClientAuth` | `false` | - | [HttpPlugin:633](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L633) |
-| `webdavEnabled` | `true` | - | [HttpPlugin:543](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L543); [RESTServer:3799](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3799) |
-| `webdavPath` | `/webdav` | - | [HttpPlugin:545](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L545); [HttpPlugin:545](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L545); [RESTServer:3780](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3780) |
+| `webdavEnabled` | `true` | - | [HttpPlugin:543](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L543); [RESTServer:3969](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3969) |
+| `webdavPath` | `/webdav` | - | [HttpPlugin:545](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L545); [HttpPlugin:545](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/http/HttpPlugin.java#L545); [RESTServer:3950](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3950) |
 
 ### [HttpPluginSSL]
 
@@ -464,6 +507,40 @@ Incoming-user synchronization polling (`delay`, milliseconds) and maximum wait d
 |--------|---------------------------|---------------|--------|
 | `delay` | `2000` | - | [MoverServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java) |
 | `maxWaitTime` | `120000` ms (duration fallback) | - | [MoverServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java) |
+
+### [Inspection]
+
+Limits for the server-side file inspection. The Data Mover runs the inspection for the Data Portal and the Monitor, so these options are read from the Data Mover configuration (`ecmwf.properties` of the Mover). Record counts refer to
+scanner records, such as GRIB messages or CSV rows. The elapsed-time limit is
+measured in seconds; it does not guarantee a deadline for a blocked response.
+
+| Option | Code fallback when absent | Shipped value | Reader |
+|--------|---------------------------|---------------|--------|
+| `monitorMaxSeconds` | `60` (clamped to 1–3600) | - | [MonitorInspection](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/MonitorInspection.java) |
+| `monitorMaxMessages` | `100000` (minimum 1) | - | [MonitorInspection](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/MonitorInspection.java) |
+| `maxConcurrent` | `8` (clamped to 1–128) | - | [InspectionService](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/InspectionService.java) |
+| `responseStartSeconds` | `60` (minimum 1) | - | [InspectionService](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/InspectionService.java) |
+
+`responseStartSeconds` is the number of seconds the Mover waits for the caller to
+start reading an inspection response. If nothing reads it in that time, the
+Mover releases the resources held for that inspection.
+
+Each format scanner also has its own limits, all in `[Inspection]`. A scanner that
+reaches one of them returns the result so far and marks it partial. The defaults
+keep the memory of an inspection in the low megabytes.
+
+| Format | Options and defaults | Reader |
+|--------|----------------------|--------|
+| Parquet, ORC, Avro, Arrow | `parquetMaxFooterBytes` 8 MiB, `parquetMaxColumns` 20000, `parquetMaxRowGroupDetails` 20; `orcMaxFooterBytes` 4 MiB, `orcMaxColumns` 20000, `orcMaxStripeDetails` 100; `avroMaxHeaderBytes` 2 MiB, `avroMaxBlocks` 200000, `avroMaxFetchedBytes` 16 MiB; `arrowMaxFooterBytes` 4 MiB, `arrowMaxBatches` 1000, `arrowMaxFetchedBytes` 16 MiB; `columnarMaxBufferedBytes` 8 MiB (input without random access) | [ParquetInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/ParquetInspectionScanner.java), [OrcInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/OrcInspectionScanner.java), [AvroInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/AvroInspectionScanner.java), [ArrowInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/ArrowInspectionScanner.java) |
+| Zarr | `zarrMaxNodes` 1000, `zarrMaxFileBytes` 1 MiB, `zarrMaxTotalBytes` 16 MiB, `zarrMaxAttributeBytes` 256 KiB, `zarrMaxTotalAttributeBytes` 4 MiB, `zarrMaxDepth` 16, `zarrMaxListing` 10000, `zarrMaxCoordinateBytes` 4 MiB (compressed chunks read for the map extent) | [ZarrInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/ZarrInspectionScanner.java) |
+| BUFR | `bufrMaxDescriptors` 1000, `bufrMaxPreviewValues` 0 (preview off), `bufrMaxPreviewBytes` 4096 | [BufrInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/BufrInspectionScanner.java) |
+| CSV | `csvMaxBytes` 64 MiB | [CsvInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/CsvInspectionScanner.java) |
+| JSON, GeoJSON, XML | `jsonMaxBytes`, `geojsonMaxBytes`, `xmlMaxBytes` 64 MiB; `jsonMaxPaths` 2000, `jsonMaxPathDepth` 8, `jsonMaxNesting` 100, `jsonMaxStringLength` 1000000; `geojsonMaxCoordinates` 5000000, `geojsonMaxProperties` 500, `geojsonMaxPreview` 200, `geojsonMaxNesting` 100, `geojsonMaxStringLength` 1000000; `xmlMaxPaths` 5000, `xmlMaxPathDepth` 12, `xmlMaxDepth` 1000, `xmlMaxMarkupBytes` 1 MiB | [JsonInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/JsonInspectionScanner.java), [GeoJsonInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/GeoJsonInspectionScanner.java), [XmlInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/XmlInspectionScanner.java) |
+| GeoTIFF, JPEG 2000 | `tiffMaxIfds` 64, `tiffMaxTags` 512, `tiffMaxTagBytes` 64 KiB, `tiffMaxTotalBytes` 4 MiB, `tiffMaxSubIfds` 16, `tiffMaxMetadataItems` 50, `tiffPreviewSize` 512, `tiffPreviewMaxBytes` 8 MiB, `tiffPreviewMaxPixels` 32 Mi, `tiffPreviewMaxPngBytes` 1 MiB, `tiffMaxBuffer` 8 MiB; `jp2MaxBoxes` 10000, `jp2MaxDepth` 6, `jp2MaxHeaderBytes` 1 MiB, `jp2MaxMarkers` 4096, `jp2MaxComponents` 16, `jp2MaxComments` 8, `jp2MaxBoxBody` 4096, `jp2MaxBuffer` 8 MiB | [TiffInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/TiffInspectionScanner.java), [Jp2InspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/Jp2InspectionScanner.java) |
+| SQLite, GeoPackage, Shapefile | `sqliteMaxPages` 2000, `sqliteMaxCountPages` 200, `sqliteMaxFetchBytes` 16 MiB, `sqliteMaxObjects` 5000, `sqliteMaxColumns` 20000 (the same keys with the `geopackage` prefix); `geopackageMaxRows` 5000, `geopackageMaxLayers` 2000, `geopackageMaxSrs` 500; `shapefileMaxRecords` 5000000, `shapefileMaxFetchBytes` 32 MiB | [SqliteReader](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/SqliteReader.java), [ShapefileInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/ShapefileInspectionScanner.java) |
+| ZIP, TAR, Office | `zipMaxEntries` 10000, `zipMaxCounted` 1000000, `zipMaxDirectoryBytes` 64 MiB, `zipSuspiciousRatio` 1000, `zipSuspiciousMinSize` 1 MiB; `tarMaxEntries` 100000, `tarMaxListed` 10000, `tarMaxFetchedBytes` 128 MiB, `tarMaxMetaBytes` 64 KiB; `officeMaxPartBytes` 1 MiB, `officeMaxRatio` 1000, `officeMaxSheets` 1000, `officeMaxXmlEvents` 200000, `officeMaxEntries` 1000000, `officeMaxDirectoryBytes` 64 MiB | [ZipInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/ZipInspectionScanner.java), [TarInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/TarInspectionScanner.java), [OfficeInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/OfficeInspectionScanner.java) |
+| GZIP, BZIP2, XZ, Zstandard | `xzMaxStreams` 16, `xzMaxRecords` 1000000, `xzMaxIndexBytes` 16 MiB, `xzMaxPaddingBytes` 1 MiB; `zstdMaxBlocks` 2000000, `zstdMaxFetchedBytes` 64 MiB, `zstdMaxFrames` 1000000, `zstdMaxFrameDetails` 20; `gzipMaxSubfields` 256, `gzipMaxStringBytes` 64 KiB | [CompressionSupport](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/CompressionSupport.java) |
+| PDF | `pdfMaxObjects` 300, `pdfMaxFetchBytes` 8 MiB, `pdfMaxInflateBytes` 4 MiB, `pdfMaxXrefSections` 64 | [PdfInspectionScanner](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/PdfInspectionScanner.java) |
 
 ### [InterruptibleRMIServerSideSocket]
 
@@ -571,9 +648,9 @@ HTTP control-plane tunnel endpoints and connection timeout in milliseconds. `tru
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `connectTimeout` | `-1` | - | [MoverServer:3606](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L3606) |
-| `httpMover` | Empty string | - | [MoverServer:3606](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L3606) |
-| `httpProxy` | Empty string | - | [MoverServer:3605](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L3605) |
+| `connectTimeout` | `-1` | - | [MoverServer:3651](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L3651) |
+| `httpMover` | Empty string | - | [MoverServer:3651](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L3651) |
+| `httpProxy` | Empty string | - | [MoverServer:3650](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L3650) |
 | `trustAllCerts` | `true` | - | [RESTClient:116](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTClient.java#L116) |
 
 ### [MqttPlugin]
@@ -602,17 +679,17 @@ Network Weather admission/control limits. Values are counts except `maxConfigura
 
 ### [Other]
 
-Shared utilities. `buffer` is an I/O buffer size in bytes; `ticketWaitDuration` is a raw millisecond timeout. `ecauthTokenCache` enables token caching. `dontCheckIp` bypasses the provider's client-address check during subscription. `tmp` is retained in templates; the launcher separately sets the JVM temporary directory.
+Shared utilities. `buffer` is an I/O buffer size in bytes; `ticketWaitDuration` is a raw millisecond timeout. `ecauthTokenCache` enables token caching. `dontCheckIp` bypasses the provider's client-address check during subscription. `tmp` appears in the templates but has no effect; the launcher sets the JVM temporary directory.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `buffer` | `65536` | `131072` | [CurrentContext:84](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/CurrentContext.java#L84) |
 | `ticketWaitDuration` | `120000` | - | [MoverServer:1565](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L1565) |
-| `tmp` | No direct literal reader; template entry | `${mover.tmp}` | [Template:322](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L322) |
+| `tmp` | No direct literal reader; template entry | `${mover.tmp}` | [Template:329](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L329) |
 
 ### [PluginList]
 
-Template-defined configuration; see the reader links for its consuming component.
+Network services started by this process, one key per service name. The value is the Java class of the plugin, followed by optional comma-separated plugin options (`maxConnections`: maximum simultaneous client connections; `inverseResolution`: `yes` (the default) resolves client host names, `no` avoids the reverse-DNS cost; no connection limit is set when `maxConnections` is absent). A service that is not listed is not started, and a listed service also needs its own section to be configured. Restart the Mover after changing this section.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -665,7 +742,7 @@ REST client diagnostics. Debug logging can expose request metadata; enable only 
 
 ### [RMIClientSocketFactory]
 
-Template-defined configuration; see the reader links for its consuming component.
+Socket settings for the RMI connections this process opens to other OpenECPDS services. `listenAddress` and `publicAddress` are the local and advertised addresses (the internal interface in the shipped file); `keepAlive` (`yes`/`no`) enables TCP keep-alive; `interruptible=yes` allows blocked reads to be cancelled. Values that are absent are inherited from `[SocketConfig]`. Restart the service after changing them.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -676,7 +753,7 @@ Template-defined configuration; see the reader links for its consuming component
 
 ### [RMIServerSocketFactory]
 
-Template-defined configuration; see the reader links for its consuming component.
+Socket settings for the RMI server sockets this process exposes to other OpenECPDS services. `listenAddress` is the address the sockets bind to and `publicAddress` the address advertised to clients (the internal interface in the shipped file); `keepAlive` (`yes`/`no`) enables TCP keep-alive; `interruptible=yes` allows blocked reads to be cancelled. Values that are absent are inherited from `[SocketConfig]`. Restart the service after changing them.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -687,7 +764,7 @@ Template-defined configuration; see the reader links for its consuming component
 
 ### [ReplicationHost]
 
-Template-defined configuration; see the reader links for its consuming component.
+Network address used by replication connections between Movers. The shipped value binds them to the internal interface (`[Login] internalAddress`). Restart the Mover after changing it.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -727,8 +804,8 @@ Worker cadence, concurrency and watchdogs. `*JammedTimeout`, `maximumDuration*` 
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
-| `downloadRepository` | `5000` ms (duration fallback) | `1s` | [MoverServer:4148](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L4148) |
-| `downloadRepositoryJammedTimeout` | `300000` ms (duration fallback) | `5m` | [MoverServer:4149](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L4149) |
+| `downloadRepository` | `5000` ms (duration fallback) | `1s` | [MoverServer:4193](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L4193) |
+| `downloadRepositoryJammedTimeout` | `300000` ms (duration fallback) | `5m` | [MoverServer:4194](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L4194) |
 | `liveStatsRepository` | `2000` ms (duration fallback) | - | [MoverServer:978](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L978) |
 | `liveStatsRepositoryJammedTimeout` | `300000` ms (duration fallback) | - | [MoverServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java) |
 | `trafficAccounting` | `10000` ms (duration fallback) | - | [MoverServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java) |
@@ -753,7 +830,7 @@ JavaScript/Graal engine settings. `runningTimeout` and `longRunningTime` are mil
 
 ### [Security]
 
-Authentication, secret protection, socket TLS and optional HTTPS store defaults. SSL store readers can fall back to JVM `javax.net.ssl.*` properties; HTTPS has its own fallback path. JCE settings protect stored secrets and are not HTTPS cipher settings. `checkCertificates=no` disables certificate checks. See the TLS and control-channel guides before changing these values.
+Authentication, secret protection, socket TLS and optional HTTPS store defaults. SSL store readers can fall back to JVM `javax.net.ssl.*` properties; HTTPS has its own fallback path. The `JCE*` options (Master only) are listed in the [Master reference](master.md#security). `checkCertificates=no` disables certificate checks. See the TLS and control-channel guides before changing these values.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -780,13 +857,13 @@ Authentication, secret protection, socket TLS and optional HTTPS store defaults.
 
 ### [Server]
 
-Per-process service switches and local paths. Master readers enable schedulers/repositories; Mover readers enable its own repositories/accounting. `dontRecord*` suppresses management-action history, not native telemetry globally. Globe cache settings belong to the Monitor. `providerMBeanTimeout` is milliseconds; topology probe timeout is a duration.
+Per-process service switches and local paths of the Mover. `downloadRepository`, `liveStatsRepository`, `ticketRepository` and `transferRepository` (`yes`/`no`; all on when absent) start the Mover's own repositories; `networkWeatherNegotiation` (`yes`/`no`) starts the Network Weather negotiation scheduler; `trafficAccountingFile` is the file used for traffic accounting; `maxIncomingConnections` is the default (10) for the `maxConnections` option of the Data Portal user connection options. Switches that start Master workers (`*Scheduler`) are not read by the Mover. Read at start-up; a restart is needed.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `downloadRepository` | `true` | - | [MoverServer:963](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L963) |
 | `liveStatsRepository` | `true` | - | [MoverServer:978](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L978) |
-| `maxIncomingConnections` | `10` | - | [ECtransOptions:1796](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ectrans/ECtransOptions.java#L1796) |
+| `maxIncomingConnections` | `10` | - | [ECtransOptions:1817](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ectrans/ECtransOptions.java#L1817) |
 | `networkWeatherNegotiation` | `true` | - | [MoverServer:972](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L972) |
 | `ticketRepository` | `true` | - | [MoverServer:939](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L939) |
 | `trafficAccountingFile` | `java.nio.file.Path.of(System.getProperty("mover.tmp", System.getProperty("java.io.tmpdir")), "traffic-accounting.json").toString()` | - | [MoverServer:233](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L233) |
@@ -852,10 +929,10 @@ that period stays open. Each login and close is logged with the SSH session id a
 | `keyPairsDir` | `ssh/keys` | `${mover.conf}/ssh/keys` | [SshPlugin:124](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L124) |
 | `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [SshPlugin:121](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L121) |
 | `maxConcurrentSessions` | `0` | `0` | [SshPlugin:218](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L218) |
-| `maxPacketSize` | `131072` (the previous server's value) | - | [SshPlugin:192](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L192) |
+| `maxPacketSize` | `131072` bytes | - | [SshPlugin:192](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L192) |
 | `port` | `22` | `${Ports[ssh]}` | [SshPlugin:127](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L127) |
-| `port` | Empty string | `${Ports[ssh]}` | [RESTServer:3778](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3778) |
-| `socketBuffer` | `1024000` (the previous server's value); `0` is the system default | - | [SshPlugin:197](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L197) |
+| `port` | Empty string | `${Ports[ssh]}` | [RESTServer:3951](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/service/RESTServer.java#L3951) |
+| `socketBuffer` | `1024000` bytes; `0` is the system default | - | [SshPlugin:197](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L197) |
 | `softwareVersion` | `ECPDS_SSHD` | `ECPDS_SSHD` | [SshPlugin:224](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L224) |
 | `windowSize` | `2097152` (2 MiB, the library default) | - | [SshPlugin:188](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ssh/SshPlugin.java#L188) |
 
@@ -904,8 +981,8 @@ Synthetic transfer behaviour for non-operational Mover tests. Error frequency is
 | `downloadedBytesPerSecond` | `1048576` | `1048576` | [MoverServer:2290](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2290) |
 | `errorsFrequency` | `1000` | `1000` | [MoverServer:519](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L519) |
 | `initialDownloadDelay` | `15` | `15` | [MoverServer:2289](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverServer.java#L2289) |
-| `initialUploadDelay` | No direct literal reader; template entry | `500` | [Template:316](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L316) |
-| `uploadedBytesPerSecond` | No direct literal reader; template entry | `1048576` | [Template:317](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L317) |
+| `initialUploadDelay` | No direct literal reader; template entry | `500` | [Template:323](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L323) |
+| `uploadedBytesPerSecond` | No direct literal reader; template entry | `1048576` | [Template:324](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L324) |
 
 ### [ThreadService]
 
@@ -980,8 +1057,7 @@ normal store-selection branch. MQTT uses `[Security] SSLKeyStore` and
 | `[FtpPlugin] restrict.<user>` | No prefix restriction | Require the client's textual IP address to start with the configured prefix. This is not CIDR syntax. |
 | `[FtpAliases] <domain>` | Empty list | Alias list for the selected virtual domain. |
 | `[FtpDomainList] <domain>` | No mapping; `*` is the fallback | Virtual domain to backing-domain mapping. |
-| `[FtpModuleList] <extension>` | Default `*` module list | Extension-specific FTP module definitions. |
-| `[Filter] pre.out.<name>` | No direct reader in current sources | Retained template definitions for file-to-file filter commands using `$1` and `$2` paths. |
+| `[Filter] pre.out.<name>` | No reader in the code | Template entries for file-to-file filter commands using `$1` and `$2` paths; they have no effect unless a feature refers to them. |
 | `[Filter] fly.out.lbzip2`, `fly.in.lbzip2`, `fly.out.zstd`, `fly.in.zstd` | No configured command | Streaming compression/decompression commands. |
 
 Streaming filter executables must be installed on the machine executing them.

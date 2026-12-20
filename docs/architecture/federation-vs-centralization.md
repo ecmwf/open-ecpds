@@ -51,7 +51,7 @@ ECMWF-operated instance:
 - **Clean interoperability boundaries.** Because instances talk to each other (and to
   producers/consumers) through standard protocols rather than a private ECPDS-to-ECPDS
   handshake, two independently operated OpenECPDS deployments — or an OpenECPDS
-  deployment and an entirely different MFT product — can already interoperate today
+  deployment and an entirely different MFT product — can interoperate
   without any special integration work.
 
 In short, the centralised model ECMWF operates provides a convenient, well-run, common
@@ -66,7 +66,7 @@ between "centralised" and "federated" is really about the **service/operations l
 — i.e., who is responsible for running instances, and how many instances exist.
 
 **Advantages of a centralised operational model** (one team running a shared service,
-as ECMWF does for the current ECPDS deployment):
+as ECMWF does for its ECPDS deployment):
 
 - A single, well-resourced team accumulates deep operational expertise, rather than that
   expertise being duplicated (and unevenly maintained) across many organisations.
@@ -81,7 +81,7 @@ as ECMWF does for the current ECPDS deployment):
   organisations would otherwise each build independently. See
   [Global Reach](../global-reach.md) and
   [Physical Infrastructure](../deployment/infrastructure.md) for the scale ECMWF
-  currently operates at.
+  operates at.
 
 **Advantages of a more federated operational model** (each organisation running its own
 OpenECPDS instance, all built on the same open-source platform and standard protocols):
@@ -91,7 +91,7 @@ OpenECPDS instance, all built on the same open-source platform and standard prot
 - Isolation: operational issues, load spikes, or outages in one organisation's instance
   do not directly affect another's.
 - Proximity: an instance can be deployed close to a particular network, data source, or
-  regulatory boundary — conceptually similar to how OpenECPDS already lets a single
+  regulatory boundary — conceptually similar to how OpenECPDS lets a single
   deployment place [Continental Data Movers](continental-data-movers.md) near regional
   networks, just taken a step further to a fully independent deployment.
 

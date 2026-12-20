@@ -249,17 +249,18 @@ Run `ecpds -help` for the full option list. The most commonly used options are:
 
 | Option | Description |
 |--------|-------------|
-| `-echost <host>` | DNS name or IP of the Master Server (default: `localhost,host.docker.internal`) |
-| `-ecport <port>` | Master Server port (default: `2640`) |
+| `-echost <host>` | DNS name or IP of the Master Server. If not given, the `ECHOST` environment variable is used, then `localhost,host.docker.internal` |
+| `-ecport <port>` | Master Server port. If not given, the `ECPORT` environment variable is used, then `2640` |
 | `-user <login>` | IncomingUser login for authentication |
 | `-pass <password>` | IncomingUser password for authentication |
 | `-destination <name>` | Target destination name (**required** for file push) |
 | `-source <file>` | Local file to submit (default: stdin) |
 | `-target <name>` | Remote filename or directory (default: source filename) |
 | `-priority <0–99>` | Transmission priority (default: `99`) |
-| `-lifetime <duration>` | Lifetime of the data file (e.g. `2d`, `6h`) |
+| `-lifetime <duration>` | Lifetime of the data file (default: `2d`; e.g. `6h`) |
 | `-delay <duration>` | Transmission delay before the file is dispatched |
-| `-at <datetime>` | Scheduled dispatch time (format: `yyyyMMddHHmmss`) |
+| `-at <datetime>` | Scheduled dispatch time, in the format given by `-format` |
+| `-format <pattern>` | Java date format used by `-at` (default: `yyyyMMddHHmmss`) |
 | `-metadata <k=v,...>` | Metadata key/value pairs |
 | `-groupby <name>` | Organise transfers into a named group |
 | `-standby` | Spool the file only (do not trigger dispatch) |
@@ -278,7 +279,16 @@ Run `ecpds -help` for the full option list. The most commonly used options are:
 | `-waitfor <groupby>` | Wait for a group of preset files to be retrieved |
 | `-scheduler [-start\|-stop\|-check] [-destination <name>] [-streams <n>]` | Start, stop or check the download of preset files; `-streams` sets the maximum number of retrieval streams |
 | `-buffsize <bytes>`, `-connectTimeoutSec`, `-tryCount`, `-tryDelaySec` | Buffer size and connection timeout/retry tuning |
+| `-expected`, `-started`, `-completed`, `-reset` | Notify the monitoring module that the task identified by `-metadata` (and optionally `-at`) is expected, started or completed, or reset it. No file is sent |
 | `-verbose` | Print verbose connection and transfer information |
+| `-v` | Print the version of the `ecpds` command and exit |
+| `-help` | Print the full list of options |
+
+Option rules checked by the command: `-noretrieval` and `-index` need `-groupby`; `-groupby` cannot be
+combined with `-remove`; `-force` and `-requeue` cannot be combined, and neither can be combined with `-purge`;
+`-scheduler` needs exactly one of `-start`, `-stop` or `-check`; `-streams` is only valid with `-scheduler -check`.
+When no `-source` is given the file is read from standard input, and `-target` is then required.
+Durations such as `-lifetime` and `-delay` are written in weeks, days, hours, minutes or seconds (for example `1w` or `2d`).
 
 ## Related
 

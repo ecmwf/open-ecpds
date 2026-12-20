@@ -77,9 +77,22 @@ Since these tokens only have real values in the context of an actual transfer, t
 - Use this to verify that your path template or script produces the correct target directory before saving.
 - Unlike on Acquisition hosts, there is no **Preview File Content** option here: a Dissemination Directory template resolves to the path a file *would be written to*, not an existing file to read back, so previewing it would mean issuing a read against a write target rather than showing you anything meaningful about the actual output.
 
+## Variables
 
+Write a variable as `$group[field]`, for example `$dataFile[original]`. All tokens below are substituted before the path is used or the script runs. A token whose value is not set is replaced by an empty string.
 
-All tokens below are substituted before the path is used or the script runs.
+Meaning of the main fields:
+
+| Token | Value |
+|---|---|
+| `$dataFile[original]` | Original name of the file, as submitted to OpenECPDS. |
+| `$dataFile[metaStream]`, `$dataFile[metaTime]` | Stream and time fields of the file's meta data. |
+| `$dataTransfer[target]` | Target file name of this transfer. |
+| `$dataTransfer[name]`, `$dataTransfer[path]`, `$dataTransfer[parent]` | File name, full path and parent directory of the target. |
+| `$destination[name]` | Name of the Destination. |
+| `$host[name]` | Name of the Host the file is sent to. |
+| `$moverName` | Name of the Data Mover that sends the file. |
+| `$ecuser[...]` | Fields of the ECuser (the account) that owns the Destination. |
 
 ### Host
 

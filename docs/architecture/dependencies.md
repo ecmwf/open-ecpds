@@ -76,6 +76,7 @@ are separate from the JDK distribution license.
 |---|---|---|---|
 | [Bouncy Castle Provider](https://www.bouncycastle.org/) | 1.84+ | MIT | JCA/JCE cryptography provider (TLS, certificates, encryption) |
 | [Bouncy Castle PKIX](https://www.bouncycastle.org/) | 1.84+ | MIT | X.509 certificate handling, PKIX path validation, CMS/SMIME |
+| [Nimbus JOSE + JWT](https://connect2id.com/products/nimbus-jose-jwt) | 10.0.x | Apache 2.0 | JSON Web Tokens and keys: OpenID Connect login, tokens of the operational API and MCP service, Mover password envelope |
 
 ---
 
@@ -171,7 +172,7 @@ are separate from the JDK distribution license.
 | Library | Version | License | Purpose |
 |---|---|---|---|
 | [Google Guava](https://github.com/google/guava) | (BOM) | Apache 2.0 | General-purpose utility library (collections, I/O, hashing) |
-| [Jackson Databind (Codehaus)](https://github.com/codehaus/jackson) | 1.9.11 | Apache 2.0 | Jackson 1.x JSON binding used by S3 and OpsView modules |
+| [CommonMark Java](https://github.com/commonmark/commonmark-java) | 0.30.x | BSD 2-Clause | Renders Markdown messages (delay notifications, product status messages) as HTML and text |
 | [Apache Commons IO](https://commons.apache.org/proper/commons-io/) | 2.20.x | Apache 2.0 | File and stream I/O utilities |
 | [Apache Commons Lang](https://commons.apache.org/proper/commons-lang/) | 3.18.x | Apache 2.0 | String and object utilities |
 | [Apache Commons Compress](https://commons.apache.org/proper/commons-compress/) | 1.27.x | Apache 2.0 | Archive and compression formats (tar, gz, bz2, zstd) |
@@ -183,5 +184,4 @@ are separate from the JDK distribution license.
 | [Java Diff Utils](https://github.com/java-diff-utils/java-diff-utils) | 4.12 | Apache 2.0 | Diff / patch computation for configuration change tracking |
 | [MaxMind GeoIP2](https://github.com/maxmind/GeoIP2-java) | 4.2.x | Apache 2.0 | IP geolocation for country/region resolution |
 | [JavaMail (Sun)](https://javaee.github.io/javamail/) | 1.6.2 | CDDL 1.1 | E-mail notification delivery |
-| [JDOM](http://www.jdom.org/) | 1.1.3 | Apache-style | XML document processing |
 | [Kotlin stdlib](https://kotlinlang.org/) | 1.9.x | Apache 2.0 | Kotlin standard library (transitive, pulled in by HiveMQ) |

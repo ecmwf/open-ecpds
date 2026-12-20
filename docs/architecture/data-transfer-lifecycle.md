@@ -50,7 +50,8 @@ The file is in the destination queue, waiting to be retrieved.
 The data transfer request is in the queue, waiting for the scheduled time to pass.
 
 - **Queued** — The data transfer request is waiting to be picked up by the **Data
-  Transfer Scheduler**.
+  Transfer Scheduler**. Views for restricted users show **Planned** instead while the
+  scheduled time has not been reached.
 - **Transferring** — The data is currently being disseminated to the remote site.
 - **Done** — The data transmission has been successfully completed.
 
@@ -77,7 +78,7 @@ The file has failed to complete the processing phase successfully.
 
 Automatic or manual.
 
-- **Requeued** — The file has entered an error state but was requeued because the error
+- **ReQueued** — The file has entered an error state but was requeued because the error
   was not considered unrecoverable. A file can also be manually requeued by a user
   through the monitoring interface. In the case of an automatic retry, the file can be
   rescheduled for a later time to prevent retries from occurring too frequently. A

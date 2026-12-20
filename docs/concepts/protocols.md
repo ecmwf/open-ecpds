@@ -12,9 +12,16 @@ Used by the **Data Acquisition** and **Data Dissemination** services:
 - SFTP
 - FTPS
 - HTTP / HTTPS
+- WebDAV
 - Amazon S3
 - Azure Blob Storage
 - Google Cloud Storage
+- ECauth (SSH or Telnet authentication transport)
+- FDB (remote FDB GRIB archive)
+- ECaccess (external ECaccess gateway; optional extension)
+
+Two further modules do not contact a remote system: **Portal** (stages files locally for
+retrieval through the Data Portal) and **Test** (simulates transfers for benchmarking).
 
 ## Incoming connections
 
@@ -25,6 +32,7 @@ Used by the **Data Portal**:
 - SFTP
 - SCP
 - HTTPS
+- WebDAV
 - S3
 
 See [incoming FTP/FTPS configuration](../use-cases/data-portal.md#ftp-and-ftps).
@@ -47,10 +55,15 @@ fine-tune these aspects. See the individual module pages:
 | FTPS | [FTPS](../transfer-modules/ftps.md) |
 | SFTP | [SFTP](../transfer-modules/sftp.md) |
 | HTTP/HTTPS | [HTTP/HTTPS](../transfer-modules/http.md) |
+| WebDAV | [WebDAV](../transfer-modules/webdav.md) |
 | Amazon S3 | [Amazon S3](../transfer-modules/s3.md) |
 | Google Cloud Storage | [GCS](../transfer-modules/gcs.md) |
 | Azure Blob Storage | [Azure](../transfer-modules/azure.md) |
 | SSH/Telnet auth | [ECauth](../transfer-modules/ecauth.md) |
+| ECaccess gateway (optional) | [ECaccess](../transfer-modules/ecaccess.md) |
+| FDB | [FDB](../transfer-modules/fdb.md) |
+| Local staging for the Data Portal | [Portal](../transfer-modules/portal.md) |
+| Simulation and benchmarking | [Test](../transfer-modules/test.md) |
 
 ## Related
 

@@ -2,6 +2,10 @@
 
 !!! info
     **Two-phase flow:** The acquisition engine runs **1 LIST** to discover files at the URL in the *Directory* field, then **2 GET** to fetch each one. The sections below cover both phases.
+    All module options use the `http.` prefix and are written one `key=value` pair per line in the Host's option editor (see [Option syntax](index.md#option-syntax) for the notation of durations, byte sizes and booleans).
+    Options with other prefixes (`acquisition.*`, `retrieval.*`) are described in [Acquisition options](../use-cases/acquisition-options.md). The module also accepts the [ECtrans common options](ectrans.md) (`ectrans.*`).
+    The [Option reference](#option-reference) at the end of this page lists every `http.*` option with its type and default.
+    The module can also upload files (PUT or POST) for dissemination; see [Upload settings](#upload-settings-dissemination-put).
 
 ## Listing
 
@@ -16,7 +20,7 @@ permissions and complete Host configuration.
 
 ### HTML directory listing
 
-URL returns an HTML page. OpenECPDS fetches it and extracts links using a CSS selector (Jsoup). Sub-directories are optionally followed recursively.
+URL returns an HTML page. OpenECPDS fetches it and extracts links using a CSS selector (evaluated by Jsoup, a Java HTML parser). Sub-directories are optionally followed recursively.
 
 ```properties
 # Only override what differs from the defaults shown
@@ -260,7 +264,7 @@ http.mqttQos = "1"                         # QoS level: 0, 1 or 2
 # Durable subscriptions (messages buffered across restarts):
 http.mqttPersistence = "yes"
 http.mqttPersistenceMode = "file"          # file | memory
-http.mqttPersistenceDirectory = "/tmp/mqtt"
+http.mqttPersistenceDirectory = "/var/tmp/mqtt"  # default: the Java temporary directory
 http.mqttSessionExpiryInterval = "1d"      # how long broker retains the session
 ```
 
@@ -319,13 +323,19 @@ http.headers = "Authorization: Bearer <token>\nX-Api-Key: <key>"
 
 ### 2. HTTP Basic Authentication
 
-Set **Login** and **Password** in the host *Identity* card, then enable the auth header.
+Set **Login** and **Password** in the Host *Identity* card. There are two ways to send them:
 
 ```properties
-http.authheader = "yes"   # send credentials in Authorization: Basic header
-http.authcache = "yes"    # pre-emptively send credentials (skip 401 round-trip)
-http.credentials = "yes"  # load credentials into the provider
+# Way 1 (default): send the Authorization: Basic header with every request.
+http.authheader = "yes"
+
+# Way 2: wait for the server's 401 challenge and answer it.
+http.authheader = "no"
+http.credentials = "yes"  # answer the challenge with the Login and Password (default: yes)
+http.authcache = "yes"    # optional: send the credentials immediately and skip the 401 round-trip
 ```
+
+`http.credentials` and `http.authcache` are only used when `http.authheader` is `no`.
 
 ### 3. Dynamic token refresh (JavaScript)
 
@@ -380,17 +390,23 @@ http.port = "443"       # port (default: 80)
 ### SSL / TLS
 
 ```properties
-http.sslValidation = "no"              # skip certificate validation (dev / self-signed only)
-http.protocol = "TLS"                  # SSL context protocol: TLS | TLSv1.2 | TLSv1.3
-http.supportedProtocols = "TLSv1.2"   # comma-separated allowed protocols
-http.strict = "no"                     # strict hostname verification
+http.sslValidation = "no"              # no = accept any server certificate (default); yes = validate it
+http.protocol = "TLS"                  # SSL context protocol: TLS | TLSv1.2 | TLSv1.3 (default: TLS)
+http.supportedProtocols = "TLSv1.2"   # comma-separated protocols allowed on the connection
+                                       # (default: TLSv1,TLSv1.1,TLSv1.2,TLSv1.3)
+http.strict = "no"                     # yes = verify that the certificate matches the host name (default: no)
 ```
+
+!!! warning
+    With the default settings (`http.sslValidation=no`, `http.strict=no`) an HTTPS server certificate is not
+    checked. For production Hosts set both options to `yes`.
 
 ### Proxy
 
 ```properties
-http.proxy = "http://proxy.example.com:8080"
-# Leave unset (or "none") to connect directly
+# Semicolon-separated key=value pairs: host (required), protocol (default: http), port (default: 8080)
+http.proxy = "host=proxy.example.com;protocol=http;port=8080"
+# Leave unset to connect directly
 ```
 
 ### Redirects & compression
@@ -452,7 +468,7 @@ http.hasParameters = "no"   # treat the URL query string as part of the file pat
 http.uploadEndPoint = "/upload"     # alternative PUT / POST endpoint path
 http.usePost = "no"                 # use POST instead of PUT for uploads
 http.useMultipart = "no"            # use multipart/form-data encoding
-http.multipartMode = "LEGACY"       # LEGACY | STRICT | EXTENDED
+http.multipartMode = "LEGACY"       # LEGACY | STRICT | EXTENDED (default: LEGACY)
 http.filenameAttribute = "filename" # multipart field name for the filename
 ```
 
@@ -524,7 +540,135 @@ http.isSymlink = "yes"                 # force the symlink detector to always re
 http.failOnEmptySymlink = "yes"        # fail listing if a symlink has no Content-Disposition filename
 ```
 
+`http.multipartMode` selects the multipart encoding when `http.useMultipart` is `yes`. The values are the modes of
+the Apache HttpClient library: `LEGACY` (the default; the form that most servers accept), `STRICT` (follows the MIME
+standards strictly) and `EXTENDED` (allows UTF-8 characters in file names). A file is uploaded as a single form field
+named by `http.filenameAttribute`.
+
+## Option reference
+
+Booleans accept `yes`/`true` and `no`/`false`. *none* means that the option has no value and the feature it controls is off.
+
+### Listing and URL handling
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `http.dodir` | Boolean | `true` | `true` = fetch the Directory URL and parse the response to build the listing. `false` = add the URL to the listing without fetching it |
+| `http.urlIsFile` | Boolean | `false` | `true` = the Directory URL is the file itself and the listing has a single entry |
+| `http.urlIsFileName` | String | *none* | With `http.urlIsFile`, the file name to store instead of the name taken from the URL |
+| `http.urldir` | Boolean | *automatic* | `true` = always end the Directory URL with `/`; `false` = never. When unset, `/` is added unless the URL contains `?` or ends with `.html`, `.htm` or `.txt` |
+| `http.parser` | String | `html` | How the response is parsed: `html`, `csv`, `json`, `xml`, `stac`, `s3` or `script`. With `script` no built-in parsing is applied to the response |
+| `http.parserOptions` | String | *none* | Comma-separated `key=value` pairs for the `csv`, `json`, `xml`, `stac` and `s3` parsers (see the sections above) |
+| `http.select` | String | `a[href]` | CSS selector for the HTML elements that give the file names. An empty value processes the page text line by line |
+| `http.attribute` | String | *empty* | Attribute of the selected elements that holds the link. When empty, the text of the element is used |
+| `http.listRecursive` | Boolean | `false` | Follow the sub-directory links found in an HTML listing |
+| `http.listMaxThreads` | Integer | `10` | Number of listing threads and maximum number of simultaneous HTTP connections |
+| `http.listMaxWaiting` | Integer | `100` | Maximum number of directories waiting in the queue to be listed |
+| `http.listMaxFiles` | Integer | `500000` | Stop collecting entries after this many files |
+| `http.listMaxDirs` | Integer | `50000` | Maximum number of sub-directories followed during a recursive listing |
+| `http.maxSize` | ByteSize | `10MB` | Largest listing response that is accepted (also limits the GRIB index) |
+| `http.useHead` | Boolean | `false` | Use `HEAD` requests to read the size and date of each entry. When `false`, `GET` is used |
+| `http.ftpLike` | Boolean | `true` | Use the FTP-style listing mode, which processes directories with several threads (`http.listMaxThreads`, `http.listMaxWaiting`) and produces FTP-style entries. It is required for MQTT notification profiles, Aviso replication and the GRIB index mode |
+| `http.ftpuser` | String | *none* | Owner user name shown in FTP-style listing entries |
+| `http.ftpgroup` | String | *none* | Owner group name shown in FTP-style listing entries |
+| `http.isSymlink` | Boolean | *none* | `true` or `false` forces how entries are treated as symbolic links (the file name is then read from the `Content-Disposition` header). When unset, the module decides for each entry |
+| `http.failOnEmptySymlink` | Boolean | `false` | Fail the listing when a symbolic-link entry has no file name in its `Content-Disposition` header |
+| `http.encodeURL` | Boolean | `false` | Percent-encode special characters in the URL path |
+| `http.hasParameters` | Boolean | `false` | Keep the query string as part of the file path |
+| `http.gribIndexMode` | Boolean | `false` | Acquire single messages from an ECMWF GRIB index (see [ECMWF GRIB index](#ecmwf-grib-index)) |
+| `http.gribIndexUrl` | String | *empty* | Optional fixed index URL; when set it must equal the Directory |
+| `http.gribIndexSelect` | String | `{}` | JSON object selecting the index records by exact metadata values. `{}` selects all records |
+
+### Connection, TLS and authentication
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `http.scheme` | String | `http` | `http` or `https` |
+| `http.port` | Integer | `80` | Server TCP port (use `443` with `https`) |
+| `http.sslValidation` | Boolean | `false` | `true` = validate the server certificate; `false` = accept any certificate |
+| `http.strict` | Boolean | `false` | `true` = check that the certificate matches the host name |
+| `http.protocol` | String | `TLS` | Java SSL context protocol name (for example `TLS`, `TLSv1.2`) |
+| `http.supportedProtocols` | List | `TLSv1,TLSv1.1,TLSv1.2,TLSv1.3` | Comma-separated TLS versions that may be negotiated |
+| `http.proxy` | String | *none* | HTTP proxy: `host=...;protocol=http;port=8080` (`host` is required) |
+| `http.maxRedirects` | Integer | `5` | Maximum number of redirects followed for one request |
+| `http.allowCircularRedirects` | Boolean | `false` | Allow a redirect to a URL that was already visited |
+| `http.allowCrossAuthorityAuthRedirect` | Boolean | `true` | Follow a redirect to another scheme, host or port even when the request carries an `Authorization` or `Cookie` header |
+| `http.enableContentCompression` | Boolean | `true` | Ask for and decompress `gzip`/`deflate` responses |
+| `http.headers` | String | *empty* | Extra request headers, one `Name: value` per line (`\n` separates lines in a one-line value) |
+| `http.authheader` | Boolean | `true` | Send the `Authorization: Basic` header built from the Login and Password |
+| `http.credentials` | Boolean | `true` | When `http.authheader` is `false`, answer authentication challenges with the Login and Password |
+| `http.authcache` | Boolean | `false` | With `http.credentials`, send the credentials before the server asks for them |
+| `http.tokenFunction` | String | `getAuthToken` | Name of the JavaScript function that returns a fresh token |
+| `http.tokenHeader` | String | `Authorization` | Header that receives the token |
+| `http.tokenLookahead` | Integer | `60` | Seconds before the expiry at which the token is renewed. `0` renews it only after it has expired |
+| `http.tokenValue` | String | *empty* | Current token. Written by the module; do not set it |
+| `http.tokenExpiry` | Long | `-1` | Expiry time of the current token in epoch milliseconds. Written by the module; do not set it |
+
+### Rate limiting
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `http.minRequestInterval` | Duration | *none* | Minimum time between the starts of two requests. When unset, requests are not paced |
+| `http.honorRetryAfter` | Boolean | `true` | After a `429` or `503` answer, wait and retry, using the `Retry-After` header when present |
+| `http.maxRetryAfter` | Duration | `5m` | Longest wait for one retry |
+| `http.rateLimitRetryCount` | Integer | `5` | Maximum number of automatic retries of one request |
+| `http.rateLimitBackoff` | Duration | `2s` | First wait when there is no `Retry-After` header; it doubles at each retry (plus up to 20% random jitter) |
+
+### Upload (dissemination)
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `http.uploadEndPoint` | String | *empty* | Path to send uploads to instead of the file path |
+| `http.usePost` | Boolean | `false` | Use `POST` instead of `PUT` |
+| `http.useMultipart` | Boolean | `false` | Send the file as `multipart/form-data` |
+| `http.multipartMode` | String | `LEGACY` | `LEGACY`, `STRICT` or `EXTENDED` (see above) |
+| `http.filenameAttribute` | String | `filename` | Name of the multipart form field that carries the file |
+
+### MQTT listing
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `http.mqttMode` | Boolean | `false` | Subscribe to an MQTT broker instead of fetching a URL; the Directory is the topic filter |
+| `http.mqttProfile` | String | `script` | How notifications are interpreted: `script`, `wis2` or an installed profile name |
+| `http.mqttUrl` | String | *none* | Broker URL (for example `ssl://broker.example.com:8883`). When unset, it is built from `http.mqttScheme`, the Host name and `http.mqttPort` |
+| `http.mqttScheme` | String | `ssl` | `ssl` (TLS) or `tcp` |
+| `http.mqttPort` | Integer | `8883` | Broker port |
+| `http.mqttAwait` | Duration | `60s` | How long the module listens for messages in each listing cycle |
+| `http.mqttMaxFiles` | Integer | `1000000` | Stop listening after this many messages |
+| `http.mqttQos` | Integer | `1` | Subscription quality of service: `0`, `1` or `2` |
+| `http.mqttCleanStart` | Boolean | `false` | `true` = start a fresh session at each connection and do not receive messages sent while disconnected |
+| `http.mqttSessionExpiryInterval` | Duration | `1d` | How long the broker keeps the session after a disconnection |
+| `http.mqttConnectionTimeout` | Duration | `30s` | Maximum time to connect to the broker |
+| `http.mqttKeepAliveInterval` | Duration | `60s` | Interval of the keep-alive messages sent to the broker |
+| `http.mqttSubscriberId` | String | *random* | MQTT client identifier. When unset, a random identifier is generated for each connection |
+| `http.mqttPersistence` | Boolean | `false` | Store in-flight messages on disk or in memory (see `http.mqttPersistenceMode`) |
+| `http.mqttPersistenceMode` | String | `file` | `file` or `memory`. Only used when `http.mqttPersistence` is `true` |
+| `http.mqttPersistenceDirectory` | String | *Java temporary directory* | Directory used by the `file` persistence mode |
+| `http.mqttHref` | String | *none* | Download URL of a message (set by the extraction script) |
+| `http.mqttSize` | ByteSize | *none* | File size of a message in bytes (set by the extraction script) |
+| `http.mqttTime` | Integer | `-1` | Timestamp of a message in epoch milliseconds (set by the extraction script). `-1` = unknown |
+| `http.mqttBody` | String | *none* | Inline content of a message, stored as the file content (set by the extraction script) |
+| `http.mqttAddPayload` | Boolean | `false` | Attach the raw MQTT payload to the entry |
+| `http.mqttAlternativeName` | String | *none* | File name to store instead of the name taken from the URL (set by the extraction script) |
+
+### Aviso replication
+
+These options select one-way replication from another OpenECPDS installation. They are described in
+[one-way Aviso replication](../notifications/aviso-acquisition.md).
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `http.avisoMode` | Boolean | `false` | Enable Aviso replication |
+| `http.avisoUrl` | String | *none* | Address of the source Aviso service |
+| `http.avisoDestination` | String | *none* | Name of the Destination on the source installation |
+| `http.avisoSourceId` | String | *none* | Stable identifier of the source installation |
+| `http.avisoReconcile` | Duration | `1d` | How often a complete inventory is read again |
+| `http.avisoMaxEvents` | Integer | `1000` | Maximum number of events read in one discovery cycle |
+| `http.avisoCursor` | String | *empty* | Progress marker. Set by the Master; do not set it |
+| `http.avisoInventoryAt` | String | `0` | Time of the last complete inventory. Set by the Master; do not set it |
+
 ## Related
 
 - [Transfer Modules overview](index.md)
 - [MQTT Notification System](../notifications/mqtt-overview.md)
+- [Acquisition options](../use-cases/acquisition-options.md)

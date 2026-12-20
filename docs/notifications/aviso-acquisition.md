@@ -98,7 +98,7 @@ configured. Nested names and spaces within names are supported; unsafe paths,
 control characters, leading/trailing whitespace and ambiguous ` -> ` names fail
 discovery rather than being renamed silently.
 
-The usual acquisition target templates and size/age/name filters still apply.
+The standard acquisition target templates and size/age/name filters still apply.
 Changing selection settings creates a new subscription checkpoint where necessary;
 periodic reconciliation also rechecks the current inventory. Keep the Directory
 and logical source identity stable. Internal `http.avisoCursor` and

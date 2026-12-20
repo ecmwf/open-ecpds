@@ -43,7 +43,7 @@ A **Status** column in the list shows, for each message, whether it is currently
 Both surfaces read the same underlying list, so a single message reaches users of either interface without any duplication.
 
 !!! tip "Deleting vs. letting a message expire"
-    Deleting a message removes it immediately, even if its End time has not yet been reached. If you simply want a message to stop being shown at a specific time, set its **End** time instead — no manual action will be needed when that time arrives.
+    Deleting a message removes it immediately, even if its End time has not yet been reached. If you want a message to stop being shown at a specific time, set its **End** time instead — no manual action will be needed when that time arrives.
 
 ---
 
@@ -51,4 +51,4 @@ Both surfaces read the same underlying list, so a single message reaches users o
 
 - [Monitoring](../monitor-ui/monitoring.md)
 - [Data Portal](../use-cases/data-portal.md)
-- [Critical Action Password](critical-password.md)
+- [Critical Password](critical-password.md)

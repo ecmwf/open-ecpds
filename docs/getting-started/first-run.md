@@ -64,7 +64,7 @@ If you keep an existing database, its accounts keep their current passwords.
 | Monitoring | [https://127.0.0.1:3443](https://127.0.0.1:3443){: target="_blank" rel="noopener noreferrer" } | `admin` |
 | Data Portal | [https://127.0.0.1:4443](https://127.0.0.1:4443){: target="_blank" rel="noopener noreferrer" } | `test` |
 | Data Portal (FTP) | [ftp://127.0.0.1:4021](ftp://127.0.0.1:4021) | `test` |
-| MQTT Broker | mqtt://127.0.0.1:4883 | `test` |
+| MQTT Broker (TLS) | mqtts://127.0.0.1:4883 | `test` |
 | Master FTP server | [ftp://127.0.0.1:2021](ftp://127.0.0.1:2021) | `admin` |
 
 The Monitoring interface is available on port **3443** and presents a login screen prior
@@ -121,10 +121,10 @@ Stop the application without removing its data:
 make down
 ```
 
-`make clean` stops local services and permanently deletes application runtime
+`make clean`, run from `run/bin/ecpds`, stops local services and permanently deletes application runtime
 data and the development project's managed service volumes, including database
 contents, FDB archives and OpenBao vault contents and secrets. It does not
-remove build outputs or images. Stop IDE services and back up anything you
+remove build outputs or images (the `make clean` in the repository root does). Stop IDE services and back up anything you
 need first. See the [installation guide](installation.md) for what cleanup
 preserves and how external volumes are handled.
 

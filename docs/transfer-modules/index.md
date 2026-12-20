@@ -1,11 +1,11 @@
 # Transfer Modules
 
-OpenECPDS is built around a **modular transfer system** (internally referred to as
-*ECtrans modules*). Each module implements a specific network protocol or storage
+OpenECPDS is built around a **modular transfer system** (also called *ECtrans modules*;
+ECtrans is the name of the transfer framework, see the [glossary](../glossary.md)). Each module implements a specific network protocol or storage
 backend, and is selected for a transfer based on the [Transfer Method](../concepts/entities.md#transfer-methods)
 configured on a [Host](../concepts/entities.md#dissemination-and-acquisition-hosts).
 Because the system is modular, new protocols can be added through extensions without
-changing the core of OpenECPDS.
+changing the core of OpenECPDS (see [Plugin Infrastructure](../concepts/plugin-infrastructure.md)).
 
 A module is responsible for the low-level operations of a transfer:
 
@@ -33,13 +33,29 @@ A module is responsible for the low-level operations of a transfer:
 | Portal | No-op local staging for Data Portal pull | Dissemination | [Portal](portal.md) |
 | Test | Simulation / benchmarking | Dissemination | [Test](test.md) |
 
+The module class that each name refers to is registered in the Transfer Module list of the Monitor
+(see [Transfer Methods and Modules](../monitor-ui/transfer-methods-modules.md)). The default list is:
+`fdb`, `ftp`, `ftps`, `http`, `portal`, `s3`, `sftp`, `test`, `webdav`, `azure` and `gcs`. The ECauth
+module and the optional ECaccess extension are not in the default list: register them as described on their pages.
+
 For a higher-level discussion of incoming and outgoing protocols, see
 [Protocols & Connections](../concepts/protocols.md).
+
+### Other module classes
+
+Two further classes exist in the code. They are not registered by default and are meant for ECaccess gateways:
+
+- `SftpModule` is a variant of the SFTP module used by ECaccess gateways. It accepts the same `sftp.*`
+  options as the [SFTP module](sftp.md).
+- `ExecModule` stores the received file in a directory and then runs a local script on it. It is used
+  by ECaccess gateways. Its defaults are set in the `[ExecModule]` section of the
+  [Mover configuration](../configuration/mover.md), and the Host option `exec.returnCode` (default `0`)
+  sets the exit code that counts as success.
 
 ## Option syntax
 
 Each module exposes a set of configuration options. Options are written as
-`key=value` pairs, one per line, in the host's option editor. Every option is
+`key=value` pairs, one per line, in the Host's option editor (the *Properties* field of the Host). Every option is
 namespaced with the module's prefix — for example `ftp.port`, `sftp.cipher`,
 `s3.bucketName`, `http.*`, `test.bytesPerSec`. Options that are not relevant to the
 selected module are ignored.
@@ -57,14 +73,14 @@ sftp.cipher = "aes128-ctr"
 
 Values commonly accept human-friendly notation:
 
-- **Byte sizes** — e.g. `10MB`, `1GB`.
+- **Byte sizes** — e.g. `10MB`, `1GB`. The units `KB`, `MB`, `GB` and so on are powers of 1,024.
 - **Durations** — e.g. `30s`, `5m`, `PT1H30M`. Accepts shorthand suffixes (`s`=seconds, `m`=minutes, `h`=hours, `d`=days, `w`=weeks, `y`=years) or full ISO-8601 notation (e.g. `PT30S`, `PT0.5S`).
-- **Booleans** — `yes`/`no` or `true`/`false` (see each module page for specifics).
+- **Booleans** — `yes`/`no` or `true`/`false`. Any other value is read as `false`.
 
 ## Where modules fit
 
 - The [Mover Server (Data Mover)](../architecture/components.md#mover-server-data-mover)
-  loads the appropriate module at transfer time.
+  loads the module selected by the Host's Transfer Method at transfer time.
 - The [Directory field](../host-directory/index.md) of a host controls *where* the
   file is read from or written to on the remote system, independently of the module.
 - The [data-transfer lifecycle](../architecture/data-transfer-lifecycle.md) describes
@@ -116,8 +132,8 @@ the module implementation class, followed by that module's endpoint format:
 48=ecmwf.common.ectrans.module.GcsModule {"host":"storage.googleapis.com","port":443,"login":"existing-client-id","probeDirectory":"/probe","project":"feed-project","bucket":"feed-bucket","account":"feed@feed-project.iam.gserviceaccount.com"}
 ```
 
-For FTPS, use `mode:"implicit"` with the configured implicit-TLS port when
-appropriate. HTTPS bearer mode uses `authentication:"bearer"`. WebDAV `path`
+For FTPS, use `mode:"implicit"` with the port of the server's implicit-TLS service
+(usually 990). HTTPS bearer mode uses `authentication:"bearer"`. WebDAV `path`
 defaults to `/`; optional S3/GCS `prefix` defaults to empty. Endpoint login
 must match the Host login, even when a replacement cloud key ID changes.
 The standard method is
@@ -183,7 +199,7 @@ class/archive must match the Host's declared module, and both are bound into
 the endpoint fingerprint. Probe proofs also bind the current method template
 and Host options, so changing a protocol or its configuration invalidates them.
 
-Credential rotation settings are enabled by default. It requires authorization, explicit
+Credential rotation is enabled by default. It requires authorization, explicit
 endpoint approval, stopped-destination activation and evidence-based retirement.
 Hosts that are not enrolled in rotation can continue using their configured
 credentials. This workflow stages and switches credentials;

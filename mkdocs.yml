@@ -120,6 +120,7 @@ nav:
       - Overview: monitor-ui/overview.md
       - Monitoring: monitor-ui/monitoring.md
       - Destinations: monitor-ui/destinations.md
+      - Data Transfers: monitor-ui/data-transfers.md
       - Transfer Hosts: monitor-ui/hosts.md
       - Transfer History: monitor-ui/transfer-history.md
       - Data Files & Infrastructure: monitor-ui/data-files.md

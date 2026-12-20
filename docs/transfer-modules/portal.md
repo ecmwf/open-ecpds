@@ -14,7 +14,7 @@
    authorised users to pull.
 3. `size()` returns the number of bytes consumed, satisfying the transfer framework's
    post-upload size check.
-4. `del()` and `get()` are not supported and will throw an error if called.
+4. `del()` and `get()` are not supported and fail with an error. A `put()` that resumes at an offset greater than zero is also refused.
 
 ## Configuration options
 

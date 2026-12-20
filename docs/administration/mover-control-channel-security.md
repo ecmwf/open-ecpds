@@ -36,7 +36,7 @@ the two must not be confused, and do not need to share the same value. Unlike
 `rccSharedSecret`, `cliSharedSecret` **is** needed on every Data Mover the
 Master Server pushes files to directly, not only on the Master Server.
 
-Just like the existing keystore password, the value is **not** hardcoded
+Like the keystore password, the value is **not** hardcoded
 directly in `ecmwf.properties`. It is read from a JVM system property that
 the startup script populates from an `RCC_SHARED_SECRET` environment
 variable, itself sourced from the Mover's `mover.cnf` (or the Proxy's
@@ -48,7 +48,7 @@ per-host secrets:
 export RCC_SHARED_SECRET=<a-long-random-value>
 ```
 
-`ecmwf.properties` then simply references it:
+`ecmwf.properties` then references it:
 
 ```ini
 [Security]
@@ -91,7 +91,7 @@ configured to sign before its server requires signatures.
 
 ## Relationship with `checkControlChannelIsSecure`
 
-This mechanism is independent of, and complementary to, the existing
+This mechanism is independent of, and complementary to, the
 `[HttpPlugin] checkControlChannelIsSecure=true` option, which only rejects
 control-channel requests made over plain HTTP (transport-level protection).
 The shared secret adds actual request **authentication**; both should be

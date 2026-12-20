@@ -163,7 +163,7 @@ HTTP HEAD on a file is permitted when the user has `get`, `size`, or `mtime` per
 or `dir` permission for its parent directory. The corresponding path regex must match. A transfer-ID
 alias is checked against the resolved file path, not the alias. Upload-only users therefore cannot
 use HEAD to inspect existing files; grant one of these permissions if metadata access is needed.
-HEAD on a directory continues to require `dir` permission.
+HEAD on a directory requires `dir` permission.
 
 ### Quick-start example — allow uploads only under `/incoming`
 

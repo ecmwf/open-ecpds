@@ -105,6 +105,30 @@ cached when classes or services initialize. `#reload "Group"` permits the
 configuration loader to reload that group, but does not make every consumer
 apply a changed value dynamically.
 
+### Overriding values in a container or Kubernetes deployment
+
+The image contains the shipped `ecmwf.properties`; do not edit it inside a running
+container, because the change is lost when the container is replaced. Instead,
+supply a small override file that holds only the sections and keys to change, and
+make it appear in the container as `/etc/ecpds/master/ecmwf.properties` (the
+directory that `#include` reads). With Docker or Compose, use a read-only bind
+mount of a file from the host. With Kubernetes, put the file in a ConfigMap (or a
+Secret when it contains passwords) and mount it at that path, for example with a
+`subPath` volume mount. Launcher-level values (addresses, ports, passwords passed
+through `master.cnf`) are set as environment variables of the container instead.
+
+### Applying and checking a change
+
+1. Edit the override file and restart the Master (restart the container or pod).
+   Most options are read once at start-up.
+2. Look at the Master log after the restart. A file that cannot be found or parsed
+   is reported as a warning (`Could not load configuration (file ... not found)`
+   or `Could not load configuration (error on line: N)`). With debug logging
+   enabled, each loaded file is listed (`Loading configuration file <path>`).
+3. Confirm the effect of the option itself, for example through the feature it
+   controls, using the description in the catalogue below. A misspelled section or
+   key name is silently ignored, so check the spelling against the catalogue.
+
 ## Syntax and defaults
 
 Optional Master-only SNMP location collection uses `[PhysicalLocation]`,
@@ -230,7 +254,7 @@ Supply credentials at deployment time rather than
 putting them in an RPM or image. Environment variables may be visible to
 privileged users and container administrators; protect access accordingly.
 
-Database broker and JDBC configuration. `initSleep` is seconds; `purge` is hours and `maxTransferLife` is days. `fetchSize` is rows; retry delays are milliseconds. Broker-specific flags only apply to that broker. The shipped Hibernate broker deliberately differs from the generic broker fallback.
+Database broker and JDBC configuration. `cacheStatistics=yes` enables the Hibernate cache counters (also switchable at run time through the database MBean); leave it off unless profiling. `initSleep` is seconds; `purge` is hours and `maxTransferLife` is days. `fetchSize` is rows; retry delays are milliseconds. Broker-specific flags only apply to that broker. The shipped Hibernate broker deliberately differs from the generic broker fallback.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -238,6 +262,7 @@ Database broker and JDBC configuration. `initSleep` is seconds; `purge` is hours
 | `alias` | `System.getProperty("database.alias", "")` | `${database.alias}` | [ManagementImpl:3465](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/ManagementImpl.java#L3465) |
 | `backup` | No direct literal reader; template entry | `${master.conf}/backup.sql` | [Template:362](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L362) |
 | `brokerFactory` | `ecmwf.common.database.BrokerFactoryOJB` | `ecmwf.common.database.BrokerFactoryHibernate` | [ECaccessServer:165](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L165) |
+| `cacheStatistics` | `false` | `no` | [HibernateSessionFactory:233](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/HibernateSessionFactory.java#L233) |
 | `debugCache` | `false` | - | [BrokerHibernate:120](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L120) |
 | `debugFrequency` | `10000` | - | [BrokerHibernate:126](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L126) |
 | `debugPool` | `false` | - | [BrokerHibernate:123](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L123) |
@@ -272,6 +297,27 @@ Limits of the search on the metadata of the files (Data Portal **Metadata search
 |--------|---------------------------|---------------|--------|
 | `searchMaxDays` | `31` days (kept between 1 and 366) | - | [DataFileAccessImpl:1020](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/DataFileAccessImpl.java#L1020) |
 | `searchMaxResults` | `1000` files (kept between 1 and 10000) | - | [DataFileAccessImpl:1016](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/DataFileAccessImpl.java#L1016) |
+
+### [DatabaseEncryption]
+
+Optional encryption of newly saved separate S3 signing secrets with an AES key stored in an external PKCS#12 keystore. Host passwords are not encrypted. The keystore is only read, never created. The key is cached after first use, so a restart is needed after any change. See [Local account passwords](../administration/local-passwords.md) for key creation and backup.
+
+| Option | Code fallback when absent | Shipped value | Reader |
+|--------|---------------------------|---------------|--------|
+| `enabled` | `false` | `no` | [S3SigningSecret:46](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/S3SigningSecret.java#L46) |
+| `keyAlias` | `database-encryption` | - | [DatabaseEncryption:72](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/DatabaseEncryption.java#L72) |
+| `keyStore` | Empty (falls back to `[LocalPasswords] s3EncryptionKeyStore`, then to `[DevelopmentDatabaseEncryption] keyStore`) | - | [DatabaseEncryption:58](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/DatabaseEncryption.java#L58) |
+| `keyStorePassword` | Empty | - | [DatabaseEncryption:71](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/DatabaseEncryption.java#L71) |
+
+`[DevelopmentDatabaseEncryption]` (`keyStore`, `keyStorePassword`, `keyAlias` with default `database-encryption`) is a last-resort keystore location for development setups; it is read only when neither `[DatabaseEncryption] keyStore` nor `[LocalPasswords] s3EncryptionKeyStore` is set ([DatabaseEncryption:66](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/DatabaseEncryption.java#L66)). Do not use it in production.
+
+### [DirectUpload]
+
+Security switch for the direct upload path of the Data Portal (browser upload sent straight to a Data Mover). `allowPlaintextCallbacks` (default `no`) must stay `no` unless the Master and the User Data Mover are on an isolated network: `yes` allows the upload pre-flight check and the accounting messages to travel over unauthenticated, unencrypted RMI, which anyone with network access can observe or modify. It must be set identically on the Master and on the Mover. Restart the service after changing it. See the [Data Portal upload path](../use-cases/data-portal.md#direct-upload-data-path).
+
+| Option | Code fallback when absent | Shipped value | Reader |
+|--------|---------------------------|---------------|--------|
+| `allowPlaintextCallbacks` | `false` | `no` | [CallBackObject:102](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/callback/CallBackObject.java#L102); [MoverProvider:1769](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/MoverProvider.java#L1769) |
 
 ### [ECaccessScheduler]
 
@@ -308,12 +354,13 @@ ECios helper start/kill socket timeouts, in milliseconds. Also accepts named soc
 
 ### [ECpdsBase]
 
-Database-facing cache refresh pause and expiry durations.
+Database-facing cache durations. `cachePause` is the pause between cache refreshes, `cacheTimeout` is how long a cached entry stays valid and `resultCacheTimeout` is how long the result of a repeated query is reused. Values without a unit are milliseconds; units such as `30s` are accepted. Read at startup; a restart is needed.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `cachePause` | `5000` ms (duration fallback) | - | [ECpdsBase:302](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/ECpdsBase.java#L302) |
 | `cacheTimeout` | `60000` ms (duration fallback) | - | [ECpdsBase:299](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/ECpdsBase.java#L299) |
+| `resultCacheTimeout` | `30000` ms (duration fallback); `0` disables the reuse | `30s` | [ECpdsBase:305](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/ECpdsBase.java#L305) |
 
 ### [ECpdsClient]
 
@@ -430,14 +477,6 @@ Virtual FTP/SFTP domain mappings; arbitrary domain names are supported. `*` is t
 | `hosts` | No mapping; uses `*` fallback | `hosts:` | [Template:501](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L501) |
 | `types` | No mapping; uses `*` fallback | `types:` | [Template:503](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L503) |
 
-### [FtpModuleList]
-
-Legacy FTP extension-module lists. The native Apache FTPServer listener no longer loads extension modules, so nothing reads this section.
-
-| Option | Code fallback when absent | Shipped value | Reader |
-|--------|---------------------------|---------------|--------|
-| `*` | Empty list | - | |
-
 ### [FtpPlugin]
 
 Native Apache FTPServer listener. The options and reader fallbacks are shared
@@ -451,6 +490,7 @@ listener and serves FTPS through the Mover.
 |--------|---------------------------|---------------|--------|
 | `browser` | Empty content | `${master.conf}/ftp/browser.txt` | [FtpPlugin:643](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L643) |
 | `dataTimeOut` | `600000` ms | `600000` | [FtpPlugin:456](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L456) |
+| `ext` | Empty list | Empty | [Util:190](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/Util.java#L190) |
 | `extended` | `true` | `no` | [FtpPlugin:439](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L439) |
 | `hidden` | Empty list | Empty string | [DOMAIN:53](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/DOMAIN.java#L53) |
 | `listenAddress` | `0.0.0.0` | `${Login[externalAddress]}` | [FtpPlugin:450](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L450) |
@@ -459,17 +499,17 @@ listener and serves FTPS through the Mover.
 | `requirePrivateData` | `true` | - | [FtpPlugin:426](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L426) |
 | `requireTls` | `false` | - | [FtpPlugin:421](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L421) |
 | `rest` | `true` | - | [FtpPlugin:440](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L440) |
+| `socketBuffer` | `[Other] buffer` (`65536` when absent); `0` is the system default | - | [CurrentContext:87](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/CurrentContext.java#L87) |
 | `soTimeOut` | `600000` ms | `600000` | [FtpPlugin:452](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L452) |
 | `tlsEnabled` | `false` | - | [FtpPlugin:204](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L204) |
 | `tail` | `Direct comments to ecaccess@ecmwf.int` | `FTP Admin Interface` | Not read by the native listener |
 | `welcome` | Empty content | `${master.conf}/ftp/welcome.txt` | [FtpPlugin:643](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L643) |
 
-The template's `help`, `ext` and `tail` entries do not control the native
-listener's built-in HELP, extension dispatch or command-reply text.
+`ext` lists prefixes: a client path that starts with `NAME:` for a listed `NAME` (case-insensitive) is passed to the file system unchanged instead of being resolved against the current directory. `socketBuffer` is the size in bytes of the data-connection socket buffers (`0` selects the system default). The template's `help` and `tail` entries do not control the native listener's built-in HELP or command-reply text.
 
 ### [GeoIP]
 
-Template-defined configuration; see the reader links for its consuming component.
+Forced locations for IP addresses or host names, used for the Live Earth globe and for geoblocking when automatic lookup is wrong or impossible (for example for local addresses). A key `forced.<address-or-prefix>` gives the location as `latitude,longitude[,continent,country,city]`; continent, country and city are required for geoblocking. The longest matching prefix wins (`forced.1.2.3.4` beats `forced.1.2`; a prefix matches whole dot-separated parts). The shipped entry is an example. Restart the Master after changing the section. See [Live Earth monitoring](../monitor-ui/monitoring.md).
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -507,6 +547,18 @@ Interruptible RMI stream-buffer pooling. Buffer size is bytes and buffer TTL is 
 | `bufferSize` | `65536` | - | [InterruptibleRMISocket:160](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/rmi/interruptible/InterruptibleRMISocket.java#L160) |
 | `bufferTTLInMinutes` | `5` | - | [InterruptibleRMISocket:164](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/rmi/interruptible/InterruptibleRMISocket.java#L164) |
 | `usePooledBufferedStreams` | `true` | - | [InterruptibleRMISocket:66](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/rmi/interruptible/InterruptibleRMISocket.java#L66) |
+
+### [LocalPasswords]
+
+Storage rules for local account passwords. `hashWritesEnabled` (default `yes`) stores local passwords as one-way hashes when they are saved. `allowEmptyDataUserPasswords` (default `no`) rejects empty Data User passwords and empty S3 signing secrets; `yes` permits authentication without a secret. `s3EncryptionKeyStore`, `s3EncryptionKeyStorePassword` and `s3EncryptionKeyAlias` select the keystore used to read and write encrypted S3 secrets when `[DatabaseEncryption] keyStore` is empty. Restart the Master after changing them. See [Local account passwords](../administration/local-passwords.md).
+
+| Option | Code fallback when absent | Shipped value | Reader |
+|--------|---------------------------|---------------|--------|
+| `allowEmptyDataUserPasswords` | `false` | `no` | [MasterServer:1316](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L1316) |
+| `hashWritesEnabled` | `true` | `yes` | [BrokerHibernate:1108](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L1108) |
+| `s3EncryptionKeyAlias` | `s3-signing` | - | [DatabaseEncryption:64](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/DatabaseEncryption.java#L64) |
+| `s3EncryptionKeyStore` | Empty | - | [DatabaseEncryption:62](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/DatabaseEncryption.java#L62) |
+| `s3EncryptionKeyStorePassword` | Empty | - | [DatabaseEncryption:63](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/DatabaseEncryption.java#L63) |
 
 ### [Login]
 
@@ -636,7 +688,7 @@ Network Weather admission/control limits. Values are counts except `maxConfigura
 
 ### [OpenTelemetry]
 
-Master-only log, metric and trace SDK defaults. Metric intervals/timeouts and log/trace schedule delays are milliseconds; queue/batch limits count records or spans, and sample ratio is 0-1. Standard JVM/environment SDK settings override these defaults. With log journaling enabled, log queue/batch values govern only in-memory fail-open delivery, not the database backlog.
+Master-only log, metric and trace SDK defaults. Metric intervals/timeouts and log/trace schedule delays are milliseconds; queue/batch limits count records or spans, and sample ratio is 0-1. `tlsVerify` (`yes` or `no`) controls the validation of the certificate of the OTLP collector; keep it `yes` in production, because `no` exposes tokens and data to anyone who can intercept the connection (host-name checks remain), and `no` cannot be combined with client TLS credentials. Standard JVM/environment SDK settings override these defaults. With log journaling enabled, log queue/batch values govern only in-memory fail-open delivery, not the database backlog.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -651,6 +703,7 @@ Master-only log, metric and trace SDK defaults. Metric intervals/timeouts and lo
 | `tracesMaxQueueSize` | `2048` | `2048` | [TransferTracing:99](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/telemetry/TransferTracing.java#L99) |
 | `tracesSampleRatio` | `0.01` | `0.01` | [TransferTracing:98](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/telemetry/TransferTracing.java#L98) |
 | `tracesScheduleDelayMillis` | `1000` | `1000` | [TransferTracing:101](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/telemetry/TransferTracing.java#L101) |
+| `tlsVerify` | `yes` | `yes` | [TelemetryTls:61](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/telemetry/TelemetryTls.java#L61) |
 
 ### [OperationalEvents]
 
@@ -758,20 +811,28 @@ format payloads for logging. This setting is read at JVM startup.
 
 ### [Other]
 
-Shared utilities. `buffer` is an I/O buffer size in bytes; `ticketWaitDuration` is a raw millisecond timeout. `ecauthTokenCache` enables token caching. `dontCheckIp` bypasses the provider's client-address check during subscription. `tmp` is retained in templates; the launcher separately sets the JVM temporary directory.
+Shared utilities. `buffer` is an I/O buffer size in bytes; `ticketWaitDuration` is a raw millisecond timeout. `ecauthTokenCache` enables token caching. `dontCheckIp` bypasses the provider's client-address check during subscription. `tmp` appears in the templates but has no effect; the launcher sets the JVM temporary directory.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `buffer` | `65536` | `131072` | [CurrentContext:84](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/CurrentContext.java#L84); [ECpdsPlugin:3218](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsPlugin.java#L3218) |
 | `dontCheckIp` | `false` | `yes` | [ECaccessProvider:292](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessProvider.java#L292) |
 | `ecauthTokenCache` | `true` | - | [ECauthTokenManager:52](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECauthTokenManager.java#L52) |
-| `ticketWaitDuration` | `120000` | - | [AttachmentAccessImpl:376](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/AttachmentAccessImpl.java#L376) |
+| `ticketWaitDuration` | `120000` | - | [AttachmentAccessImpl:387](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/AttachmentAccessImpl.java#L387) |
 | `tmp` | No direct literal reader; template entry | `${master.tmp}` | [Template:526](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L526) |
 | `trace` | `false` | - | [MonitorCall:50](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MonitorCall.java#L50) |
 
+### [PasswordProbe]
+
+Master side of the host-password probe used by credential rotation. `dispatchEnabled` (default `true`; the template does not set it) lets the Master send probe requests to a Mover; set it to `false` to refuse them. The options `enabled`, `dynamicApprovals` and `relayEnabled` of this section are read by the Mover; see [Data Mover configuration](mover.md#feature-specific-sections). Restart the Master after changing it. See [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement).
+
+| Option | Code fallback when absent | Shipped value | Reader |
+|--------|---------------------------|---------------|--------|
+| `dispatchEnabled` | `true` | `true` | [HostPasswordProbeDispatch:63](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/HostPasswordProbeDispatch.java#L63) |
+
 ### [PluginList]
 
-Template-defined configuration; see the reader links for its consuming component.
+Network services started by this process, one key per service name. The value is the Java class of the plugin, optionally followed by `@` and the path of its JAR, then comma-separated plugin options (`maxConnections`: maximum simultaneous client connections; `inverseResolution`: `yes` (the default) resolves client host names, `no` avoids the reverse-DNS cost; no connection limit is set when `maxConnections` is absent). A service that is not listed is not started. Restart the Master after changing this section.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -806,7 +867,7 @@ Proxy data/control socket settings. `plainText` chooses non-TLS transport and ot
 
 ### [RMIClientSocketFactory]
 
-Template-defined configuration; see the reader links for its consuming component.
+Socket settings for the RMI connections this process opens to other OpenECPDS services. `listenAddress` and `publicAddress` are the local and advertised addresses (the internal interface in the shipped file); `keepAlive` (`yes`/`no`) enables TCP keep-alive; `interruptible=yes` allows blocked reads to be cancelled. Values that are absent are inherited from `[SocketConfig]`. Restart the service after changing them.
 Keep the read timeout suitable for synchronous Master-to-Mover retrieval calls,
 which can wait while an entire file is downloaded. ECCMD directory and discovery
 deadlines are configured separately in their provider sections; they must not be
@@ -821,7 +882,7 @@ implemented by shortening this shared timeout.
 
 ### [RMIServerSocketFactory]
 
-Template-defined configuration; see the reader links for its consuming component.
+Socket settings for the RMI server sockets this process exposes to other OpenECPDS services. `listenAddress` is the address the sockets bind to and `publicAddress` the address advertised to clients (the internal interface in the shipped file); `keepAlive` (`yes`/`no`) enables TCP keep-alive; `interruptible=yes` allows blocked reads to be cancelled. Values that are absent are inherited from `[SocketConfig]`. Restart the service after changing them.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -983,7 +1044,7 @@ Authentication, secret protection, socket TLS and optional HTTPS store defaults.
 
 ### [Server]
 
-Per-process service switches and local paths. Master readers enable schedulers/repositories; Mover readers enable its own repositories/accounting. `dontRecord*` suppresses management-action history, not native telemetry globally. Globe cache settings belong to the Monitor. `providerMBeanTimeout` is milliseconds; topology probe timeout is a duration.
+Per-process service switches and local paths of the Master. Each `*Scheduler` and `*Repository` switch (`yes`/`no`) starts or stops one internal worker (for example `transferScheduler`); all are on when absent. `dontRecordActions` and `dontRecordTransferActions` suppress the recording of management actions in the database history, not native telemetry. `providerMBeanTimeout` is in milliseconds; `systemTopologyProbeTimeout` is a duration (a bare number is milliseconds). The Globe cache settings are read by the Monitor, not by the Master. Read at start-up; a restart is needed.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -1016,7 +1077,7 @@ Per-process service switches and local paths. Master readers enable schedulers/r
 | `liveTransferMonitoringForceEnabled` | `false` | - | [MasterServer:780](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L780) |
 | `mailRepository` | `true` | `${mail.activated}` | [MasterServer:831](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L831) |
 | `mailSubjectTag` | `getRoot()` | - | [MasterServer:686](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L686); [ECpdsPlugin:178](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/plugin/ecpds/ECpdsPlugin.java#L178) |
-| `maxIncomingConnections` | `10` | - | [ECtransOptions:1796](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ectrans/ECtransOptions.java#L1796) |
+| `maxIncomingConnections` | `10` | - | [ECtransOptions:1817](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ectrans/ECtransOptions.java#L1817) |
 | `monitoring` | Empty string | `https://${Login[hostName]}` | [MasterServer:7736](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L7736) |
 | `monitoringTaskScheduler` | No direct literal reader; template entry | `no` | [Template:200](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L200) |
 | `moverAvailabilityScheduler` | `true` | - | [MasterServer:957](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L957) |
@@ -1250,8 +1311,7 @@ See [Live Earth monitoring](../monitor-ui/monitoring.md).
 | `[FtpPlugin] restrict.<user>` | No prefix restriction | Require the client's textual IP address to start with the configured prefix. This is not CIDR syntax. |
 | `[FtpAliases] <domain>` | Empty list | Alias list for the selected virtual domain. |
 | `[FtpDomainList] <domain>` | No mapping; `*` is the fallback | Virtual domain to backing-domain mapping. |
-| `[FtpModuleList] <extension>` | Default `*` module list | Extension-specific FTP module definitions. |
-| `[Filter] pre.out.<name>` | No direct reader in current sources | Retained template definitions for file-to-file filter commands using `$1` and `$2` paths. |
+| `[Filter] pre.out.<name>` | No reader in the code | Template entries for file-to-file filter commands using `$1` and `$2` paths; they have no effect unless a feature refers to them. |
 | `[Filter] fly.out.lbzip2`, `fly.in.lbzip2`, `fly.out.zstd`, `fly.in.zstd` | No configured command | Streaming compression/decompression commands. |
 
 Streaming filter executables must be installed on the machine executing them.

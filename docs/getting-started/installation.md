@@ -75,9 +75,11 @@ If `~/.aws/credentials` is missing, `make .run` initializes it with the reposito
 local test credentials without overwriting an existing file.
 
 `make rm-dev` removes a running or stopped dev container and its local image.
-Application cleanup with `make clean` leaves dev images untouched.
-It permanently deletes application runtime data and the selected development
-Compose project's named volumes, including FDB archives and **OpenBao vault
+Run in the development container, `make clean` leaves the dev image untouched.
+It also removes the local OpenECPDS service images for the selected `ARCH`
+(images in use by a container are skipped), the built JARs and RPMs and the
+generated documentation site. It permanently deletes application runtime data
+and the selected development Compose project's named volumes, including FDB archives and **OpenBao vault
 contents and secrets**. Stop IDE JVMs first and back up anything you need.
 Configuration, TLS identities, saved development credentials and unrelated
 volumes are preserved; external volumes cause cleanup to abort. OpenBao must

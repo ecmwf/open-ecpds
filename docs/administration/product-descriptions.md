@@ -61,7 +61,7 @@ Enabling **Group all cycles/times into one page** on a product's generic entry i
 
 The **Product Models** card groups products per model (for example `IFS` or `AIFS`). A model is identified only by its
 name, which must be unique (case-insensitive), and a product belongs to at most one model. Assigning a product to a
-model moves it from its previous one; deleting a model leaves its products unassigned. Deleting the last description of a product also removes it from its model. Models are used to filter the
+model removes it from any other model; deleting a model leaves its products unassigned. Deleting the last description of a product also removes it from its model. Models are used to filter the
 products on the [Delay Notification](../monitoring/delay-notification.md) page.
 
 ### How to

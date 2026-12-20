@@ -35,7 +35,7 @@ This many-to-many relationship makes it possible to share a common host definiti
 ### Key configuration
 
 - **Transfer Method** — the protocol module used for the connection (FTP, SFTP, FTPS,
-  HTTP/S, WebDAV, S3, Azure, GCS, ECauth …). See [Transfer Modules](../transfer-modules/index.md).
+  HTTP/S, WebDAV, S3, Azure, GCS, ECauth, FDB and others). See [Transfer Modules](../transfer-modules/index.md).
 - **Login / Password / Key** — credentials for authenticating to the remote server.
 - **Directory** — target-path template applied to every transfer, supporting variable
   substitution and selector syntax. See [Dissemination Directory](../host-directory/dissemination.md).
@@ -187,8 +187,8 @@ managed at the Data Mover / platform level.
 
 ### Key configuration
 
-- **Transfer Method** — the internal protocol used for Data Mover-to-Data Mover
-  replication (typically ECauth or a dedicated module).
+- **Transfer Method** — the protocol module used to reach the target Data Mover's
+  file repository (for example FTP, as in the standalone container's sample Replication host).
 - **Directory** — base path on the target Data Mover. See
   [Replication, Source, Backup & Proxy Directory](../host-directory/replication.md).
 

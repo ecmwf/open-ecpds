@@ -194,7 +194,7 @@ Optional features report database-readiness problems on their administration pag
 Hibernate second-level caching is configured in `conf/hibernate.hbm.xml`,
 `conf/hibernate.cfg.xml` and `conf/ehcache.xml`. An entity with a cache mapping but
 without an explicit Ehcache region uses the default template. Hibernate query
-caching remains disabled.
+caching is disabled.
 
 The Master also caches the complete system-message list and destination metadata
 catalog (field definitions and type restrictions) for 30 seconds. Returned objects
@@ -223,8 +223,8 @@ cacheStatistics=yes
 
 The database MBean also exposes the writable `HibernateStatisticsEnabled`
 attribute for temporary runtime collection and the read-only
-`HibernateCacheStatistics` report. Collection is off by default, unless enabled
-separately in Hibernate configuration. Counters are local to the Master and do
+`HibernateCacheStatistics` report. Collection is off by default unless enabled
+separately in the Hibernate configuration. Counters are local to the Master and do
 not include direct JDBC operations, result-cache hits or Ehcache evictions.
 Disable collection after profiling if it is no longer needed.
 

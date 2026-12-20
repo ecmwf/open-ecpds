@@ -23,7 +23,7 @@
 
 ## Date Parsing
 
-These options control how `$date` and `$dirdate` placeholders are resolved in `acquisition.metadata` and `acquisition.target`.
+These options control how `$date` placeholders are resolved in directory paths, `acquisition.metadata` and `acquisition.target`. `$dirdate` (usable only in `acquisition.metadata` and `acquisition.target`) applies the same options, taken from the `[options]` block of the directory line that listed the file. See [Acquisition Directory](../host-directory/acquisition.md#date-tokens).
 
 | Option | Type | Default | Description |
 |---|---|---|---|
@@ -63,7 +63,7 @@ When a new file is discovered it is registered as a data transfer. These options
 | `acquisition.uniqueByTargetOnly` | Boolean | `false` | Use only the target name (not the source URL) as the deduplication key |
 | `acquisition.uniqueByNameAndTime` | Boolean | `false` | Include the file timestamp in the deduplication key when a valid timestamp is available |
 | `acquisition.recordDUP` | Boolean | `false` | Record a [DUP operational event](../event-logging/dup-fields.md) when a discovered file is ignored as an existing duplicate. Select outputs under System Configuration / Operational Event Routing. |
-| `acquisition.useTargetAsUniqueName` | Boolean | `false` | When `acquisition.uniqueByTargetOnly` is enabled, use the target name rather than the original name for the key |
+| `acquisition.useTargetAsUniqueName` | Boolean | `false` | Use the initial target name (before `acquisition.target` substitution) rather than the original full path for the key. Has no effect when `acquisition.uniqueByTargetOnly` is `true` |
 
 ## Requeue Behaviour
 
@@ -157,7 +157,7 @@ retrieval.rateThrottling = "50MB"
 
 A very large file can be retrieved in several pieces (*chunks*) instead of one stream. The chunks are
 retrieved in parallel, each with its own connection, and the file is reassembled in order. A chunk that
-fails is retried from where it stopped, so a network failure no longer restarts the whole file. The
+fails is retried from where it stopped, so a network failure does not restart the whole file. The
 options are set on the acquisition Host, or on the Host used as source of a Destination, and are off by default.
 
 | Option | Type | Default | Description |
@@ -177,7 +177,7 @@ retrieval.chunkPattern = ".*[.](grib|grib2|nc)"
 The retrieval by chunks:
 
 - is only used by the Master data retrieval scheduler. A source used to disseminate a file or by the Data
-  Portal always streams the file as usual.
+  Portal always streams the file in one piece.
 - needs a transfer module able to retrieve a range of a file: `sftp`, `http` (when the server honours `Range`
   requests) and `ecauth` (see [ECauth](../transfer-modules/ecauth.md#retrieval-by-chunks)). With any other module,
   or if the remote server refuses the range before anything was received, the file is retrieved in one piece.
@@ -193,7 +193,8 @@ The retrieval by chunks:
   name once complete and verified. There is no temporary copy of the chunks and nothing to concatenate. The space of
   the whole file is reserved when the retrieval starts, so a full file system is reported immediately and not
   while the chunks are written. A failing chunk is attempted up to `[ChunkedRetrieval] retries` times
-  (default `3`).
+  (default `3`). The other `[ChunkedRetrieval]` settings are listed in the
+  [Data Mover configuration](../configuration/mover.md#chunkedretrieval).
 - reserves the space with the `fallocate` system call (Linux, through the foreign function API: the Data Mover is
   started with `--enable-native-access=ALL-UNNAMED`, which is already the case with the provided start scripts and
   images). If the platform or the file system of the repository does not support it (the call is refused with

@@ -14,7 +14,7 @@ CR_URL=ghcr.io/ecmwf/open-ecpds
 ```
 
 This example targets the GitHub Container Registry (GHCR). The same format works for
-any OCI-compatible registry — just update `CR_URL` and the credentials accordingly.
+any OCI-compatible registry: set `CR_URL`, `CR_UID` and `CR_PWD` to the values for that registry.
 
 !!! warning
     Use a Personal Access Token (PAT) for `CR_PWD`, not your account password.
@@ -38,7 +38,7 @@ make push-cli   # push the ecpds CLI image
 ```
 
 These targets assume the images have already been built with `make build`, `make build-sa`,
-or `make build-cli`. They do not trigger a Maven build — they just tag and push the
+or `make build-cli`. They do not run a Maven build. They tag and push the
 existing local images to the registry.
 
 The source images are `open-ecpds/<service>:<tag>`. Published names are determined
@@ -163,7 +163,7 @@ Install the QEMU `binfmt` handlers for the architecture you want to emulate:
 
 ### Build and push both architectures
 
-Run the native dev container as usual (`make dev`), do the native push, then start a
+Start the native dev container with `make dev`, do the native push, then start a
 second dev container with `--platform` set to the other architecture and repeat:
 
 ```bash
@@ -191,7 +191,7 @@ make cli-manifest
     If a package download or JDK install fails inside the emulated container, retry —
     QEMU occasionally has transient issues with network-intensive setup steps.
 
-
+## Summary
 
 | Scenario | Commands |
 |---|---|

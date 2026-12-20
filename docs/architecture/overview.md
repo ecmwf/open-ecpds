@@ -70,7 +70,7 @@ AUX activities can follow the constraints of the projects it supports.
 A lower-load period is not automatically an outage allowance: each service's
 procedures and availability requirements still determine which activities are
 acceptable and when. Independence allows those decisions to be made at the
-appropriate service level.
+service level of each infrastructure.
 
 **Common technology, independent services.** Service separation and the physical
 resilience mechanisms described below address different scopes: the first
@@ -171,7 +171,7 @@ movement. These Master machines also host the monitoring services used for
 **internal ECMWF access**.
 
 External monitoring access follows a different deployment pattern: externally
-accessible monitoring interfaces run on **dedicated VMs in the appropriate
+accessible monitoring interfaces run on **dedicated VMs in the
 external-access zone**. They are deliberately separated from the internal
 infrastructure rather than exposing the internal monitoring services directly.
 

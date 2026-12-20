@@ -1,7 +1,21 @@
 # Monitoring
 
 The Monitoring section provides a real-time overview of the OpenECPDS system.
-It is the first page shown after login and the primary operational dashboard.
+Open it from **Operations** in the menu. The Operations page lists these views:
+
+| Menu entry | What it shows |
+|---|---|
+| **Monitoring Overview** | Product and destination status together, with arrival and transfer information for each cycle (a forecast run, for example 00 or 12 UTC). Use it to identify delays. |
+| **Dissemination** | Outgoing product deliveries to destinations, from queued transfers through completion or failure. Open a product or destination to see the transfers. |
+| **Acquisition** | Incoming data retrieval and acquisition activity across products and destinations. Use it to find missing or delayed data. |
+| **Live Earth** | Active and recently completed transfers on a global map (see [Live Earth](#live-earth)). |
+| **System Topology** | The Master, Monitor and Data Movers grouped by host (see [System Topology](#system-topology)). |
+| **MQTT Activity** | Notification publications and broker outcomes (see [MQTT Activity](#mqtt-activity)). |
+| **Delay Notification** | Notices for delayed products (see [Delay Notification](../monitoring/delay-notification.md)). |
+| **OpenTelemetry Journal** | Health of the telemetry queue (see [OpenTelemetry Journal](admin.md#opentelemetry-journal)). |
+
+The Operations section requires the `monitoring` and `transfer info` categories
+(see [Monitor UI overview](overview.md)).
 
 Product summary pages provide an **Email Notifications** card containing two inner
 cards: **Delay Notification** on the left and email actions on the right
@@ -108,7 +122,7 @@ table and KPIs in the globe area. On narrow screens it becomes a bottom sheet,
 with the globe above it. Close the pane to restore the full globe area.
 
 Hovering over a Proxy Host's Continental Mover marker shows its configured nickname and ID,
-falling back to the ID when no nickname is configured, with its existing connection
+falling back to the ID when no nickname is configured, with its connection
 or transfer-status suffix.
 
 Proxy routes may appear as separate legs to and from the Proxy Host. Enabled
@@ -214,7 +228,7 @@ Optional [physical system locations](../monitoring/physical-locations.md) appear
 on mapped components. Select a component to see its location and status.
 
 **System Topology** is a live diagram of the Master, database, Data Movers and
-the Monitor you are using. Find it from the Monitoring card on the start page.
+the Monitor you are using. Open it from **Operations → System Topology**.
 Components are grouped by host; select one to see its connection details.
 
 ![Standalone topology showing Master, Monitor, database and Data Mover](img/topology.png)

@@ -1037,14 +1037,14 @@ Registers a new data file for dissemination to a destination. The file must alre
 |---|---|---|
 | `destination` | ✅ | Destination name to disseminate to |
 | `source` | ✅ | Source URL or path of the file |
-| `uniquename` | ❌ | Unique identifier for the transfer (prevents duplicates) |
-| `target` | ❌ | Target filename at the destination (defaults to source filename) |
+| `uniquename` | ❌ | Version string. A transfer is a duplicate when destination, target, version and standby flag are all the same |
+| `target` | ❌ | Target filename at the destination. Defaults to the last path element of `source` |
 | `metadata` | ❌ | Optional metadata string attached to the transfer |
-| `priority` | ❌ | Transfer priority (integer, lower = higher priority) |
-| `lifetime` | ❌ | Expiry duration string (e.g. `7d`, `24h`) |
-| `at` | ❌ | Scheduled start time (ISO-8601 or relative string) |
-| `standby` | ❌ | If `true`, transfer is queued in standby mode |
-| `force` | ❌ | If `true`, re-queues even if the file was already transferred |
+| `priority` | ❌ | Transfer priority, an integer. Defaults to `99` |
+| `lifetime` | ❌ | Time after which the transfer expires, for example `7d` or `24h`. Defaults to `2d`. A `scheduler.lifetime` option on the destination overrides it |
+| `at` | ❌ | Scheduled start time in the format `yyyyMMddHHmmss`, for example `20250213080000`. By default the transfer is scheduled immediately |
+| `standby` | ❌ | If `true`, the file is spooled but its dispatch is not started |
+| `force` | ❌ | If `true`, the transfer is queued again when a duplicate is found |
 
 **Service name:** `datafilePut`
 

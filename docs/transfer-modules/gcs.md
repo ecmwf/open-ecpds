@@ -1,7 +1,8 @@
 # Google Cloud Storage Transfer Module
 
 !!! info
-    All options use the `gcs.` prefix. Authentication uses a GCS **Service Account**. The host *Login* maps to `clientId` and *Password* maps to `privateKeyId`; both can be set explicitly via options instead.
+    All options use the `gcs.` prefix. Authentication uses a Google Cloud **Service Account**. The Host *Login* is used as the service account client ID and the Host *Password* as the private key ID. When the Host *Login* or *Password* is empty, the value of `gcs.clientId` or `gcs.privateKeyId` is used instead.
+    Options are written one `key=value` pair per line in the Host's option editor (see [Option syntax](index.md#option-syntax) for the notation of durations, byte sizes and booleans). The module also accepts the [ECtrans common options](ectrans.md) (`ectrans.*`).
 
 ## Connection
 
@@ -11,9 +12,9 @@ By default the module connects to `storage.googleapis.com`. Use `gcs.url` to poi
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `gcs.url` | *scheme://host:port* | Full base URL override (e.g. `http://localhost:4443` for the emulator) |
-| `gcs.scheme` | `http` | URL scheme when constructing the endpoint URL from host + port |
-| `gcs.port` | `443` | Port when constructing the endpoint URL |
+| `gcs.url` | *scheme://host:port* | Full base URL of the storage service (for example `http://localhost:4443` for an emulator). When unset, it is built from `gcs.scheme`, the Host name and `gcs.port` (the port is omitted when it is `80`) |
+| `gcs.scheme` | `http` | URL scheme (`http` or `https`) used to build the endpoint URL when `gcs.url` is not set |
+| `gcs.port` | `443` | TCP port used to build the endpoint URL when `gcs.url` is not set |
 
 !!! warning
     For standard GCS usage, leave `gcs.url` unset. The SDK routes to `storage.googleapis.com` automatically using the project credentials.
@@ -22,8 +23,8 @@ By default the module connects to `storage.googleapis.com`. Use `gcs.url` to poi
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `gcs.protocol` | `TLS` | SSL/TLS protocol version (e.g. `TLSv1.2`, `TLSv1.3`) |
-| `gcs.sslValidation` | `false` | Validate the server TLS certificate. Set to `true` for production; disable only for local emulators with self-signed certificates. |
+| `gcs.protocol` | `TLS` | Java SSL/TLS protocol name (for example `TLS`, `TLSv1.2`, `TLSv1.3`) |
+| `gcs.sslValidation` | `false` | `true` = validate the server TLS certificate. `false` = accept any certificate. Set it to `true` for production; leave it `false` only for local emulators with self-signed certificates |
 
 ### Quick-start examples
 
@@ -43,14 +44,14 @@ gcs.sslValidation = "no"
 
 ### Service Account credentials
 
-GCS authentication requires a Service Account JSON key. Instead of uploading the JSON file, extract the individual fields and set them as options:
+GCS authentication requires a Service Account JSON key. The JSON file itself is not uploaded: copy the individual fields into the options below:
 
 | Option | JSON field | Description |
 | --- | --- | --- |
 | `gcs.projectId` | `project_id` | GCP project ID |
-| `gcs.clientId` | `client_id` | Service account client ID (or set host *Login*) |
+| `gcs.clientId` | `client_id` | Service account client ID. Used only when the Host *Login* is empty |
 | `gcs.clientEmail` | `client_email` | Service account email address |
-| `gcs.privateKeyId` | `private_key_id` | Private key ID (or set host *Password*) |
+| `gcs.privateKeyId` | `private_key_id` | Private key ID. Used only when the Host *Password* is empty |
 | `gcs.privateKey` | `private_key` | RSA private key in PKCS8 PEM format (paste the full key block) |
 
 !!! warning
@@ -72,27 +73,27 @@ MIIEo...
 
 ### Bucket selection
 
-The bucket name can be embedded in the URL path (`user:pass@host/bucketName`) or set explicitly here. Explicit options override the URL path value.
+The bucket name is the first path component of the Host *Directory* field, or it can be set explicitly here. The option overrides the value taken from the Directory.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `gcs.bucketName` | *from URL path* | Fixed bucket name for all transfers. When set, all objects are placed in this bucket. |
+| `gcs.bucketName` | *from Directory* | Fixed bucket name for all transfers. When set, all objects are placed in this bucket. |
 | `gcs.prefix` | *empty* | Path prefix prepended to every object key inside the bucket (e.g. `data/incoming/`) |
-| `gcs.allowEmptyBucketName` | `false` | Allow operations without a bucket name; the first path segment is used as the object name |
+| `gcs.allowEmptyBucketName` | `false` | Allow operations without a bucket name. The whole path is then used as the object name |
 
 ### Bucket creation
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `gcs.mkBucket` | `false` | Automatically create the bucket if it does not exist on first connection |
+| `gcs.mkBucket` | `false` | Create the bucket if it does not exist when the module connects |
 | `gcs.bucketLocation` | *empty* | GCS region / location for auto-created buckets (e.g. `EU`, `us-central1`); when configured, it is also used as the host's approximate map location |
 
 ### Listing ownership
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `gcs.ftpuser` | *from service account email* | Owner user name shown in generated directory listing entries |
-| `gcs.ftpgroup` | *from service account email* | Owner group name shown in generated directory listing entries |
+| `gcs.ftpuser` | *owner reported by GCS* | Owner user name shown in generated directory listing entries |
+| `gcs.ftpgroup` | *owner reported by GCS* | Owner group name shown in generated directory listing entries |
 
 ### Quick-start examples
 
@@ -111,14 +112,11 @@ gcs.bucketLocation = "EU"
 
 ### Upload chunk size
 
-GCS uploads use a resumable upload protocol. The `gcs.chunkSize` controls how much data is buffered and sent per HTTP request. It **must** be a multiple of 256 KiB. Larger chunks reduce request overhead but use more memory.
+GCS uploads use a resumable upload protocol. The `gcs.chunkSize` controls how much data is buffered and sent per HTTP request. The value must be a multiple of 256 KiB (a different value is rounded down). Larger chunks reduce request overhead but use more memory.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `gcs.chunkSize` | *SDK default (~15 MB)* | Upload chunk size as a byte size value (e.g. `8m`, `32m`). Must be a multiple of `256k`. Values below `256k` are rejected. |
-
-!!! warning
-    If the provided `gcs.chunkSize` is not a multiple of 256 KiB, it is automatically rounded down. A value below 256 KiB is rejected with an error.
+| `gcs.chunkSize` | *library default* | Upload chunk size as a byte size value (for example `8m`, `32m`). The value is rounded down to a multiple of `256k`, with a minimum of `256k`. A value above `50m` is rejected with an error. When unset, the Google client library default is used |
 
 ### Quick-start examples
 
@@ -137,11 +135,11 @@ For large files, GCS supports splitting an upload into parts that are uploaded c
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `gcs.parallelUpload` | `no` | Enables parallel composite upload. Disabled by default; existing uploads are unaffected unless this is turned on. |
-| `gcs.parallelUploadNumThreads` | *SDK default (cached pool)* | Number of threads used to upload parts concurrently. Only used when `gcs.parallelUpload` is enabled. |
-| `gcs.parallelUploadPartSize` | *SDK default (16 MB)* | Size of each part uploaded concurrently, as a byte size value (e.g. `16m`, `32m`). Only used when `gcs.parallelUpload` is enabled. |
-| `gcs.parallelUploadPartMaxAge` | *not set* | Adds/ensures a bucket Object Lifecycle rule that deletes any object whose name ends with `.part` once older than this duration (e.g. `2d`), as a safety net against parts left behind by an interrupted transfer. |
-| `gcs.parallelUploadPartCleanupExistingBucket` | `no` | Whether the `.part` cleanup lifecycle rule (see `gcs.parallelUploadPartMaxAge`) is also applied to a bucket that already exists (not created by OpenECPDS). Disabled by default so OpenECPDS never silently mutates a bucket's lifecycle configuration unless explicitly told to. |
+| `gcs.parallelUpload` | `false` | Enables parallel composite upload. When `false`, each file is uploaded as a single object in one stream |
+| `gcs.parallelUploadNumThreads` | `0` | Number of threads used to upload parts concurrently. `0` lets the Google client library manage its own thread pool. Only used when `gcs.parallelUpload` is enabled |
+| `gcs.parallelUploadPartSize` | *library default (16 MB)* | Size of each part uploaded concurrently, as a byte size value (e.g. `16m`, `32m`). Only used when `gcs.parallelUpload` is enabled. |
+| `gcs.parallelUploadPartMaxAge` | *not set* | When set to a positive duration (for example `2d`), OpenECPDS makes sure the bucket has an Object Lifecycle rule that deletes any object whose name ends with `.part` once it is older than this duration, as a safety net against parts left behind by an interrupted transfer. When not set, OpenECPDS does not add or change any lifecycle rule |
+| `gcs.parallelUploadPartCleanupExistingBucket` | `false` | Whether the `.part` cleanup lifecycle rule (see `gcs.parallelUploadPartMaxAge`) is also applied to a bucket that already exists (not created by OpenECPDS). Disabled by default so OpenECPDS never silently mutates a bucket's lifecycle configuration unless explicitly told to. |
 
 !!! note
     Composite objects only expose a CRC32C checksum (no MD5). This has no impact on OpenECPDS, which does not rely on GCS-side MD5 hashes for verification.
