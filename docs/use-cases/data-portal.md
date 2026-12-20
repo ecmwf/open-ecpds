@@ -233,6 +233,23 @@ remaining quota because its traffic is recorded when it ends. See
 requirements and [File Inspection](data-portal-user-options.md#file-inspection)
 for inspection limits.
 
+## Searching by metadata
+
+Inside a destination the **Metadata search** button opens a panel that finds the files whose metadata
+(`stream`, `type`, `time`, `step` and any other `key=value` the producer attached) match all the rules, over a
+period of up to 31 days (the last seven by default). The same search is available over HTTPS:
+
+```bash
+curl -u "$USER" --get "https://<data-mover>/data/search/<destination>" \
+  --data-urlencode "q=meta.type=fc meta.step>=24 meta.step<=48" \
+  --data-urlencode "from=2026-12-13" --data-urlencode "to=2026-12-20" --data-urlencode "limit=100"
+```
+
+The answer is JSON (`count`, `truncated` and `files`, each with `path`, `size`, `time`, `dataTransferId`, `etag`).
+Rules are `meta.<name>` followed by `=`, `!=`, `>`, `>=`, `<` or `<=` and a value; `*` and `?` are wildcards and
+numbers compare as numbers (`24` matches `024`). The user needs the same permission as for listing the destination.
+`[DataFileAccess] searchMaxDays` and `searchMaxResults` bound the period and the number of files.
+
 ## Acquired GRIB index generations
 
 Set `scheduler.gribIndex="yes"` in the destination editor's **Options** to index

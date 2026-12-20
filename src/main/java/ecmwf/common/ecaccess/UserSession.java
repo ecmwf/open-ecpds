@@ -306,6 +306,32 @@ public abstract class UserSession {
     public abstract FileListElement[] getFileList(String path, String options) throws EccmdException, IOException;
 
     /**
+     * Searches the files of a destination by the metadata of their data files.
+     *
+     * @param path
+     *            the path of the destination
+     * @param rules
+     *            the rules, e.g. "meta.stream=oper meta.step&gt;=24"
+     * @param fromTime
+     *            the start of the period, in milliseconds
+     * @param toTime
+     *            the end of the period, in milliseconds
+     * @param limit
+     *            the maximum number of files
+     *
+     * @return the files found, with their path relative to the root of the destination
+     *
+     * @throws ecmwf.common.ecaccess.EccmdException
+     *             if the search is not available or not valid
+     * @throws java.io.IOException
+     *             Signals that an I/O exception has occurred.
+     */
+    public FileListElement[] search(final String path, final String rules, final long fromTime, final long toTime,
+            final int limit) throws EccmdException, IOException {
+        throw new EccmdException("Search is not supported by this service");
+    }
+
+    /**
      * Gets the file list element.
      *
      * @param path

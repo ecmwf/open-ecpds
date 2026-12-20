@@ -102,7 +102,7 @@
                 <input type="text" value="<c:out value="${destinationDetailActionForm.fileNameSearch}"/>"
                        placeholder="e.g. expired=no target=*.dat source=/tmp/* ts&gt;10 ts&lt;=99 size&gt;=700kb case=i"
                        class="form-control"
-                       title="Default search is by target. Conduct extended searches using target, delivered, source, ts, priority, groupby, identity, checksum, size, replicated, asap, deleted, expired, proxy, mover and event rules. Wildcards: * (zero or more chars), ? (exactly one char)."
+                       title="Default search is by target. Conduct extended searches using target, delivered, source, ts, priority, groupby, identity, checksum, size, replicated, asap, deleted, expired, proxy, mover and event rules, and meta.&lt;name&gt; rules on the metadata of the data file. Wildcards: * (zero or more chars), ? (exactly one char)."
                        id="fileNameSearch" name="fileNameSearch" onkeypress="submitenter(this,event)">
             </div>
             <button type="button" class="btn btn-outline-primary position-relative"
@@ -133,9 +133,10 @@
                     <li><code>priority=</code> &mdash; filter by transfer priority (0&ndash;99).</li>
                     <li><code>identity=</code>, <code>groupby=</code>, <code>checksum=</code> &mdash; other metadata filters.</li>
                     <li><code>asap=yes|no</code>, <code>deleted=yes|no</code>, <code>expired=yes|no</code>, <code>replicated=yes|no</code>, <code>proxy=yes|no</code>, <code>event=yes|no</code> &mdash; boolean flags.</li>
+                    <li><code>meta.stream=oper</code> &mdash; filter by a <strong>metadata</strong> value of the data file (any name the producer supplied, such as <code>stream</code>, <code>type</code>, <code>time</code> or <code>step</code>). Several <code>meta.</code> rules (up to 8) must all match. <code>=</code> accepts wildcards and compares numbers as numbers (<code>meta.step=24</code> also finds <code>024</code>); <code>!=</code> finds files without that value; <code>&gt;</code> <code>&gt;=</code> <code>&lt;</code> <code>&lt;=</code> compare numbers.</li>
                     <li><code>case=i</code> &mdash; make the search case-insensitive (default is case-sensitive).</li>
                 </ul>
-                <p class="mb-0 text-muted">Example: <code>target=*.bufr expired=no size&gt;=1mb case=i</code></p>
+                <p class="mb-0 text-muted">Example: <code>target=*.bufr expired=no size&gt;=1mb case=i</code> or <code>meta.type=fc meta.step&gt;=24 meta.step&lt;=48</code></p>
             </div>
         </div>
 
@@ -281,6 +282,35 @@
                     </div>
                 </div>
             </div>
+            <%-- Row 6: metadata rules --%>
+            <div class="row g-1 mb-1">
+                <div class="col-12"><label class="form-label mb-0 fw-semibold">Metadata <span class="text-muted fw-normal">all the rules must match</span></label></div>
+                <div class="col-12 d-flex align-items-center gap-1 mb-1">
+                    <span class="text-muted small flex-shrink-0"><code>meta.</code></span>
+                    <input type="text" class="form-control form-control-sm" id="dft_meta_name1" placeholder="name (e.g. stream)" maxlength="26" list="dft_meta_names" autocomplete="off" oninput="dftPreview()" style="max-width:12rem">
+                    <select class="form-select form-select-sm" id="dft_meta_op1" style="width:75px;flex:none" onchange="dftPreview()">
+                        <option value="=">=</option><option value="!=">!=</option><option value="&gt;">&gt;</option><option value="&gt;=">&gt;=</option><option value="&lt;">&lt;</option><option value="&lt;=">&lt;=</option>
+                    </select>
+                    <input type="text" class="form-control form-control-sm" id="dft_meta_val1" placeholder="value (wildcards * ? with =)" maxlength="256" oninput="dftPreview()">
+                </div>
+                <div class="col-12 d-flex align-items-center gap-1 mb-1">
+                    <span class="text-muted small flex-shrink-0"><code>meta.</code></span>
+                    <input type="text" class="form-control form-control-sm" id="dft_meta_name2" placeholder="name (e.g. stream)" maxlength="26" list="dft_meta_names" autocomplete="off" oninput="dftPreview()" style="max-width:12rem">
+                    <select class="form-select form-select-sm" id="dft_meta_op2" style="width:75px;flex:none" onchange="dftPreview()">
+                        <option value="=">=</option><option value="!=">!=</option><option value="&gt;">&gt;</option><option value="&gt;=">&gt;=</option><option value="&lt;">&lt;</option><option value="&lt;=">&lt;=</option>
+                    </select>
+                    <input type="text" class="form-control form-control-sm" id="dft_meta_val2" placeholder="value (wildcards * ? with =)" maxlength="256" oninput="dftPreview()">
+                </div>
+                <div class="col-12 d-flex align-items-center gap-1 mb-1">
+                    <span class="text-muted small flex-shrink-0"><code>meta.</code></span>
+                    <input type="text" class="form-control form-control-sm" id="dft_meta_name3" placeholder="name (e.g. stream)" maxlength="26" list="dft_meta_names" autocomplete="off" oninput="dftPreview()" style="max-width:12rem">
+                    <select class="form-select form-select-sm" id="dft_meta_op3" style="width:75px;flex:none" onchange="dftPreview()">
+                        <option value="=">=</option><option value="!=">!=</option><option value="&gt;">&gt;</option><option value="&gt;=">&gt;=</option><option value="&lt;">&lt;</option><option value="&lt;=">&lt;=</option>
+                    </select>
+                    <input type="text" class="form-control form-control-sm" id="dft_meta_val3" placeholder="value (wildcards * ? with =)" maxlength="256" oninput="dftPreview()">
+                </div>
+                <datalist id="dft_meta_names"><option value="stream"><option value="type"><option value="time"><option value="step"><option value="target"></datalist>
+            </div>
             <div class="d-flex align-items-start gap-2 pt-1 border-top mt-1 flex-wrap">
                 <i class="bi bi-terminal text-muted flex-shrink-0 mt-1"></i>
                 <code class="text-muted flex-grow-1" id="dft_preview" style="font-size:0.8rem;word-break:break-all;min-width:0">-- fill in fields above --</code>
@@ -311,6 +341,10 @@ function dftBuild() {
     var tv2 = dftVal('dft_ts_val2'); if (tv2) p.push('ts' + dftVal('dft_ts_op2') + tv2);
     var sv1 = dftVal('dft_size_val1'); if (sv1) p.push('size' + dftVal('dft_size_op1') + sv1 + dftVal('dft_size_unit1'));
     var sv2 = dftVal('dft_size_val2'); if (sv2) p.push('size' + dftVal('dft_size_op2') + sv2 + dftVal('dft_size_unit2'));
+    [1,2,3].forEach(function(i) {
+        var n = dftVal('dft_meta_name' + i), v = dftVal('dft_meta_val' + i);
+        if (n && v) p.push('meta.' + n + dftVal('dft_meta_op' + i) + dftQuote(v));
+    });
     if (dftVal('dft_case') === 'i') p.push('case=i');
     return p.join(' ');
 }
@@ -319,6 +353,7 @@ function dftCountActive() {
     ['target','delivered','source','mover','identity','checksum','groupby','priority'].forEach(function(f) { if (dftVal('dft_'+f)) n++; });
     ['dft_ts_val1','dft_ts_val2','dft_size_val1','dft_size_val2'].forEach(function(id) { if (dftVal(id)) n++; });
     ['asap','deleted','expired','replicated','proxy','event'].forEach(function(f) { if (dftVal('dft_'+f)) n++; });
+    [1,2,3].forEach(function(i) { if (dftVal('dft_meta_name' + i) && dftVal('dft_meta_val' + i)) n++; });
     if (dftVal('dft_case') !== 's') n++;
     return n;
 }
@@ -347,6 +382,10 @@ function dftClear() {
     });
     ['asap','deleted','expired','replicated','proxy','event'].forEach(function(f) {
         document.getElementById('dft_' + f).value = '';
+    });
+    [1,2,3].forEach(function(i) {
+        ['name','val'].forEach(function(f) { var el = document.getElementById('dft_meta_' + f + i); if (el) el.value = ''; });
+        var op = document.getElementById('dft_meta_op' + i); if (op) op.value = '=';
     });
     document.getElementById('dft_case').value = 's';
     document.getElementById('fileNameSearch').value = '';
@@ -384,8 +423,27 @@ function parseQBQuery(q, prefix, pairFields, singleFields) {
         } catch(e) { /* ignore unparseable token */ }
     }
 }
+/* Fills the metadata rows from the meta.<name><op><value> tokens and returns the rest of the query. */
+function dftParseMeta(q) {
+    var re = /meta\.([A-Za-z0-9_.-]+)(!=|>=|<=|>|<|=)(?:"((?:[^"\\]|\\.)*)"|([^\s]*))/g, i = 0;
+    [1,2,3].forEach(function(n) {
+        ['name','val'].forEach(function(f) { var el = document.getElementById('dft_meta_' + f + n); if (el) el.value = ''; });
+    });
+    return (q || '').replace(re, function(all, name, op, quoted, plain) {
+        i++;
+        if (i <= 3) {
+            document.getElementById('dft_meta_name' + i).value = name;
+            document.getElementById('dft_meta_op' + i).value = op;
+            document.getElementById('dft_meta_val' + i).value = quoted !== undefined ? quoted.replace(/\\(["\\])/g, '$1') : plain;
+        }
+        return '';
+    });
+}
+function dftLoad() {
+    parseQBQuery(dftParseMeta(document.getElementById('fileNameSearch').value), 'dft_', ['ts','size'], []);
+}
 document.addEventListener('DOMContentLoaded', function() {
-    parseQBQuery(document.getElementById('fileNameSearch').value, 'dft_', ['ts','size'], []);
+    dftLoad();
     dftPreview();
 });
 function _qbRepos(panel, btn, pw) {
@@ -413,7 +471,7 @@ function toggleQBPanel(panelId, btnId) {
     panel.style.right = 'auto';
     panel.style.overflowX = 'auto';
     _qbRepos(panel, btn, pw);
-    parseQBQuery(document.getElementById('fileNameSearch').value, 'dft_', ['ts','size'], []);
+    dftLoad();
     dftPreview();
     panel.style.display = 'block';
     panel._qbScrollFn = function() { _qbRepos(panel, btn, pw); };

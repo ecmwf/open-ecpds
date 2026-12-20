@@ -2002,7 +2002,7 @@ public final class ECpdsBase extends DataBase {
                     options.get(12, "DAT_EXPIRY_TIME < UNIX_TIMESTAMP() * 1000"),
                     options.get(13, "HOS_NAME_PROXY is not null"), options.get(14, "TRS_NAME"), methodValue, type,
                     cursor.getSort(), cursor.getOrder(), cursor.getStart(), cursor.getLength(),
-                    options.has(1) || options.has(4) || options.has(5))) {
+                    options.has(1) || options.has(4) || options.has(5) || options.hasMetadata())) {
                 final var hosts = new HashMap<String, Host>();
                 while (rs.next()) {
                     final var file = new DataFile();
@@ -2086,6 +2086,26 @@ public final class ECpdsBase extends DataBase {
             if (index != 15)
                 options.get(index, "field");
         }
+    }
+
+    /**
+     * Validates a search typed in the destination page: the rules and operators of the transfers, plus the
+     * <code>meta.&lt;name&gt;</code> rules on the metadata of the data files.
+     *
+     * @param search
+     *            the search expression
+     *
+     * @throws IOException
+     *             if the expression is invalid (the message says which rule)
+     */
+    public static void validateDestinationTransferSearch(final String search) throws IOException {
+        final var options = new SQLParameterParser(search, "target", "source", "ts=d", "priority=d", "checksum",
+                "groupby", "identity", "size=b", "replicated=?", "asap=?", "event=?", "deleted=?", "expired=?",
+                "proxy=?", "mover", "delivered", SQLParameterParser.METADATA_OPTION);
+        for (var index = 0; index <= 15; index++) {
+            options.get(index, "field");
+        }
+        options.getMetadata("DF");
     }
 
     /**
@@ -3241,7 +3261,7 @@ public final class ECpdsBase extends DataBase {
         try {
             final var options = new SQLParameterParser(fileName, "target", "source", "ts=d", "priority=d", "checksum",
                     "groupby", "identity", "size=b", "replicated=?", "asap=?", "event=?", "deleted=?", "expired=?",
-                    "proxy=?", "mover", "delivered");
+                    "proxy=?", "mover", "delivered", SQLParameterParser.METADATA_OPTION);
             final List<List<String>> results = new ArrayList<>();
             try (var rs = ecpds.getDataTransferCountAndMetaDataByFilter(destination, countBy, target, stream, time,
                     status,
@@ -3253,8 +3273,9 @@ public final class ECpdsBase extends DataBase {
                     options.get(10, "DAT_EVENT"), options.get(11, "DAT_DELETED"),
                     options.get(12, "DAT_EXPIRY_TIME < UNIX_TIMESTAMP() * 1000"),
                     options.get(13, "HOS_NAME_PROXY is not null"), options.get(14, "TRS_NAME"),
-                    new Timestamp(from.getTime()), new Timestamp(to.getTime()), privilegedUser,
-                    new Timestamp(scheduledBefore.getTime()), options.has(1) || options.has(4) || options.has(5))) {
+                    options.getMetadata("DF"), new Timestamp(from.getTime()), new Timestamp(to.getTime()),
+                    privilegedUser, new Timestamp(scheduledBefore.getTime()),
+                    options.has(1) || options.has(4) || options.has(5))) {
                 var total = 0L;
                 var size = 0L;
                 final var addSize = "stream2".equals(countBy) || "target2".equals(countBy) || "status2".equals(countBy);
@@ -3328,7 +3349,7 @@ public final class ECpdsBase extends DataBase {
         try {
             final var options = new SQLParameterParser(fileName, "target", "source", "ts=d", "priority=d", "checksum",
                     "groupby", "identity", "size=b", "replicated=?", "asap=?", "event=?", "deleted=?", "expired=?",
-                    "proxy=?", "mover", "delivered");
+                    "proxy=?", "mover", "delivered", SQLParameterParser.METADATA_OPTION);
             try (var rs = ecpds.getSortedDataTransfersByFilter(destination, target, stream, time, status,
                     privilegedUser, new Timestamp(scheduledBefore.getTime()),
                     options.getCombined(new String[] { "target", "delivered" }, new String[][] { { "DAT_TARGET" }, {
@@ -3339,8 +3360,8 @@ public final class ECpdsBase extends DataBase {
                     options.get(10, "DAT_EVENT"), options.get(11, "DAT_DELETED"),
                     options.get(12, "DAT_EXPIRY_TIME < UNIX_TIMESTAMP() * 1000"),
                     options.get(13, "HOS_NAME_PROXY is not null"), options.get(14, "TRS_NAME"),
-                    new Timestamp(from.getTime()), new Timestamp(to.getTime()), cursor.getSort(), cursor.getOrder(),
-                    cursor.getStart(), cursor.getLength())) {
+                    options.getMetadata("DF"), new Timestamp(from.getTime()), new Timestamp(to.getTime()),
+                    cursor.getSort(), cursor.getOrder(), cursor.getStart(), cursor.getLength())) {
                 final List<DataTransfer> array = new ArrayList<>();
                 DataTransfer initialTransfer = null; // The first DataTransfer we have the collection size (total)!
                 final var hosts = new HashMap<String, Host>();
@@ -4485,10 +4506,47 @@ public final class ECpdsBase extends DataBase {
     public CloseableIterator<DataTransfer> getDataTransfersByDestinationAndTargetIterator2(final String destinationName,
             final String target, final boolean runnable, final int sort, final int order)
             throws IOException, SQLException {
-        return new CloseableIterator<>() {
-            final DBResultSet rs = ecpds.getDataTransfersByDestinationAndTarget2(destinationName, target, runnable,
-                    sort, order);
+        return listingIterator(
+                ecpds.getDataTransfersByDestinationAndTarget2(destinationName, target, runnable, sort, order),
+                "getDataTransfersByDestinationAndTargetIterator2");
+    }
 
+    /**
+     * Searches the data transfers that are listed for a destination by the metadata of their data files. The rules are
+     * written like the ones of the destination page, e.g. meta.stream=oper meta.step&gt;=24; all must match.
+     *
+     * @param destinationName
+     *            the destination
+     * @param rules
+     *            the rules on the metadata
+     * @param from
+     *            the start of the period (time base)
+     * @param to
+     *            the end of the period (time base)
+     * @param limit
+     *            the maximum number of rows, the most recent first
+     *
+     * @return the iterator, to be closed by the caller
+     *
+     * @throws IOException
+     *             if the rules are not valid
+     * @throws SQLException
+     *             the SQL exception
+     */
+    public CloseableIterator<DataTransfer> searchDataTransfersByMetadata(final String destinationName,
+            final String rules, final Date from, final Date to, final int limit) throws IOException, SQLException {
+        final var options = new SQLParameterParser(rules, "target", SQLParameterParser.METADATA_OPTION);
+        if (!options.hasMetadata() || options.has("target")) {
+            throw new IOException("Only meta.<name> rules are accepted");
+        }
+        return listingIterator(
+                ecpds.searchDataTransfersByMetadata(destinationName, options.getMetadata("DF"),
+                        new Timestamp(from.getTime()), new Timestamp(to.getTime()), System.currentTimeMillis(), limit),
+                "searchDataTransfersByMetadata");
+    }
+
+    private static CloseableIterator<DataTransfer> listingIterator(final DBResultSet rs, final String label) {
+        return new CloseableIterator<>() {
             @Override
             public boolean hasNext() {
                 try {
@@ -4496,7 +4554,7 @@ public final class ECpdsBase extends DataBase {
                 } catch (final SQLException e) {
                     // Do not pretend that the end of the data was reached: the caller would
                     // return a truncated listing as if it was complete.
-                    _log.warn("getDataTransfersByDestinationAndTargetIterator2: reading the next row failed", e);
+                    _log.warn("{}: reading the next row failed", label, e);
                     throw new IllegalStateException("Database listing failed", e);
                 }
             }
@@ -4513,7 +4571,7 @@ public final class ECpdsBase extends DataBase {
                     transfer.setTimeBase(rs.getTimestamp("DAT_TIME_BASE"));
                     setListingDataFile(transfer, rs);
                 } catch (final SQLException e) {
-                    _log.warn("getDataTransfersByDestinationAndTargetIterator2: reading a row failed", e);
+                    _log.warn("{}: reading a row failed", label, e);
                     throw new IllegalStateException("Database listing failed", e);
                 }
                 return transfer;

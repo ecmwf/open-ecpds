@@ -215,3 +215,25 @@ Recording the name uses the existing transfer update path: there is no additiona
 database request per transfer or parsing of history messages. The text field is
 not indexed. Searching or sorting it can cost more on large result
 sets; destination and time/status filters still constrain the existing queries.
+### Searching on the metadata of the files
+
+The producer can attach `key=value` metadata to each file (for example `stream`,
+`type`, `time`, `step`). Use `meta.<name>` rules in the search box to select the
+transfers whose file carries matching metadata:
+
+```
+meta.stream=oper meta.type=fc meta.step>=24 meta.step<=48
+```
+
+- Operators: `=`, `!=`, `>`, `>=`, `<`, `<=`. All rules must match, and they combine with the other conditions
+  (`target=`, `ts=` and so on). At most eight `meta.` rules can be used.
+- `=` and `!=` accept `*` and `?` wildcards and ignore case. A number also equals its zero-padded form (`meta.step=24` finds `024`).
+- `>`, `>=`, `<` and `<=` compare numbers; files whose value is not a number never match.
+- `!=` also matches files that do not have the attribute at all.
+- The visual query builder has a "Metadata" row for the same rules.
+
+The Data Portal offers the same search in each destination (**Metadata search**) and the Client REST API
+as `GET /data/search/<destination>?q=<rules>&from=<date>&to=<date>&limit=<n>` (see [Data Portal](../use-cases/data-portal.md#searching-by-metadata)). The search covers
+the most recent days only, seven by default and at most `[DataFileAccess] searchMaxDays` (31) days, and returns
+at most `[DataFileAccess] searchMaxResults` (1000) files.
+

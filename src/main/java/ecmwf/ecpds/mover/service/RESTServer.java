@@ -2644,6 +2644,126 @@ public final class RESTServer {
      *
      * @return the listing
      */
+    /**
+     * Searches the files of a destination by the metadata of their data files, e.g.
+     * {@code data/search/mydest?q=meta.stream=oper meta.step>=24&from=2026-12-01&to=2026-12-08}. All the rules must
+     * match. The result is limited by the permissions of the user on the destination.
+     *
+     * @param ui
+     *            the ui
+     * @param authString
+     *            the auth string
+     * @param request
+     *            the request
+     * @param response
+     *            the response
+     * @param destination
+     *            the root directory of the destination, as shown in the listings
+     * @param rules
+     *            the rules on the metadata
+     * @param from
+     *            the start of the period: a date (yyyy-MM-dd), an instant or milliseconds (default: seven days ago)
+     * @param to
+     *            the end of the period: a date (included), an instant or milliseconds (default: tomorrow)
+     * @param limit
+     *            the maximum number of files (default 200)
+     *
+     * @return the files found
+     */
+    @GET
+    @Produces(MediaType.APPLICATION_JSON)
+    @Path("data/search/{destination}")
+    public Response dataSearchGet(@Context final UriInfo ui, @HeaderParam("authorization") final String authString,
+            @Context final HttpServletRequest request, @Context final HttpServletResponse response,
+            @PathParam("destination") final String destination, @QueryParam("q") final String rules,
+            @QueryParam("from") final String from, @QueryParam("to") final String to,
+            @QueryParam("limit") final String limit) {
+        _log.debug("REST received request: dataSearchGet({})", destination);
+        checkIsControlChannel(ui);
+        checkParameter("destination", destination);
+        checkParameter("q", rules);
+        if (rules.length() > 2048) {
+            throw newException(400, "Bad Request: the search is too long");
+        }
+        final long end;
+        final long start;
+        final int max;
+        try {
+            final var now = System.currentTimeMillis();
+            end = to == null || to.isBlank() ? now + ONE_DAY_MS : parseSearchTime(to.trim(), true);
+            start = from == null || from.isBlank() ? now - 7 * ONE_DAY_MS : parseSearchTime(from.trim(), false);
+            max = limit == null || limit.isBlank() ? 200 : Integer.parseInt(limit.trim());
+            if (max < 1) {
+                throw new NumberFormatException();
+            }
+        } catch (final java.time.DateTimeException | NumberFormatException e) {
+            throw newException(400, "Bad Request: invalid period or limit");
+        }
+        UserSession session = null;
+        try {
+            session = getUserSession(authString, request, response);
+            final var elements = session.search(getFilename(session, destination), rules, start, end, max);
+            final var items = new ArrayList<Map<String, Object>>(elements.length);
+            for (final FileListElement e : elements) {
+                final var item = new LinkedHashMap<String, Object>();
+                item.put("name", e.getName());
+                item.put("path", e.getPath());
+                item.put("size", Long.parseLong(e.getSize().trim()));
+                item.put("time", Instant.ofEpochMilli(e.getTime()).toString());
+                if (e.getTransferTimeBase() != null) {
+                    item.put("timeBase", Instant.ofEpochMilli(e.getTransferTimeBase()).toString());
+                }
+                if (e.getETag() != null) {
+                    item.put("dataTransferId", Long.parseLong(e.getComment()));
+                    item.put("dataFileId", e.getDataFileId());
+                    item.put("etag", e.getETag());
+                }
+                items.add(item);
+            }
+            final var result = new LinkedHashMap<String, Object>();
+            result.put("destination", destination);
+            result.put("from", Instant.ofEpochMilli(start).toString());
+            result.put("to", Instant.ofEpochMilli(end).toString());
+            result.put("count", items.size());
+            result.put("truncated", items.size() >= max);
+            result.put("files", items);
+            return Response.ok(new ObjectMapper().writeValueAsString(result), MediaType.APPLICATION_JSON)
+                    .header(CACHE_CONTROL, NO_CACHE).build();
+        } catch (final WebApplicationException w) {
+            _log.warn("dataSearchGet - {}", describe(w));
+            throw w;
+        } catch (final EccmdException e) {
+            _log.warn("dataSearchGet", e);
+            final var message = e.getMessage() == null ? "Search failed" : e.getMessage();
+            if (message.contains("Destination not found") || message.contains("does not exists")) {
+                throw newException(e, 404, "Not Found: " + message);
+            }
+            throw newException(e, message.contains("DataBase error") ? 500 : 400, message);
+        } catch (final Throwable t) {
+            _log.warn("dataSearchGet", t);
+            throw newException(t, 500, Format.getMessage(t));
+        } finally {
+            if (session != null) {
+                session.close(true);
+            }
+        }
+    }
+
+    private static final long ONE_DAY_MS = 86_400_000L;
+
+    /** A date (yyyy-MM-dd, the whole day when it is the end), an instant or milliseconds. */
+    private static long parseSearchTime(final String value, final boolean end) {
+        if (value.matches("\\d{4}-\\d{2}-\\d{2}")) {
+            final var day = java.time.LocalDate.parse(value).atStartOfDay(java.time.ZoneOffset.UTC).toInstant()
+                    .toEpochMilli();
+            return end ? day + ONE_DAY_MS : day;
+        }
+        if (value.matches("\\d{1,15}")) {
+            return Long.parseLong(value);
+        }
+        return Instant.parse(value).toEpochMilli();
+    }
+
     @GET
     @Produces({ MediaType.TEXT_HTML, MediaType.APPLICATION_JSON, MediaType.TEXT_PLAIN, "text/csv" })
     @Path("data/list/{filename: .*}")
