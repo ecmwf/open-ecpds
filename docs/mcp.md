@@ -4,7 +4,7 @@ title: Read-only MCP
 
 # Read-only MCP
 
-The optional Model Context Protocol (MCP) service gives web users read-only
+The Model Context Protocol (MCP) service gives web users read-only
 access to operational observations from an MCP client such as Claude Code. It
 runs inside the Monitor on its existing HTTPS listener, at
 `https://<monitor-origin>/mcp/`. It does not start another server, run a
@@ -170,8 +170,6 @@ secret store or an environment-variable reference.
 
 The same bearer boundary exposes a narrow read-only REST adapter:
 
-The same bearer boundary exposes the narrow read-only REST adapter:
-
 ```text
 GET /api/operations/v1/destinations/{destination}
 GET /api/operations/v1/destinations/{destination}/failures?from=...&until=...&limit=...
@@ -238,7 +236,15 @@ On the Monitor, open the signed-in user menu beside **Sign Out** and select
 an expiry in days within the displayed administrator limit, then generate
 and copy the token. The full value is displayed only in that response.
 The list shows names, creation and expiry times, last use and status, and
-provides a **Revoke** action for each of the user's tokens.
+provides a **Revoke** action for each of the user's tokens. After creating or
+revoking a token the page can be reloaded safely: the new token is shown only
+in the response that created it, and reloading never submits the form again.
+The page is available at `<MONITOR_PUBLIC_URL>/do/mcptokens`, and only when
+the Monitor is opened at exactly that address. At any other address (for
+example a different host name or port) the Monitor shows the standard
+**Access denied** page with the message *MCP access tokens are only available
+at the Monitor's configured public address*; open the Monitor at the address
+named in the message and sign in again.
 
 Use the client's secret-storage mechanism; do not put tokens in repository
 configuration, URLs, screenshots or shared logs. Clipboard contents are
@@ -411,8 +417,9 @@ change cookies to `SameSite=None` or weaken origin checks as a workaround.
 
 ## Operational limits
 
-MCP remains opt-in on both the Monitor and the Master's operational API.
-Use a trusted HTTPS certificate and the exact advertised public origin.
+MCP is on by default, and only becomes active once `MONITOR_PUBLIC_URL` is
+set. Switch it off with `MCP_ENABLED=false` on the Monitor or `enabled=no` in
+the Master's `[OperationalApi]` section. Use a trusted HTTPS certificate and the exact advertised public origin.
 Do not disable client certificate or hostname verification to make a client
 connect. Reverse proxies must preserve the configured public origin without
 turning arbitrary forwarded headers into trusted identity.
@@ -437,6 +444,7 @@ its supported persistent storage so recreation keeps the data.
 | `401` with a valid token | The Master's audience (derived from `MONITOR_PUBLIC_URL`, or `[OperationalApi] audience`) does not exactly equal the Monitor origin followed by `/mcp/`, `MONITOR_PUBLIC_URL` is not set on the Master, or `[OperationalApi] enabled` or `personalTokensEnabled` is off. Fix the Master settings and restart. |
 | `403` | The request host or port differs from the public URL, or the `Origin` header is not the public URL. Connect to the advertised origin, and keep a reverse proxy from rewriting `Host`. A destination the token's owner cannot access in the Monitor is also refused. |
 | `503` | The Master is unreachable or timed out, or the MCP session or concurrency capacity is full. Retry later, check the Master connection, or raise `maxSessions` and `maxConcurrent`. |
-| The **MCP access tokens** menu is missing | `MONITOR_PUBLIC_URL` is not set on the Monitor (and Master), `MCP_ENABLED=false` is set, the MCP runtime is not installed (image built with `MCP=false`), or the browser's origin does not match `MONITOR_PUBLIC_URL` (Origin mismatch). |
+| The **MCP access tokens** menu is missing | `MONITOR_PUBLIC_URL` is not set on the Monitor and the Master, `MCP_ENABLED=false` is set, `[OperationalApi] personalTokensEnabled` is off, or the MCP runtime is not installed (image built with `MCP=false`). The Monitor log says whether MCP was started. |
+| The token page shows **Access denied** with "only available at the Monitor's configured public address" | The Monitor was opened at an address other than `MONITOR_PUBLIC_URL`. Open the Monitor at that exact address (same scheme, host name and port) and sign in again. The Monitor log line starting `MCP access tokens refused:` gives the exact reason. |
 | Monitor does not start | A required setting is missing or invalid, for example `publicUrl` with a path or without HTTPS. The Monitor log names the setting. |
 | Token worked, then stopped | It expired or was revoked, or the owner lost the permission. Generate a new token or restore the permission. |
