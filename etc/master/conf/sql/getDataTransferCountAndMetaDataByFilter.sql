@@ -50,6 +50,8 @@
 #bind "proxy;FRAGMENT"
 #prompt "mover;Mover;%"
 #bind "mover;FRAGMENT"
+#prompt "metadata;Rules on the metadata of the data files;%"
+#bind "metadata;FRAGMENT"
 #prompt "from;From which date;%;java.sql.Timestamp"
 #bind "from;LONG"
 #prompt "to;To what date;%;java.sql.Timestamp"
@@ -112,6 +114,7 @@ WHERE
 	:expired
 	:proxy
 	:mover
+	:metadata
 #if ('$target' != 'All')
 	AND DAF_META_TARGET = :target
 #fi

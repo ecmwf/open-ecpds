@@ -42,6 +42,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.servlet.ModelAndView;
 
 import ecmwf.common.database.DataBaseCursor;
+import ecmwf.common.database.ECpdsBase;
 import ecmwf.common.database.GribSnapshotStore;
 import ecmwf.ecpds.master.MasterManager;
 import ecmwf.ecpds.master.plugin.http.ECMWFException;
@@ -130,6 +131,17 @@ public class DestinationTransferListController {
         root.put("totalSelected", selected.size());
         final var selectedIds = root.putArray("selectedIds");
         final var data = root.putArray("data");
+        try {
+            // Tell the user which rule is wrong instead of a generic failure
+            ECpdsBase.validateDestinationTransferSearch(value(request, destination, "fileNameSearch"));
+        } catch (final IOException e) {
+            root.put("recordsTotal", 0);
+            root.put("recordsFiltered", 0);
+            root.put("error", e.getMessage());
+            response.setContentType("application/json; charset=UTF-8");
+            JSON.writeValue(response.getWriter(), root);
+            return null;
+        }
         try {
             final var transfers = backend.find(filter, cursor);
             final var total = Util.getCollectionSizeFrom(transfers);

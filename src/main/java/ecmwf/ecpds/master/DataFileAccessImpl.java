@@ -1012,6 +1012,65 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
         return monitor.done(elements.toArray(new FileListElement[size]));
     }
 
+    /** The largest number of files returned by a search on the metadata. */
+    private static final int SEARCH_MAX_RESULTS = Math.max(1,
+            Math.min(10000, Cnf.at("DataFileAccess", "searchMaxResults", 1000)));
+
+    /** The longest period covered by a search on the metadata, in days. */
+    private static final int SEARCH_MAX_DAYS = Math.max(1,
+            Math.min(366, Cnf.at("DataFileAccess", "searchMaxDays", 31)));
+
+    /**
+     * {@inheritDoc}
+     *
+     * Search the files of a destination by the metadata of the data files.
+     */
+    @Override
+    public FileListElement[] search(final String destinationName, final String rules, final long fromTime,
+            final long toTime, final int limit) throws MasterException, IOException {
+        final var monitor = new MonitorCall("search(" + destinationName + ")");
+        final var destination = getDestination(destinationName);
+        if (rules == null || rules.isBlank() || rules.length() > 2048) {
+            throw new MasterException("Invalid search rules");
+        }
+        if (fromTime < 0 || toTime <= fromTime) {
+            throw new MasterException("The end of the period must be after its start");
+        }
+        if (toTime - fromTime > SEARCH_MAX_DAYS * Timer.ONE_DAY) {
+            throw new MasterException("The period cannot be longer than " + SEARCH_MAX_DAYS + " days");
+        }
+        final var max = Math.max(1, Math.min(limit, SEARCH_MAX_RESULTS));
+        final var base = master.getDataBase(ECpdsBase.class);
+        final List<FileListElement> elements = new ArrayList<>();
+        final Set<String> keys = new HashSet<>();
+        try (var transfers = base.searchDataTransfersByMetadata(destinationName, rules, new Date(fromTime),
+                new Date(toTime), max)) {
+            while (transfers.hasNext()) {
+                final var transfer = transfers.next();
+                var target = Format.normalizePath(transfer.getTarget());
+                if (target.startsWith("/")) {
+                    target = target.substring(1);
+                }
+                final var name = new File(target).getName();
+                final var path = destination.getGroupByDate() && transfer.getTimeBase() != null
+                        ? DestinationOption.formatDate(destination, transfer.getTimeBase().getTime()) + "/" + name
+                        : target;
+                if (keys.add(path)) {
+                    final var element = getFileListElement(destination, transfer, name);
+                    element.setPath(path);
+                    elements.add(element);
+                }
+            }
+        } catch (final IllegalStateException | SQLException e) {
+            _log.warn("Search({}) failed after {} entries", destinationName, elements.size(), e);
+            throw new MasterException("DataBase error");
+        } catch (final IOException e) {
+            // The rules are not valid (the message tells which one)
+            throw new MasterException(e.getMessage());
+        }
+        return monitor.done(elements.toArray(new FileListElement[0]));
+    }
+
     /**
      * Find a filename. The files are grouped by names and sub-directories as defined in the path of the source (no
      * groupByDates).

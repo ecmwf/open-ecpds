@@ -90,6 +90,17 @@ public class SQLParameterParser {
             "DAT_EXPIRY_TIME > UNIX_TIMESTAMP() * 1000",
             "CASE WHEN STA_CODE = 'DONE' THEN COALESCE(DAT_DELIVERED_NAME, DAT_TARGET) ELSE NULL END");
 
+    /** The prefix of the rules on the metadata of the data files, e.g. meta.stream=oper. */
+    public static final String METADATA_PREFIX = "meta.";
+    /** The option to give to the constructor to accept the rules on the metadata. */
+    public static final String METADATA_OPTION = "meta.*";
+    /** The maximum number of rules on the metadata in one search. */
+    public static final int MAX_METADATA_RULES = 8;
+    private static final int MAX_METADATA_VALUE = 256;
+    private static final java.util.regex.Pattern METADATA_NAME = java.util.regex.Pattern.compile("[a-z0-9_.-]{1,26}");
+    /** The rules on the metadata: name, operator, value. */
+    private final List<String[]> metadataRules = new ArrayList<>();
+    private boolean metadataAllowed;
     /** The params. */
     private final Map<String, List<Map.Entry<String, String>>> params = new LinkedHashMap<>();
 
@@ -122,7 +133,11 @@ public class SQLParameterParser {
             throws IOException {
         add(defaultOption);
         for (final String otherOption : otherOptions) {
-            add(otherOption);
+            if (METADATA_OPTION.equals(otherOption)) {
+                metadataAllowed = true;
+            } else {
+                add(otherOption);
+            }
         }
         this.search = search;
         var sensitive = true;
@@ -138,6 +153,8 @@ public class SQLParameterParser {
                     final var keyName = keyValue[0];
                     if ("case".equals(keyName)) {
                         sensitive = CASE_SENSITIVE.equalsIgnoreCase(keyValue[2]);
+                    } else if (metadataAllowed && keyName.startsWith(METADATA_PREFIX)) {
+                        addMetadataRule(keyName.substring(METADATA_PREFIX.length()), keyValue[1], keyValue[2]);
                     } else {
                         if (!isValid(allowedOptions.stream(), keyName)) {
                             throw new IOException("Rule '" + keyName + "' not known");
@@ -161,6 +178,105 @@ public class SQLParameterParser {
      *
      * @return the type
      */
+    private void addMetadataRule(final String name, final String operator, final String value) throws IOException {
+        if (!METADATA_NAME.matcher(name).matches()) {
+            throw new IOException("Invalid metadata name in rule '" + METADATA_PREFIX + name + "'");
+        }
+        if (operator.isEmpty()) {
+            throw new IOException("An operator is needed for the rule '" + METADATA_PREFIX + name + "'");
+        }
+        if (value.isBlank() || value.length() > MAX_METADATA_VALUE) {
+            throw new IOException("Invalid value for the rule '" + METADATA_PREFIX + name + "'");
+        }
+        if (metadataRules.size() >= MAX_METADATA_RULES) {
+            throw new IOException("At most " + MAX_METADATA_RULES + " metadata rules are allowed");
+        }
+        final var numeric = value.matches(REGEX_NUMBER);
+        if ((operator.startsWith("<") || operator.startsWith(">")) && !numeric) {
+            throw new IOException(
+                    "Only '=' and '!=' allowed for the non numeric rule '" + METADATA_PREFIX + name + "'");
+        }
+        metadataRules.add(new String[] { name, operator, value.trim() });
+    }
+
+    /**
+     * Tells if the search contains rules on the metadata of the data files.
+     *
+     * @return true if there is at least one
+     */
+    public boolean hasMetadata() {
+        return !metadataRules.isEmpty();
+    }
+
+    /**
+     * Gets the conditions for the rules on the metadata, to be added to a query on DATA_FILE. Each rule is a bounded
+     * sub-query on METADATA_VALUE for the data file; all the rules must be satisfied. Values are always bound.
+     *
+     * @param dataFileAlias
+     *            the alias of DATA_FILE in the query (letters only)
+     *
+     * @return the fragment, empty if there is no rule
+     *
+     * @throws IOException
+     *             if a value is not valid
+     */
+    public SQLBindings.Fragment getMetadata(final String dataFileAlias) throws IOException {
+        if (!dataFileAlias.matches("[A-Z]{1,4}")) {
+            throw new IllegalArgumentException("Invalid alias");
+        }
+        final var sql = new StringBuilder();
+        final Map<String, SQLBindings.Type> types = new LinkedHashMap<>();
+        final Map<String, Object> values = new LinkedHashMap<>();
+        for (var i = 0; i < metadataRules.size(); i++) {
+            final var rule = metadataRules.get(i);
+            final var operator = rule[1];
+            final var value = rule[2];
+            final var m = "M" + i;
+            final var name = "metaName" + i;
+            final var text = "metaText" + i;
+            final var number = "metaNumber" + i;
+            final var numeric = value.matches(REGEX_NUMBER);
+            final var base = "SELECT 1 FROM METADATA_VALUE " + m + " WHERE " + m + ".DAF_ID = " + dataFileAlias
+                    + ".DAF_ID AND " + m + ".MEA_NAME = :" + name;
+            types.put(name, SQLBindings.Type.STRING);
+            values.put(name, rule[0]);
+            final String equal;
+            if (value.indexOf('*') >= 0 || value.indexOf('?') >= 0) {
+                equal = m + ".MEV_VALUE LIKE :" + text;
+                types.put(text, SQLBindings.Type.STRING);
+                values.put(text, getSQLString(METADATA_PREFIX + rule[0], value, TYPE_STRING));
+            } else {
+                // Equal as text, or as a number (so that 24 matches 024)
+                final var asText = m + ".MEV_VALUE = :" + text;
+                types.put(text, SQLBindings.Type.STRING);
+                values.put(text, value);
+                if (numeric) {
+                    types.put(number, SQLBindings.Type.DECIMAL);
+                    values.put(number, new BigDecimal(value));
+                    equal = "(" + asText + " OR (" + m + ".MEV_VALUE REGEXP '^-?[0-9]' AND CAST(" + m
+                            + ".MEV_VALUE AS DECIMAL(24,6)) = :" + number + "))";
+                } else {
+                    equal = asText;
+                }
+            }
+            switch (operator) {
+            case "=" -> sql.append(" AND EXISTS (").append(base).append(" AND ").append(equal).append(')');
+            case "!=" -> sql.append(" AND NOT EXISTS (").append(base).append(" AND ").append(equal).append(')');
+            case "<", ">", "<=", ">=" -> {
+                types.put(number, SQLBindings.Type.DECIMAL);
+                values.put(number, new BigDecimal(value));
+                sql.append(" AND EXISTS (").append(base).append(" AND ").append(m)
+                        .append(".MEV_VALUE REGEXP '^-?[0-9]' AND CAST(").append(m)
+                        .append(".MEV_VALUE AS DECIMAL(24,6)) ").append(operator).append(" :").append(number)
+                        .append(')');
+            }
+            default -> throw new IOException(
+                    "Operator '" + operator + "' not allowed for the rule '" + METADATA_PREFIX + rule[0] + "'");
+            }
+        }
+        return SQLBindings.fragment(sql.toString(), types, values);
+    }
+
     private String getType(final String keyname) {
         return getType(allowedOptions.indexOf(keyname));
     }

@@ -815,6 +815,11 @@
             <span class="input-group-text"><i class="bi bi-search"></i></span>
             <input type="text" id="listingSearch" class="form-control" placeholder="Search files..." style="min-width:160px">
           </div>
+          <button type="button" class="btn btn-sm btn-outline-primary d-none" id="metaSearchBtn"
+                  title="Search the files of this destination by their metadata (stream, type, step...)"
+                  aria-expanded="false" aria-controls="metaSearchPanel">
+            <i class="bi bi-funnel me-1" aria-hidden="true"></i>Metadata search
+          </button>
           <div class="input-group input-group-sm flex-nowrap" style="width:auto" title="Page size">
             <span class="input-group-text px-2"><i class="bi bi-list-ol"></i></span>
             <select id="listingPageLen" class="form-select form-select-sm" style="width:auto">
@@ -853,6 +858,41 @@
         </div>
       </div>
       <div class="card-body p-0">
+        <div id="metaSearchPanel" class="d-none border-bottom p-3 bg-body-tertiary">
+          <form id="metaSearchForm" class="row g-2 align-items-end" autocomplete="off">
+            <div class="col-12 col-lg-6">
+              <label class="form-label small mb-1" for="metaSearchQ">Rules <span class="text-muted">(all must match)</span></label>
+              <input type="text" id="metaSearchQ" class="form-control form-control-sm font-monospace"
+                     placeholder="meta.stream=oper meta.step>=24 meta.type=fc" maxlength="2048" required>
+            </div>
+            <div class="col-6 col-lg-2">
+              <label class="form-label small mb-1" for="metaSearchFrom">From (UTC)</label>
+              <input type="date" id="metaSearchFrom" class="form-control form-control-sm">
+            </div>
+            <div class="col-6 col-lg-2">
+              <label class="form-label small mb-1" for="metaSearchTo">To (UTC, included)</label>
+              <input type="date" id="metaSearchTo" class="form-control form-control-sm">
+            </div>
+            <div class="col-12 col-lg-2 d-flex gap-2">
+              <button type="submit" class="btn btn-sm btn-primary flex-fill"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button>
+              <button type="button" id="metaSearchClose" class="btn btn-sm btn-outline-secondary" title="Close"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+            </div>
+          </form>
+          <div class="small mt-2 d-flex flex-wrap align-items-center gap-1" role="group" aria-label="Period">
+            <span class="text-muted me-1">Period:</span>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-meta-days="1">Today</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-meta-days="7">7 days</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-meta-days="14">14 days</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-meta-days="31">31 days</button>
+          </div>
+          <div class="form-text">
+            <code>meta.&lt;name&gt;</code> followed by <code>=</code> <code>!=</code> <code>&gt;</code> <code>&gt;=</code> <code>&lt;</code> <code>&lt;=</code> and a value;
+            <code>*</code> and <code>?</code> are wildcards, numbers compare as numbers (24 matches 024).
+            Example: <code>meta.type=fc meta.step&gt;=24 meta.step&lt;=48</code>. Searches the last 7 days by default.
+          </div>
+          <div id="metaSearchStatus" class="small mt-2" role="status" aria-live="polite"></div>
+          <div id="metaSearchResults" class="table-responsive mt-1"></div>
+        </div>
         <div class="table-responsive">
           <table id="listingTable" class="table table-sm table-hover table-striped align-middle listing-table mb-0" style="width:100%">
             <thead class="table-light">
@@ -1267,6 +1307,123 @@
     $('#listingSearch').on('input', function() {
       _table.search(this.value).draw();
     });
+
+    // Search by metadata: only inside a destination (the first path segment under the listing base)
+    (function() {
+      var bar = document.getElementById('locationBar');
+      var btn = document.getElementById('metaSearchBtn');
+      var panel = document.getElementById('metaSearchPanel');
+      if (!bar || !btn || !panel) return;
+      var base = (bar.dataset.base || '/').replace(/\/$/, '');
+      var marker = '/data/list';
+      var at = base.lastIndexOf(marker);
+      if (at < 0 || at + marker.length !== base.length) return; // not the control-channel listing
+      var searchBase = base.slice(0, at) + '/data/search';
+      var path = window.location.pathname.replace(/\/$/, '');
+      var sub = path.indexOf(base) === 0 ? path.slice(base.length) : '';
+      var segments = sub.replace(/^\//, '').split('/').filter(Boolean);
+      if (segments.length < 1) return;
+      var destination = segments[0];
+      btn.classList.remove('d-none');
+      var status = document.getElementById('metaSearchStatus');
+      var results = document.getElementById('metaSearchResults');
+      function setOpen(open) {
+        panel.classList.toggle('d-none', !open);
+        btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+        if (open) document.getElementById('metaSearchQ').focus();
+      }
+      btn.addEventListener('click', function() { setOpen(panel.classList.contains('d-none')); });
+      document.getElementById('metaSearchClose').addEventListener('click', function() { setOpen(false); });
+      // The period: pre-filled with the last 7 days, and the two dates cannot cross each other
+      var fromEl = document.getElementById('metaSearchFrom');
+      var toEl = document.getElementById('metaSearchTo');
+      function utcDay(offset) {
+        var d = new Date();
+        d.setUTCDate(d.getUTCDate() + offset);
+        return d.toISOString().slice(0, 10);
+      }
+      function syncPeriod() {
+        toEl.min = fromEl.value || '';
+        fromEl.max = toEl.value || '';
+        var bad = fromEl.value && toEl.value && fromEl.value > toEl.value;
+        toEl.setCustomValidity(bad ? 'The end date cannot be before the start date' : '');
+        fromEl.setCustomValidity(bad ? 'The start date cannot be after the end date' : '');
+      }
+      function setPeriod(days) {
+        toEl.value = utcDay(0);
+        fromEl.value = utcDay(1 - days);
+        syncPeriod();
+      }
+      fromEl.addEventListener('input', syncPeriod);
+      toEl.addEventListener('input', syncPeriod);
+      panel.querySelectorAll('[data-meta-days]').forEach(function(b) {
+        b.addEventListener('click', function() { setPeriod(+b.getAttribute('data-meta-days')); });
+      });
+      setPeriod(7);
+      function fmtSize(n) {
+        if (n < 1024) return n + ' B';
+        var u = ['KB', 'MB', 'GB', 'TB'], i = -1;
+        do { n /= 1024; i++; } while (n >= 1024 && i < u.length - 1);
+        return n.toFixed(n < 10 ? 1 : 0) + ' ' + u[i];
+      }
+      document.getElementById('metaSearchForm').addEventListener('submit', function(ev) {
+        ev.preventDefault();
+        var q = document.getElementById('metaSearchQ').value.trim();
+        if (!q) return;
+        var params = new URLSearchParams({ q: q, limit: '500' });
+        var from = document.getElementById('metaSearchFrom').value;
+        var to = document.getElementById('metaSearchTo').value;
+        if (from) params.set('from', from);
+        if (to) params.set('to', to);
+        status.className = 'small mt-2 text-muted';
+        status.textContent = 'Searching...';
+        results.textContent = '';
+        fetch(searchBase + '/' + encodeURIComponent(destination) + '?' + params.toString(),
+              { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+          .then(function(r) {
+            if (!r.ok) return r.text().then(function(t) { throw new Error(t || ('HTTP ' + r.status)); });
+            return r.json();
+          })
+          .then(function(d) {
+            status.className = 'small mt-2 text-muted';
+            status.textContent = d.count + ' file' + (d.count === 1 ? '' : 's') + ' found between '
+              + d.from.slice(0, 10) + ' and ' + d.to.slice(0, 10)
+              + (d.truncated ? ' (list truncated, narrow the search)' : '');
+            if (!d.count) return;
+            var table = document.createElement('table');
+            table.className = 'table table-sm table-hover table-striped align-middle mb-0';
+            var head = table.createTHead().insertRow();
+            ['Name', 'Date (UTC)', 'Size', 'ID'].forEach(function(h, i) {
+              var th = document.createElement('th');
+              th.textContent = h;
+              if (i > 0) th.className = 'text-end';
+              head.appendChild(th);
+            });
+            var body = table.createTBody();
+            d.files.forEach(function(f) {
+              var tr = body.insertRow();
+              var a = document.createElement('a');
+              a.href = base + '/' + encodeURIComponent(destination) + '/' + f.path.split('/').map(encodeURIComponent).join('/');
+              a.textContent = f.path;
+              tr.insertCell().appendChild(a);
+              var t = tr.insertCell();
+              t.className = 'text-end';
+              t.textContent = (f.timeBase || f.time).replace('T', ' ').slice(0, 16);
+              var sz = tr.insertCell();
+              sz.className = 'text-end';
+              sz.textContent = fmtSize(f.size);
+              var id = tr.insertCell();
+              id.className = 'text-end';
+              id.textContent = f.dataTransferId == null ? '' : String(f.dataTransferId);
+            });
+            results.appendChild(table);
+          })
+          .catch(function(e) {
+            status.className = 'small mt-2 text-danger';
+            status.textContent = (e && e.message ? e.message : 'Search failed').slice(0, 300);
+          });
+      });
+    }());
 
     // Column visibility
     var _colModeKey       = 'portalColMode';

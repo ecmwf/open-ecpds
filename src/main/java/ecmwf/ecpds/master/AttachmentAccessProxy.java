@@ -238,6 +238,20 @@ final class AttachmentAccessProxy implements DataAccessInterface {
     /**
      * {@inheritDoc}
      *
+     * Search.
+     */
+    @Override
+    public FileListElement[] search(final String destinationName, final String rules, final long fromTime,
+            final long toTime, final int limit) throws MasterException, IOException {
+        if (destinationName == null || rules == null) {
+            throw new MasterException("Invalid parameter(s) for search");
+        }
+        return _attachmentInterface.search(destinationName, rules, fromTime, toTime, limit);
+    }
+
+    /**
+     * {@inheritDoc}
+     *
      * Gets the.
      */
     @Override

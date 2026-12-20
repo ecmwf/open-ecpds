@@ -257,6 +257,17 @@ final class AttachmentAccessImpl extends CallBackObject implements DataAccessInt
     }
 
     /**
+     * {@inheritDoc}
+     *
+     * The attachments have no metadata to search.
+     */
+    @Override
+    public FileListElement[] search(final String destinationName, final String rules, final long fromTime,
+            final long toTime, final int limit) throws MasterException, IOException {
+        throw new MasterException("Search is not supported for attachments");
+    }
+
+    /**
      * List.
      *
      * @param destinationNameOrType

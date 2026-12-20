@@ -603,7 +603,8 @@ final class ECpdsGet {
             final SQLBindings.Fragment paramReplicated, final SQLBindings.Fragment paramAsap,
             final SQLBindings.Fragment paramEvent, final SQLBindings.Fragment paramDeleted,
             final SQLBindings.Fragment paramExpired, final SQLBindings.Fragment paramProxy,
-            final SQLBindings.Fragment paramMover, final java.sql.Timestamp paramFrom, final java.sql.Timestamp paramTo,
+            final SQLBindings.Fragment paramMover, final SQLBindings.Fragment paramMetadata,
+            final java.sql.Timestamp paramFrom, final java.sql.Timestamp paramTo,
             final java.lang.String paramPrivilegedUser, final java.sql.Timestamp paramScheduledBefore,
             final boolean requiresDataFile) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDataTransferCountAndMetaDataByFilter",
@@ -613,10 +614,10 @@ final class ECpdsGet {
                         paramFileName, "source", paramSource, "ts", paramTs, "priority", paramPriority, "checksum",
                         paramChecksum, "groupby", paramGroupBy, "identity", paramIdentity, "size", paramSize,
                         "replicated", paramReplicated, "asap", paramAsap, "event", paramEvent, "deleted", paramDeleted,
-                        "expired", paramExpired, "proxy", paramProxy, "mover", paramMover, "from", paramFrom.getTime(),
-                        "to", paramTo.getTime(), "privilegedUser", privilegedUser(paramPrivilegedUser),
-                        "scheduledBefore", paramScheduledBefore.getTime(), "datafile",
-                        (requiresDataFile ? "yes" : "no")));
+                        "expired", paramExpired, "proxy", paramProxy, "mover", paramMover, "metadata", paramMetadata,
+                        "from", paramFrom.getTime(), "to", paramTo.getTime(), "privilegedUser",
+                        privilegedUser(paramPrivilegedUser), "scheduledBefore", paramScheduledBefore.getTime(),
+                        "datafile", (requiresDataFile ? "yes" : "no")));
     }
 
     /**
@@ -1207,9 +1208,9 @@ final class ECpdsGet {
             final SQLBindings.Fragment paramReplicated, final SQLBindings.Fragment paramAsap,
             final SQLBindings.Fragment paramEvent, final SQLBindings.Fragment paramDeleted,
             final SQLBindings.Fragment paramExpired, final SQLBindings.Fragment paramProxy,
-            final SQLBindings.Fragment paramMover, final java.sql.Timestamp paramFrom, final java.sql.Timestamp paramTo,
-            final String paramSort, final String paramOrder, final int paramStart, final int paramLength)
-            throws SQLException, IOException {
+            final SQLBindings.Fragment paramMover, final SQLBindings.Fragment paramMetadata,
+            final java.sql.Timestamp paramFrom, final java.sql.Timestamp paramTo, final String paramSort,
+            final String paramOrder, final int paramStart, final int paramLength) throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getSortedDataTransfersByFilter",
                 ECpdsBase.parameters("destination", paramDestination, "target", paramTarget, "stream", paramStream,
                         "time", paramTime, "status", paramStatus, "privilegedUser", privilegedUser(paramPrivilegedUser),
@@ -1217,10 +1218,43 @@ final class ECpdsGet {
                         paramSource, "ts", paramTs, "priority", paramPriority, "checksum", paramChecksum, "groupby",
                         paramGroupBy, "identity", paramIdentity, "size", paramSize, "replicated", paramReplicated,
                         "asap", paramAsap, "event", paramEvent, "deleted", paramDeleted, "expired", paramExpired,
-                        "proxy", paramProxy, "mover", paramMover, "from", paramFrom.getTime(), "to", paramTo.getTime(),
-                        "sort", validOption("getSortedDataTransfersByFilter", "sort", paramSort), "order",
+                        "proxy", paramProxy, "mover", paramMover, "metadata", paramMetadata, "from",
+                        paramFrom.getTime(), "to", paramTo.getTime(), "sort",
+                        validOption("getSortedDataTransfersByFilter", "sort", paramSort), "order",
                         validOption("getSortedDataTransfersByFilter", "order", paramOrder), "start", paramStart,
                         "length", paramLength));
+    }
+
+    /**
+     * Searches the data transfers listed for a destination by the metadata of their data files.
+     *
+     * @param paramDestination
+     *            the destination
+     * @param paramMetadata
+     *            the rules on the metadata
+     * @param paramFrom
+     *            the start of the period (time base)
+     * @param paramTo
+     *            the end of the period (time base)
+     * @param paramCurrentTimeMillis
+     *            the current time
+     * @param paramLimit
+     *            the maximum number of rows
+     *
+     * @return the result set
+     *
+     * @throws SQLException
+     *             the SQL exception
+     * @throws IOException
+     *             Signals that an I/O exception has occurred.
+     */
+    DBResultSet searchDataTransfersByMetadata(final String paramDestination, final SQLBindings.Fragment paramMetadata,
+            final java.sql.Timestamp paramFrom, final java.sql.Timestamp paramTo, final long paramCurrentTimeMillis,
+            final int paramLimit) throws SQLException, IOException {
+        return _database.executeSelect("ECpdsBase", "searchDataTransfersByMetadata",
+                ECpdsBase.parameters("destination", paramDestination, "metadata", paramMetadata, "from",
+                        paramFrom.getTime(), "to", paramTo.getTime(), "currentTimeMillis", paramCurrentTimeMillis,
+                        "limit", paramLimit));
     }
 
     /**

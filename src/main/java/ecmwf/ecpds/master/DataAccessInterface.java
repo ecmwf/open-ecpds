@@ -302,6 +302,30 @@ public interface DataAccessInterface extends Remote {
     FileListElement[] list(String destinationNameOrType, String path) throws MasterException, IOException;
 
     /**
+     * Searches the files of a destination by the metadata of their data files.
+     *
+     * @param destinationName
+     *            the destination name
+     * @param rules
+     *            the rules, e.g. "meta.stream=oper meta.step&gt;=24" (all of them must match)
+     * @param fromTime
+     *            the start of the period (time base of the files), in milliseconds
+     * @param toTime
+     *            the end of the period, in milliseconds
+     * @param limit
+     *            the maximum number of files, the most recent first
+     *
+     * @return the files found, with their path relative to the root of the destination
+     *
+     * @throws ecmwf.ecpds.master.MasterException
+     *             if the destination or the rules are not valid
+     * @throws java.io.IOException
+     *             Signals that an I/O exception has occurred.
+     */
+    FileListElement[] search(String destinationName, String rules, long fromTime, long toTime, int limit)
+            throws MasterException, IOException;
+
+    /**
      * Move.
      *
      * @param destinationNameOrType

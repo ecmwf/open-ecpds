@@ -1381,6 +1381,45 @@ public final class MoverProvider extends NativeAuthenticationProvider {
         }
 
         /**
+         * Searches the files of a destination by the metadata of their data files. The destination must be one the user
+         * is allowed to list.
+         *
+         * @param path
+         *            the path of the destination
+         * @param rules
+         *            the rules on the metadata
+         * @param fromTime
+         *            the start of the period, in milliseconds
+         * @param toTime
+         *            the end of the period, in milliseconds
+         * @param limit
+         *            the maximum number of files
+         *
+         * @return the files found, with their path relative to the root of the destination
+         *
+         * @throws EccmdException
+         *             if the destination or the rules are not valid
+         * @throws IOException
+         *             Signals that an I/O exception has occurred.
+         */
+        @Override
+        public FileListElement[] search(final String path, final String rules, final long fromTime, final long toTime,
+                final int limit) throws EccmdException, IOException {
+            _profile.checkPermission("dir", path);
+            final var url = new FtpURL(_defaultDestination, path);
+            if (url.getType() != FtpURL.TYPE_BY_DATA || url.countTokens() < 1) {
+                throw new EccmdException("A destination is needed to search");
+            }
+            final var destination = _checkDestination(url.nextElement());
+            try {
+                return _mover.getDataFileAccessInterface().search(destination.getName(), rules, fromTime, toTime,
+                        limit);
+            } catch (final MasterException e) {
+                throw new EccmdException(e.getMessage());
+            }
+        }
+
+        /**
          * Gets the file list element.
          *
          * @param path
