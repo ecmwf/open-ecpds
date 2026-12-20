@@ -71,7 +71,24 @@
       window.ecpdsMapViewer.openSource(function (signal) {
         return fetch(mapRoute.href, { credentials: 'same-origin', cache: 'no-store', redirect: 'error',
           signal: signal, headers: { Accept: 'application/x-ndjson' } });
-      }, mapButton.dataset.name, mapFormat.id, mapFormat.label, mapButton);
+      }, mapButton.dataset.name, mapFormat.id, mapFormat.label, mapButton, {
+        file: function (signal) {
+          var download = new URL((mapButton.dataset.context || '') + '/do/transfer/destination/operations/' +
+            encodeURIComponent(mapButton.dataset.destination) + '/download/' + encodeURIComponent(mapButton.dataset.transfer), location.href);
+          if (download.origin !== location.origin) return Promise.reject(new Error('Unexpected download address'));
+          return fetch(download.href, { credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: signal });
+        },
+        preview: function (signal) {
+          var route = inspectionRoute(mapButton, { id: 'tiffpreview' });
+          if (!route) return Promise.reject(new Error('Unexpected inspection address'));
+          route.searchParams.set('from', '1');
+          route.searchParams.set('count', '1');
+          return window.ecpdsMapViewer.readRecords(function (abort) {
+            return fetch(route.href, { credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+              signal: abort, headers: { Accept: 'application/x-ndjson' } });
+          }, signal);
+        }
+      });
       return;
     }
     var button = event.target.closest('.ecpds-inspect');

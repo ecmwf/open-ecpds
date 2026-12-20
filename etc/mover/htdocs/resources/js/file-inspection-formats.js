@@ -23,7 +23,7 @@
     { id: 'parquet', family: 'tables', label: 'Parquet', unit: 'record', extensions: ['parquet'], values: true },
     { id: 'orc', family: 'tables', label: 'ORC', unit: 'record', extensions: ['orc'], values: true },
     { id: 'avro', family: 'tables', label: 'Avro', unit: 'record', extensions: ['avro'] },
-    { id: 'arrow', family: 'tables', label: 'Arrow', unit: 'record', extensions: ['arrow', 'feather', 'arrows'] },
+    { id: 'arrow', family: 'tables', label: 'Arrow', unit: 'record', extensions: ['arrow', 'arrow_file', 'feather', 'arrows'] },
     { id: 'sqlite', family: 'tables', label: 'SQLite', unit: 'record', extensions: ['sqlite', 'sqlite3'], values: true },
     { id: 'json', family: 'data', label: 'JSON', unit: 'record', extensions: ['json', 'jsonl', 'ndjson'], values: true },
     { id: 'geojson', family: 'geo', label: 'GeoJSON', unit: 'record', extensions: ['geojson'], values: true, map: true },

@@ -918,3 +918,31 @@ for their configuration and supported operations.
 Forecast data is provided by ECMWF under
 [CC BY 4.0 and the ECMWF Open Data terms](https://apps.ecmwf.int/datasets/licences/general/).
 Retain ECMWF attribution when sharing the data.
+
+## Try open data in other formats { #open-data-demo-destinations }
+
+Six more destinations retrieve small public files, so that the
+[Data Portal inspector](../use-cases/data-portal.md#inspecting-files) and its map
+viewer have real data of every kind to show. They are stopped by default and
+download nothing until you start them in the Monitor.
+
+| Destination | Source | Files | Formats |
+|---|---|---|---|
+| `demo_dwd_opendata` | [DWD open data](https://opendata.dwd.de) | The synoptic BUFR reports and their GeoJSON form from the last two hours, the radiosonde BUFR reports of the current hour and the radar sweeps of the Boostedt site for the current hour (about 30 MB) | BUFR, GeoJSON, ODIM-HDF5 |
+| `demo_noaa_oisst` | [NOAA OISST v2.1](https://www.ncei.noaa.gov/products/optimum-interpolation-sst) | Three daily sea surface temperature grids (1.6 MB each) | NetCDF-4 |
+| `demo_natural_earth` | [Natural Earth](https://www.naturalearthdata.com) | The 110 m countries (215 KB) | Shapefile in a ZIP |
+| `demo_geotiff` | [rasterio test data](https://github.com/rasterio/rasterio) | A small RGB image in UTM coordinates (1.7 MB) | GeoTIFF |
+| `demo_noaa_cpc` | [NOAA Climate Prediction Center](https://ftp.cpc.ncep.noaa.gov/GIS/GRADS_GIS/GeoTIFF/) | The daily global precipitation of one and seven days and the one-day anomaly (about 1 MB each, EPSG:4326, float32); the map viewer draws a picture of them | GeoTIFF |
+| `demo_columnar` | [Apache test data](https://github.com/apache) | One small file each of ORC, Avro, Parquet and Arrow IPC | ORC, Avro, Parquet, Arrow |
+
+1. Start one or more destinations in the Monitor. The acquisition host scans every
+   ten minutes; the lightning button on its row requests a scan at once. Stop a
+   destination after its first retrieval if you do not want more files.
+2. Log into `https://localhost:7443` as `test` and open the destination. The eye
+   inspects each file, and the map icon shows the extent of the GeoJSON, ODIM,
+   NetCDF, Shapefile and GeoTIFF files on a map (a GeoJSON file is drawn from its geometries
+   and a GeoTIFF in EPSG:4326 or EPSG:3857 as a low-resolution picture).
+
+The files expire after 48 hours. The destinations need Internet access from the
+container. Each provider sets its own terms of use: read them before keeping or
+sharing the data, and keep the attribution they require.

@@ -221,6 +221,11 @@ final class TarInspectionScanner implements InspectionScanner {
     }
 
     @Override
+    public InspectionScanner instance() {
+        return new TarInspectionScanner();
+    }
+
+    @Override
     public void scan(final InputStream input, final Consumer consumer) throws IOException {
         in = input;
         if (input instanceof InspectionSeekable s) {

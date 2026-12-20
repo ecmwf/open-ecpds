@@ -4,7 +4,7 @@
 
 <div class="alert alert-warning d-flex align-items-start gap-2 mt-3" role="alert">
   <i class="bi bi-question-circle-fill flex-shrink-0 mt-1" style="font-size:1.1rem;"></i>
-  <div data-ecpds-error-message>Page not found<c:choose><c:when test="${not empty errorRequestUri}">: <code><c:out value="${errorRequestUri}"/></code></c:when><c:otherwise>.</c:otherwise></c:choose></div>
+  <div data-ecpds-error-message><c:choose><c:when test="${not empty errorDetail}"><c:out value="${errorDetail}"/></c:when><c:otherwise>Page not found<c:choose><c:when test="${not empty errorRequestUri}">: <code><c:out value="${errorRequestUri}"/></code></c:when><c:otherwise>.</c:otherwise></c:choose></c:otherwise></c:choose></div>
 </div>
 
 <p class="text-muted mt-3 mb-2" style="font-size:0.9rem;">

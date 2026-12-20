@@ -10,9 +10,9 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.Inflater;
 
 /**
- * The decompressors needed to read a small Zarr coordinate chunk: gzip, zlib and Blosc (LZ4 or zlib inside, with or
- * without byte shuffle). Every output is bounded by the size the caller expects, so a hostile chunk cannot expand
- * beyond it. Anything else (Zstandard, Blosclz, Snappy, bit shuffle, delta) is reported as unsupported.
+ * The decompressors needed to read a small Zarr coordinate chunk: gzip, zlib, Zstandard and Blosc (LZ4, zlib or
+ * Zstandard inside, with or without byte shuffle). Every output is bounded by the size the caller expects, so a hostile
+ * chunk cannot expand beyond it. Anything else (Blosclz, Snappy, bit shuffle, delta) is reported as unsupported.
  */
 final class ZarrCodecs {
     private ZarrCodecs() {
@@ -55,6 +55,10 @@ final class ZarrCodecs {
         } finally {
             inflater.end();
         }
+    }
+
+    static byte[] zstd(final byte[] data, final int limit) throws IOException {
+        return ZstdDecoder.decompress(data, 0, data.length, limit);
     }
 
     private static byte[] bounded(final byte[] data, final int limit) throws CodecException {
@@ -143,7 +147,7 @@ final class ZarrCodecs {
             throw new CodecException("Blosc bit shuffle and delta are not supported");
         }
         final int format = flags >>> 5;
-        if (format != 1 && format != 3) {
+        if (format != 1 && format != 3 && format != 4) {
             throw new CodecException("Blosc compressor " + format + " is not supported");
         }
         if (blocksizeLong <= 0 || blocksizeLong > Integer.MAX_VALUE) {
@@ -182,6 +186,12 @@ final class ZarrCodecs {
                     if (lz4(data, position, compressed, raw, written, written + each) != each) {
                         throw new CodecException("Invalid LZ4 block length");
                     }
+                } else if (format == 4) {
+                    final var inflated = ZstdDecoder.decompress(data, position, compressed, each);
+                    if (inflated.length != each) {
+                        throw new CodecException("Invalid Zstandard block length");
+                    }
+                    System.arraycopy(inflated, 0, raw, written, each);
                 } else {
                     final var inflated = zlib(java.util.Arrays.copyOfRange(data, position, position + compressed),
                             each);

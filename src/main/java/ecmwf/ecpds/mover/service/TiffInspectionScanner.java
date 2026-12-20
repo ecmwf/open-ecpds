@@ -55,12 +55,36 @@ final class TiffInspectionScanner implements InspectionScanner {
         boolean partial;
     }
 
+    private static final int PREVIEW_SIZE = Math.max(64, Math.min(1024, Cnf.at("Inspection", "tiffPreviewSize", 512)));
+    private static final long PREVIEW_BYTES = Math.max(1L << 16, Cnf.at("Inspection", "tiffPreviewMaxBytes", 8L << 20));
+    private static final long PREVIEW_PIXELS = Math.max(1L << 16,
+            Cnf.at("Inspection", "tiffPreviewMaxPixels", 32L << 20));
+    private static final int PREVIEW_PNG = Math.max(1 << 16, Cnf.at("Inspection", "tiffPreviewMaxPngBytes", 1 << 20));
+
+    private final boolean preview;
     private RasterSource src;
     private boolean big;
     private ByteOrder order;
     private long totalRead;
     private boolean partial;
     private final List<String> warnings = new ArrayList<>();
+
+    TiffInspectionScanner() {
+        this(false);
+    }
+
+    /**
+     * @param preview
+     *            true to return a small picture of the raster instead of its structure
+     */
+    TiffInspectionScanner(final boolean preview) {
+        this.preview = preview;
+    }
+
+    @Override
+    public InspectionScanner instance() {
+        return new TiffInspectionScanner(preview);
+    }
 
     @Override
     public void scan(final InputStream input, final Consumer consumer) throws IOException {
@@ -200,6 +224,10 @@ final class TiffInspectionScanner implements InspectionScanner {
             observations.add(new Observation(Map.of("format", "tiff", "kind", kind, "type", ifd.type),
                     known && !ifd.partial ? "supported" : "unknown"));
         }
+        if (preview) {
+            preview(ifds, metadata, consumer);
+            return;
+        }
         final Map<String, Object> record = new LinkedHashMap<>();
         record.put("metadata", metadata);
         record.put("fields", fields);
@@ -207,6 +235,130 @@ final class TiffInspectionScanner implements InspectionScanner {
         if (partial) {
             throw new Partial("TIFF inspection limits were reached or part of the structure is unreadable");
         }
+    }
+
+    // ---- preview ----
+
+    /**
+     * Returns a small picture of the raster: the smallest directory (overview) that is large enough for the map, or the
+     * main image if it is the only one that is small enough.
+     */
+    private void preview(final List<Ifd> ifds, final Map<String, Object> metadata, final Consumer consumer)
+            throws IOException {
+        @SuppressWarnings("unchecked")
+        final var geo = (Map<String, Object>) metadata.get("geo");
+        final String crs = geo == null ? null : (String) geo.get("crs");
+        if (geo == null || !(geo.get("lonLatBbox") instanceof List<?>) || crs == null
+                || !("EPSG:4326".equals(crs) || "EPSG:3857".equals(crs) || "EPSG:900913".equals(crs))) {
+            throw new UnsupportedFormat("Only rasters in EPSG:4326 or EPSG:3857 can be drawn");
+        }
+        Ifd chosen = null;
+        for (final Ifd ifd : ifds) {
+            if (ifd.kind == 2 || ifd.width <= 0 || ifd.height <= 0 || ifd.partial) {
+                continue;
+            }
+            final long side = Math.max(ifd.width, ifd.height);
+            if (chosen == null) {
+                chosen = ifd;
+            } else {
+                final long best = Math.max(chosen.width, chosen.height);
+                final boolean fits = side >= PREVIEW_SIZE;
+                final boolean bestFits = best >= PREVIEW_SIZE;
+                if (fits && (!bestFits || side < best) || !bestFits && side > best) {
+                    chosen = ifd;
+                }
+            }
+        }
+        if (chosen == null) {
+            throw new UnsupportedFormat("No directory can be drawn");
+        }
+        final var layout = layout(chosen);
+        final var raster = new TiffRaster(src, PREVIEW_BYTES, PREVIEW_PIXELS);
+        final var picture = raster.render(layout, PREVIEW_SIZE);
+        if (picture.png().length > PREVIEW_PNG) {
+            throw new UnsupportedFormat("The preview is too large");
+        }
+        final Map<String, Object> image = new LinkedHashMap<>();
+        image.put("mime", "image/png");
+        image.put("width", picture.width());
+        image.put("height", picture.height());
+        image.put("sourceWidth", chosen.width);
+        image.put("sourceHeight", chosen.height);
+        image.put("decimation", picture.step());
+        image.put("imageWidth", ifds.get(0).width);
+        image.put("imageHeight", ifds.get(0).height);
+        image.put("crs", crs);
+        image.put("bbox", geo.get("bbox"));
+        image.put("lonLatBbox", geo.get("lonLatBbox"));
+        if (picture.stretched()) {
+            image.put("stretch", List.of(picture.low(), picture.high()));
+        }
+        image.put("data", java.util.Base64.getEncoder().encodeToString(picture.png()));
+        final Map<String, Object> record = new LinkedHashMap<>();
+        record.put("metadata", Map.of("format", "TIFF", "preview", image));
+        record.put("fields", List.of());
+        consumer.accept(record,
+                List.of(new Observation(Map.of("format", "tiff", "kind", "preview", "type", "png"), "supported")));
+    }
+
+    private TiffRaster.Layout layout(final Ifd ifd) throws IOException {
+        final long spp = Math.max(1, one(ifd, 277, 1));
+        final long[] bits = ints(ifd.tags.get(258), 64);
+        final long[] fmts = ifd.tags.get(339) == null ? new long[] { 1 } : ints(ifd.tags.get(339), 64);
+        for (final long b : bits) {
+            if (b != bits[0]) {
+                throw new UnsupportedFormat("Mixed sample sizes are not supported for a preview");
+            }
+        }
+        for (final long f : fmts) {
+            if (f != fmts[0]) {
+                throw new UnsupportedFormat("Mixed sample types are not supported for a preview");
+            }
+        }
+        final boolean tiled = ifd.tiled;
+        final var offsets = ifd.tags.get(tiled ? 324 : 273);
+        final var counts = ifd.tags.get(tiled ? 325 : 279);
+        if (offsets == null || counts == null || bits.length == 0 || spp > 64) {
+            throw new UnsupportedFormat("The layout is not supported for a preview");
+        }
+        final long[] o = ints(offsets, MAX_TAG_BYTES / 4);
+        final long[] c = ints(counts, MAX_TAG_BYTES / 4);
+        if (o.length < offsets.count() || c.length < counts.count()) {
+            throw new UnsupportedFormat("The directory is too large for a preview");
+        }
+        final long tw = tiled ? ifd.tileWidth : ifd.width;
+        final long th = tiled ? ifd.tileHeight : Math.min(one(ifd, 278, 0xffffffffL), ifd.height);
+        int[] map = null;
+        final var mapEntry = ifd.tags.get(320);
+        if (mapEntry != null && one(ifd, 262, -1) == 3) {
+            final long[] raw = ints(mapEntry, 3 * 65536);
+            if (raw.length >= 3 && raw.length % 3 == 0) {
+                map = new int[raw.length];
+                for (int i = 0; i < raw.length; i++) {
+                    map[i] = (int) raw[i];
+                }
+            }
+        }
+        byte[] tables = null;
+        final var tableEntry = ifd.tags.get(347);
+        if (tableEntry != null && tableEntry.count() > 0 && tableEntry.count() <= MAX_TAG_BYTES) {
+            tables = tableEntry.inline() != null ? tableEntry.inline()
+                    : readTag(tableEntry.offset(), (int) tableEntry.count());
+        }
+        Double nodata = null;
+        final String nd = ascii(ifd, 42113, 64);
+        if (nd != null) {
+            try {
+                nodata = Double.valueOf(nd.strip());
+            } catch (final NumberFormatException e) {
+                nodata = null;
+            }
+        }
+        final long[] extra = ifd.tags.get(338) == null ? new long[0] : ints(ifd.tags.get(338), 8);
+        final boolean alpha = extra.length > 0 && (extra[0] == 1 || extra[0] == 2);
+        return new TiffRaster.Layout(ifd.width, ifd.height, tw, th, tiled, o, c, (int) bits[0], (int) fmts[0],
+                (int) spp, (int) one(ifd, 262, 1), (int) one(ifd, 259, 1), (int) one(ifd, 317, 1),
+                one(ifd, 284, 1) == 2, map, tables, nodata, alpha, order);
     }
 
     // ---- low level ----
@@ -914,7 +1066,7 @@ final class TiffInspectionScanner implements InspectionScanner {
                 if (Double.isFinite(minX + maxX + minY + maxY)) {
                     g.put("bbox", List.of(minX, minY, maxX, maxY));
                     final boolean geographicCrs = model == 2 || model == 0 && geographic > 0 && projected == 0;
-                    if (geographicCrs && Math.abs(minX) <= 360 && Math.abs(maxX) <= 360 && Math.abs(minY) <= 90
+                    if (geographicCrs && Math.abs(minX) <= 360 && Math.abs(maxX) <= 361 && Math.abs(minY) <= 90
                             && Math.abs(maxY) <= 90) {
                         g.put("lonLatBbox", List.of(minX, minY, maxX, maxY));
                     } else if (projected == 3857 || projected == 900913) {

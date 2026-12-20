@@ -47,6 +47,16 @@ interface InspectionScanner {
     void scan(InputStream input, Consumer consumer) throws IOException;
 
     /**
+     * The object used for one inspection. The scanners are shared between concurrent inspections, so those which keep
+     * state while scanning return a new object here.
+     *
+     * @return the scanner to use for one inspection
+     */
+    default InspectionScanner instance() {
+        return this;
+    }
+
+    /**
      * Tells if the scanner inspects a multi-file object (e.g. a Zarr store) through an {@link InspectionStore} instead
      * of a single file.
      *

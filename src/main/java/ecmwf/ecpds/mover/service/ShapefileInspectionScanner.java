@@ -72,6 +72,11 @@ final class ShapefileInspectionScanner implements InspectionScanner {
     }
 
     @Override
+    public InspectionScanner instance() {
+        return new ShapefileInspectionScanner();
+    }
+
+    @Override
     public void scan(final InputStream input, final Consumer consumer) throws IOException {
         final long maxRecords = Math.max(1, Cnf.at("Inspection", "shapefileMaxRecords", 5_000_000L));
         final long maxFetch = Math.max(1024, Cnf.at("Inspection", "shapefileMaxFetchBytes", 32L * 1024 * 1024));

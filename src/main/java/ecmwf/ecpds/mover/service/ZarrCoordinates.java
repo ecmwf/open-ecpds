@@ -215,6 +215,7 @@ final class ZarrCoordinates {
             case "blosc" -> ZarrCodecs.blosc(data, expected);
             case "zlib" -> ZarrCodecs.zlib(data, expected);
             case "gzip" -> ZarrCodecs.gunzip(data, expected);
+            case "zstd" -> ZarrCodecs.zstd(data, expected);
             default -> throw new ZarrCodecs.CodecException("Compressor is not supported");
             };
         }
@@ -226,6 +227,7 @@ final class ZarrCoordinates {
             case "crc32c" -> java.util.Arrays.copyOf(current, Math.max(0, current.length - 4));
             case "blosc" -> ZarrCodecs.blosc(current, expected);
             case "gzip" -> ZarrCodecs.gunzip(current, expected);
+            case "zstd" -> ZarrCodecs.zstd(current, expected);
             default -> throw new ZarrCodecs.CodecException("Codec is not supported");
             };
         }

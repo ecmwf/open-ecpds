@@ -40,6 +40,49 @@ public class MonitorErrorController {
                 && (entity + " not found: {" + id + "}").equals(database.getOriginalMessage());
     }
 
+    /** Request attribute holding a specific "not found" sentence for the 404 page. */
+    static final String NOT_FOUND_DETAIL = "ecpds.notFoundDetail";
+
+    /**
+     * Tells if the failure comes from a record, found by its name, that does not exist.
+     *
+     * @param error
+     *            the failure
+     * @param entity
+     *            the name of the kind of record, as given by the database layer
+     * @param key
+     *            the name of the record
+     *
+     * @return true if the database reported that the record does not exist
+     */
+    static boolean isMissingNamedRecord(final Throwable error, final String entity, final String key) {
+        return key.equals(missingName(error, entity));
+    }
+
+    /**
+     * Finds the name of a record reported as not existing.
+     *
+     * @param error
+     *            the failure
+     * @param entity
+     *            the name of the kind of record, as given by the database layer
+     *
+     * @return the name, or null if the failure is not a missing record of this kind
+     */
+    static String missingName(final Throwable error, final String entity) {
+        final var prefix = entity + " not found: {";
+        var current = error;
+        for (var depth = 0; current != null && depth < 10; depth++, current = current.getCause()) {
+            if (current instanceof DataBaseException database && database.getClass() == DataBaseException.class
+                    && database.getOriginalMessage() != null && database.getOriginalMessage().startsWith(prefix)
+                    && database.getOriginalMessage().endsWith("}")
+                    && database.getOriginalMessage().indexOf(',') < 0) {
+                return database.getOriginalMessage().substring(prefix.length(), database.getOriginalMessage().length() - 1);
+            }
+        }
+        return null;
+    }
+
     @RequestMapping("/handleError")
     public ModelAndView error(final HttpServletRequest request, final HttpServletResponse response) {
         if (request.getDispatcherType() != DispatcherType.ERROR) {
@@ -52,6 +95,8 @@ public class MonitorErrorController {
         response.setHeader("Cache-Control", "no-store");
         final var view = new ModelAndView("spring/error");
         view.addObject("errorStatus", status);
+        if (status == 404 && request.getAttribute(NOT_FOUND_DETAIL) instanceof String detail)
+            view.addObject("errorDetail", detail);
         final var original = request.getAttribute(RequestDispatcher.ERROR_REQUEST_URI);
         if (original instanceof String path)
             view.addObject("errorRequestUri", path);
