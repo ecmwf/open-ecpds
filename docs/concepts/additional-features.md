@@ -361,6 +361,45 @@ See [Protocols & Connections](protocols.md),
 [Object Storage](object-storage.md),
 and the individual transfer-module pages linked from [Protocols & Connections](protocols.md).
 
+## Security & Access Control
+
+Access to the Monitor, the Data Portal and the Data Movers can be tightened without extra products.
+
+Capabilities in this area include:
+
+- optional **OpenID Connect** login for the Monitor
+- **TOTP** one-time codes through a pluggable authentication provider
+- **local account passwords** stored as salted Argon2id hashes, with no external vault required
+- central **TLS certificate management** from the Monitor, with deployment to the services
+- an authenticated and integrity-checked control channel between the Master and the Data Movers
+- credential **rotation** for Host passwords, with per-destination rotation grants
+- **Storage Lifecycle Policies** that remove redundant Data Mover copies while keeping downloads and requeue possible
+
+See [OpenID Connect](../administration/openid-connect.md), [TOTP](../administration/totp.md),
+[Local passwords](../administration/local-passwords.md), [TLS Certificates](../administration/certificates.md),
+[Mover control channel security](../administration/mover-control-channel-security.md),
+[Kubernetes deployment](../deployment/kubernetes.md) and
+[Storage Lifecycle Policies](../administration/storage-lifecycle-policies.md).
+
+## Observability & Operations
+
+Operators can see what the platform is doing and tell users about problems.
+
+Capabilities in this area include:
+
+- **Live Earth**, a globe of active and recent transfers, and a **System Topology** view of the components
+- per-connection **TCP socket statistics** on each transfer
+- **JMX** export for Hawtio and Prometheus, and OpenTelemetry export of logs and events
+- **Delay Notification**, one notice for all products and cycles affected by a delay and one when it is resolved
+- **Destination Metadata** and system messages, so contacts and instructions appear next to the affected destination
+- **metadata search**: finding transfers of a destination by the metadata of their files, in the Monitor, the Data Portal and the REST API
+
+See [Monitoring](../monitor-ui/monitoring.md), [Transfer statistics](../monitoring/transfer-statistics.md),
+[JMX monitoring](../monitoring/jmx-export.md), [Delay Notification](../monitoring/delay-notification.md),
+[Destination Metadata](../administration/destination-metadata.md),
+[System messages](../administration/system-messages.md) and
+[Data Portal REST routes](../use-cases/data-portal-rest-api.md).
+
 ## Inspection, History & Integration
 
 Beyond moving files, OpenECPDS helps users see what they hold and lets other
