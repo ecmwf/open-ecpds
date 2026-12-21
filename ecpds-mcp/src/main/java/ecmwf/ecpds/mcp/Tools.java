@@ -174,29 +174,28 @@ final class Tools implements AutoCloseable {
                 tool("ecpds_get_portal_traffic",
                         "Show the Data Portal traffic of one data user, as the Monitor's Portal Traffic page does: per "
                                 + "day the connections, denied attempts, bytes uploaded and downloaded and the rates, "
-                                + "newest first, with a trend. Needs the destination scope, a token that is not limited "
-                                + "to some destinations, and the permission to open the page of that data user.",
+                                + "newest first, with a trend. Needs the permission to open "
+                                + "the Portal Traffic page of that data user.",
                         Map.of("user", user, "days", days(365, "Number of days, default 30")), List.of("user"),
                         annotations, this::portalTraffic),
                 tool("ecpds_get_data_user",
                         "Show a data user: whether enabled, comment, country, portal service, last login time and "
                                 + "origin, the destinations, policies and permissions it has, and its Portal traffic of "
                                 + "the last 7 days if the user may open that page. Passwords, keys and secrets are never "
-                                + "shown. Needs a token that is not limited to some destinations.",
+                                + "shown. Needs the permission to open the data user's page.",
                         Map.of("user", user), List.of("user"), annotations, this::dataUser),
                 tool("ecpds_get_global_traffic",
                         "Show the totals of the whole system, as the Monitor's Data Rates and Portal Traffic pages do: "
                                 + "per day the bytes and files delivered to all destinations with the average rate, and "
                                 + "the Data Portal connections, denials, uploads and downloads, each with a trend. A "
-                                + "section the user may not open is null. Needs a token that is not limited to some "
-                                + "destinations. Use it for 'is the whole system slow, or only this destination?'.",
+                                + "section the user may not open is null. Use it for 'is the whole system slow, or only this destination?'.",
                         Map.of("days", days(90, "Number of days, default 14")), List.of(), annotations,
                         this::globalTraffic),
                 tool("ecpds_get_hosts",
                         "Show the hosts of a destination in order of priority: type, whether enabled, the last "
                                 + "connection check, the history entries and errors of the last 24 hours and the last error "
-                                + "text of the last 7 days. Addresses and options are in ecpds_get_host_properties. Needs the failure "
-                                + "scope. Use it when transfers fail or stall to see which host is the problem.",
+                                + "text of the last 7 days. Addresses and options are in ecpds_get_host_properties. Needs the permission to open "
+                                + "the unsuccessful-transfers page. Use it when transfers fail or stall to see which host is the problem.",
                         Map.of("destination", destination), List.of("destination"), annotations, this::hosts),
                 tool("ecpds_get_destination_status", "Get the current status of an authorized destination.",
                         Map.of("destination", destination), List.of("destination"), annotations, this::status),

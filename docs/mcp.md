@@ -19,7 +19,7 @@ and `ecpds_list_destinations` shows which ones they are.
 For the optional chat widget in the Monitor, see
 [Model and chat assistant](assistant.md).
 
-The service offers a small, fixed set of read-only tools, plus [ready-made prompts](#prompts):
+The service offers a fixed set of read-only tools, plus [ready-made prompts](#prompts). The tools marked "Personal tokens" are for MCP clients; the Monitor's chat widget has its own, shorter list. What each tool needs is in [Permissions](#permissions-of-each-tool).
 
 | Tool | Available to | Result |
 |---|---|---|
@@ -36,7 +36,7 @@ The service offers a small, fixed set of read-only tools, plus [ready-made promp
 | `ecpds_get_portal_traffic` | Personal tokens | The Data Portal traffic of one data user, as its Portal Traffic page shows it. |
 | `ecpds_get_data_user` | Personal tokens | A data user: state, last login, destinations, policies, permissions and recent Portal traffic. |
 | `ecpds_get_global_traffic` | Personal tokens | The totals of the Data Rates and Portal Traffic pages, with a trend. |
-| `ecpds_get_hosts` | Personal tokens with the failure scope | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
+| `ecpds_get_hosts` | Personal tokens | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
 | `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
 | `ecpds_diagnose_destination` | Personal tokens and the assistant widget | Deterministic status and recorded-problem observations, checks and limitations; no cause determination. |
@@ -119,8 +119,8 @@ transfer status code such as `DONE`, `FAIL`, `RETR`, `STOP` or `WAIT`),
 period applies to the transfer's **product time**, the date the Monitor shows,
 not to when it was delivered; each transfer carries its own scheduled, start
 and finish times, size, bytes sent, number of starts and requeues. The comment
-and user status of a transfer appear only when the token also has the failure
-scope and its owner may open the destination's unsuccessful-transfers page.
+and user status of a transfer appear only when the token's owner may open the
+destination's unsuccessful-transfers page.
 
 `ecpds_get_transfer` takes a `destination` and a `transfer` identifier (from a
 search or from `ecpds_get_recent_failures`) and returns the transfer with up to
@@ -128,8 +128,8 @@ search or from `ecpds_get_recent_failures`) and returns the transfer with up to
 under the same condition as above. A transfer of another destination is
 reported as not found.
 
-`ecpds_get_hosts` takes a `destination` and needs the failure scope and the
-permission to open the unsuccessful-transfers page, because error texts come
+`ecpds_get_hosts` takes a `destination` and needs the permission to open the
+unsuccessful-transfers page, because error texts come
 from the remote systems. It lists the destination's hosts by priority with
 their type, whether they are enabled, the result of the last connection check,
 the history entries and errors of the last 24 hours, and the last error text of
@@ -219,9 +219,9 @@ the Monitor pages and use the same permissions.
   for each. A section is `null` if the user may not open the matching page
   (`/do/datafile/datarates`, `/do/datafile/portaltraffic`).
 
-The last three, and the totals above, are not about one destination: they need
-the destination scope and a token that is **not limited to some destinations**.
-They are audited as `destination.traffic.read`, `destination.changes.read`,
+The last three are not about one destination, so there is no destination
+to check: each needs the permission to open the matching Monitor page (see
+[Permissions](#permissions-of-each-tool)). They are audited as `destination.traffic.read`, `destination.changes.read`,
 `destination.acquisition.read`, `portal.traffic.read`, `data.user.read` and
 `traffic.global.read`.
 
@@ -424,7 +424,7 @@ the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
 `ecpds_get_host_properties`, `ecpds_get_destination_traffic`,
 `ecpds_get_change_log`, `ecpds_get_acquisition`, `ecpds_get_global_traffic`,
 `ecpds_get_data_user` and `ecpds_get_portal_traffic` with the same parameters;
-`hosts` needs the failure scope like `failures`. `/overview` has its own path so that a
+`hosts` needs the same permission as `failures`. `/overview` has its own path so that a
 destination named `overview` can still be read.
 
 ```bash
@@ -487,11 +487,32 @@ request with the same parameters plus `cursor=<nextCursor>`. Errors return
 `{"error": {"code": "<CODE>"}}` with HTTP status 400 (`INVALID_ARGUMENT`),
 403 (`FORBIDDEN`), 404 (`NOT_FOUND`), 504 (`TIMEOUT`) or 503 (`UNAVAILABLE`).
 
+## Permissions of each tool
+
+A token never gives more than its owner already has in the Monitor. Every call
+checks that the owner's account is enabled and that the owner may open the
+Monitor page in the second column, exactly as if they browsed to it. If the
+owner may not, the call returns `FORBIDDEN`. Ask a Monitor administrator for the
+page permission; there is nothing to change on the token.
+
+| Tool | The owner must be allowed to open |
+|---|---|
+| `ecpds_list_destinations`, `ecpds_get_overview` | Nothing more: only the destinations the owner may open are counted. |
+| `ecpds_get_queue`, `ecpds_search_transfers`, `ecpds_get_transfer`, `ecpds_get_destination_status`, `ecpds_get_destination_properties`, `ecpds_get_destination_traffic`, `ecpds_get_change_log`, `ecpds_get_acquisition` | The destination page, `/do/transfer/destination/<destination>`. |
+| `ecpds_get_hosts`, `ecpds_get_recent_failures`, `ecpds_diagnose_destination` | The destination page and its unsuccessful-transfers page, `/do/monitoring/unsuccessful/<destination>`. |
+| `ecpds_get_host_properties`; the host part of `ecpds_get_change_log` and `ecpds_get_acquisition` | The host page, `/do/transfer/host/<host id>`, for each host. Other hosts are listed by name only (`propertiesReadable=false`) or left out. |
+| `ecpds_get_data_user` | The data user page, `/do/user/incoming/<user>`. |
+| `ecpds_get_portal_traffic` | `/do/user/incoming/portaltraffic/<user>`. |
+| `ecpds_get_global_traffic` | `/do/datafile/datarates` for the delivery totals and `/do/datafile/portaltraffic` for the Data Portal totals; a section that is not open comes back as `null`. |
+| The documentation tools | Nothing: they return only the packaged documentation. |
+
+Comments and error texts of transfers appear only if the owner may also open the
+destination's unsuccessful-transfers page.
+
 ## Personal access tokens
 
 Personal tokens are the only credential the MCP endpoint accepts for
-programmatic clients. They authorize destination status, recent failures and
-destination diagnosis and the read-only documentation tools, never write
+programmatic clients. They authorize the read-only tools listed at the top of this page, never write
 operations. They are
 enabled by default whenever the operational API is enabled; set
 `personalTokensEnabled=no` in the Master's `[OperationalApi]` section to
@@ -767,6 +788,10 @@ its supported persistent storage so recreation keeps the data.
 | `401` on every request | The token is missing, malformed, expired or revoked, or the owner's account is disabled. Generate a new token. The response carries `WWW-Authenticate: Bearer realm="ecpds-mcp"`. |
 | `401` with a valid token | None of the Master's audiences (derived from `MONITOR_PUBLIC_URL`, or `[OperationalApi] audience`) exactly equals the Monitor origin followed by `/mcp/` (or the token was issued for a Monitor address that is no longer listed), `MONITOR_PUBLIC_URL` is not set on the Master, or `[OperationalApi] enabled` or `personalTokensEnabled` is off. Fix the Master settings and restart. |
 | `403` | The request host or port differs from the public URL, or the `Origin` header is not the public URL. Connect to the advertised origin, and keep a reverse proxy from rewriting `Host`. A destination the token's owner cannot access in the Monitor is also refused. |
+| A tool returns `FORBIDDEN` | The owner may not open the Monitor page that the tool reads: see [Permissions of each tool](#permissions-of-each-tool). Ask a Monitor administrator for that page. |
+| A tool returns `NOT_FOUND` | The destination, data user or transfer does not exist, or the transfer belongs to another destination. Check the spelling with `ecpds_list_destinations`. |
+| A tool returns `INVALID_ARGUMENT` | An argument is missing, has the wrong type or is out of range, for example `days` above its maximum (365, or 90 for `ecpds_get_global_traffic`) or a window longer than allowed. |
+| A tool returns `TIMEOUT` or `UNAVAILABLE`, or HTTP `504`/`503` | The Master took too long or is busy. Retry, or ask for less: fewer `days`, a smaller `limit`, a shorter search window. The change log and the global traffic read large tables and are the slowest. |
 | `503` | The Master is unreachable or timed out, or the MCP session or concurrency capacity is full. Retry later, check the Master connection, or raise `maxSessions` and `maxConcurrent`. |
 | The **MCP access tokens** menu is missing | `MONITOR_PUBLIC_URL` is not set on the Monitor and the Master, `MCP_ENABLED=false` is set, `[OperationalApi] personalTokensEnabled` is off, or the MCP runtime is not installed (image built with `MCP=false`). The Monitor log says whether MCP was started. |
 | The token page shows **Access denied** with "only available at the Monitor's configured public address" | The Monitor was opened at an address other than `MONITOR_PUBLIC_URL`. Open the Monitor at that exact address (same scheme, host name and port) and sign in again. The Monitor log line starting `MCP access tokens refused:` gives the exact reason. |

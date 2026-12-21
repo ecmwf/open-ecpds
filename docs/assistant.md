@@ -63,8 +63,10 @@ to the web session of the Monitor user who opens it:
    ends. A request that is already running can continue until cancellation or
    its short deadline.
 
-The token authorizes the same read-only tools as a personal token for the
-destinations the user can access, and the read-only [documentation tools](mcp.md#documentation-tools). It
+The token authorizes only three destination tools (status, recent failures and
+diagnosis) for the destinations the user can access, and the read-only
+[documentation tools](mcp.md#documentation-tools). The other tools of
+[read-only MCP](mcp.md) are for MCP clients with a personal token. It
 cannot be used for anything else, and a Monitor restart invalidates all
 assistant sessions. Conversations exist only in bounded process memory, belong
 to the user and Monitor session, and disappear on expiry, sign-out or restart.
