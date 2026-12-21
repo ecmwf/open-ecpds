@@ -30,12 +30,37 @@
   </dependencies>
   <build>
   <testSourceDirectory>${mcp.testSourceDirectory}</testSourceDirectory>
+  <resources>
+    <resource><directory>src/main/resources</directory></resource>
+    <resource><directory>${project.build.directory}/generated-knowledge</directory></resource>
+  </resources>
   <plugins>
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>3.14.1</version><configuration><parameters>true</parameters></configuration></plugin>
     <plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-surefire-plugin</artifactId><version>3.5.4</version></plugin>
     <plugin>
       <groupId>org.apache.maven.plugins</groupId><artifactId>maven-antrun-plugin</artifactId><version>3.1.0</version>
-      <executions><execution><id>clear-mcp-runtime</id><phase>prepare-package</phase><goals><goal>run</goal></goals>
+      <executions><execution><id>package-knowledge</id><phase>generate-resources</phase><goals><goal>run</goal></goals>
+        <configuration><target>
+          <!-- The documentation and selected source of this very build, searched by the MCP documentation tools. -->
+          <property name="knowledge.dir" value="${project.build.directory}/generated-knowledge/ecpds-knowledge"/>
+          <mkdir dir="${knowledge.dir}"/>
+          <zip destfile="${knowledge.dir}/ecpds-knowledge.zip" duplicate="fail" whenempty="fail">
+            <zipfileset dir="${project.basedir}/../docs" prefix="docs" includes="**/*.md"/>
+            <zipfileset dir="${project.basedir}/../src/main/java" prefix="src/main/java">
+              <include name="ecmwf/common/version/Version.java"/>
+              <include name="ecmwf/ecpds/master/transfer/*.java"/>
+              <include name="ecmwf/common/ectrans/module/*.java"/>
+              <include name="ecmwf/common/ftpd/*.java"/>
+              <include name="ecmwf/common/ftp/*.java"/>
+              <include name="ecmwf/ecpds/master/MasterServer.java"/>
+              <include name="ecmwf/ecpds/mover/MoverServer.java"/>
+              <include name="ecmwf/ecpds/mover/service/*.java"/>
+            </zipfileset>
+          </zip>
+          <echo file="${knowledge.dir}/build.properties" message="build=${project.version}${line.separator}"/>
+        </target></configuration>
+      </execution>
+      <execution><id>clear-mcp-runtime</id><phase>prepare-package</phase><goals><goal>run</goal></goals>
         <configuration><target><delete dir="${project.build.directory}/mcp-runtime"/></target></configuration>
       </execution></executions>
     </plugin>

@@ -65,10 +65,8 @@ public final class McpBootstrap {
         var tools = new Tools(operations, settings);
         var specifications = new java.util.ArrayList<>(tools.specifications());
         if (settings.knowledgeEnabled) {
-            var knowledge = new KnowledgeTools(settings.knowledgeFile, settings.knowledgeRevision,
-                    settings.knowledgeDigest);
-            specifications.add(knowledge.specification(tools));
-            specifications.add(knowledge.sourceSpecification(tools));
+            var knowledge = new KnowledgeTools(KnowledgeIndex.load());
+            specifications.addAll(knowledge.specifications(tools));
         }
         var owners = new SessionOwners(settings);
         GenericWebApplicationContext application = new GenericWebApplicationContext();

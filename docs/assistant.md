@@ -17,7 +17,10 @@ To use MCP from an external client such as Claude Code, use a
 [personal access token](mcp.md#personal-access-tokens) instead.
 
 The assistant can consult destination status and bounded recent transfer
-failures. Generated interpretation is displayed separately from the original
+failures. It can also search and read the OpenECPDS documentation packaged with
+the running version (the [documentation tools](mcp.md#documentation-tools)), to
+explain how a feature, option or message works. Documentation passages are
+reference text, not evidence about how your installation is configured. Generated interpretation is displayed separately from the original
 tool observations, timestamps and Monitor links. It abstains when no authorized
 observation succeeds. An answer is not an authoritative incident diagnosis:
 check its evidence, including failure coverage and truncation. Tool data can
@@ -61,7 +64,7 @@ to the web session of the Monitor user who opens it:
    its short deadline.
 
 The token authorizes the same read-only tools as a personal token for the
-destinations the user can access, and (if enabled) the knowledge search. It
+destinations the user can access, and the read-only [documentation tools](mcp.md#documentation-tools). It
 cannot be used for anything else, and a Monitor restart invalidates all
 assistant sessions. Conversations exist only in bounded process memory, belong
 to the user and Monitor session, and disappear on expiry, sign-out or restart.
@@ -122,11 +125,11 @@ embed.enabled=true
 | `monitorUrl` | Exact HTTPS origin of the Monitor; must match its `monitorOrigin` and the MCP `publicUrl`. |
 | `bindAddress`, `port` | Listener address (default `127.0.0.1`) and port (default: the port of `publicUrl`, or 443). |
 | `tls.keyStore`, `tls.passwordFile` | The assistant's own HTTPS key store and its password file. |
-| `model.baseUrl`, `model.name`, `model.apiKeyFile` | The approved provider endpoint, model name and API key file. Not needed in knowledge-only mode. |
-| `model.dataPolicy` | Must be `approved`: an operator acknowledgement that prompts, bounded history and observations are sent to that provider. |
+| `model.baseUrl`, `model.name`, `model.apiKeyFile` | The approved provider endpoint, model name and API key file. Not needed in documentation-only mode. |
+| `model.dataPolicy` | Must be `approved`: an operator acknowledgement that prompts, bounded history, observations and documentation passages are sent to that provider. |
 | `model.allowLocalHttp`, `model.tokenLimitParameter` | For local evaluation models; see [Reaching host Ollama](#reaching-host-ollama). |
 | `embed.enabled` | Must be `true`; the assistant is only reachable through the Monitor widget. |
-| `knowledge.only` | `true` for a documentation-only assistant; see [Optional knowledge index](mcp.md#optional-knowledge-index). |
+| `knowledge.only` | `true` for a documentation-only assistant that uses no model; see [Documentation tools](mcp.md#documentation-tools). |
 
 Both public URLs must be exact HTTPS origins, without paths or trailing
 slashes. They must differ and be on sibling hosts; the configured public port
@@ -165,8 +168,8 @@ export ASSISTANT_IMAGE=open-ecpds/standalone:YOUR_BUILT_TAG
 Ordinary images omit the assistant. Including it does not enable it. Prepare
 a **new empty directory** with the explicit offline command below. Replace
 `YOUR_INSTALLED_MODEL` with the exact name from `ollama list` on your host.
-Approval means that the selected model receives user prompts and authorized
-operational observations.
+Approval means that the selected model receives user prompts, authorized
+operational observations and documentation passages.
 
 ```bash
 mkdir assistant-runtime
@@ -306,8 +309,9 @@ The page uses `GET /api/embed/session` (identity, expiry and CSRF value) and
 To continue a history, also send its returned `conversationId`. The response is
 `text/event-stream`: `start`, `progress`, `tool`, `delta`, heartbeat `ping`, then
 `done` or `error`. `done` contains `answer`, `evidence`, `conversationId` and
-`correlationId`. Each evidence item contains the tool name, original JSON
-observation and a canonical Monitor link. Rendered model and tool text is shown
+`correlationId`. Each evidence item contains the tool name and the original JSON
+observation; operational evidence also has a canonical Monitor link, documentation
+evidence has none (it carries the file path, section and line range instead). Rendered model and tool text is shown
 as text, not executable markup. Browser mutations require the exact assistant
 `Origin` and the `X-ECPDS-CSRF` header. There is no cross-origin API allowance
 and no bearer-token access to this API; it is for the embedded page only.
@@ -338,14 +342,14 @@ configuration, TLS material, truststore and API-key files
 read-only, with permissions that make them readable only by that identity (for example mode `0400`); set `bindAddress`
 explicitly for container networking. Do not bake credentials into an image.
 
-Knowledge-only assistant mode is separate from operational mode; see the
-[knowledge index guide](mcp.md#optional-knowledge-index).
+Documentation-only assistant mode is separate from the model-based mode; see
+[Documentation tools](mcp.md#documentation-tools).
 
 ## Troubleshooting
 
 | Symptom | Likely cause and fix |
 |---|---|
-| **Assistant** is not shown in the Monitor | `[Mcp] enabled`, `[AssistantEmbed] enabled` or the origins are not configured, or the user cannot access Operations. |
+| **Assistant** is not shown in the Monitor | MCP is not running (see the [MCP quick start](mcp.md#quick-start-personal-tokens-only)), `assistant.enabled=true` is missing in `mcp.properties`, the `[AssistantEmbed]` section is not enabled or its origins are not configured, or the user cannot access Operations. |
 | The widget is blank or refused | The assistant `publicUrl`/`monitorUrl` do not exactly match `assistantOrigin`/`monitorOrigin`, `embed.enabled` is not `true`, or the hosts are not on the same browser site. |
 | The widget asks to reload or sign in again | The Monitor session ended, or the assistant session expired (`assistantSessionSeconds`). Reload the page. |
 | The widget reports a binding error | The Monitor rejects the challenge with `401` when it expired (30 seconds), was already used or its web session ended, with `403` when the assistant reaches the Monitor under another host or origin, and with `429` when the user has too many open assistant sessions. If `assistant.enabled=true` is missing in `mcp.properties`, the session endpoint does not exist. |

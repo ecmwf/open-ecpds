@@ -5,7 +5,6 @@
 package ecmwf.ecpds.mcp;
 
 import java.net.URI;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.util.HashSet;
 import java.util.Properties;
@@ -34,7 +33,6 @@ final class Settings {
 
     final String publicUrl, resource, authority;
     final boolean knowledgeEnabled, assistantEnabled;
-    final String knowledgeFile, knowledgeRevision, knowledgeDigest;
     final int maxSessions, maxConcurrent, timeout, maxBytes, idle, assistantSeconds;
     final McpHost host;
     final AssistantSessions assistantSessions = new AssistantSessions();
@@ -63,19 +61,7 @@ final class Settings {
         maxBytes = number(properties, "maxRequestBytes", 65536, 1024, 1048576);
         assistantSeconds = number(properties, "assistantSessionSeconds", 900, 60, 3600);
         assistantEnabled = bool(properties, "assistant.enabled");
-        knowledgeEnabled = bool(properties, "knowledge.enabled");
-        if (knowledgeEnabled) {
-            if (!"operator-verified-deployed-build".equals(required(properties, "knowledge.attestation")))
-                throw new IllegalArgumentException("Knowledge build attestation required");
-            knowledgeFile = required(properties, "knowledge.indexFile");
-            knowledgeRevision = required(properties, "knowledge.trustedRevision");
-            knowledgeDigest = required(properties, "knowledge.trustedSha256");
-            if (!Path.of(knowledgeFile).isAbsolute() || !knowledgeRevision.matches("[0-9a-f]{40}")
-                    || !knowledgeDigest.matches("[0-9a-f]{64}"))
-                throw new IllegalArgumentException("Invalid knowledge provenance configuration");
-        } else {
-            knowledgeFile = knowledgeRevision = knowledgeDigest = null;
-        }
+        knowledgeEnabled = bool(properties, "knowledge.enabled", true);
     }
 
     /**
@@ -96,6 +82,9 @@ final class Settings {
                 || identity.scopes().isEmpty() || !READ_SCOPES.containsAll(identity.scopes()))
             throw new IllegalArgumentException("Invalid token identity");
         var scopes = new HashSet<>(identity.scopes());
+        // The documentation packaged with this build is public reference material: every caller may read it.
+        if (knowledgeEnabled)
+            scopes.add(KNOWLEDGE_SCOPE);
         if (!assistant)
             return new Principal(identity.subject(), identity.clientId(), identity.tokenId(),
                     "personal-token:" + identity.tokenId(), scopes, identity.expiresAt(), false);
@@ -103,8 +92,6 @@ final class Settings {
         if (entry == null || !entry.subject().equals(identity.subject())
                 || !host.isSessionActive(entry.subject(), entry.binding()))
             throw new IllegalArgumentException("Inactive assistant session");
-        if (knowledgeEnabled)
-            scopes.add(KNOWLEDGE_SCOPE);
         return new Principal(identity.subject(), identity.clientId(), identity.tokenId(), entry.binding(), scopes,
                 identity.expiresAt(), true);
     }
@@ -114,7 +101,11 @@ final class Settings {
     }
 
     private static boolean bool(Properties properties, String key) {
-        String value = properties.getProperty(key, "false").trim();
+        return bool(properties, key, false);
+    }
+
+    private static boolean bool(Properties properties, String key, boolean fallback) {
+        String value = properties.getProperty(key, Boolean.toString(fallback)).trim();
         if (!value.equals("true") && !value.equals("false"))
             throw new IllegalArgumentException("Invalid " + key);
         return Boolean.parseBoolean(value);

@@ -417,8 +417,9 @@ Capabilities in this area include:
 - durable **notification history and replay**, so a consumer that was offline
   can catch up on file-availability events
 - an authenticated **REST API** for external clients
-- an optional **read-only MCP** endpoint and an optional **model and chat
-  assistant** for operational questions
+- a **read-only MCP** endpoint (destination status, recent failures and the
+  built-in documentation search) and an optional **model and chat assistant**
+  for operational questions
 
 See [Data Portal](../use-cases/data-portal.md),
 [Notification History](../notifications/history.md),
