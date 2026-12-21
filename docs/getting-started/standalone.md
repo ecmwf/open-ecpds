@@ -187,12 +187,29 @@ is not enabled. SFTP on port `7022` remains available.
 
 The start command publishes FTPS on localhost, with passive data ports
 `50000–50049`. Keep the passive port numbers identical inside and outside the
-container. For example, list accessible destinations using a trusted copy of
-the Mover's certificate:
+container. To verify the connection instead of skipping verification with `-k`,
+first save the Mover's public certificate as `mover.crt`. It is not shipped as a
+file: read it from the running Data Mover.
+
+```sh
+openssl s_client -connect localhost:7443 -servername localhost </dev/null 2>/dev/null \
+  | openssl x509 -out mover.crt
+```
+
+The same self-signed certificate serves the HTTPS Data Portal (`7443`) and FTPS
+(`7021`) and is valid for `localhost`; the Monitor on `8443` has its own. Fetching it
+from your own local container is acceptable for this evaluation. For any other
+connection, obtain the public certificate over a trusted channel as described in
+[standalone TLS guidance](standalone-security.md#trusting-or-replacing-the-https-certificate),
+and never copy the `.pfx` keystores under `/data/lib`, which hold private keys.
+Then list accessible destinations:
 
 ```sh
 curl --ssl-reqd --cacert mover.crt --user test ftp://localhost:7021/
 ```
+
+The same file works for HTTPS, for example
+`curl --cacert mover.crt -u test https://localhost:7443/ecpds/data/list/`.
 
 Prefer EPSV (curl's default): it uses the control connection's address rather
 than an advertised container address. For PASV clients, set the container
@@ -249,6 +266,73 @@ data from external providers:
 
 Once started, the destination retrieves files from its source host and makes them
 available through the Data Portal, so the commands below have something to list and download.
+
+## See inside your files: the Data Portal inspector and map viewer { #open-data-demo-destinations }
+
+OpenECPDS moves **any kind of file**: text, spreadsheets, images, documents, archives,
+databases, model output or anything else. You do not need to know any scientific
+format to use it. The Data Portal can also look **inside** many file types before you
+download them: the eye icon beside a file opens an *inspector* with its structure, and
+files that carry a geographic position get a map icon that shows where on Earth they are.
+
+The demo files below are **only examples**. They happen to be scientific formats
+because public open data of that kind is easy to fetch for a demonstration. Your own
+files can be of any type, and files the inspector does not recognise are listed and
+downloaded as usual. The inspector currently understands these families:
+
+- **Meteorological and scientific data:** GRIB, BUFR, NetCDF/HDF5, ODIM radar, Zarr
+- **Tables and columnar data:** CSV, Parquet, ORC, Avro, Arrow/Feather, SQLite
+- **Structured text:** JSON and JSON Lines, XML (also GPX, KML, GML, XSD)
+- **Geospatial:** GeoJSON, GeoTIFF and Cloud Optimized GeoTIFF, GeoPackage, Shapefile
+- **Images and video:** PNG, JPEG, JPEG 2000, MP4-family video
+- **Archives and compression:** ZIP/JAR, TAR, GZIP, BZIP2, XZ, Zstandard
+- **Documents:** PDF, Office files (docx, xlsx, pptx, odt, ods, odp)
+
+The [Data Portal](../use-cases/data-portal.md#inspecting-files) page describes what
+each inspector reports and its limits.
+
+### Try it in three steps
+
+These steps need outbound Internet access from the container, and take about two
+minutes.
+
+1. In the Monitor (`https://localhost:8443`, user `admin`), open **Transmission →
+   Destinations** and start `demo_noaa_cpc` (three world precipitation maps, about
+   3 MB) and `demo_columnar` (four small table files). The acquisition host scans
+   every ten minutes; the lightning button on its row requests a scan at once.
+2. Open the Data Portal at `https://localhost:7443` in your browser, log in as
+   `test` with the generated password (accept the self-signed certificate warning) and
+   open the `demo_noaa_cpc` destination.
+3. Click the **eye** beside `accum_001day.tif` to inspect it, then the **map** icon
+   beside it. Open `demo_columnar` and click the eye beside any file to see its
+   schema.
+
+![File inspector in the Data Portal](../img/standalone-inspector.png)
+
+![Map viewer showing a global precipitation raster](../img/standalone-map-viewer.png)
+
+Six destinations are available. They are stopped by default and download nothing
+until you start them in the Monitor.
+
+| Destination | Source | Files | Formats |
+|---|---|---|---|
+| `demo_dwd_opendata` | [DWD open data](https://opendata.dwd.de) | The synoptic BUFR reports and their GeoJSON form from the last two hours, the radiosonde BUFR reports of the current hour and the radar sweeps of the Boostedt site for the current hour (about 30 MB) | BUFR, GeoJSON, ODIM-HDF5 |
+| `demo_noaa_oisst` | [NOAA OISST v2.1](https://www.ncei.noaa.gov/products/optimum-interpolation-sst) | Three daily sea surface temperature grids (1.6 MB each) | NetCDF-4 |
+| `demo_natural_earth` | [Natural Earth](https://www.naturalearthdata.com) | The 110 m countries (215 KB) | Shapefile in a ZIP |
+| `demo_geotiff` | [rasterio test data](https://github.com/rasterio/rasterio) | A small RGB image in UTM coordinates (1.7 MB) | GeoTIFF |
+| `demo_noaa_cpc` | [NOAA Climate Prediction Center](https://ftp.cpc.ncep.noaa.gov/GIS/GRADS_GIS/GeoTIFF/) | The daily global precipitation of one and seven days and the one-day anomaly (about 1 MB each, EPSG:4326, float32); the map viewer draws a picture of them | GeoTIFF |
+| `demo_columnar` | [Apache test data](https://github.com/apache) | One small file each of ORC, Avro, Parquet and Arrow IPC | ORC, Avro, Parquet, Arrow |
+
+Stop a destination after its first retrieval if you do not want more files. The
+eye inspects each file. The map icon appears only for files that carry a position
+(GeoJSON, ODIM, NetCDF, Shapefile, GeoTIFF, GRIB, GeoPackage, Zarr); a GeoJSON file is
+drawn from its geometries and a GeoTIFF in EPSG:4326 or EPSG:3857 as a low-resolution
+picture. A file inside a ZIP, such as the Natural Earth shapefile, is inspected as an
+archive and has no map icon.
+
+The files expire after 48 hours. The destinations need Internet access from the
+container. Each provider sets its own terms of use: read them before keeping or
+sharing the data, and keep the attribution they require.
 
 ## Try the protocols
 
@@ -320,7 +404,8 @@ Curl prompts for the generated `test` password and uses EPSV by default.
 `ftp://` with `--ssl-reqd` requests explicit TLS on the FTP control port.
 Do not use `ftps://`, which selects implicit FTPS and a different listener.
 `-k` is only for trusted local evaluation of the self-signed certificate;
-replace it with `--cacert mover.crt` for verified TLS.
+replace it with `--cacert mover.crt` for verified TLS
+(see [how to get `mover.crt`](#ftpftps-with-container-port-mapping)).
 See [FTPS networking](#ftpftps-with-container-port-mapping) for port publishing,
 PASV and remote-client configuration.
 
@@ -684,6 +769,88 @@ Replace `localhost` with the standalone host reachable from your terminal; from
 the development container this may be `ecpds-mover`. The demo is included in
 the initial database configuration.
 
+## Try the MCP service with a personal token { #try-mcp }
+
+The standalone Monitor includes a [read-only MCP service](../mcp.md) at
+`https://localhost:8443/mcp/`, on by default. An AI assistant or any MCP client can
+use it to read destination status and recent failures, and to search the
+documentation and the transfer source code of the exact version you are running.
+It cannot change anything. Access uses a **personal token** that carries your own
+permissions and nobody else's.
+
+### 1. Create a token
+
+1. Sign in to the Monitor at `https://localhost:8443` (for example as `admin`).
+2. Open the user menu (your name, top right) and choose **MCP access tokens**.
+3. Enter a name such as `standalone-test`, keep the default expiry of seven days and
+   click **Create token**.
+4. Copy the token at once: it is shown only once. Revoke it on the same page when
+   you have finished.
+
+Treat the token like a password. Keep it out of shell history and shared files.
+
+### 2. Try it with curl
+
+The simplest check is the read-only REST adapter that uses the same token and the same
+authorized operations as the MCP tools. Paste the token when prompted:
+
+```bash
+read -rs -p 'MCP token: ' TOKEN; echo
+curl -sk -H "Authorization: Bearer $TOKEN" \
+  https://localhost:8443/api/operations/v1/destinations/hourly_aq
+```
+
+The answer shows whether the destination is active and the scheduler status, plus the
+version of the running build:
+
+```json
+{"destination":"hourly_aq","schedulerStatus":"WAIT","active":true,"observedAt":"2026-12-21T12:54:32Z","build":"8.5.1-14122026"}
+```
+
+Without the header the service answers `401`. `-k` skips verification of the
+self-signed certificate and is for this local evaluation only.
+
+To talk to the MCP endpoint itself, open a session, then call the tool that searches
+the built-in documentation (`ecpds_search_documentation`):
+
+```bash
+H='Content-Type: application/json'; A='Accept: application/json, text/event-stream'
+curl -sk -D hdr.txt -o /dev/null -H "Authorization: Bearer $TOKEN" -H "$H" -H "$A" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}' \
+  https://localhost:8443/mcp/
+SID=$(grep -i '^mcp-session-id' hdr.txt | tr -d '\r' | awk '{print $2}')
+curl -sk -o /dev/null -H "Authorization: Bearer $TOKEN" -H "$H" -H "$A" -H "Mcp-Session-Id: $SID" \
+  -d '{"jsonrpc":"2.0","method":"notifications/initialized"}' https://localhost:8443/mcp/
+curl -sk -H "Authorization: Bearer $TOKEN" -H "$H" -H "$A" -H "Mcp-Session-Id: $SID" \
+  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"ecpds_search_documentation","arguments":{"query":"map viewer GeoTIFF","limit":2}}}' \
+  https://localhost:8443/mcp/
+```
+
+The matches come from the documentation packaged in this image, for example the Data
+Portal **Map viewer** section. A `tools/list` request lists all seven tools:
+`ecpds_get_destination_status`, `ecpds_get_recent_failures`,
+`ecpds_diagnose_destination` and the four documentation tools.
+
+### 3. Connect an AI assistant
+
+With Claude Code, add the server once, using the token you created:
+
+```bash
+claude mcp add --transport http ecpds https://localhost:8443/mcp/ \
+  --header "Authorization: Bearer <personal-access-token>"
+```
+
+The client must trust the container's self-signed certificate; see
+[standalone TLS guidance](standalone-security.md). Then ask questions such as:
+
+- *"What is the status of the `hourly_aq` destination?"*
+- *"Were there any transfer failures for `hourly_aq` in the last two hours?"*
+- *"How do I make an FTP source keep its control connection alive?"*
+
+The assistant answers from the tools above. Other clients need their own
+configuration for a remote HTTP server with a header; see
+[Connect a client](../mcp.md#connect-a-client).
+
 ## Logs
 
 !!! note "DEBUG logging"
@@ -921,31 +1088,3 @@ for their configuration and supported operations.
 Forecast data is provided by ECMWF under
 [CC BY 4.0 and the ECMWF Open Data terms](https://apps.ecmwf.int/datasets/licences/general/).
 Retain ECMWF attribution when sharing the data.
-
-## Try open data in other formats { #open-data-demo-destinations }
-
-Six more destinations retrieve small public files, so that the
-[Data Portal inspector](../use-cases/data-portal.md#inspecting-files) and its map
-viewer have real data of every kind to show. They are stopped by default and
-download nothing until you start them in the Monitor.
-
-| Destination | Source | Files | Formats |
-|---|---|---|---|
-| `demo_dwd_opendata` | [DWD open data](https://opendata.dwd.de) | The synoptic BUFR reports and their GeoJSON form from the last two hours, the radiosonde BUFR reports of the current hour and the radar sweeps of the Boostedt site for the current hour (about 30 MB) | BUFR, GeoJSON, ODIM-HDF5 |
-| `demo_noaa_oisst` | [NOAA OISST v2.1](https://www.ncei.noaa.gov/products/optimum-interpolation-sst) | Three daily sea surface temperature grids (1.6 MB each) | NetCDF-4 |
-| `demo_natural_earth` | [Natural Earth](https://www.naturalearthdata.com) | The 110 m countries (215 KB) | Shapefile in a ZIP |
-| `demo_geotiff` | [rasterio test data](https://github.com/rasterio/rasterio) | A small RGB image in UTM coordinates (1.7 MB) | GeoTIFF |
-| `demo_noaa_cpc` | [NOAA Climate Prediction Center](https://ftp.cpc.ncep.noaa.gov/GIS/GRADS_GIS/GeoTIFF/) | The daily global precipitation of one and seven days and the one-day anomaly (about 1 MB each, EPSG:4326, float32); the map viewer draws a picture of them | GeoTIFF |
-| `demo_columnar` | [Apache test data](https://github.com/apache) | One small file each of ORC, Avro, Parquet and Arrow IPC | ORC, Avro, Parquet, Arrow |
-
-1. Start one or more destinations in the Monitor. The acquisition host scans every
-   ten minutes; the lightning button on its row requests a scan at once. Stop a
-   destination after its first retrieval if you do not want more files.
-2. Log into `https://localhost:7443` as `test` and open the destination. The eye
-   inspects each file, and the map icon shows the extent of the GeoJSON, ODIM,
-   NetCDF, Shapefile and GeoTIFF files on a map (a GeoJSON file is drawn from its geometries
-   and a GeoTIFF in EPSG:4326 or EPSG:3857 as a low-resolution picture).
-
-The files expire after 48 hours. The destinations need Internet access from the
-container. Each provider sets its own terms of use: read them before keeping or
-sharing the data, and keep the attribution they require.
