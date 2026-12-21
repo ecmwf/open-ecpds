@@ -1,0 +1,108 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package ecmwf.common.database;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+
+import ecmwf.common.ectrans.ECtransOptionDefinition;
+import ecmwf.common.ectrans.ECtransOptionRegistry;
+import ecmwf.common.ectrans.ECtransSetup;
+
+/**
+ * Turns the data field of a host or a destination into options that are safe to show to a user who may read the host:
+ * every option that the options file marks as secured or invisible is replaced by {@code ********} (as the Monitor
+ * does), and so is anything that looks like a credential. The script that may follow the options is returned as it is
+ * stored: it holds logic, not secrets (credentials are read from the options at run time).
+ */
+public final class OperationalMasking {
+    /** What replaces a hidden value. */
+    public static final String HIDDEN = "********";
+
+    /** Options whose name says they hold a credential. */
+    private static final Pattern CREDENTIAL_NAME = Pattern
+            .compile("(?i).*(password|passphrase|passwd|secret|token|credential|privatekey|sharedkey|apikey|accesskey"
+                    + "|authheader).*");
+
+    /** Plain switches and numbers are not credentials even when their name looks like one (ftp.nopassword=yes). */
+    private static final Pattern PLAIN_VALUE = Pattern.compile("(?i)yes|no|true|false|on|off|-?[0-9]{1,18}");
+
+    /** A credential written inside a value, such as {@code url=mqtt://h:1883;name=u;password=secret}. */
+    private static final Pattern EMBEDDED = Pattern
+            .compile("(?i)\\b(password|passwd|pwd|passphrase|secret|token|apikey)(\\s*[=:]\\s*)[^;,\\s\"]+");
+
+    /** One property line of the data field: {@code module.name = "value"}. */
+    private static final Pattern LINE = Pattern.compile("^([A-Za-z0-9_.-]+) = \"(.*)\"$");
+
+    private static final Set<String> HIDDEN_OPTIONS = ECtransOptionRegistry.all().stream()
+            .filter(option -> option.isSecured() || !option.isVisible()).map(ECtransOptionDefinition::getParameter)
+            .collect(Collectors.toUnmodifiableSet());
+
+    private OperationalMasking() {
+    }
+
+    /** Masks one option. */
+    static String value(final String name, final String value) {
+        if (HIDDEN_OPTIONS.contains(name))
+            return HIDDEN;
+        if (value == null || value.isEmpty())
+            return value;
+        if (CREDENTIAL_NAME.matcher(name).matches() && !PLAIN_VALUE.matcher(value.trim()).matches())
+            return HIDDEN;
+        return EMBEDDED.matcher(value).replaceAll("$1$2" + HIDDEN);
+    }
+
+    /** The options of a data field, in name order, with the hidden values masked. */
+    public static Map<String, String> options(final String module, final String data) {
+        final var result = new LinkedHashMap<String, String>();
+        if (data == null || data.isBlank())
+            return result;
+        // The setup already hides the secured options; the second pass below also covers the invisible ones and
+        // the credentials that are not declared as secured.
+        final var text = new ECtransSetup(module == null ? "" : module, data).getProperties(true);
+        for (final var line : text.split("\n")) {
+            final var matcher = LINE.matcher(line.trim());
+            if (matcher.matches())
+                result.put(matcher.group(1), value(matcher.group(1), matcher.group(2)));
+        }
+        return result;
+    }
+
+    /**
+     * The data field never leaves as stored: in a row of an operational query, {@code HOS_DATA} and {@code DES_DATA}
+     * become {@code HOS_OPTIONS}/{@code DES_OPTIONS} (hidden values masked) and {@code HOS_SCRIPT}/{@code DES_SCRIPT}.
+     * An error here fails the whole query rather than returning the raw text.
+     */
+    public static void protect(final Map<String, Object> row) {
+        for (final var field : new String[] { "HOS_DATA", "DES_DATA" }) {
+            if (row.containsKey(field)) {
+                final var data = (String) row.remove(field);
+                final var module = (String) row.get("HOS_TYPE");
+                row.put(field.substring(0, 3) + "_OPTIONS", options(module, data));
+                row.put(field.substring(0, 3) + "_SCRIPT", script(module, data));
+            }
+        }
+    }
+
+    /** The script that follows the options of a data field, or null if there is none. */
+    public static String script(final String module, final String data) {
+        if (data == null || data.isBlank())
+            return null;
+        final var script = new ECtransSetup(module == null ? "" : module, data).getScript();
+        return script.isBlank() ? null : script;
+    }
+}
