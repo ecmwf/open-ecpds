@@ -1,11 +1,11 @@
 # Changelog
 
 All notable changes to OpenECPDS are listed here in **descending order** (most recent first).
-Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.5.1-14122026`).
+Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-21122026`).
 
 ---
 
-## open-ecpds 8.5.1-14122026
+## open-ecpds 8.6.0-21122026
 
 - **Aviso live watch**: a `watch` request now returns its headers and the `connection_established` frame at once and delivers each event as it happens. Before, the Mover held the response back, so the client saw nothing.
 - **MCP documentation tools**: MCP clients and the Monitor assistant can search, read and list the documentation of the running version, plus about 120 transfer, scheduling and protocol source files, all packaged into the MCP runtime at build time. They are read-only and on by default (`knowledge.enabled=false` switches them off). See [Documentation tools](mcp.md#documentation-tools).

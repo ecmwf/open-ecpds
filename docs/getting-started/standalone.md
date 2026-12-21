@@ -804,7 +804,7 @@ The answer shows whether the destination is active and the scheduler status, plu
 version of the running build:
 
 ```json
-{"destination":"hourly_aq","schedulerStatus":"WAIT","active":true,"observedAt":"2026-12-21T12:54:32Z","build":"8.5.1-14122026"}
+{"destination":"hourly_aq","schedulerStatus":"WAIT","active":true,"observedAt":"2026-12-21T12:54:32Z","build":"8.6.0-21122026"}
 ```
 
 Without the header the service answers `401`. `-k` skips verification of the
