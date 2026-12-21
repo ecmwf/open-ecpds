@@ -61,7 +61,7 @@ final class PersonalTokenService {
     private final Clock clock;
     private final java.util.function.Supplier<PersonalTokens.Policy> policySource;
     private final java.util.concurrent.Callable<ClientPolicy> clientSource;
-    private final java.util.function.Supplier<String> issuerSource;
+    private final java.util.function.UnaryOperator<String> issuerSource;
     private volatile boolean schemaChecked;
 
     PersonalTokenService(final ECpdsBase base, final Clock clock) {
@@ -104,7 +104,7 @@ final class PersonalTokenService {
     PersonalTokenService(final Store store, final Clock clock,
             final java.util.function.Supplier<PersonalTokens.Policy> policySource,
             final java.util.concurrent.Callable<ClientPolicy> clientSource,
-            final java.util.function.Supplier<String> issuerSource) {
+            final java.util.function.UnaryOperator<String> issuerSource) {
         this.store = store;
         this.clock = clock;
         this.policySource = policySource;
@@ -116,34 +116,45 @@ final class PersonalTokenService {
     static final String PERSONAL_CLIENT = "monitor-personal-tokens";
 
     /**
-     * The MCP resource URL: the configured {@code [OperationalApi] audience}, or the Monitor's public URL (system
-     * property {@code monitor.publicUrl}, from {@code MONITOR_PUBLIC_URL}) followed by {@code /mcp/}. Empty when
-     * neither is set, which keeps the feature off.
+     * The MCP resource URLs the Master accepts, one per Monitor public address: the configured
+     * {@code [OperationalApi] audience} (a comma or space separated list of full resource URLs), or the Monitor public
+     * URLs (system property {@code monitor.publicUrl}, from {@code MONITOR_PUBLIC_URL}, also a list) each followed by
+     * {@code /mcp/}. Empty when neither is set, which keeps the feature off.
      */
-    static String audience() {
+    static List<String> audiences() {
         final var configured = Cnf.at("OperationalApi", "audience", "").trim();
         if (!configured.isEmpty())
-            return configured;
-        final var url = System.getProperty("monitor.publicUrl", "").trim();
-        return url.isEmpty() ? "" : (url.endsWith("/") ? url.substring(0, url.length() - 1) : url) + "/mcp/";
+            return parseAudiences(configured, false);
+        return parseAudiences(System.getProperty("monitor.publicUrl", ""), true);
+    }
+
+    /** Splits a list of URLs and drops duplicates; with {@code origins} each one gets {@code /mcp/} appended. */
+    static List<String> parseAudiences(final String value, final boolean origins) {
+        final var result = new java.util.LinkedHashSet<String>();
+        for (final var item : value == null ? new String[0] : value.trim().split("[,\\s]+")) {
+            if (!item.isEmpty())
+                result.add(
+                        origins ? (item.endsWith("/") ? item.substring(0, item.length() - 1) : item) + "/mcp/" : item);
+        }
+        return List.copyOf(result);
     }
 
     /** True when the read-only operational API is on (the default) and the Monitor's public URL is known. */
     static boolean operationalEnabled() {
-        return Cnf.at("OperationalApi", "enabled", true) && !audience().isEmpty();
+        return Cnf.at("OperationalApi", "enabled", true) && !audiences().isEmpty();
     }
 
     static boolean enabled() {
         return operationalEnabled() && Cnf.at("OperationalApi", "personalTokensEnabled", true);
     }
 
-    /** The issuer recorded with each token: the origin of the audience. */
-    static String configuredIssuer() {
+    /** The issuer recorded with a token: the origin of its audience (empty when that is not a valid URL). */
+    static String configuredIssuer(final String audience) {
         try {
-            final var audience = java.net.URI.create(audience());
-            return audience.getScheme() == null || audience.getRawAuthority() == null ? ""
-                    : audience.getScheme() + "://" + audience.getRawAuthority();
-        } catch (final IllegalArgumentException e) {
+            final var uri = java.net.URI.create(audience);
+            return uri.getScheme() == null || uri.getRawAuthority() == null ? ""
+                    : uri.getScheme() + "://" + uri.getRawAuthority();
+        } catch (final RuntimeException e) {
             return "";
         }
     }
@@ -175,15 +186,16 @@ final class PersonalTokenService {
     private static PersonalTokens.Policy configuredPolicy() {
         return boundedPolicy(enabled(), Cnf.at("OperationalApi", "personalTokenDefaultDays", 7),
                 Cnf.at("OperationalApi", "personalTokenMaxDays", 30),
-                Cnf.at("OperationalApi", "personalTokenMaxActive", 10), audience());
+                Cnf.at("OperationalApi", "personalTokenMaxActive", 10), audiences());
     }
 
     static PersonalTokens.Policy boundedPolicy(final boolean enabled, final int configuredDefault,
-            final int configuredMax, final int configuredActive, final String resource) {
+            final int configuredMax, final int configuredActive, final List<String> resources) {
         final var max = Math.clamp(configuredMax, 1, 365);
         final var days = Math.clamp(configuredDefault, 1, max);
         final var active = Math.clamp(configuredActive, 1, 100);
-        return new PersonalTokens.Policy(enabled, days, max, active, resource);
+        return new PersonalTokens.Policy(enabled, days, max, active, resources.isEmpty() ? "" : resources.getFirst(),
+                resources);
     }
 
     List<PersonalTokens.Token> list(final String owner) throws Exception {
@@ -191,9 +203,19 @@ final class PersonalTokenService {
         return store.list(owner).stream().filter(row -> !isSession(row)).map(PersonalTokenService::metadata).toList();
     }
 
-    PersonalTokens.Issued create(final String owner, final String label, final int days) throws Exception {
+    /** Selects the resource a new token is bound to: one of the configured ones (null: the first). */
+    private static String resourceFor(final PersonalTokens.Policy policy, final String requested) {
+        final var resource = requested == null || requested.isEmpty() ? policy.resource() : requested;
+        if (resource == null || resource.isEmpty() || !policy.resources().contains(resource))
+            throw new OperationalApi.ApiException(OperationalApi.Error.INVALID_ARGUMENT);
+        return resource;
+    }
+
+    PersonalTokens.Issued create(final String owner, final String label, final int days, final String requested)
+            throws Exception {
         requireEnabled();
         final var policy = policy();
+        final var resource = resourceFor(policy, requested);
         final var name = label == null ? "" : label.strip();
         if (name.isEmpty() || name.length() > 100 || name.codePoints().anyMatch(Character::isISOControl) || days < 1
                 || days > policy.maxDays())
@@ -209,8 +231,9 @@ final class PersonalTokenService {
             final var secret = PersonalTokens.PREFIX + id + "." + random(32);
             final var row = new PersonalTokenRow(id, owner, name, digest(secret), client.id(),
                     client.scopes().stream().sorted().collect(Collectors.joining(" ")),
-                    client.destinations().stream().sorted().collect(Collectors.joining(" ")), issuerSource.get(),
-                    policy.resource(), now.toEpochMilli(), now.plusSeconds(days * 86400L).toEpochMilli(), 0, false);
+                    client.destinations().stream().sorted().collect(Collectors.joining(" ")),
+                    issuerSource.apply(resource), resource, now.toEpochMilli(),
+                    now.plusSeconds(days * 86400L).toEpochMilli(), 0, false);
             store.insert(row);
             AUDIT.info("Personal token issued: subject={} tokenId={}", owner, id);
             return new PersonalTokens.Issued(metadata(row), secret);
@@ -221,9 +244,10 @@ final class PersonalTokenService {
      * Short-lived token bound to a web session of the owner (assistant widget). It is a normal personal-token row but
      * is neither listed nor counted against the per-user maximum.
      */
-    PersonalTokens.Issued createSession(final String owner, final int ttlSeconds) throws Exception {
+    PersonalTokens.Issued createSession(final String owner, final int ttlSeconds, final String requested)
+            throws Exception {
         requireEnabled();
-        final var policy = policy();
+        final var resource = resourceFor(policy(), requested);
         if (owner == null || !owner.matches("[A-Za-z0-9_.@:-]{1,128}") || ttlSeconds < MIN_SESSION_SECONDS
                 || ttlSeconds > MAX_SESSION_SECONDS)
             throw new OperationalApi.ApiException(OperationalApi.Error.INVALID_ARGUMENT);
@@ -239,8 +263,9 @@ final class PersonalTokenService {
             final var secret = PersonalTokens.PREFIX + id + "." + random(32);
             final var row = new PersonalTokenRow(id, owner, "Assistant session", digest(secret),
                     PersonalTokens.ASSISTANT_CLIENT,
-                    SESSION_POLICY.scopes().stream().sorted().collect(Collectors.joining(" ")), "*", issuerSource.get(),
-                    policy.resource(), now.toEpochMilli(), now.plusSeconds(ttlSeconds).toEpochMilli(), 0, false);
+                    SESSION_POLICY.scopes().stream().sorted().collect(Collectors.joining(" ")), "*",
+                    issuerSource.apply(resource), resource, now.toEpochMilli(),
+                    now.plusSeconds(ttlSeconds).toEpochMilli(), 0, false);
             store.insert(row);
             AUDIT.info("Assistant session issued: subject={} tokenId={}", owner, id);
             return new PersonalTokens.Issued(metadata(row), secret);
@@ -289,8 +314,8 @@ final class PersonalTokenService {
         try {
             final var verified = verify(bearer);
             final var identity = verified.identity();
-            return new OperationalApi.Caller(issuerSource.get(), identity.subject(), identity.clientId(),
-                    identity.scopes(), verified.destinations(), identity.expiresAt(),
+            return new OperationalApi.Caller(issuerSource.apply(identity.resource()), identity.subject(),
+                    identity.clientId(), identity.scopes(), verified.destinations(), identity.expiresAt(),
                     correlation != null && correlation.matches("[A-Za-z0-9._-]{1,64}") ? correlation
                             : UUID.randomUUID().toString());
         } catch (final OperationalApi.ApiException e) {
@@ -313,8 +338,8 @@ final class PersonalTokenService {
                 .isEqual(HexFormat.of().parseHex(row.digest()), HexFormat.of().parseHex(digest(bearer))))
             throw forbidden();
         final var client = PersonalTokens.ASSISTANT_CLIENT.equals(row.client()) ? SESSION_POLICY : clientSource.call();
-        if (!client.id().equals(row.client()) || !row.issuer().equals(issuerSource.get())
-                || !row.resource().equals(policy().resource()) || !store.active(row.owner()))
+        if (!client.id().equals(row.client()) || !row.issuer().equals(issuerSource.apply(row.resource()))
+                || !policy().resources().contains(row.resource()) || !store.active(row.owner()))
             throw forbidden();
         final var scopes = values(row.scopes()).stream().filter(client.scopes()::contains).collect(Collectors.toSet());
         if (scopes.isEmpty())
@@ -335,10 +360,12 @@ final class PersonalTokenService {
     }
 
     private static ClientPolicy configuredClientPolicy() {
-        final var audience = audience();
-        final var issuer = configuredIssuer();
-        if (!issuer.startsWith("https://") || issuer.length() > 2048 || !audience.startsWith("https://")
-                || audience.length() > 2048)
+        final var audiences = audiences();
+        if (audiences.isEmpty() || audiences.stream().anyMatch(audience -> {
+            final var issuer = configuredIssuer(audience);
+            return !issuer.startsWith("https://") || issuer.length() > 2048 || !audience.startsWith("https://")
+                    || audience.length() > 2048;
+        }))
             throw forbidden();
         // Read-only access to the destinations the token's owner can already access: "*" is narrowed on every call
         // by the owner's own permissions, so there is no destination list to maintain.

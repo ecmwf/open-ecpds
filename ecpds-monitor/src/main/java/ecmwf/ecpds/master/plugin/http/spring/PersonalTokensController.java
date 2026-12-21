@@ -44,7 +44,7 @@ public final class PersonalTokensController {
 
         List<PersonalTokens.Token> list(User actor) throws Exception;
 
-        PersonalTokens.Issued create(User actor, String name, int days) throws Exception;
+        PersonalTokens.Issued create(User actor, String name, int days, String resource) throws Exception;
 
         boolean revoke(User actor, String id) throws Exception;
     }
@@ -62,8 +62,10 @@ public final class PersonalTokensController {
                 return MasterManager.getMI().listPersonalTokens(Util.getECpdsSessionFromObject(actor));
             }
 
-            public PersonalTokens.Issued create(final User actor, final String name, final int days) throws Exception {
-                return MasterManager.getMI().createPersonalToken(Util.getECpdsSessionFromObject(actor), name, days);
+            public PersonalTokens.Issued create(final User actor, final String name, final int days,
+                    final String resource) throws Exception {
+                return MasterManager.getMI().createPersonalToken(Util.getECpdsSessionFromObject(actor), name, days,
+                        resource);
             }
 
             public boolean revoke(final User actor, final String id) throws Exception {
@@ -112,13 +114,15 @@ public final class PersonalTokensController {
                 response.setStatus(403);
                 return null;
             }
-            final var policy = backend.policy(user);
-            if (!validPolicy(policy)) {
+            final var allowed = backend.policy(user);
+            if (!validPolicy(allowed)) {
                 response.setStatus(404);
                 return null;
             }
-            if (!sameOrigin(request, policy, post)) {
-                wrongAddress(request, response, policy);
+            // The Master accepts several Monitor public addresses: tokens are issued for the one the user is on.
+            final var policy = sameOrigin(request, allowed, post);
+            if (policy == null) {
+                wrongAddress(request, response, allowed);
                 return null;
             }
             PersonalTokens.Issued issued = null;
@@ -157,7 +161,7 @@ public final class PersonalTokensController {
                         }
                         session.removeAttribute(NONCE);
                     }
-                    issued = backend.create(user, name, days);
+                    issued = backend.create(user, name, days, policy.resource());
                     if (issued == null || issued.secret() == null || issued.secret().isBlank()) {
                         response.setStatus(503);
                         return null;
@@ -252,8 +256,12 @@ public final class PersonalTokensController {
         if (policy == null || !policy.enabled() || policy.defaultDays() < 1 || policy.maxDays() < policy.defaultDays()
                 || policy.maxActive() < 1)
             return false;
+        return !policy.resources().isEmpty() && policy.resources().stream().allMatch(PersonalTokensController::validResource);
+    }
+
+    private static boolean validResource(final String value) {
         try {
-            final var resource = URI.create(policy.resource());
+            final var resource = URI.create(value);
             return "https".equalsIgnoreCase(resource.getScheme()) && resource.getHost() != null
                     && resource.getUserInfo() == null && resource.getFragment() == null && resource.getQuery() == null;
         } catch (final RuntimeException e) {
@@ -279,11 +287,16 @@ public final class PersonalTokensController {
     private static void wrongAddress(final HttpServletRequest request, final HttpServletResponse response,
             final PersonalTokens.Policy policy) {
         try {
-            final var resource = URI.create(policy.resource());
+            final var addresses = policy.resources().stream().map(value -> {
+                final var resource = URI.create(value);
+                return resource.getScheme() + "://" + resource.getRawAuthority();
+            }).distinct().toList();
             request.setAttribute(MonitorErrorController.ERROR_DETAIL,
-                    "MCP access tokens are only available at the Monitor's configured public address, "
-                            + resource.getScheme() + "://" + resource.getRawAuthority()
-                            + ". Open the Monitor at that address and sign in again.");
+                    "MCP access tokens are only available at the Monitor's configured public "
+                            + (addresses.size() == 1 ? "address, " : "addresses, ") + String.join(", ", addresses)
+                            + ". Open the Monitor at "
+                            + (addresses.size() == 1 ? "that address" : "one of these addresses")
+                            + " and sign in again.");
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
         } catch (final Exception ignored) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
@@ -293,20 +306,29 @@ public final class PersonalTokensController {
     private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager
             .getLogger(PersonalTokensController.class);
 
-    private static boolean sameOrigin(final HttpServletRequest request, final PersonalTokens.Policy policy,
-            final boolean post) {
-        final var reason = originMismatch(request, policy, post);
-        if (reason != null) {
-            try {
-                LOG.warn("MCP access tokens refused: {} (method={}, protocol={}, secure={}, server={}:{}, host={}, "
-                        + "origin={}, expected={})", reason, request.getMethod(), request.getProtocol(),
-                        request.isSecure(), request.getServerName(), request.getServerPort(),
-                        request.getHeader("Host"), request.getHeader("Origin"), policy.resource());
-            } catch (final RuntimeException ignored) {
-                // Diagnostics only: never change the outcome.
-            }
+    /**
+     * The policy narrowed to the configured public address the request comes from, or null (after logging why) when
+     * it comes from none of them.
+     */
+    private static PersonalTokens.Policy sameOrigin(final HttpServletRequest request,
+            final PersonalTokens.Policy policy, final boolean post) {
+        final var reasons = new ArrayList<String>();
+        for (final var resource : policy.resources()) {
+            final var narrowed = policy.forResource(resource);
+            final var reason = originMismatch(request, narrowed, post);
+            if (reason == null)
+                return narrowed;
+            reasons.add(resource + ": " + reason);
         }
-        return reason == null;
+        try {
+            LOG.warn("MCP access tokens refused: {} (method={}, protocol={}, secure={}, server={}:{}, host={}, "
+                    + "origin={})", String.join("; ", reasons), request.getMethod(), request.getProtocol(),
+                    request.isSecure(), request.getServerName(), request.getServerPort(), request.getHeader("Host"),
+                    request.getHeader("Origin"));
+        } catch (final RuntimeException ignored) {
+            // Diagnostics only: never change the outcome.
+        }
+        return null;
     }
 
     /** Returns why the request does not come from the configured public origin, or null when it does. */

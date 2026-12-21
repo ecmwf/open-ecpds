@@ -18,8 +18,28 @@ public final class PersonalTokens {
     private PersonalTokens() {
     }
 
-    public record Policy(boolean enabled, int defaultDays, int maxDays, int maxActive, String resource)
-            implements Serializable {
+    /**
+     * Token policy. {@code resources} lists the MCP resource URLs (one per Monitor public address) the Master accepts;
+     * {@code resource} is the one this policy applies to: the first of the list, until {@link #forResource} narrows it
+     * to the Monitor the user is on.
+     */
+    public record Policy(boolean enabled, int defaultDays, int maxDays, int maxActive, String resource,
+            java.util.List<String> resources) implements Serializable {
+        public Policy {
+            resources = resources == null || resources.isEmpty()
+                    ? (resource == null || resource.isEmpty() ? java.util.List.of() : java.util.List.of(resource))
+                    : java.util.List.copyOf(resources);
+        }
+
+        public Policy(final boolean enabled, final int defaultDays, final int maxDays, final int maxActive,
+                final String resource) {
+            this(enabled, defaultDays, maxDays, maxActive, resource, null);
+        }
+
+        /** The same policy, narrowed to one of its resources. */
+        public Policy forResource(final String selected) {
+            return new Policy(enabled, defaultDays, maxDays, maxActive, selected, java.util.List.of(selected));
+        }
     }
 
     public record Token(String id, String name, Instant createdAt, Instant expiresAt, Instant lastUsedAt,

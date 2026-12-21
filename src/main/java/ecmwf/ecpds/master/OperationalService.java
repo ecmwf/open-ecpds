@@ -47,6 +47,11 @@ public final class OperationalService implements OperationalApi {
 
         List<TransferProblem> failures(String destination, long from, long until, long beforeTime, long beforeId,
                 int limit) throws Exception;
+
+        /** The destinations the subject may read, after the given name, at most {@code limit} of them. */
+        List<DestinationEntry> destinations(String subject, String contains, String after, int limit) throws Exception;
+
+        long destinationCount(String subject, String contains) throws Exception;
     }
 
     @FunctionalInterface
@@ -120,25 +125,86 @@ public final class OperationalService implements OperationalApi {
         });
     }
 
+    /** Most destinations in one page. */
+    static final int MAX_LIST = 500;
+
+    @Override
+    public DestinationPage listDestinations(final String bearer, final String contains, final int limit,
+            final String cursor, final String correlation) {
+        return executeAll(bearer, correlation, caller -> {
+            final var filter = contains == null ? "" : contains;
+            if (limit < 1 || limit > MAX_LIST || !filter.matches("[A-Za-z0-9._-]{0,64}"))
+                throw new ApiException(Error.INVALID_ARGUMENT);
+            final var after = after(cursor);
+            try {
+                final var now = clock.instant();
+                final var rows = backend.destinations(caller.subject(), filter, after, limit + 1);
+                if (rows.size() > limit + 1)
+                    throw new ApiException(Error.UNAVAILABLE);
+                final var truncated = rows.size() > limit;
+                final var page = rows.subList(0, Math.min(limit, rows.size()));
+                final var next = truncated ? Base64.getUrlEncoder().withoutPadding()
+                        .encodeToString(page.getLast().destination().getBytes(StandardCharsets.UTF_8)) : null;
+                return new DestinationPage(page, backend.destinationCount(caller.subject(), filter), next, truncated,
+                        now, ecmwf.common.version.Version.getFullVersion());
+            } catch (final ApiException e) {
+                throw e;
+            } catch (final Exception e) {
+                throw new ApiException(Error.UNAVAILABLE);
+            }
+        });
+    }
+
+    private static String after(final String cursor) {
+        if (cursor == null || cursor.isEmpty())
+            return "";
+        try {
+            if (cursor.length() > 512 || !cursor.matches("[A-Za-z0-9_-]+"))
+                throw new IllegalArgumentException();
+            final var name = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+            if (!name.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}"))
+                throw new IllegalArgumentException();
+            return name;
+        } catch (final IllegalArgumentException e) {
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        }
+    }
+
+    /**
+     * Runs an operation that is not about one destination: it needs the destination scope and an unrestricted token.
+     */
+    private <T> T executeAll(final String bearer, final String correlation, final Function<Caller, T> operation) {
+        return run(bearer, null, correlation, DESTINATION_SCOPE, "destination.list.read", operation);
+    }
+
     private <T> T execute(final String bearer, final String destination, final String correlation, final String scope,
             final Function<Caller, T> operation) {
+        return run(bearer, destination, correlation, scope,
+                DESTINATION_SCOPE.equals(scope) ? "destination.status.read" : "destination.failures.read", operation);
+    }
+
+    /** {@code destination == null} means the operation covers every destination the owner may read. */
+    private <T> T run(final String bearer, final String destination, final String correlation, final String scope,
+            final String operationName, final Function<Caller, T> operation) {
+        final var all = destination == null && "destination.list.read".equals(operationName);
         final var start = System.nanoTime();
         Caller caller = null;
         var outcome = "UNAVAILABLE";
         var acquired = false;
         try {
             caller = verifier.verify(bearer, correlation);
-            if (destination == null || !destination.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}"))
+            if (!all && (destination == null || !destination.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")))
                 throw new ApiException(Error.INVALID_ARGUMENT);
             if (!caller.expiresAt().isAfter(clock.instant()) || !caller.scopes().contains(scope)
-                    || !caller.destinations().contains("*") && !caller.destinations().contains(destination))
+                    || all && !caller.destinations().contains("*")
+                    || !all && !caller.destinations().contains("*") && !caller.destinations().contains(destination))
                 throw new ApiException(Error.FORBIDDEN);
             if (!(acquired = slots.tryAcquire()))
                 throw new ApiException(Error.UNAVAILABLE);
-            if (!backend.active(caller.subject())
-                    || !backend.permitted(caller.subject(), "/do/transfer/destination/" + destination)
-                    || FAILURE_SCOPE.equals(scope)
-                            && !backend.permitted(caller.subject(), "/do/monitoring/unsuccessful/" + destination))
+            if (!backend.active(caller.subject()) || !all
+                    && (!backend.permitted(caller.subject(), "/do/transfer/destination/" + destination) || FAILURE_SCOPE
+                            .equals(scope)
+                            && !backend.permitted(caller.subject(), "/do/monitoring/unsuccessful/" + destination)))
                 throw new ApiException(Error.FORBIDDEN);
             if (Thread.currentThread().isInterrupted() || System.nanoTime() - start > Duration.ofSeconds(8).toNanos())
                 throw new ApiException(Error.TIMEOUT);
@@ -156,17 +222,16 @@ public final class OperationalService implements OperationalApi {
             if (acquired)
                 slots.release();
             try {
-                final var operationName = DESTINATION_SCOPE.equals(scope) ? "destination.status.read"
-                        : "destination.failures.read";
                 final var elapsed = (System.nanoTime() - start) / 1_000_000.0;
-                AUDIT.info(JSON.writeValueAsString(
-                        Map.of("operation", operationName, "subject", caller == null ? "unverified" : caller.subject(),
-                                "client", caller == null ? "unverified" : caller.clientId(), "correlation",
-                                caller == null ? "unverified" : caller.correlationId(), "destination",
-                                destination != null && destination.matches("[A-Za-z0-9_.-]{1,128}") ? destination
+                AUDIT.info(JSON.writeValueAsString(Map.of("operation", operationName, "subject",
+                        caller == null ? "unverified" : caller.subject(), "client",
+                        caller == null ? "unverified" : caller.clientId(), "correlation",
+                        caller == null ? "unverified" : caller.correlationId(), "destination",
+                        all ? "*"
+                                : destination != null && destination.matches("[A-Za-z0-9_.-]{1,128}") ? destination
                                         : "invalid",
-                                "result", outcome, "at", clock.instant().toString(), "issuer",
-                                caller == null ? "unverified" : caller.issuer(), "durationMs", elapsed)));
+                        "result", outcome, "at", clock.instant().toString(), "issuer",
+                        caller == null ? "unverified" : caller.issuer(), "durationMs", elapsed)));
                 final var attributes = Attributes.of(AttributeKey.stringKey("operation"), operationName,
                         AttributeKey.stringKey("result"), outcome);
                 GlobalOpenTelemetry.getMeter("ecpds.operations").counterBuilder("ecpds.operational.requests").build()

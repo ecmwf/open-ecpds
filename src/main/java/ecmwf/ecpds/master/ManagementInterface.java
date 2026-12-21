@@ -62,8 +62,9 @@ public interface ManagementInterface extends Remote {
 
     List<ecmwf.ecpds.api.PersonalTokens.Token> listPersonalTokens(ECpdsSession session) throws Exception;
 
-    ecmwf.ecpds.api.PersonalTokens.Issued createPersonalToken(ECpdsSession session, String name, int days)
-            throws Exception;
+    /** Creates a token for the Monitor public address {@code resource} (null: the first configured one). */
+    ecmwf.ecpds.api.PersonalTokens.Issued createPersonalToken(ECpdsSession session, String name, int days,
+            String resource) throws Exception;
 
     boolean revokePersonalToken(ECpdsSession session, String tokenId) throws Exception;
 

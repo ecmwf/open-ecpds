@@ -272,6 +272,16 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
                                 return ecpds.getOperationalDestination(destination, observedAt);
                             }
 
+                            public java.util.List<ecmwf.ecpds.api.OperationalApi.DestinationEntry> destinations(
+                                    final String subject, final String contains, final String after, final int limit)
+                                    throws Exception {
+                                return ecpds.getOperationalDestinations(subject, contains, after, limit);
+                            }
+
+                            public long destinationCount(final String subject, final String contains) throws Exception {
+                                return ecpds.getOperationalDestinationCount(subject, contains);
+                            }
+
                             public java.util.List<ecmwf.ecpds.api.OperationalApi.TransferProblem> failures(
                                     final String destination, final long from, final long until, final long beforeTime,
                                     final long beforeId, final int limit) throws Exception {
@@ -311,6 +321,13 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
         return operationalService().recentFailures(bearerToken, destination, from, until, limit, cursor, correlationId);
     }
 
+    @Override
+    public ecmwf.ecpds.api.OperationalApi.DestinationPage getOperationalDestinations(final String bearerToken,
+            final String contains, final int limit, final String cursor, final String correlationId) {
+        rejectDisabledPersonalToken(bearerToken);
+        return operationalService().listDestinations(bearerToken, contains, limit, cursor, correlationId);
+    }
+
     private static void rejectDisabledPersonalToken(final String bearer) {
         if (bearer != null && bearer.startsWith(ecmwf.ecpds.api.PersonalTokens.PREFIX)
                 && !PersonalTokenService.enabled())
@@ -323,9 +340,10 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     }
 
     @Override
-    public ecmwf.ecpds.api.PersonalTokens.Issued issueAssistantSession(final String subject, final int ttlSeconds) {
+    public ecmwf.ecpds.api.PersonalTokens.Issued issueAssistantSession(final String subject, final int ttlSeconds,
+            final String resource) {
         try {
-            return master.personalTokens().createSession(subject, ttlSeconds);
+            return master.personalTokens().createSession(subject, ttlSeconds, resource);
         } catch (final ecmwf.ecpds.api.OperationalApi.ApiException e) {
             throw e;
         } catch (final Exception e) {

@@ -14,7 +14,8 @@ provider is required.
 
 A client authenticates with a **personal access token** that a web user
 generates in the Monitor. The token can read exactly the destinations that its
-owner can already access in the Monitor; no list of destinations is configured.
+owner can already access in the Monitor; no list of destinations is configured,
+and `ecpds_list_destinations` shows which ones they are.
 For the optional chat widget in the Monitor, see
 [Model and chat assistant](assistant.md).
 
@@ -22,6 +23,7 @@ The service offers a small, fixed set of read-only tools:
 
 | Tool | Available to | Result |
 |---|---|---|
+| `ecpds_list_destinations` | Personal tokens | The destinations the token's owner may read, in name order, each with its enabled flag, recorded scheduler status and whether its recent failures may be read, plus the total number. |
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
 | `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
 | `ecpds_diagnose_destination` | Personal tokens and the assistant widget | Deterministic status and recorded-problem observations, checks and limitations; no cause determination. |
@@ -38,6 +40,17 @@ after a successful requeue. Absence of results does not prove that no failures
 occurred. Specify a UTC start and end, at most 24 hours apart and within the
 last seven days; request at most 100 results. Reuse the same destination and
 time window with the returned continuation cursor.
+
+`ecpds_list_destinations` takes no required argument. It returns the
+destinations the token's owner may read, applying the same permissions as the
+Monitor's destination pages, so the list is the owner's own view and never more.
+`total` is the number of all such destinations (or of those matching `contains`).
+Use `contains` (up to 64 characters of letters, digits, `.`, `_` and `-`; matched
+anywhere in the name, ignoring case) to narrow the list, `limit` (1 to 500,
+default 100) to size a page, and the returned `nextCursor` as `cursor` to read
+the next page. `failuresReadable` tells whether `ecpds_get_recent_failures`
+will be accepted for that destination. Each call is audited as
+`destination.list.read`.
 
 `ecpds_diagnose_destination` requires `destination`, `from`, `until` and
 `limit`, with the same window and page-size bounds as recent failures. It
@@ -76,7 +89,8 @@ nothing else is required.
    `-Dmcp.publicUrl` and starts MCP automatically when the MCP runtime is
    installed. The Master launcher passes it as `-Dmonitor.publicUrl`, and the
    Master derives its token audience as `MONITOR_PUBLIC_URL` followed by
-   `/mcp/`. In the standalone image the default is `https://localhost:8443`;
+   `/mcp/`. With several Monitors, see
+   [Several Monitors](#several-monitors). In the standalone image the default is `https://localhost:8443`;
    override it when you browse from another name or port:
 
     ```bash
@@ -119,6 +133,7 @@ Optional overrides:
     audience=https://monitor.example/mcp/
     ```
 
+- Several Monitors: see [Several Monitors](#several-monitors).
 - `MCP_ENABLED=false` in the Monitor's environment switches MCP off;
   `MCP_ENABLED=true` makes a missing runtime a startup error. Unset means
   automatic.
@@ -141,7 +156,7 @@ The Master's `[OperationalApi]` section has these settings:
 | Setting | Default | Meaning |
 |---|---|---|
 | `enabled` | `yes` | Enables the operational API used by the MCP service. It is active only when the audience is known. |
-| `audience` | `<MONITOR_PUBLIC_URL>/mcp/` | Optional. The Monitor's public origin followed by `/mcp/`. Must match exactly. |
+| `audience` | `<MONITOR_PUBLIC_URL>/mcp/` | Optional. The Monitor's public origin followed by `/mcp/`. Must match exactly. A comma or space separated list accepts several Monitors ([Several Monitors](#several-monitors)). |
 | `personalTokensEnabled` | `yes` | Allows web users to generate personal tokens. |
 | `personalTokenDefaultDays` | `7` | Default token lifetime offered to users. |
 | `personalTokenMaxDays` | `30` | Longest lifetime a user can choose. |
@@ -151,6 +166,31 @@ Use the **same reachable HTTPS origin** on the Monitor and the Master
 (`MONITOR_PUBLIC_URL`). Configure a matching Monitor certificate and client trust;
 do not bypass certificate verification (see the
 [standalone TLS guidance](getting-started/standalone-security.md)).
+
+### Several Monitors
+
+Large deployments can run several Monitors with different public names against
+the same Master. On the **Master**, list every public origin in
+`MONITOR_PUBLIC_URL`, separated by commas:
+
+```bash
+export MONITOR_PUBLIC_URL="https://monitor-1.example,https://monitor-2.example:8443"
+```
+
+On each **Monitor**, `MONITOR_PUBLIC_URL` stays a single value: that Monitor's
+own origin. Restart the Master and the Monitors.
+
+- A token is issued for the Monitor the user is signed in to, and only that
+  Monitor accepts it. A token created on `monitor-1` is refused by `monitor-2`;
+  the user generates a token on each Monitor they want to use.
+- The **MCP access tokens** page refuses an address that is not in the list and
+  names the allowed ones. The Monitor log line "MCP access tokens refused" shows,
+  for each configured address, why it did not match.
+- Removing an address from the list on the Master stops the tokens issued for it
+  from working; the tokens of the other Monitors are not affected. The
+  per-user limit (`personalTokenMaxActive`) counts the tokens of all Monitors.
+- With `[OperationalApi] audience`, give the full resource URLs instead:
+  `audience=https://monitor-1.example/mcp/,https://monitor-2.example:8443/mcp/`.
 
 ## Connect a client
 
@@ -177,6 +217,7 @@ secret store or an environment-variable reference.
 The same bearer boundary exposes a narrow read-only REST adapter:
 
 ```text
+GET /api/operations/v1/destinations?contains=...&limit=...&cursor=...
 GET /api/operations/v1/destinations/{destination}
 GET /api/operations/v1/destinations/{destination}/failures?from=...&until=...&limit=...
 ```
@@ -186,7 +227,29 @@ This adapter and the MCP tools invoke the same authorized Master operations.
 It is separate from the Basic-authenticated `/ecpds/v1/` [REST API](rest-api.md).
 `from` and `until` are UTC ISO-8601 instants, at most 24
 hours apart and within the last seven days. `limit` is 1 to 100; `cursor` is
-optional.
+optional. The first route lists the destinations the token's owner may read
+(`ecpds_list_destinations`): all three parameters are optional, `limit` is 1 to
+500 and defaults to 100, and `cursor` is the previous page's `nextCursor`.
+
+```bash
+curl --fail -H "Authorization: Bearer $TOKEN" \
+  "https://monitor.example/api/operations/v1/destinations?contains=example&limit=2"
+```
+
+```json
+{
+  "destinations": [
+    { "destination": "example-destination", "active": true, "schedulerStatus": "WAIT", "failuresReadable": true },
+    { "destination": "example-other", "active": false, "schedulerStatus": "", "failuresReadable": false }
+  ],
+  "returned": 2,
+  "total": 5,
+  "nextCursor": "ZXhhbXBsZS1vdGhlcg",
+  "truncated": true,
+  "observedAt": "2025-02-12T11:00:00Z",
+  "build": "<version>-<build>"
+}
+```
 
 ```bash
 curl --fail -H "Authorization: Bearer $TOKEN" \
@@ -444,7 +507,7 @@ its supported persistent storage so recreation keeps the data.
 | Symptom | Likely cause and fix |
 |---|---|
 | `401` on every request | The token is missing, malformed, expired or revoked, or the owner's account is disabled. Generate a new token. The response carries `WWW-Authenticate: Bearer realm="ecpds-mcp"`. |
-| `401` with a valid token | The Master's audience (derived from `MONITOR_PUBLIC_URL`, or `[OperationalApi] audience`) does not exactly equal the Monitor origin followed by `/mcp/`, `MONITOR_PUBLIC_URL` is not set on the Master, or `[OperationalApi] enabled` or `personalTokensEnabled` is off. Fix the Master settings and restart. |
+| `401` with a valid token | None of the Master's audiences (derived from `MONITOR_PUBLIC_URL`, or `[OperationalApi] audience`) exactly equals the Monitor origin followed by `/mcp/` (or the token was issued for a Monitor address that is no longer listed), `MONITOR_PUBLIC_URL` is not set on the Master, or `[OperationalApi] enabled` or `personalTokensEnabled` is off. Fix the Master settings and restart. |
 | `403` | The request host or port differs from the public URL, or the `Origin` header is not the public URL. Connect to the advertised origin, and keep a reverse proxy from rewriting `Host`. A destination the token's owner cannot access in the Monitor is also refused. |
 | `503` | The Master is unreachable or timed out, or the MCP session or concurrency capacity is full. Retry later, check the Master connection, or raise `maxSessions` and `maxConcurrent`. |
 | The **MCP access tokens** menu is missing | `MONITOR_PUBLIC_URL` is not set on the Monitor and the Master, `MCP_ENABLED=false` is set, `[OperationalApi] personalTokensEnabled` is off, or the MCP runtime is not installed (image built with `MCP=false`). The Monitor log says whether MCP was started. |
