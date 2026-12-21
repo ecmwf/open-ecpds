@@ -262,6 +262,7 @@ for verified framing and timeout behavior.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
+| `sourceCompletionTimeOut` | `PT30S` | commented out | How long the Data Mover waits for a source module to confirm the end of a retrieval once its data was read (final reply of the server, optional commands, re-login after a timeout). Raise it for slow sources, for example with `ftp.retryAfterTimeoutOnCheck`; the failure message is `Source transfer completion was not confirmed within …` |
 | `SocketSoTimeout` | `60000` | - | [ECproxyPlugin:471](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L471) |
 | `keepAlive` | `socket.getKeepAlive()` | - | [ECproxyPlugin:177](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/mover/plugin/ecproxy/ECproxyPlugin.java#L177) |
 | `listenAddress` | Inherits `[SocketConfig] listenAddress` | `${Login[externalAddress]}` | [Template:159](https://github.com/ecmwf/open-ecpds/blob/master/etc/mover/conf/ecmwf.properties#L159) |

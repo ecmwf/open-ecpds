@@ -165,6 +165,9 @@ public final class FtpModule extends TransferModule {
     /** The ignore check. */
     private boolean ignoreCheck = true;
 
+    /** Longest wait for the answer to the NOOP sent at the end of a transfer. */
+    private static final long NOOP_TIMEOUT_MS = 5000;
+
     /** The ignore delete. */
     private boolean ignoreDelete = true;
 
@@ -701,10 +704,20 @@ public final class FtpModule extends TransferModule {
             return;
         }
         if (keepControlConnectionAlive) {
-            // Try a NOOP to reset the control connection!
-            try {
-                ftp.noop();
-            } catch (final Throwable _) {
+            // Try a NOOP to reset the control connection! The data and the final reply are already confirmed here,
+            // so a server that does not answer must not hold the transfer back (the caller only waits a limited
+            // time for its completion): the wait is short.
+            final var noopTimeOut = (int) Math.min(NOOP_TIMEOUT_MS,
+                    getSetup().getDuration(HOST_FTP_COMM_TIME_OUT).toMillis());
+            if (!ftp.noop(noopTimeOut)) {
+                // The late answer could be taken for the reply of the commands that follow: they cannot be trusted.
+                final var commandsFollow = !ignoreCheck || getName != null && postGetCmd != null
+                        || putName != null && (postPutCmd != null || usetmp || checksum != null || md5sum);
+                if (commandsFollow) {
+                    throw new IOException("FTP control connection did not answer after the transfer (NOOP), the "
+                            + "commands that follow it cannot be trusted");
+                }
+                _log.warn("FTP control connection did not answer the NOOP after the transfer, it will be closed");
             }
         }
         var remoteName = putName != null ? temporaryName : getName;
@@ -1028,7 +1041,7 @@ public final class FtpModule extends TransferModule {
                             }
                         }
                     }
-                    if (checked && keepAlive > 0 && key != null && ftp.commandIsOpen()) {
+                    if (checked && keepAlive > 0 && key != null && ftp.commandIsOpen() && !ftp.isControlUnreliable()) {
                         cache.put(key, ftp, keepAlive, useNoop);
                     } else {
                         // Always release the underlying sockets (data/server), even if the control
