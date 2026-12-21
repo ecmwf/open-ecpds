@@ -827,9 +827,10 @@ curl -sk -H "Authorization: Bearer $TOKEN" -H "$H" -H "$A" -H "Mcp-Session-Id: $
 ```
 
 The matches come from the documentation packaged in this image, for example the Data
-Portal **Map viewer** section. A `tools/list` request lists all seven tools:
-`ecpds_get_destination_status`, `ecpds_get_recent_failures`,
-`ecpds_diagnose_destination` and the four documentation tools.
+Portal **Map viewer** section. A `tools/list` request lists all eight tools:
+`ecpds_list_destinations`, `ecpds_get_destination_status`,
+`ecpds_get_recent_failures`, `ecpds_diagnose_destination` and the four
+documentation tools.
 
 ### 3. Connect an AI assistant
 

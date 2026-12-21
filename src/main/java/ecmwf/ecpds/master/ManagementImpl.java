@@ -115,8 +115,9 @@ final class ManagementImpl extends CallBackObject implements ManagementInterface
 
     @Override
     public ecmwf.ecpds.api.PersonalTokens.Issued createPersonalToken(final ECpdsSession session, final String name,
-            final int days) throws Exception {
-        return master.personalTokens().create(master.personalTokenActor(session, interactiveOrigin()), name, days);
+            final int days, final String resource) throws Exception {
+        return master.personalTokens().create(master.personalTokenActor(session, interactiveOrigin()), name, days,
+                resource);
     }
 
     @Override

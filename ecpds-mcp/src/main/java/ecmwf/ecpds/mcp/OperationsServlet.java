@@ -27,7 +27,11 @@ final class OperationsServlet extends HttpServlet {
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setContentType("application/json");
         String path = request.getPathInfo();
-        if (path == null || !path.matches("/[A-Za-z0-9_][A-Za-z0-9._-]{0,127}(/failures)?")
+        if (path == null || path.equals("/")) {
+            list(request, response);
+            return;
+        }
+        if (!path.matches("/[A-Za-z0-9_][A-Za-z0-9._-]{0,127}(/failures)?")
                 || request.getContentLengthLong() > 0 || request.getHeader("Transfer-Encoding") != null) {
             write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
             return;
@@ -63,15 +67,53 @@ final class OperationsServlet extends HttpServlet {
         if (result.error() == null)
             write(response, 200, result.data());
         else {
-            int status = switch (result.error()) {
-            case "INVALID_ARGUMENT" -> 400;
-            case "FORBIDDEN" -> 403;
-            case "NOT_FOUND" -> 404;
-            case "TIMEOUT" -> 504;
-            default -> 503;
-            };
-            write(response, status, Map.of("error", Map.of("code", result.error())));
+            write(response, status(result.error()), Map.of("error", Map.of("code", result.error())));
         }
+    }
+
+    /** {@code GET /api/operations/v1/destinations}: the destinations the token's owner may read. */
+    private void list(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (request.getContentLengthLong() > 0 || request.getHeader("Transfer-Encoding") != null) {
+            write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+            return;
+        }
+        var args = new HashMap<String, Object>();
+        for (var entry : request.getParameterMap().entrySet()) {
+            if (!Set.of("contains", "limit", "cursor").contains(entry.getKey()) || entry.getValue().length != 1) {
+                write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+                return;
+            }
+            args.put(entry.getKey(), entry.getValue()[0]);
+        }
+        if (args.containsKey("limit")) {
+            try {
+                args.put("limit", Integer.parseInt((String) args.get("limit")));
+            } catch (RuntimeException invalid) {
+                write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+                return;
+            }
+        }
+        var access = (Tools.Access) request.getAttribute(Tools.ACCESS);
+        if (access == null || !access.scopes().contains(OperationalApi.DESTINATION_SCOPE)) {
+            write(response, 403, Map.of("error", Map.of("code", "FORBIDDEN")));
+            return;
+        }
+        String token = access.bearer();
+        var result = tools.execute(() -> tools.destinationsData(token, args));
+        if (result.error() == null)
+            write(response, 200, result.data());
+        else
+            write(response, status(result.error()), Map.of("error", Map.of("code", result.error())));
+    }
+
+    private static int status(String error) {
+        return switch (error) {
+        case "INVALID_ARGUMENT" -> 400;
+        case "FORBIDDEN" -> 403;
+        case "NOT_FOUND" -> 404;
+        case "TIMEOUT" -> 504;
+        default -> 503;
+        };
     }
 
     private void write(HttpServletResponse response, int status, Map<String, Object> body) throws IOException {

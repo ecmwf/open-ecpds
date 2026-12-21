@@ -80,8 +80,8 @@ final class ManagementProxy implements ManagementInterface {
 
     @Override
     public ecmwf.ecpds.api.PersonalTokens.Issued createPersonalToken(final ECpdsSession session, final String name,
-            final int days) throws Exception {
-        return managementInterface.createPersonalToken(session, name, days);
+            final int days, final String resource) throws Exception {
+        return managementInterface.createPersonalToken(session, name, days, resource);
     }
 
     @Override

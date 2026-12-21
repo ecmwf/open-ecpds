@@ -126,6 +126,13 @@ final class DataBaseProxy implements DataBaseInterface {
     }
 
     @Override
+    public ecmwf.ecpds.api.OperationalApi.DestinationPage getOperationalDestinations(final String bearerToken,
+            final String contains, final int limit, final String cursor, final String correlationId)
+            throws RemoteException {
+        return dataBaseInterface.getOperationalDestinations(bearerToken, contains, limit, cursor, correlationId);
+    }
+
+    @Override
     public ecmwf.ecpds.api.OperationalApi.FailurePage getOperationalFailures(final String bearerToken,
             final String destination, final java.time.Instant from, final java.time.Instant until, final int limit,
             final String cursor, final String correlationId) throws RemoteException {
@@ -140,9 +147,9 @@ final class DataBaseProxy implements DataBaseInterface {
     }
 
     @Override
-    public ecmwf.ecpds.api.PersonalTokens.Issued issueAssistantSession(final String subject, final int ttlSeconds)
-            throws RemoteException {
-        return dataBaseInterface.issueAssistantSession(subject, ttlSeconds);
+    public ecmwf.ecpds.api.PersonalTokens.Issued issueAssistantSession(final String subject, final int ttlSeconds,
+            final String resource) throws RemoteException {
+        return dataBaseInterface.issueAssistantSession(subject, ttlSeconds, resource);
     }
 
     @Override

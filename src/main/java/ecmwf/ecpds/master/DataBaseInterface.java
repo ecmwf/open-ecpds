@@ -1887,9 +1887,13 @@ public interface DataBaseInterface extends Remote {
             java.time.Instant from, java.time.Instant until, int limit, String cursor, String correlationId)
             throws RemoteException;
 
+    ecmwf.ecpds.api.OperationalApi.DestinationPage getOperationalDestinations(String bearerToken, String contains,
+            int limit, String cursor, String correlationId) throws RemoteException;
+
     ecmwf.ecpds.api.PersonalTokens.Identity authenticatePersonalToken(String bearer) throws RemoteException;
 
-    ecmwf.ecpds.api.PersonalTokens.Issued issueAssistantSession(String subject, int ttlSeconds) throws RemoteException;
+    ecmwf.ecpds.api.PersonalTokens.Issued issueAssistantSession(String subject, int ttlSeconds, String resource)
+            throws RemoteException;
 
     boolean revokeAssistantSession(String subject, String tokenId) throws RemoteException;
 

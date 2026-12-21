@@ -67,7 +67,7 @@ final class AssistantSessionServlet extends HttpServlet {
         }
         ecmwf.ecpds.api.PersonalTokens.Issued issued;
         try {
-            issued = operations.issueAssistantSession(subject, settings.assistantSeconds);
+            issued = operations.issueAssistantSession(subject, settings.assistantSeconds, settings.resource);
         } catch (OperationalApi.ApiException failure) {
             response.sendError(switch (failure.error()) {
             case FORBIDDEN -> 403;

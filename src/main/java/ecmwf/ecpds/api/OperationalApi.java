@@ -39,6 +39,19 @@ public interface OperationalApi {
             String build) implements Serializable {
     }
 
+    /** One destination of the caller's list; {@code failuresReadable} tells if its recent failures may be read too. */
+    record DestinationEntry(String destination, boolean active, String schedulerStatus, boolean failuresReadable)
+            implements Serializable {
+    }
+
+    /** A page of the destinations the caller may read, in name order; {@code total} counts all of them. */
+    record DestinationPage(List<DestinationEntry> destinations, long total, String nextCursor, boolean truncated,
+            Instant observedAt, String build) implements Serializable {
+        public DestinationPage {
+            destinations = List.copyOf(destinations);
+        }
+    }
+
     record TransferProblem(long transferId, Instant lastProblemAt, String currentStatus) implements Serializable {
     }
 
@@ -78,12 +91,22 @@ public interface OperationalApi {
     FailurePage recentFailures(String bearerToken, String destination, Instant from, Instant until, int limit,
             String cursor, String correlationId);
 
+    /**
+     * Lists the destinations the token's owner may read, in name order. {@code contains} is an optional
+     * case-insensitive part of the name; {@code cursor} is the {@code nextCursor} of the previous page.
+     */
+    DestinationPage listDestinations(String bearerToken, String contains, int limit, String cursor,
+            String correlationId);
+
     default PersonalTokens.Identity authenticatePersonalToken(String bearerToken) {
         throw new ApiException(Error.FORBIDDEN);
     }
 
-    /** Mints a short-lived token for an assistant session of an active web user (Monitor only). */
-    default PersonalTokens.Issued issueAssistantSession(String subject, int ttlSeconds) {
+    /**
+     * Mints a short-lived token for an assistant session of an active web user (Monitor only), bound to the MCP
+     * resource URL of the Monitor that asks.
+     */
+    default PersonalTokens.Issued issueAssistantSession(String subject, int ttlSeconds, String resource) {
         throw new ApiException(Error.FORBIDDEN);
     }
 

@@ -267,6 +267,32 @@ public final class ECpdsBase extends DataBase {
         }
     }
 
+    /** Destinations the subject may read, in name order, after the given name (empty for the first page). */
+    public List<ecmwf.ecpds.api.OperationalApi.DestinationEntry> getOperationalDestinations(final String subject,
+            final String contains, final String after, final int limit) throws SQLException, IOException {
+        if (limit < 1 || limit > 501)
+            throw new IllegalArgumentException("Operational query limit");
+        final var result = new ArrayList<ecmwf.ecpds.api.OperationalApi.DestinationEntry>();
+        try (var rows = executeSelect("ECpdsBase", "getOperationalDestinations",
+                parameters("subject", subject, "contains", contains, "after", after, "limit", limit))) {
+            while (rows.next()) {
+                result.add(new ecmwf.ecpds.api.OperationalApi.DestinationEntry(rows.getString("DES_NAME"),
+                        rows.getBoolean("DES_ACTIVE"), rows.getString("STA_CODE"),
+                        rows.getBoolean("FAILURES_PERMITTED")));
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    /** Number of destinations the subject may read whose name contains the text (any when empty). */
+    public long getOperationalDestinationCount(final String subject, final String contains)
+            throws SQLException, IOException {
+        try (var rows = executeSelect("ECpdsBase", "getOperationalDestinationCount",
+                parameters("subject", subject, "contains", contains))) {
+            return rows.next() ? rows.getLong("TOTAL") : 0;
+        }
+    }
+
     public List<ecmwf.ecpds.api.OperationalApi.TransferProblem> getOperationalFailures(final String destination,
             final long from, final long until, final long beforeTime, final long beforeId, final int limit)
             throws SQLException, IOException {

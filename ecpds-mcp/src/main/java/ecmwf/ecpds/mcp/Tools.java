@@ -63,6 +63,14 @@ final class Tools implements AutoCloseable {
         var annotations = McpSchema.ToolAnnotations.builder().readOnlyHint(true).destructiveHint(false)
                 .idempotentHint(true).openWorldHint(false).build();
         return List.of(
+                tool("ecpds_list_destinations",
+                        "List the destinations the token's owner may read, in name order, with the total number. "
+                                + "Use contains to filter by part of the name and cursor to continue.",
+                        Map.of("contains",
+                                Map.of("type", "string", "maxLength", 64, "pattern", "^[A-Za-z0-9._-]{0,64}$"),
+                                "limit", Map.of("type", "integer", "minimum", 1, "maximum", 500), "cursor",
+                                Map.of("type", "string", "maxLength", 512)),
+                        List.of(), annotations, this::destinations),
                 tool("ecpds_get_destination_status", "Get the current status of an authorized destination.",
                         Map.of("destination", destination), List.of("destination"), annotations, this::status),
                 tool("ecpds_get_recent_failures",
@@ -85,6 +93,47 @@ final class Tools implements AutoCloseable {
                 "additionalProperties", false);
         return SyncToolSpecification.builder().tool(McpSchema.Tool.builder().name(name).description(description)
                 .inputSchema(schema).annotations(annotations).build()).callHandler(handler).build();
+    }
+
+    private McpSchema.CallToolResult destinations(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        // The only tool whose arguments are all optional: a call without any is a valid request for the first page.
+        var arguments = request.arguments() == null ? Map.<String, Object> of() : request.arguments();
+        return call(exchange, new McpSchema.CallToolRequest(request.name(), arguments),
+                Set.of("contains", "limit", "cursor"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> destinationsData(token(exchange), arguments));
+    }
+
+    Map<String, Object> destinationsData(String token, Map<String, Object> args) {
+        var contains = args.containsKey("contains") ? optionalString(args, "contains", 64) : "";
+        if (!contains.matches("[A-Za-z0-9._-]{0,64}"))
+            throw new IllegalArgumentException();
+        int limit = 100;
+        if (args.containsKey("limit")) {
+            if (!(args.get("limit") instanceof Number number) || number.doubleValue() != number.intValue()
+                    || number.intValue() < 1 || number.intValue() > 500)
+                throw new IllegalArgumentException();
+            limit = number.intValue();
+        }
+        String cursor = args.containsKey("cursor") ? string(args, "cursor", 512) : null;
+        if (cursor != null && !cursor.matches("[A-Za-z0-9_-]+"))
+            throw new IllegalArgumentException();
+        var page = operations.listDestinations(token, contains, limit, cursor, correlation());
+        var items = new ArrayList<Map<String, Object>>();
+        for (var entry : page.destinations()) {
+            items.add(Map.of("destination", entry.destination(), "active", entry.active(), "schedulerStatus",
+                    entry.schedulerStatus() == null ? "" : entry.schedulerStatus(), "failuresReadable",
+                    entry.failuresReadable()));
+        }
+        var result = new LinkedHashMap<String, Object>();
+        result.put("destinations", items);
+        result.put("returned", items.size());
+        result.put("total", page.total());
+        if (page.nextCursor() != null)
+            result.put("nextCursor", page.nextCursor());
+        result.put("truncated", page.truncated());
+        result.put("observedAt", page.observedAt().toString());
+        result.put("build", page.build());
+        return result;
     }
 
     private McpSchema.CallToolResult status(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
@@ -234,6 +283,13 @@ final class Tools implements AutoCloseable {
     private static String string(Map<String, Object> args, String key, int max) {
         Object value = args.get(key);
         if (!(value instanceof String text) || text.isBlank() || text.length() > max)
+            throw new IllegalArgumentException();
+        return text;
+    }
+
+    /** Like {@link #string} but an empty value is allowed. */
+    private static String optionalString(Map<String, Object> args, String key, int max) {
+        if (!(args.get(key) instanceof String text) || text.length() > max)
             throw new IllegalArgumentException();
         return text;
     }

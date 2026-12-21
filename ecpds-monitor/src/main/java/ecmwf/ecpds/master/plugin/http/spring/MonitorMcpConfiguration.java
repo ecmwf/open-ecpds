@@ -135,6 +135,18 @@ public final class MonitorMcpConfiguration {
                 }
             }
 
+            public DestinationPage listDestinations(final String bearer, final String contains, final int limit,
+                    final String cursor, final String correlation) {
+                try {
+                    return MasterManager.getDB().getOperationalDestinations(bearer, contains, limit, cursor,
+                            correlation);
+                } catch (final ApiException e) {
+                    throw e;
+                } catch (final Exception e) {
+                    throw new ApiException(Error.UNAVAILABLE);
+                }
+            }
+
             public FailurePage recentFailures(final String bearer, final String destination, final Instant from,
                     final Instant until, final int limit, final String cursor, final String correlation) {
                 try {
@@ -152,8 +164,8 @@ public final class MonitorMcpConfiguration {
             }
 
             public ecmwf.ecpds.api.PersonalTokens.Issued issueAssistantSession(final String subject,
-                    final int ttlSeconds) {
-                return owner.master(() -> MasterManager.getDB().issueAssistantSession(subject, ttlSeconds));
+                    final int ttlSeconds, final String resource) {
+                return owner.master(() -> MasterManager.getDB().issueAssistantSession(subject, ttlSeconds, resource));
             }
 
             public boolean revokeAssistantSession(final String subject, final String tokenId) {
