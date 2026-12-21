@@ -164,7 +164,9 @@ curl --ssl-reqd -k -u test ftp://localhost:7021/hourly_aq/
 The server rejects plaintext login and requires encrypted data connections.
 `ftp://` with `--ssl-reqd` selects explicit FTPS; `ftps://` selects implicit
 FTPS, which is not enabled here. The localhost passive range is published by
-the start command. For verified TLS, replace `-k` with `--cacert mover.crt`;
+the start command. For verified TLS, save the Mover's public certificate with
+`openssl s_client -connect localhost:7443 -servername localhost </dev/null 2>/dev/null | openssl x509 -out mover.crt`
+and replace `-k` with `--cacert mover.crt`;
 see [FTPS networking](https://ecmwf.github.io/open-ecpds/getting-started/standalone/#ftpftps-with-container-port-mapping)
 for certificate and remote/PASV configuration.
 
@@ -225,6 +227,43 @@ curl --fail -k -u test \
 In the Monitor, **Operations → MQTT Activity** shows publication outcomes.
 See the [full MQTT walkthrough](https://ecmwf.github.io/open-ecpds/getting-started/standalone/#try-mqtt-upload-notifications)
 for troubleshooting and remote access.
+
+### See inside your files: inspector and map viewer
+
+OpenECPDS moves any kind of file. The Data Portal can also look **inside** many of
+them before you download: an eye icon shows a file's structure, and files that carry
+a position get a map icon. The inspector reads meteorological and scientific data
+(GRIB, BUFR, NetCDF, Zarr...), tables (CSV, Parquet, SQLite...), JSON and XML,
+geospatial files, images, archives and documents (PDF, Office). The demo files below
+are only examples, you do not need to know these formats.
+
+1. In the Monitor, start `demo_noaa_cpc` and `demo_columnar` (a few MB in total).
+2. Open [`https://localhost:7443`](https://localhost:7443), log in as `test` and open
+   the `demo_noaa_cpc` destination.
+3. Click the eye beside `accum_001day.tif`, then the map icon.
+
+![Map viewer showing a global precipitation raster](docs/img/standalone-map-viewer.png)
+
+See the [full walkthrough and the list of supported formats](https://ecmwf.github.io/open-ecpds/getting-started/standalone/#open-data-demo-destinations).
+
+### Try the MCP service with a personal token
+
+The Monitor includes a read-only [MCP service](https://ecmwf.github.io/open-ecpds/mcp/)
+that lets an AI assistant read destination status and failures and search the
+documentation of the running version. Sign in to the Monitor
+([`https://localhost:8443`](https://localhost:8443)), open the user menu →
+**MCP access tokens**, create a token, then:
+
+```bash
+read -rs -p 'MCP token: ' TOKEN; echo
+curl -sk -H "Authorization: Bearer $TOKEN" \
+  https://localhost:8443/api/operations/v1/destinations/hourly_aq
+claude mcp add --transport http ecpds https://localhost:8443/mcp/ \
+  --header "Authorization: Bearer $TOKEN"
+```
+
+The [walkthrough](https://ecmwf.github.io/open-ecpds/getting-started/standalone/#try-mcp)
+shows how to call the tools directly with curl.
 
 Explore more in the **[standalone guide](https://ecmwf.github.io/open-ecpds/getting-started/standalone/)**:
 FDB, REST API and Aviso examples, logs, backup and recovery. To submit files from
