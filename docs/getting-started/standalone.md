@@ -773,7 +773,7 @@ the initial database configuration.
 
 The standalone Monitor includes a [read-only MCP service](../mcp.md) at
 `https://localhost:8443/mcp/`, on by default. An AI assistant or any MCP client can
-use it to read destination status and recent failures, and to search the
+use it to read destinations (status, queues, transfers, hosts, traffic, changes), and to search the
 documentation and the transfer source code of the exact version you are running.
 It cannot change anything. Access uses a **personal token** that carries your own
 permissions and nobody else's.

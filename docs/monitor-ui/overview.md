@@ -50,7 +50,7 @@ The start page and navigation menu provide these main areas:
 
 Each section appears in the menu only if the signed-in user may open at least one of its pages.
 The user menu in the page header also offers **MCP access tokens**, which let external AI
-tools read destination status, recent failures and the OpenECPDS documentation (see [MCP](../mcp.md)).
+tools read destinations (status, queues, transfers, hosts, traffic, changes) and the OpenECPDS documentation (see [MCP](../mcp.md)).
 
 The Operations page is a useful starting point for investigating live status:
 

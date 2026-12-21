@@ -249,8 +249,8 @@ See the [full walkthrough and the list of supported formats](https://ecmwf.githu
 ### Try the MCP service with a personal token
 
 The Monitor includes a read-only [MCP service](https://ecmwf.github.io/open-ecpds/mcp/)
-that lets an AI assistant read destination status and failures and search the
-documentation of the running version. Sign in to the Monitor
+that lets an AI assistant read destinations (status, queues, transfers, hosts,
+traffic, changes) and search the documentation of the running version. Sign in to the Monitor
 ([`https://localhost:8443`](https://localhost:8443)), open the user menu →
 **MCP access tokens**, create a token, then:
 
