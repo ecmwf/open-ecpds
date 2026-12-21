@@ -178,16 +178,24 @@ final class NativeFtpFileSystem implements FileSystemView {
             }
             pending = List.copyOf(transfers);
         }
-        for (final var transfer : pending) {
-            transfer.proxy.close();
-            try {
-                transfer.close();
-            } catch (final IOException e) {
-                LOG.debug("Closing unfinished FTP transfer", e);
+        // The session must always be closed, whatever happens to the unfinished transfers or to the logout
+        // event: closing it releases the user's connection slot. This method runs only once, so nothing else
+        // would release it.
+        try {
+            for (final var transfer : pending) {
+                try {
+                    transfer.proxy.close();
+                    transfer.close();
+                } catch (final IOException | RuntimeException e) {
+                    LOG.debug("Closing unfinished FTP transfer", e);
+                }
             }
+            context.newEvent("logout", null, false);
+        } catch (final RuntimeException e) {
+            LOG.debug("Closing FTP session", e);
+        } finally {
+            context.session.close(true);
         }
-        context.newEvent("logout", null, false);
-        context.session.close(true);
     }
 
     final class File implements FtpFile {
