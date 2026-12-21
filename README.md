@@ -157,7 +157,7 @@ destination has acquired data.
 **FTPS** — list destinations and files using explicit TLS and passive mode:
 
 ```bash
-curl --ssl-reqd -k -u test ftp://localhost:7021/DATA/
+curl --ssl-reqd -k -u test ftp://localhost:7021/
 curl --ssl-reqd -k -u test ftp://localhost:7021/hourly_aq/
 ```
 
