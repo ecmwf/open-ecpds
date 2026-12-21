@@ -6,6 +6,7 @@ package ecmwf.ecpds.mcp;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -23,24 +24,40 @@ final class OperationsServlet extends HttpServlet {
         this.tools = tools;
     }
 
+    private static final java.util.regex.Pattern ROUTE = java.util.regex.Pattern
+            .compile("/([A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?:/(failures|queue|hosts|transfers)(?:/([0-9]{1,18}))?)?");
+
+    /** The query parameters each route of a destination accepts. */
+    private static final Map<String, Set<String>> PARAMETERS = Map.of("", Set.of(), "failures",
+            Set.of("from", "until", "limit", "cursor"), "queue", Set.of(), "hosts", Set.of(), "transfers",
+            Set.of("from", "until", "target", "status", "limit", "cursor"));
+
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
         response.setContentType("application/json");
+        if (request.getServletPath().endsWith("/overview")) {
+            overview(request, response);
+            return;
+        }
         String path = request.getPathInfo();
         if (path == null || path.equals("/")) {
             list(request, response);
             return;
         }
-        if (!path.matches("/[A-Za-z0-9_][A-Za-z0-9._-]{0,127}(/failures)?")
+        var matcher = ROUTE.matcher(path);
+        if (!matcher.matches() || matcher.group(3) != null && !"transfers".equals(matcher.group(2))
                 || request.getContentLengthLong() > 0 || request.getHeader("Transfer-Encoding") != null) {
             write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
             return;
         }
-        boolean failures = path.endsWith("/failures");
-        String destination = path.substring(1, failures ? path.length() - "/failures".length() : path.length());
+        String destination = matcher.group(1);
+        String route = matcher.group(2) == null ? "" : matcher.group(2);
+        boolean one = matcher.group(3) != null;
         var args = new HashMap<String, Object>();
         args.put("destination", destination);
-        Set<String> allowed = failures ? Set.of("from", "until", "limit", "cursor") : Set.of();
+        if (one)
+            args.put("transfer", Long.parseLong(matcher.group(3)));
+        Set<String> allowed = one ? Set.of() : PARAMETERS.get(route);
         for (var entry : request.getParameterMap().entrySet()) {
             if (!allowed.contains(entry.getKey()) || entry.getValue().length != 1) {
                 write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
@@ -48,7 +65,8 @@ final class OperationsServlet extends HttpServlet {
             }
             args.put(entry.getKey(), entry.getValue()[0]);
         }
-        if (failures) {
+        // failures need a limit; the search has a default one.
+        if (args.containsKey("limit") || route.equals("failures")) {
             try {
                 args.put("limit", Integer.parseInt((String) args.get("limit")));
             } catch (RuntimeException invalid) {
@@ -56,19 +74,47 @@ final class OperationsServlet extends HttpServlet {
                 return;
             }
         }
+        boolean problems = route.equals("failures") || route.equals("hosts");
         var access = (Tools.Access) request.getAttribute(Tools.ACCESS);
         if (access == null || !access.scopes()
-                .contains(failures ? OperationalApi.FAILURE_SCOPE : OperationalApi.DESTINATION_SCOPE)) {
+                .contains(problems ? OperationalApi.FAILURE_SCOPE : OperationalApi.DESTINATION_SCOPE)) {
             write(response, 403, Map.of("error", Map.of("code", "FORBIDDEN")));
             return;
         }
         String token = access.bearer();
-        var result = tools.execute(() -> failures ? tools.failureData(token, args) : tools.statusData(token, args));
+        var result = tools.execute(() -> switch (one ? "transfer" : route) {
+        case "failures" -> tools.failureData(token, args);
+        case "queue" -> tools.queueData(token, args);
+        case "hosts" -> tools.hostsData(token, args);
+        case "transfers" -> tools.searchData(token, args);
+        case "transfer" -> tools.transferData(token, args);
+        default -> tools.statusData(token, args);
+        });
         if (result.error() == null)
             write(response, 200, result.data());
         else {
             write(response, status(result.error()), Map.of("error", Map.of("code", result.error())));
         }
+    }
+
+    /** {@code GET /api/operations/v1/overview}: counts over the destinations the token's owner may read. */
+    private void overview(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (request.getContentLengthLong() > 0 || request.getHeader("Transfer-Encoding") != null
+                || request.getPathInfo() != null || !request.getParameterMap().isEmpty()) {
+            write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+            return;
+        }
+        var access = (Tools.Access) request.getAttribute(Tools.ACCESS);
+        if (access == null || !access.scopes().contains(OperationalApi.DESTINATION_SCOPE)) {
+            write(response, 403, Map.of("error", Map.of("code", "FORBIDDEN")));
+            return;
+        }
+        String token = access.bearer();
+        var result = tools.execute(() -> tools.overviewData(token));
+        if (result.error() == null)
+            write(response, 200, result.data());
+        else
+            write(response, status(result.error()), Map.of("error", Map.of("code", result.error())));
     }
 
     /** {@code GET /api/operations/v1/destinations}: the destinations the token's owner may read. */
@@ -79,18 +125,31 @@ final class OperationsServlet extends HttpServlet {
         }
         var args = new HashMap<String, Object>();
         for (var entry : request.getParameterMap().entrySet()) {
-            if (!Set.of("contains", "limit", "cursor").contains(entry.getKey()) || entry.getValue().length != 1) {
+            if (!Set.of("contains", "country", "active", "status", "badTransfers", "minQueued", "stuckMinutes", "sort",
+                    "limit", "cursor").contains(entry.getKey()) || entry.getValue().length != 1) {
                 write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
                 return;
             }
             args.put(entry.getKey(), entry.getValue()[0]);
         }
-        if (args.containsKey("limit")) {
-            try {
-                args.put("limit", Integer.parseInt((String) args.get("limit")));
-            } catch (RuntimeException invalid) {
-                write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
-                return;
+        for (var key : List.of("active", "badTransfers")) {
+            if (args.containsKey(key)) {
+                var text = (String) args.get(key);
+                if (!text.equals("true") && !text.equals("false")) {
+                    write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+                    return;
+                }
+                args.put(key, Boolean.valueOf(text));
+            }
+        }
+        for (var key : List.of("limit", "minQueued", "stuckMinutes")) {
+            if (args.containsKey(key)) {
+                try {
+                    args.put(key, Integer.parseInt((String) args.get(key)));
+                } catch (RuntimeException invalid) {
+                    write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+                    return;
+                }
             }
         }
         var access = (Tools.Access) request.getAttribute(Tools.ACCESS);

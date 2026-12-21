@@ -19,11 +19,16 @@ and `ecpds_list_destinations` shows which ones they are.
 For the optional chat widget in the Monitor, see
 [Model and chat assistant](assistant.md).
 
-The service offers a small, fixed set of read-only tools:
+The service offers a small, fixed set of read-only tools, plus [ready-made prompts](#prompts):
 
 | Tool | Available to | Result |
 |---|---|---|
-| `ecpds_list_destinations` | Personal tokens | The destinations the token's owner may read, in name order, each with its enabled flag, recorded scheduler status and whether its recent failures may be read, plus the total number. |
+| `ecpds_list_destinations` | Personal tokens | The destinations the token's owner may read, each with its enabled flag, scheduler status, country, queued and running transfers, age of the oldest due queued transfer, bad transfer count and whether its failures may be read, plus the total number. Filters by name, country, enabled state, scheduler status, bad transfers, queue size and stuck time; sorted by name or worst first. |
+| `ecpds_get_overview` | Personal tokens | One summary of all the destinations the owner may read: how many are enabled, have bad transfers, have a queue or are stuck, and the number per scheduler status. |
+| `ecpds_get_queue` | Personal tokens | The backlog of one destination: transfers, bytes and oldest scheduled time per status that is not final, how long the oldest due queued transfer has waited, and the Done transfers of the last 24 hours. |
+| `ecpds_search_transfers` | Personal tokens | The transfers of one destination in a period, by part of the file name and by status, newest first, with sizes and times. |
+| `ecpds_get_transfer` | Personal tokens | One transfer with its history: each status change, bytes sent and whether it was an error. |
+| `ecpds_get_hosts` | Personal tokens with the failure scope | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
 | `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
 | `ecpds_diagnose_destination` | Personal tokens and the assistant widget | Deterministic status and recorded-problem observations, checks and limitations; no cause determination. |
@@ -52,10 +57,82 @@ the next page. `failuresReadable` tells whether `ecpds_get_recent_failures`
 will be accepted for that destination. Each call is audited as
 `destination.list.read`.
 
+Three more filters answer questions such as "which destinations are stopped?"
+or "which ones have problems?", and they combine with each other and with
+`contains`; `total` counts the matches:
+
+- `active` (`true` or `false`) keeps the enabled or the disabled destinations.
+- `status` keeps one scheduler status code, such as `WAIT`, `STOP` or `EXEC`
+  (letters only, case ignored). Each entry's `schedulerStatus` is the recorded
+  value.
+- `badTransfers=true` keeps the destinations that have transfers listed as bad
+  by the Monitor: waiting after a start, requeued by the scheduler or past the
+  retry limit, stopped without a user decision, or failed; deleted transfers
+  are ignored. Each entry's `badTransfers` is that same check. It is `false`
+  when `failuresReadable` is `false`, so the list never shows more than the
+  caller could read, and the filter then leaves those destinations out.
+
+The list also answers questions about queues and about "the worst first":
+
+- `country` (two letters) keeps one country. Each entry shows its `country`.
+- `minQueued` keeps destinations with at least that many queued (`WAIT`)
+  transfers; `stuckMinutes` keeps those whose oldest *due* queued transfer
+  (scheduled time already passed) has waited at least that many minutes.
+  Each entry has `queued`, `transferring` and `oldestDueQueuedSeconds` (-1 if
+  nothing is due), and `badTransferCount` (the number of bad transfers; 0 if
+  failures are not readable).
+- `sort` is `name` (default), `bad`, `queued` or `stuck`: the destinations with
+  the most bad transfers, the longest queue or the oldest waiting transfer
+  come first. Filters on queues and a sort other than `name` read all the
+  queued transfers once, so they cost more than a name-ordered page; the
+  cursor then continues at a row number, so a page boundary can move a little
+  if queues change between two requests.
+
+`ecpds_get_overview` takes no argument and returns the counts for everything
+the owner may read: `destinations`, `enabled`, `disabled`, `withBadTransfers`,
+`withQueuedTransfers`, `stuck` (oldest due queued transfer waiting 60 minutes
+or more), `queuedTransfers`, `runningTransfers` and the number of destinations
+per scheduler status. It is the natural first call for "is everything fine?";
+`ecpds_list_destinations` then shows which destinations.
+
+`ecpds_get_queue` takes a `destination`. Per status that is not final
+(arriving, preset, fetching, stand-by, queued, transferring, requeued, stopped,
+failed, interrupted) it gives the number of transfers, their bytes and the
+oldest scheduled time, plus `oldestDueQueuedSeconds` and the Done transfers
+that were scheduled during the last 24 hours. It counts transfers whatever
+their age, so a very old stopped transfer still shows.
+
+`ecpds_search_transfers` takes a `destination` and optionally `from` and
+`until` (UTC instants; both or neither; the default is the last 24 hours; at
+most 7 days, within the last 90 days), `target` (part of the file name or path,
+ignoring case; letters, digits and `. _ / @ = + , : ~ - space`), `status` (a
+transfer status code such as `DONE`, `FAIL`, `RETR`, `STOP` or `WAIT`),
+`limit` (1 to 100, default 25) and the returned `nextCursor` as `cursor`. The
+period applies to the transfer's **product time**, the date the Monitor shows,
+not to when it was delivered; each transfer carries its own scheduled, start
+and finish times, size, bytes sent, number of starts and requeues. The comment
+and user status of a transfer appear only when the token also has the failure
+scope and its owner may open the destination's unsuccessful-transfers page.
+
+`ecpds_get_transfer` takes a `destination` and a `transfer` identifier (from a
+search or from `ecpds_get_recent_failures`) and returns the transfer with up to
+50 history entries, newest first. The host name and the comments are included
+under the same condition as above. A transfer of another destination is
+reported as not found.
+
+`ecpds_get_hosts` takes a `destination` and needs the failure scope and the
+permission to open the unsuccessful-transfers page, because error texts come
+from the remote systems. It lists the destination's hosts by priority with
+their type, whether they are enabled, the result of the last connection check,
+the history entries and errors of the last 24 hours, and the last error text of
+the last seven days (single line, at most 200 characters). Host names are the
+nicknames; network addresses, logins and passwords are never reported.
+
 `ecpds_diagnose_destination` requires `destination`, `from`, `until` and
 `limit`, with the same window and page-size bounds as recent failures. It
 reads only the first page: use the returned `failures.nextCursor` with
-`ecpds_get_recent_failures` to request more. The result's top-level
+`ecpds_get_recent_failures` to request more. It also names the documentation
+pages worth reading (`documentation`) and the tools to call next (`next`). The result's top-level
 `destination` identifies the requested destination and matches the nested
 `status.destination` and `failures.destination`. The nested `status` and `failures`
 each carry their own observation time and build; `failures` also includes the
@@ -217,9 +294,14 @@ secret store or an environment-variable reference.
 The same bearer boundary exposes a narrow read-only REST adapter:
 
 ```text
-GET /api/operations/v1/destinations?contains=...&limit=...&cursor=...
+GET /api/operations/v1/destinations?contains=...&country=...&active=...&status=...&badTransfers=...&minQueued=...&stuckMinutes=...&sort=...&limit=...&cursor=...
+GET /api/operations/v1/overview
 GET /api/operations/v1/destinations/{destination}
 GET /api/operations/v1/destinations/{destination}/failures?from=...&until=...&limit=...
+GET /api/operations/v1/destinations/{destination}/queue
+GET /api/operations/v1/destinations/{destination}/transfers?from=...&until=...&target=...&status=...&limit=...&cursor=...
+GET /api/operations/v1/destinations/{destination}/transfers/{transfer}
+GET /api/operations/v1/destinations/{destination}/hosts
 ```
 
 Send `Authorization: Bearer <personal-access-token>`.
@@ -228,8 +310,14 @@ It is separate from the Basic-authenticated `/ecpds/v1/` [REST API](rest-api.md)
 `from` and `until` are UTC ISO-8601 instants, at most 24
 hours apart and within the last seven days. `limit` is 1 to 100; `cursor` is
 optional. The first route lists the destinations the token's owner may read
-(`ecpds_list_destinations`): all three parameters are optional, `limit` is 1 to
-500 and defaults to 100, and `cursor` is the previous page's `nextCursor`.
+(`ecpds_list_destinations`): all parameters are optional, `active` and
+`badTransfers` are `true` or `false`, `status` is a scheduler status code,
+`limit` is 1 to 500 and defaults to 100, `sort` is `name`, `bad`, `queued` or
+`stuck`, and `cursor` is the previous page's `nextCursor`. The other routes are
+the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
+`ecpds_get_transfer` and `ecpds_get_hosts` with the same parameters; `hosts`
+needs the failure scope like `failures`. `/overview` has its own path so that a
+destination named `overview` can still be read.
 
 ```bash
 curl --fail -H "Authorization: Bearer $TOKEN" \
@@ -239,8 +327,8 @@ curl --fail -H "Authorization: Bearer $TOKEN" \
 ```json
 {
   "destinations": [
-    { "destination": "example-destination", "active": true, "schedulerStatus": "WAIT", "failuresReadable": true },
-    { "destination": "example-other", "active": false, "schedulerStatus": "", "failuresReadable": false }
+    { "destination": "example-destination", "active": true, "schedulerStatus": "WAIT", "country": "FR", "queued": 12, "transferring": 1, "oldestDueQueuedSeconds": 900, "badTransferCount": 2, "badTransfers": true, "failuresReadable": true },
+    { "destination": "example-other", "active": false, "schedulerStatus": "", "country": "DE", "queued": 0, "transferring": 0, "oldestDueQueuedSeconds": -1, "badTransferCount": 0, "badTransfers": false, "failuresReadable": false }
   ],
   "returned": 2,
   "total": 5,
@@ -458,6 +546,54 @@ Keep the Monitor's CSRF and cookie protections enabled. If cookies or the
 assistant are unavailable, the
 Monitor remains usable and the widget displays recovery guidance. Do not
 change cookies to `SameSite=None` or weaken origin checks as a workaround.
+
+## Prompts
+
+Besides tools, the service offers four prompts that a client can show as
+ready-made requests (often as slash commands). A prompt only tells the
+assistant which tools to call and in which order; it grants nothing.
+
+| Prompt | Arguments | What it asks |
+|---|---|---|
+| `daily_check` | none | An overview, then the destinations with bad transfers and the stuck ones. |
+| `problem_destinations` | none | All destinations with bad transfers, worst first. |
+| `why_is_it_late` | `destination` | Status, queue, hosts and failures of one destination, then a summary. |
+| `was_it_delivered` | `destination`, `file` | A search for a file name over the last 24 hours, widened step by step up to 7 days. |
+
+The arguments are checked (letters, digits and `. _ - /` only) before they are
+put in the text. Every prompt ends with the same rule: report what the tools
+return and do not guess causes.
+
+## Usage report
+
+Every call is one JSON line in `operational-audit.log` on the Master (rotated
+daily, readable by its owner only). With `jq`, an administrator can see how the
+service is used, for example which tools matter and where users hit limits:
+
+```bash
+L=/path/to/operational-audit.log*          # the log directory of the Master
+
+jq -r '.operation' $L | sort | uniq -c | sort -rn          # calls per tool
+jq -r '.at[0:10]' $L | sort | uniq -c                      # calls per day
+jq -r '.subject' $L | sort | uniq -c | sort -rn            # most active users
+jq -r '.result' $L | sort | uniq -c | sort -rn             # outcomes
+jq -r 'select(.destination!="*") | .destination' $L | sort | uniq -c | sort -rn | head
+jq -r 'select(.result=="FORBIDDEN") | [.at,.subject,.operation,.destination] | @tsv' $L
+jq -rs 'group_by(.operation) | map({operation: .[0].operation, calls: length,
+  errors: (map(select(.result != "OK")) | length),
+  p95Ms: (map(.durationMs) | sort | .[(length*0.95|floor)] | floor)}) | .[]
+  | [.operation, .calls, .errors, .p95Ms] | @tsv' $L        # calls, errors and p95 per tool
+```
+
+The operations are `destination.list.read`, `destination.overview.read`,
+`destination.status.read`, `destination.queue.read`, `transfer.search.read`,
+`transfer.read`, `destination.failures.read` and `destination.hosts.read`.
+Many `TIMEOUT` or `UNAVAILABLE` results on one operation show that its queries
+are too heavy for the load; many `FORBIDDEN` results show users asking for
+destinations they cannot read. The same counts are exported as the
+OpenTelemetry metrics `ecpds.operational.requests` (by `operation` and
+`result`) and `ecpds.operational.duration`. The log has no file names, tokens
+or transfer options.
 
 ## Security properties
 

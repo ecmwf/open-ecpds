@@ -1,0 +1,23 @@
+#menu "ECpdsBase"
+#name "getOperationalHosts"
+#group "select"
+#timeout "5"
+#prompt "destination;Authorized destination;;"
+#prompt "since;Start of the recent period in milliseconds;;"
+#prompt "sinceError;Start of the error look-back in milliseconds;;"
+#bind "destination;STRING"
+#bind "since;LONG"
+#bind "sinceError;LONG"
+SELECT A.ASO_PRIORITY,H.HOS_NICKNAME,H.HOS_TYPE,H.HOS_ACTIVE,S.HST_VALID,S.HST_CHECK_TIME,
+  COALESCE(R.ENTRIES,0) AS ENTRIES,COALESCE(R.ERRORS,0) AS ERRORS,R.LAST_ERROR_TIME,
+  (SELECT E.TRH_COMMENT FROM TRANSFER_HISTORY E
+    WHERE E.DES_NAME=:destination AND E.HOS_NAME=H.HOS_NAME AND E.TRH_ERROR<>0 AND E.TRH_TIME>=:sinceError
+    ORDER BY E.TRH_TIME DESC LIMIT 1) AS LAST_ERROR
+FROM ASSOCIATION A JOIN HOST H ON H.HOS_NAME=A.HOS_NAME
+LEFT JOIN HOST_STATS S ON S.HST_ID=H.HST_ID
+LEFT JOIN (
+  SELECT HOS_NAME,COUNT(*) AS ENTRIES,SUM(TRH_ERROR<>0) AS ERRORS,MAX(IF(TRH_ERROR<>0,TRH_TIME,NULL)) AS LAST_ERROR_TIME
+  FROM TRANSFER_HISTORY WHERE DES_NAME=:destination AND TRH_TIME>=:since GROUP BY HOS_NAME) R ON R.HOS_NAME=H.HOS_NAME
+WHERE A.DES_NAME=:destination
+ORDER BY A.ASO_PRIORITY,H.HOS_NAME
+LIMIT 50

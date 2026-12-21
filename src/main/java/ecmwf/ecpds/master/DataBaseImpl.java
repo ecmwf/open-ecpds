@@ -273,13 +273,21 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
                             }
 
                             public java.util.List<ecmwf.ecpds.api.OperationalApi.DestinationEntry> destinations(
-                                    final String subject, final String contains, final String after, final int limit)
+                                    final String subject, final ecmwf.ecpds.api.OperationalApi.DestinationFilter filter,
+                                    final String after, final int offset, final int limit, final long now)
                                     throws Exception {
-                                return ecpds.getOperationalDestinations(subject, contains, after, limit);
+                                return ecpds.getOperationalDestinations(subject, filter, after, offset, limit, now);
                             }
 
-                            public long destinationCount(final String subject, final String contains) throws Exception {
-                                return ecpds.getOperationalDestinationCount(subject, contains);
+                            public long destinationCount(final String subject,
+                                    final ecmwf.ecpds.api.OperationalApi.DestinationFilter filter, final long now)
+                                    throws Exception {
+                                return ecpds.getOperationalDestinationCount(subject, filter, now);
+                            }
+
+                            public java.util.List<java.util.Map<String, Object>> rows(final String query,
+                                    final java.util.Map<String, Object> values) throws Exception {
+                                return ecpds.getOperationalRows(query, values);
                             }
 
                             public java.util.List<ecmwf.ecpds.api.OperationalApi.TransferProblem> failures(
@@ -322,10 +330,19 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     }
 
     @Override
-    public ecmwf.ecpds.api.OperationalApi.DestinationPage getOperationalDestinations(final String bearerToken,
-            final String contains, final int limit, final String cursor, final String correlationId) {
+    public java.util.Map<String, Object> getOperationalQuery(final String bearerToken, final String operation,
+            final java.util.HashMap<String, Object> arguments, final String correlationId) {
         rejectDisabledPersonalToken(bearerToken);
-        return operationalService().listDestinations(bearerToken, contains, limit, cursor, correlationId);
+        return new java.util.LinkedHashMap<>(
+                operationalService().query(bearerToken, operation, arguments, correlationId));
+    }
+
+    @Override
+    public ecmwf.ecpds.api.OperationalApi.DestinationPage getOperationalDestinations(final String bearerToken,
+            final ecmwf.ecpds.api.OperationalApi.DestinationFilter filter, final int limit, final String cursor,
+            final String correlationId) {
+        rejectDisabledPersonalToken(bearerToken);
+        return operationalService().listDestinations(bearerToken, filter, limit, cursor, correlationId);
     }
 
     private static void rejectDisabledPersonalToken(final String bearer) {

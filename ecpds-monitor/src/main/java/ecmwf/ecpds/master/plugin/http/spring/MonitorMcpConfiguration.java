@@ -25,6 +25,7 @@ import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -135,10 +136,22 @@ public final class MonitorMcpConfiguration {
                 }
             }
 
-            public DestinationPage listDestinations(final String bearer, final String contains, final int limit,
-                    final String cursor, final String correlation) {
+            public Map<String, Object> query(final String bearer, final String operation,
+                    final Map<String, Object> arguments, final String correlation) {
                 try {
-                    return MasterManager.getDB().getOperationalDestinations(bearer, contains, limit, cursor,
+                    return MasterManager.getDB().getOperationalQuery(bearer, operation,
+                            new java.util.HashMap<>(arguments), correlation);
+                } catch (final ApiException e) {
+                    throw e;
+                } catch (final Exception e) {
+                    throw new ApiException(Error.UNAVAILABLE);
+                }
+            }
+
+            public DestinationPage listDestinations(final String bearer, final DestinationFilter filter,
+                    final int limit, final String cursor, final String correlation) {
+                try {
+                    return MasterManager.getDB().getOperationalDestinations(bearer, filter, limit, cursor,
                             correlation);
                 } catch (final ApiException e) {
                     throw e;
