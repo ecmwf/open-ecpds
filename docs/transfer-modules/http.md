@@ -219,10 +219,10 @@ configured origin and require the identical canonical record. SIZE returns its
 `_length` without a HEAD or data-file request; GET streams its byte range.
 An index can change between SIZE and GET, so both validate independently.
 Changing the configured origin or any selected record invalidates already queued
-identities. The optional `http.gribIndexUrl` retains fixed-URL identities: when
-set it must exactly equal the Directory; changing it invalidates queued
-fixed-URL identities, and switching between fixed and rolling modes invalidates
-queued identities. Leave it empty for rolling directories.
+identities. For a source that publishes one fixed index URL, set the optional
+`http.gribIndexUrl`; it must exactly equal the Directory. Changing it, or
+switching between fixed and rolling modes, invalidates queued identities.
+Leave it empty for rolling directories.
 The server must return unencoded HTTP
 206, exact Content-Range and Content-Length; truncation fails the download.
 Resumption is not supported. Redirects and credentials follow the normal HTTP

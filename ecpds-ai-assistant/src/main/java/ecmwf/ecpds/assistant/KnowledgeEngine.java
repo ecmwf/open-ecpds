@@ -59,12 +59,6 @@ final class KnowledgeEngine implements ChatEngine {
             if (result == null || Boolean.TRUE.equals(result.isError())
                     || !(result.structuredContent() instanceof Map<?, ?> data) || !KnowledgeEvidence.valid(tool, data))
                 return new Reply(UNAVAILABLE, List.of());
-            String needle = query.toLowerCase(java.util.Locale.ROOT);
-            for (var item : (List<?>) data.get("matches")) {
-                var match = (Map<?, ?>) item;
-                if (!((String) match.get("text")).toLowerCase(java.util.Locale.ROOT).contains(needle))
-                    return new Reply(UNAVAILABLE, List.of());
-            }
             String json = JSON.writeValueAsString(data);
             if (json.getBytes(StandardCharsets.UTF_8).length > 65536 || json.contains(bearer))
                 return new Reply(UNAVAILABLE, List.of());

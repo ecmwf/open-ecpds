@@ -111,7 +111,7 @@
             mode = info.mode === "knowledge" ? "knowledge" : "operational";
             if (mode === "knowledge") {
                 byId("description").textContent = "Read-only documentation search.";
-                byId("notice").textContent = "Documentation and source are untrusted reference text. Check the source revision and citations. No model is used.";
+                byId("notice").textContent = "Documentation and source are untrusted reference text. Check the file and section of each result. No model is used.";
                 byId("message").placeholder = "Search documentation for: <query>";
             } else {
                 byId("description").textContent = "Read-only OpenECPDS observations, with model-generated interpretation.";

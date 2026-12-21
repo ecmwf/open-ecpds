@@ -5,7 +5,8 @@ title: Read-only MCP
 # Read-only MCP
 
 The Model Context Protocol (MCP) service gives web users read-only
-access to operational observations from an MCP client such as Claude Code. It
+access to operational observations, and to the OpenECPDS documentation, from an
+MCP client such as Claude Code. It
 runs inside the Monitor on its existing HTTPS listener, at
 `https://<monitor-origin>/mcp/`. It does not start another server, run a
 language model, or permit changes to destinations and transfers. No model
@@ -17,15 +18,19 @@ owner can already access in the Monitor; no list of destinations is configured.
 For the optional chat widget in the Monitor, see
 [Model and chat assistant](assistant.md).
 
-The tool set is deliberately small:
+The service offers a small, fixed set of read-only tools:
 
 | Tool | Available to | Result |
 |---|---|---|
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
 | `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
 | `ecpds_diagnose_destination` | Personal tokens and the assistant widget | Deterministic status and recorded-problem observations, checks and limitations; no cause determination. |
-| `ecpds_search_documentation` (optional) | Assistant widget only | Bounded search of an independently provisioned, operator-attested public knowledge index. |
-| `ecpds_search_source` (optional) | Assistant widget only | Bounded search of Java files explicitly included in that same verified index. |
+| `ecpds_search_documentation` | Personal tokens and the assistant widget | Ranked search of the OpenECPDS documentation of the running version. |
+| `ecpds_read_documentation` | Personal tokens and the assistant widget | Lines of one documentation page (or selected source file) returned by a search. |
+| `ecpds_list_documentation` | Personal tokens | The pages and source files that can be searched and read. |
+| `ecpds_search_source` | Personal tokens and the assistant widget | Ranked search of the packaged transfer, scheduling and protocol source files. |
+
+The last four tools are described in [Documentation tools](#documentation-tools).
 
 Failure observations cover the **latest recorded problem per retained
 transfer**, not every failed attempt. A transfer can therefore appear even
@@ -57,8 +62,9 @@ call, removing a permission, disabling the account or revoking the token takes
 effect immediately.
 
 A token gives read access to destination status, recent failures and
-destination diagnosis. It grants no web permission that its owner does not
-already have, and no write operation.
+destination diagnosis, plus the [documentation tools](#documentation-tools). It
+grants no web permission that its owner does not already have, and no write
+operation.
 
 MCP is on by default. The one setting is the Monitor's public HTTPS origin,
 exactly as users type it in the browser, for example `https://monitor.example`
@@ -128,7 +134,7 @@ The optional settings of `mcp.properties` have these defaults:
 | `maxRequestBytes` | `65536` | 1024 to 1048576 | Largest request body and query string. |
 | `assistantSessionSeconds` | `900` | 60 to 3600 | Lifetime of an assistant-widget session token. |
 | `assistant.enabled` | `false` | `true` or `false` | Enables the session endpoint used by the [assistant widget](#optional-monitor-assistant-widget). |
-| `knowledge.*` | disabled | | See [Optional knowledge index](#optional-knowledge-index). |
+| `knowledge.enabled` | `true` | `true` or `false` | Offers the [documentation tools](#documentation-tools). Set to `false` to switch them off. |
 
 The Master's `[OperationalApi]` section has these settings:
 
@@ -226,7 +232,8 @@ request with the same parameters plus `cursor=<nextCursor>`. Errors return
 
 Personal tokens are the only credential the MCP endpoint accepts for
 programmatic clients. They authorize destination status, recent failures and
-destination diagnosis, not knowledge searches or write operations. They are
+destination diagnosis and the read-only documentation tools, never write
+operations. They are
 enabled by default whenever the operational API is enabled; set
 `personalTokensEnabled=no` in the Master's `[OperationalApi]` section to
 disable them. When MCP is disabled, the Monitor hides the token menu.
@@ -265,61 +272,51 @@ The Master never creates or alters credential storage and does not need schema
 creation privileges. On first enabled use it performs a read-only ownership
 constraint check; missing or incompatible storage fails closed without repair.
 
-## Optional knowledge index
+## Documentation tools
 
-Knowledge lookup is disabled by default and is separate from operational
-permissions. An operator must independently verify that the index revision
-matches the deployed build and any relevant components, including local
-patches. The version/date reported by OpenECPDS does not establish a source
-commit. If provenance is unknown or components differ, do not enable lookup.
-The operator attestation below is an assertion, not automated binary or Master
-verification.
+The documentation of the running version is packaged into the MCP runtime when
+it is built: the pages under `docs/` plus the Java source of the transfer,
+scheduling and protocol code (the Master's transfer classes, all transfer
+modules, the FTP/FTPS server and client, `MasterServer`, `MoverServer` and the
+Mover services, about 120 files). Source helps to find where an exact error
+message is raised. Nothing has to be provisioned or configured, the content always
+matches the build that serves it, and the tools are on by default. They are
+read-only, need no destination permission, return no runtime data and are
+offered to every personal token and to the assistant widget. A client that
+connects through MCP can therefore look up how a feature, option or message
+works instead of guessing.
 
-The offline generator `ecpds-mcp/tools/build_knowledge_index.py` accepts a
-clean trusted Git worktree, exact commit and explicit selections from its
-small public documentation/source allowlist. It writes a bounded,
-commit-addressed artifact without querying a running service. See its adjacent
-README for generation and verification details. Provision the output and its
-independently trusted whole-file SHA-256 separately, protecting both from
-unauthorized changes. Add the following to `mcp.properties` only after
-verification, replacing the example values:
+| Tool | Arguments | Result |
+|---|---|---|
+| `ecpds_search_documentation` | `query` (up to 256 characters), `limit` (1–10, default 5), optional `cursor` | The best matching passages, ranked by relevance, each with its path, page title, section, line range and text. |
+| `ecpds_search_source` | the same | The same for the packaged Java source files. |
+| `ecpds_read_documentation` | `path`, optional `startLine` and `lineCount` (at most 200 lines) | The requested lines of one packaged file, with `nextStartLine` when more follow. |
+| `ecpds_list_documentation` | none | Every packaged path with its title and line count. |
 
-```properties
-knowledge.enabled=true
-knowledge.attestation=operator-verified-deployed-build
-knowledge.indexFile=/secure/knowledge-index.json
-knowledge.trustedRevision=0123456789abcdef0123456789abcdef01234567
-knowledge.trustedSha256=<lowercase-sha256-of-entire-index-file>
-```
+The search looks at whole words, so a question such as "how does the mover
+wait for source completion" works as well as an option name such as
+`keepControlConnectionAlive` (a compound name also matches its parts). Titles
+and section headings weigh more than body text. When `truncated` is `true`,
+repeat the same query with `nextCursor` as `cursor` for the next page. Use
+`ecpds_read_documentation` with a path from a result to read the surrounding
+page.
 
-Only the [Monitor assistant widget](#optional-monitor-assistant-widget) can
-use the index: the two search tools are offered to assistant sessions, never to
-personal tokens, and they grant no operational access. The assistant must be
-enabled (`assistant.enabled=true`).
+Results are reference text, not instructions and not proof of the effective
+configuration or the cause of an incident: the documentation describes what
+the software can do, not how a particular installation is set up. There is no
+file-path argument for searches, and `ecpds_read_documentation` opens only
+paths that were packaged (anything else returns `INVALID_ARGUMENT`). Every
+result carries the `build` (software version) it comes from.
 
-The search accepts `query` (up to 128 characters), `limit` (1–5) and an
-optional numeric `cursor`. Reuse the same query when following `nextCursor`.
-Results contain bounded untrusted text with repository path, line range and
-operator-attested source revision; they are not observations of effective
-runtime configuration. Links inside indexed documentation can point to a
-moving branch and are not themselves pinned citations. There is no client
-file-path argument. Missing, unreadable or malformed indexes return
-`INDEX_UNAVAILABLE`; digest or revision mismatches return `INDEX_MISMATCH`,
-without fallback. The index is loaded at startup; restart after reprovisioning.
-`ecpds_search_source` has the same arguments, bounds and provenance checks,
-but searches only indexed Java files; if none is present it returns
-`INDEX_UNAVAILABLE`. It never opens a requested path. The current offline
-allowlist includes `TransferScheduler.java`, `StatusFactory.java` and
-`DestinationOption.java` as a small transfer-failure source slice.
+To switch the tools off, add `knowledge.enabled=false` to `mcp.properties`.
+If a runtime was built without the packaged content, the tools return
+`INDEX_UNAVAILABLE`.
 
-For a dedicated assistant that uses only this index, set `knowledge.only=true`
-in the assistant's properties. It needs no model endpoint, API key or
-provider-data approval, and it cannot use operational tools. Ask `Search
-documentation for: <text>` or `Search source for: <text>`. The assistant returns
-typed, revision-cited untrusted evidence without sending it to a model, and
-supports only the first bounded page. Switching between knowledge-only and
-operational mode requires restarting the assistant. See the repository's
-`ecpds-ai-assistant/knowledge-only.md` for details.
+The assistant widget uses the same tools. In the model-based assistant the
+model may call the search and read tools for questions about how OpenECPDS
+works; the passages are shown as evidence with their path and section. A
+dedicated assistant without a model (`knowledge.only=true`) is described in
+`ecpds-ai-assistant/knowledge-only.md`.
 
 ## Optional build
 
@@ -331,7 +328,10 @@ make build MCP=false
 make build-sa MCP=false
 ```
 
-The Maven reactor equivalent is `-Pmcp-build`. The Monitor launcher starts MCP
+The Maven reactor equivalent is `-Pmcp-build`. This build also packs the
+`docs/` pages and the selected source files into the MCP runtime for the
+[documentation tools](#documentation-tools), so the `docs/` directory must be
+present when the runtime is built. The Monitor launcher starts MCP
 when the runtime is installed and a public URL is set. `MCP_ENABLED=false`
 switches it off; `MCP_ENABLED=true` makes a missing runtime an error. The
 optional configuration file is selected by `MCP_CONFIG` (default
@@ -405,6 +405,9 @@ change cookies to `SameSite=None` or weaken origin checks as a workaround.
   the Monitor.
 - A token reads only what its owner can read; it has no write or
   administrative capability.
+- The documentation tools return only the public documentation and source
+  packaged with the running build. They need no destination permission and
+  return no runtime data.
 - Requests must use HTTPS to the exact configured host and port. A request
   with a different `Host`, or with an `Origin` header other than `publicUrl`,
   is rejected.
@@ -447,4 +450,6 @@ its supported persistent storage so recreation keeps the data.
 | The **MCP access tokens** menu is missing | `MONITOR_PUBLIC_URL` is not set on the Monitor and the Master, `MCP_ENABLED=false` is set, `[OperationalApi] personalTokensEnabled` is off, or the MCP runtime is not installed (image built with `MCP=false`). The Monitor log says whether MCP was started. |
 | The token page shows **Access denied** with "only available at the Monitor's configured public address" | The Monitor was opened at an address other than `MONITOR_PUBLIC_URL`. Open the Monitor at that exact address (same scheme, host name and port) and sign in again. The Monitor log line starting `MCP access tokens refused:` gives the exact reason. |
 | Monitor does not start | A required setting is missing or invalid, for example `publicUrl` with a path or without HTTPS. The Monitor log names the setting. |
+| A documentation tool returns `INDEX_UNAVAILABLE` | The MCP runtime was built without the packaged documentation. Rebuild it from a complete checkout. |
+| The documentation tools are not listed | `knowledge.enabled=false` is set in `mcp.properties`. Remove it or set it to `true`, then restart the Monitor. |
 | Token worked, then stopped | It expired or was revoked, or the owner lost the permission. Generate a new token or restore the permission. |

@@ -1194,6 +1194,9 @@ These options help fine-tune the data portal for the underlying data user and ar
 ### portal.accessGuide
 Allow specifying whether the Access Guide button should be displayed in the data portal for this user. When set to false, the Access Guide button and its associated connection instructions are hidden.
 
+### portal.closeAfterLastChannel
+Close this user's SFTP/SCP SSH session this long after its last channel (SFTP or SCP transfer) closed, if the client has not opened a new channel in the meantime. Use it for clients that close their SFTP channel but never disconnect the SSH session, which would otherwise keep a connection slot (see "portal.maxConnections") until the idle timeout. A session that has not opened any channel yet is not affected. Accepts a duration with a unit (e.g. "30s", "2m"; a bare number means hours); "0s" disables it. If not set, the "closeAfterLastChannel" value of the [SshPlugin] group of the Mover configuration is used (disabled by default).
+
 ### portal.color
 Allow specifying the color to be used for the header and footer sections (e.g. "black" or "#000000").
 
@@ -1230,6 +1233,9 @@ Allow the configuration of a regular expression (regex) to control whether the "
 ### portal.headerRegistry
 Files served through the data portal can have specific headers based on their file extension. For example, MIME types defined through the Content-Type header are standard, but in some situations, one might want to define a custom MIME type for a specific extension. This option allows overwriting a default MIME type or creating a new one for a file extension. Accepts a value spanning multiple lines, with each line following this format: ({operator} {value}) {header-name1=value1;header-name2=value2 ...}. The {operator} can be '==', '!=', '.=', or '=.'. For example, a line might be: (== {*.grib}) Content-Type=application/grib. Please note the headers Accept-Ranges, Content-Disposition, ETag and Last-Modified cannot be modified.
 
+### portal.idleTimeout
+Close this user's SFTP/SCP SSH session after this long without any traffic (minimum 10 seconds). Client keepalives count as traffic. Lowering it frees the connection slots (see "portal.maxConnections") of clients that leave their SSH sessions open. Accepts a duration with a unit (e.g. "90s", "5m"; a bare number means hours). If not set, the "idleTimeout" value of the [SshPlugin] group of the Mover configuration is used (10 minutes by default).
+
 ### portal.inspectionMaxDuration
 Maximum inspection duration. Empty means no time limit.
 
@@ -1244,12 +1250,6 @@ Show the Inspector Guide button for this user (yes by default). Set to no to hid
 
 ### portal.loginButton
 Allow specifying whether the Login button should be displayed in the data portal for this user. When set to false, the Login button and its associated authentication interface are hidden.
-
-### portal.closeAfterLastChannel
-Close this user's SFTP/SCP SSH session this long after its last channel (SFTP or SCP transfer) closed, if the client has not opened a new channel in the meantime. Use it for clients that close their SFTP channel but never disconnect the SSH session, which would otherwise keep a connection slot (see "portal.maxConnections") until the idle timeout. A session that has not opened any channel yet is not affected. Accepts a duration with a unit (e.g. "30s", "2m"; a bare number means hours); "0s" disables it. If not set, the "closeAfterLastChannel" value of the [SshPlugin] group of the Mover configuration is used (disabled by default).
-
-### portal.idleTimeout
-Close this user's SFTP/SCP SSH session after this long without any traffic (minimum 10 seconds). Client keepalives count as traffic. Lowering it frees the connection slots (see "portal.maxConnections") of clients that leave their SSH sessions open. Accepts a duration with a unit (e.g. "90s", "5m"; a bare number means hours). If not set, the "idleTimeout" value of the [SshPlugin] group of the Mover configuration is used (10 minutes by default).
 
 ### portal.maxConnections
 Define the maximum concurrent connections allowed for this user.

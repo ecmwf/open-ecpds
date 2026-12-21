@@ -486,8 +486,13 @@ final class AssistantServer implements AutoCloseable {
                     evidence.add(Map.of("kind", "knowledge", "tool", item.tool(), "observation", observation));
                     continue;
                 }
-                if (Set.of(KnowledgeEvidence.TOOL, KnowledgeEvidence.SOURCE_TOOL).contains(item.tool()))
-                    throw new IOException("Knowledge evidence is disabled");
+                if (KnowledgeEvidence.isKnowledgeTool(item.tool())) {
+                    if (!observation.isObject()
+                            || !KnowledgeEvidence.valid(item.tool(), JSON.convertValue(observation, Map.class)))
+                        throw new IOException("Invalid knowledge evidence");
+                    evidence.add(Map.of("kind", "knowledge", "tool", item.tool(), "observation", observation));
+                    continue;
+                }
                 var destination = observation.path("destination").asText("");
                 if (destination.isEmpty() || destination.length() > 256)
                     throw new IOException("Missing operational evidence identity");

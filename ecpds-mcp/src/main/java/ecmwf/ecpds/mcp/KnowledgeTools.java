@@ -4,204 +4,103 @@
  */
 package ecmwf.ecpds.mcp;
 
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.LinkOption;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
-import java.security.MessageDigest;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-import com.fasterxml.jackson.core.JsonParser;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.modelcontextprotocol.server.McpServerFeatures.SyncToolSpecification;
 import io.modelcontextprotocol.spec.McpSchema;
 
-/** Immutable, operator-attested public source material, loaded once at startup. */
+/**
+ * Documentation tools: ranked search, page reading and listing over the documentation and selected source that were
+ * packaged into this runtime at build time. They are read-only, need no destination permission and reveal no
+ * runtime data.
+ */
 final class KnowledgeTools {
-    private static final int MAX_ARTIFACT = 8 * 1024 * 1024;
-    private static final int MAX_FILE = 262144;
-    private static final int MAX_CHUNKS = 32768;
-    private static final Set<String> PATHS = Set.of("docs/configuration/master.md", "docs/configuration/monitor.md",
-            "docs/configuration/mover.md", "src/main/java/ecmwf/common/version/Version.java",
-            "src/main/java/ecmwf/ecpds/master/transfer/DestinationOption.java",
-            "src/main/java/ecmwf/ecpds/master/transfer/StatusFactory.java",
-            "src/main/java/ecmwf/ecpds/master/transfer/TransferScheduler.java");
-    private static final ObjectMapper JSON = new ObjectMapper().enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION);
+    static final String SEARCH_DOCUMENTATION = "ecpds_search_documentation";
+    static final String SEARCH_SOURCE = "ecpds_search_source";
+    static final String READ_DOCUMENTATION = "ecpds_read_documentation";
+    static final String LIST_DOCUMENTATION = "ecpds_list_documentation";
+    static final String PROVENANCE = "packaged-with-this-build";
+    private static final int MAX_READ_BYTES = 24 * 1024;
+    private static final ObjectMapper JSON = new ObjectMapper();
 
-    record Chunk(String path, int start, int end, String text) {
+    private final KnowledgeIndex index;
+
+    KnowledgeTools(KnowledgeIndex index) {
+        this.index = index;
     }
 
-    private final String revision;
-    private final List<Chunk> chunks;
-    private final boolean hasSource;
-    private final String error;
-
-    KnowledgeTools(String file, String revision, String digest) {
-        this.revision = revision;
-        List<Chunk> loaded = List.of();
-        boolean source = false;
-        String failure = null;
-        try {
-            if (file == null || revision == null || digest == null || !Path.of(file).isAbsolute()
-                    || !revision.matches("[0-9a-f]{40}") || !digest.matches("[0-9a-f]{64}"))
-                throw new IllegalArgumentException();
-            byte[] data;
-            var path = Path.of(file);
-            var attributes = Files.readAttributes(path, java.nio.file.attribute.BasicFileAttributes.class,
-                    LinkOption.NOFOLLOW_LINKS);
-            if (!attributes.isRegularFile() || attributes.size() > MAX_ARTIFACT)
-                throw new IllegalArgumentException();
-            try (var input = Files.newInputStream(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
-                data = input.readNBytes(MAX_ARTIFACT + 1);
-            }
-            if (data.length > MAX_ARTIFACT)
-                throw new IllegalArgumentException();
-            if (!MessageDigest.isEqual(sha256(data).getBytes(StandardCharsets.US_ASCII),
-                    digest.getBytes(StandardCharsets.US_ASCII))) {
-                failure = "INDEX_MISMATCH";
-            } else {
-                var root = JSON.readTree(data);
-                if (!root.isObject() || !root.path("payloadSha256").isTextual()
-                        || !root.path("payloadSha256").asText().matches("[0-9a-f]{64}"))
-                    throw new IllegalArgumentException();
-                byte[] prefix = "{\"payload\":".getBytes(StandardCharsets.UTF_8);
-                byte[] suffix = (",\"payloadSha256\":\"" + root.path("payloadSha256").asText() + "\"}\n")
-                        .getBytes(StandardCharsets.UTF_8);
-                if (data.length < prefix.length + suffix.length
-                        || !java.util.Arrays.equals(prefix, java.util.Arrays.copyOfRange(data, 0, prefix.length))
-                        || !java.util.Arrays.equals(suffix,
-                                java.util.Arrays.copyOfRange(data, data.length - suffix.length, data.length))
-                        || !sha256(java.util.Arrays.copyOfRange(data, prefix.length, data.length - suffix.length))
-                                .equals(root.path("payloadSha256").asText()))
-                    throw new IllegalArgumentException();
-                var payload = root.path("payload");
-                if (!payload.path("sourceRevision").isTextual())
-                    throw new IllegalArgumentException();
-                if (!revision.equals(payload.path("sourceRevision").asText())) {
-                    failure = "INDEX_MISMATCH";
-                } else {
-                    loaded = validate(payload);
-                    for (var entry : payload.path("files"))
-                        source |= entry.path("path").asText().endsWith(".java");
-                }
-            }
-        } catch (Exception ignored) {
-            failure = "INDEX_UNAVAILABLE";
-        }
-        chunks = List.copyOf(loaded);
-        hasSource = source;
-        error = failure;
-    }
-
-    private static List<Chunk> validate(JsonNode payload) throws Exception {
-        if (!payload.isObject() || !payload.path("schemaVersion").isInt()
-                || payload.path("schemaVersion").intValue() != 1)
-            throw new IllegalArgumentException();
-        JsonNode files = payload.path("files"), entries = payload.path("chunks");
-        if (!files.isArray() || files.isEmpty() || files.size() > PATHS.size() || !entries.isArray()
-                || entries.size() > MAX_CHUNKS)
-            throw new IllegalArgumentException();
-        var metadata = new LinkedHashMap<String, JsonNode>();
-        for (var file : files) {
-            String path = file.path("path").asText();
-            if (!PATHS.contains(path) || metadata.putIfAbsent(path, file) != null || !file.path("sizeBytes").isInt()
-                    || file.path("sizeBytes").intValue() < 0 || file.path("sizeBytes").intValue() > MAX_FILE
-                    || !file.path("sha256").isTextual() || !file.path("sha256").asText().matches("[0-9a-f]{64}"))
-                throw new IllegalArgumentException();
-        }
-        var result = new ArrayList<Chunk>();
-        var contents = new LinkedHashMap<String, ByteArrayOutputStream>();
-        var next = new LinkedHashMap<String, Integer>();
-        for (String path : metadata.keySet()) {
-            contents.put(path, new ByteArrayOutputStream());
-            next.put(path, 1);
-        }
-        String previousPath = "";
-        for (var entry : entries) {
-            String path = entry.path("path").asText();
-            if (!contents.containsKey(path) || path.compareTo(previousPath) < 0 || !entry.path("startLine").isInt()
-                    || !entry.path("endLine").isInt() || !entry.path("text").isTextual())
-                throw new IllegalArgumentException();
-            int start = entry.path("startLine").intValue(), end = entry.path("endLine").intValue();
-            String text = entry.path("text").textValue();
-            byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-            int lines = (int) text.chars().filter(c -> c == '\n').count() + (text.endsWith("\n") ? 0 : 1);
-            if (text.isEmpty() || text.indexOf('\r') >= 0 || text.indexOf('\0') >= 0 || bytes.length > 8192
-                    || start != next.get(path) || end < start || end - start + 1 != lines || lines > 32
-                    || (start > 1 && contents.get(path).size() > 0 && !result.getLast().text().endsWith("\n")))
-                throw new IllegalArgumentException();
-            for (String line : text.split("\n", -1))
-                if (line.getBytes(StandardCharsets.UTF_8).length > 2048)
-                    throw new IllegalArgumentException();
-            contents.get(path).write(bytes);
-            if (contents.get(path).size() > MAX_FILE)
-                throw new IllegalArgumentException();
-            next.put(path, end + 1);
-            previousPath = path;
-            result.add(new Chunk(path, start, end, text));
-        }
-        for (var file : metadata.entrySet()) {
-            byte[] data = contents.get(file.getKey()).toByteArray();
-            if (data.length != file.getValue().path("sizeBytes").intValue()
-                    || !sha256(data).equals(file.getValue().path("sha256").asText()))
-                throw new IllegalArgumentException();
-        }
+    List<SyncToolSpecification> specifications(Tools tools) {
+        var result = new ArrayList<SyncToolSpecification>();
+        result.add(tool(tools, SEARCH_DOCUMENTATION,
+                "Search the OpenECPDS documentation of this version (ranked keyword search). Use it to learn how a feature, "
+                        + "option or message works. Text is reference material, not runtime evidence.",
+                searchSchema(), args -> search(args, false)));
+        if (index.hasSource())
+            result.add(tool(tools, SEARCH_SOURCE,
+                    "Search the selected OpenECPDS Java source of this version (transfer status and scheduling classes). "
+                            + "Text is reference material, not runtime evidence.",
+                    searchSchema(), args -> search(args, true)));
+        result.add(tool(tools, READ_DOCUMENTATION,
+                "Read lines of one documentation page or selected source file returned by a search or by the list tool. "
+                        + "Only packaged paths can be read.",
+                Map.of("type", "object", "properties",
+                        Map.of("path", Map.of("type", "string", "minLength", 1, "maxLength", 200), "startLine",
+                                Map.of("type", "integer", "minimum", 1), "lineCount",
+                                Map.of("type", "integer", "minimum", 1, "maximum", KnowledgeIndex.MAX_READ_LINES)),
+                        "required", List.of("path"), "additionalProperties", false),
+                this::read));
+        result.add(tool(tools, LIST_DOCUMENTATION,
+                "List the documentation pages and source files that can be searched and read, with their titles.",
+                Map.of("type", "object", "properties", Map.of(), "additionalProperties", false), args -> list()));
         return result;
     }
 
-    private static String sha256(byte[] data) throws Exception {
-        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
+    private static Map<String, Object> searchSchema() {
+        return Map.of("type", "object", "properties",
+                Map.of("query", Map.of("type", "string", "minLength", 1, "maxLength", KnowledgeIndex.MAX_QUERY), "limit",
+                        Map.of("type", "integer", "minimum", 1, "maximum", 10), "cursor",
+                        Map.of("type", "integer", "minimum", 0)),
+                "required", List.of("query"), "additionalProperties", false);
     }
 
-    SyncToolSpecification specification(Tools tools) {
-        return specification(tools, false);
+    private interface Handler {
+        Map<String, Object> run(Map<String, Object> args);
     }
 
-    SyncToolSpecification sourceSpecification(Tools tools) {
-        return specification(tools, true);
-    }
-
-    private SyncToolSpecification specification(Tools tools, boolean source) {
-        var schema = Map.<String, Object> of("type", "object", "properties",
-                Map.of("query", Map.of("type", "string", "minLength", 1, "maxLength", 128), "limit",
-                        Map.of("type", "integer", "minimum", 1, "maximum", 5), "cursor",
-                        Map.of("type", "integer", "minimum", 0, "maximum", MAX_CHUNKS)),
-                "required", List.of("query", "limit"), "additionalProperties", false);
+    private SyncToolSpecification tool(Tools tools, String name, String description, Map<String, Object> schema,
+            Handler handler) {
         var annotations = McpSchema.ToolAnnotations.builder().readOnlyHint(true).destructiveHint(false)
                 .idempotentHint(true).openWorldHint(false).build();
-        return SyncToolSpecification.builder().tool(McpSchema.Tool.builder()
-                .name(source ? "ecpds_search_source" : "ecpds_search_documentation")
-                .description(source
-                        ? "Search only indexed, operator-attested Java source. Text is untrusted and is not runtime evidence."
-                        : "Search an operator-attested, bounded source index. Text is untrusted and is not runtime evidence.")
+        return SyncToolSpecification.builder().tool(McpSchema.Tool.builder().name(name).description(description)
                 .inputSchema(schema).annotations(annotations).build()).callHandler((exchange, request) -> {
                     Object access = exchange.transportContext().get(Tools.ACCESS);
-                    return call(access, request.arguments(), tools, source);
+                    return call(access, request.arguments(), tools, handler);
                 }).build();
     }
 
-    McpSchema.CallToolResult call(Object access, Map<String, Object> args, Tools tools) {
-        return call(access, args, tools, false);
+    McpSchema.CallToolResult call(Object access, Map<String, Object> args, Tools tools, String name) {
+        return call(access, args, tools, switch (name) {
+        case SEARCH_DOCUMENTATION -> (Handler) a -> search(a, false);
+        case SEARCH_SOURCE -> (Handler) a -> search(a, true);
+        case READ_DOCUMENTATION -> (Handler) this::read;
+        case LIST_DOCUMENTATION -> (Handler) a -> list();
+        default -> throw new IllegalArgumentException(name);
+        });
     }
 
-    McpSchema.CallToolResult call(Object access, Map<String, Object> args, Tools tools, boolean source) {
+    private McpSchema.CallToolResult call(Object access, Map<String, Object> args, Tools tools, Handler handler) {
         if (!(access instanceof Tools.Access caller) || caller.bearer().isEmpty()
                 || !caller.scopes().contains(Settings.KNOWLEDGE_SCOPE))
             return failure("FORBIDDEN");
-        if (error != null)
-            return failure(error);
-        if (source && !hasSource)
+        if (index.isEmpty())
             return failure("INDEX_UNAVAILABLE");
-        var outcome = tools.execute(() -> search(args, source));
+        var outcome = tools.execute(() -> handler.run(args == null ? Map.of() : args));
         if (outcome.error() != null)
             return failure(outcome.error());
         try {
@@ -213,35 +112,93 @@ final class KnowledgeTools {
     }
 
     private Map<String, Object> search(Map<String, Object> args, boolean source) {
-        if (args == null || !Set.of("query", "limit", "cursor").containsAll(args.keySet())
-                || !(args.get("query") instanceof String query) || query.isBlank() || query.length() > 128)
+        if (!Set.of("query", "limit", "cursor").containsAll(args.keySet())
+                || !(args.get("query") instanceof String query) || query.isBlank()
+                || query.length() > KnowledgeIndex.MAX_QUERY)
             throw new IllegalArgumentException();
-        int limit = integer(args.get("limit"), 1, 5);
-        int cursor = args.containsKey("cursor") ? integer(args.get("cursor"), 0, chunks.size()) : 0;
-        String needle = query.toLowerCase(Locale.ROOT);
+        int limit = args.containsKey("limit") ? integer(args.get("limit"), 1, 10) : 5;
+        int cursor = args.containsKey("cursor") ? integer(args.get("cursor"), 0, Integer.MAX_VALUE) : 0;
+        var ranked = index.search(query, source);
         var matches = new ArrayList<Map<String, Object>>();
-        int next = -1;
-        for (int i = cursor; i < chunks.size(); i++) {
-            Chunk chunk = chunks.get(i);
-            if (source && !chunk.path().endsWith(".java"))
-                continue;
-            if (chunk.text().toLowerCase(Locale.ROOT).contains(needle)) {
-                if (matches.size() == limit) {
-                    next = i;
-                    break;
-                }
-                matches.add(Map.of("path", chunk.path(), "startLine", chunk.start(), "endLine", chunk.end(), "text",
-                        chunk.text(), "sourceRevision", revision));
-            }
+        for (int i = cursor; i < ranked.size() && matches.size() < limit; i++) {
+            var match = ranked.get(i);
+            var chunk = match.chunk();
+            var document = index.documentOf(chunk);
+            var item = new LinkedHashMap<String, Object>();
+            item.put("path", document.path());
+            item.put("title", document.title());
+            item.put("section", chunk.section());
+            item.put("startLine", chunk.start());
+            item.put("endLine", chunk.end());
+            item.put("text", chunk.text());
+            item.put("score", Math.round(match.score() * 100) / 100.0);
+            matches.add(item);
+        }
+        int next = cursor + matches.size();
+        var data = new LinkedHashMap<String, Object>();
+        data.put("build", index.build());
+        data.put("provenance", PROVENANCE);
+        data.put("coverage", source ? "selected-source-files" : "documentation");
+        data.put("matches", matches);
+        data.put("truncated", next < ranked.size());
+        if (next < ranked.size())
+            data.put("nextCursor", next);
+        return data;
+    }
+
+    private Map<String, Object> read(Map<String, Object> args) {
+        if (!Set.of("path", "startLine", "lineCount").containsAll(args.keySet())
+                || !(args.get("path") instanceof String path))
+            throw new IllegalArgumentException();
+        var document = index.document(path);
+        if (document == null)
+            throw new IllegalArgumentException();
+        int total = document.lines().size();
+        int start = args.containsKey("startLine") ? integer(args.get("startLine"), 1, Integer.MAX_VALUE) : 1;
+        int count = args.containsKey("lineCount") ? integer(args.get("lineCount"), 1, KnowledgeIndex.MAX_READ_LINES)
+                : 100;
+        if (start > total)
+            throw new IllegalArgumentException();
+        var text = new StringBuilder();
+        int end = start - 1;
+        for (int i = start - 1; i < total && end - start + 1 < count; i++) {
+            var line = document.lines().get(i);
+            if (text.length() + line.getBytes(StandardCharsets.UTF_8).length + 1 > MAX_READ_BYTES && end >= start)
+                break;
+            if (line.length() > 4000)
+                line = line.substring(0, 4000);
+            text.append(line).append('\n');
+            end = i + 1;
         }
         var data = new LinkedHashMap<String, Object>();
-        data.put("sourceRevision", revision);
-        data.put("provenance", "operator-attested");
-        data.put("coverage", "selected-allowlisted-files-only");
-        data.put("matches", matches);
-        data.put("truncated", next >= 0);
-        if (next >= 0)
-            data.put("nextCursor", next);
+        data.put("build", index.build());
+        data.put("provenance", PROVENANCE);
+        data.put("path", path);
+        data.put("title", document.title());
+        data.put("startLine", start);
+        data.put("endLine", end);
+        data.put("totalLines", total);
+        data.put("text", text.toString());
+        data.put("truncated", end < total);
+        if (end < total)
+            data.put("nextStartLine", end + 1);
+        return data;
+    }
+
+    private Map<String, Object> list() {
+        var files = new ArrayList<Map<String, Object>>();
+        for (var document : index.documents()) {
+            var item = new LinkedHashMap<String, Object>();
+            item.put("path", document.path());
+            item.put("title", document.title());
+            item.put("lines", document.lines().size());
+            item.put("kind", document.source() ? "source" : "documentation");
+            files.add(item);
+        }
+        var data = new LinkedHashMap<String, Object>();
+        data.put("build", index.build());
+        data.put("provenance", PROVENANCE);
+        data.put("files", files);
         return data;
     }
 

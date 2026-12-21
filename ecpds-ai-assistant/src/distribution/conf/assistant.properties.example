@@ -16,8 +16,8 @@ model.tokenLimitParameter=max_completion_tokens
 # Optional Monitor embedding; use different HTTPS hostnames on the same browser site.
 # Both services must explicitly enable embedding; no cross-site cookie fallback is provided.
 embed.enabled=false
-# Dedicated documentation-only mode: no model or operational read scopes are used.
-# Requires the Monitor's separately attested knowledge index (knowledge.enabled=true in its MCP configuration).
+# Dedicated documentation-only mode: no model is used. The model-based mode (false) also answers
+# documentation questions with the documentation packaged into the Monitor's MCP runtime.
 knowledge.only=false
 maxConcurrent=4
 maxSessions=32
