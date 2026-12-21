@@ -213,6 +213,8 @@ public final class OperationalService implements OperationalApi {
     private static final Duration MAX_SEARCH_AGE = Duration.ofDays(90);
     private static final int MAX_SEARCH_PAGE = 100;
     private static final int OVERVIEW_STUCK_MINUTES = 60;
+    /** The longest script returned, in characters. */
+    private static final int MAX_SCRIPT = 20_000;
 
     @Override
     public Map<String, Object> query(final String bearer, final String operation, final Map<String, Object> arguments,
@@ -230,6 +232,10 @@ public final class OperationalService implements OperationalApi {
                 caller -> transfer(caller, destination(args), args));
         case HOSTS -> execute(bearer, destination(args), correlation, FAILURE_SCOPE, "destination.hosts.read",
                 caller -> hosts(destination(args)));
+        case PROPERTIES -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE,
+                "destination.properties.read", caller -> destinationProperties(destination(args)));
+        case HOST_PROPERTIES -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE,
+                "host.properties.read", caller -> hostProperties(caller, destination(args)));
         default -> throw new ApiException(Error.INVALID_ARGUMENT);
         };
     }
@@ -325,6 +331,142 @@ public final class OperationalService implements OperationalApi {
             body.put("queuedTransfers", queued);
             body.put("runningTransfers", transferring);
             body.put("bySchedulerStatus", byStatus);
+            return observed(body);
+        });
+    }
+
+    /** Text of an operator or a remote system that may span lines (a remote directory): printable and bounded. */
+    static String block(final Object value, final int max) {
+        if (!(value instanceof String raw))
+            return null;
+        final var clean = raw.replaceAll("[\\p{Cntrl}&&[^\\n]]", " ").replaceAll("[ \\t]+", " ").trim();
+        if (clean.isEmpty())
+            return null;
+        return clean.length() > max ? clean.substring(0, max - 1) + "…" : clean;
+    }
+
+    /** A script: kept as written (indentation and lines), without control characters, bounded. */
+    static String source(final Object value, final int max) {
+        if (!(value instanceof String raw))
+            return null;
+        final var clean = raw.replace("\r", "").replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", " ").stripTrailing();
+        if (clean.isBlank())
+            return null;
+        return clean.length() > max ? clean.substring(0, max) + "\n… [truncated]" : clean;
+    }
+
+    /** A map that accepts null values (a database column may be unset). */
+    private static Map<String, Object> fields(final Object... keysAndValues) {
+        final var map = new LinkedHashMap<String, Object>();
+        for (var i = 0; i < keysAndValues.length; i += 2)
+            map.put((String) keysAndValues[i], keysAndValues[i + 1]);
+        return map;
+    }
+
+    private static Object flag(final Map<String, Object> row, final String column) {
+        return row.get(column) == null ? null : number(row, column) != 0;
+    }
+
+    private static Object count(final Map<String, Object> row, final String column) {
+        return row.get(column) == null ? null : number(row, column);
+    }
+
+    private Map<String, Object> destinationProperties(final String destination) {
+        return unavailable(() -> {
+            final var rows = backend.rows("getOperationalDestinationProperties", Map.of("destination", destination));
+            if (rows.isEmpty())
+                throw new ApiException(Error.NOT_FOUND);
+            final var row = rows.getFirst();
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destination", destination);
+            body.put("dataUser", text(row.get("ECU_NAME"), 64));
+            body.put("country", text(row.get("COU_ISO"), 2));
+            body.put("enabled", flag(row, "DES_ACTIVE"));
+            body.put("schedulerStatus", text(row.get("STA_CODE"), 8));
+            body.put("userStatus", text(row.get("DES_USER_STATUS"), 32));
+            body.put("comment", block(row.get("DES_COMMENT"), 1000));
+            body.put("type", count(row, "DES_TYPE"));
+            final var scheduling = new LinkedHashMap<String, Object>();
+            for (final var field : new String[][] { { "onHostFailure", "DES_ON_HOST_FAILURE" },
+                    { "ifTargetExists", "DES_IF_TARGET_EXIST" }, { "maxConnections", "DES_MAX_CONNECTIONS" },
+                    { "retryCount", "DES_RETRY_COUNT" }, { "retryFrequency", "DES_RETRY_FREQUENCY" },
+                    { "maxStart", "DES_MAX_START" }, { "startFrequency", "DES_START_FREQUENCY" },
+                    { "keepInSpool", "DES_KEEP_IN_SPOOL" }, { "resetFrequency", "DES_RESET_FREQUENCY" },
+                    { "maxRequeue", "DES_MAX_REQUEUE" }, { "maxPending", "DES_MAX_PENDING" },
+                    { "transferRate", "DES_TRANSFER_RATE" }, { "maxInactivity", "DES_MAX_INACTIVITY" },
+                    { "maxFileSize", "DES_MAX_FILE_SIZE" } })
+                scheduling.put(field[0], count(row, field[1]));
+            for (final var field : new String[][] { { "stopIfDirty", "DES_STOP_IF_DIRTY" },
+                    { "forceProxy", "DES_FORCE_PROXY" }, { "monitored", "DES_MONITOR" }, { "backup", "DES_BACKUP" },
+                    { "groupByDate", "DES_GROUPBY_DATE" }, { "acquisition", "DES_ACQUISITION" } })
+                scheduling.put(field[0], flag(row, field[1]));
+            scheduling.put("dateFormat", text(row.get("DES_DATE_FORMAT"), 32));
+            scheduling.put("filter", text(row.get("DES_FILTER_NAME"), 16));
+            scheduling.put("transferGroup", text(row.get("TRG_NAME"), 32));
+            scheduling.put("sourceHostId", count(row, "HOS_NAME_FOR_SOURCE"));
+            scheduling.put("meaning", "Codes as stored; see docs/monitor-ui/destinations.md for onHostFailure and "
+                    + "ifTargetExists, and the destination Parameters page for the units of the frequencies.");
+            body.put("settings", scheduling);
+            body.put("notifications",
+                    fields("onUpdate", flag(row, "DES_MAIL_ON_UPDATE"), "onStart", flag(row, "DES_MAIL_ON_START"),
+                            "onEnd", flag(row, "DES_MAIL_ON_END"), "onError", flag(row, "DES_MAIL_ON_ERROR")));
+            body.put("lastUpdate", instant(row, "DES_UPDATE"));
+            body.put("options", row.get("DES_OPTIONS"));
+            body.put("optionsNote",
+                    "Values shown as ******** are hidden (secured options and anything that looks like a "
+                            + "credential).");
+            body.put("script", source(row.get("DES_SCRIPT"), MAX_SCRIPT));
+            return observed(body);
+        });
+    }
+
+    private Map<String, Object> hostProperties(final Caller caller, final String destination) {
+        requireDestination(destination);
+        return unavailable(() -> {
+            final var items = new ArrayList<Map<String, Object>>();
+            final var rows = backend.rows("getOperationalHostProperties", Map.of("destination", destination));
+            for (final var row : rows.subList(0, Math.min(50, rows.size()))) {
+                final var id = number(row, "HOST_ID");
+                final var host = new LinkedHashMap<String, Object>();
+                host.put("role", row.get("HOST_ROLE"));
+                host.put("priority", count(row, "PRIORITY"));
+                host.put("hostId", id);
+                host.put("name", text(row.get("HOS_NICKNAME"), 64));
+                host.put("type", text(row.get("HOS_TYPE"), 32));
+                host.put("enabled", flag(row, "HOS_ACTIVE"));
+                // The Monitor shows a host's properties only to those allowed to open it: so does this.
+                final var readable = backend.permitted(caller.subject(), "/do/transfer/host/" + id);
+                host.put("propertiesReadable", readable);
+                if (readable) {
+                    host.put("address", text(row.get("HOS_HOST"), 255));
+                    host.put("login", text(row.get("HOS_LOGIN"), 128));
+                    host.put("directory", block(row.get("HOS_DIR"), 2000));
+                    host.put("maxConnections", count(row, "HOS_MAX_CONNECTIONS"));
+                    host.put("retryCount", count(row, "HOS_RETRY_COUNT"));
+                    host.put("retryFrequency", count(row, "HOS_RETRY_FREQUENCY"));
+                    host.put("connectionCheck",
+                            fields("enabled", flag(row, "HOS_CHECK"), "frequency", count(row, "HOS_CHECK_FREQUENCY"),
+                                    "fileName", text(row.get("HOS_CHECK_FILENAME"), 255) == null ? ""
+                                            : text(row.get("HOS_CHECK_FILENAME"), 255)));
+                    host.put("notifications", fields("onceOnly", flag(row, "HOS_NOTIFY_ONCE"), "onError",
+                            flag(row, "HOS_MAIL_ON_ERROR"), "onSuccess", flag(row, "HOS_MAIL_ON_SUCCESS")));
+                    host.put("acquisitionFrequency", count(row, "HOS_ACQUISITION_FREQUENCY"));
+                    host.put("filter", text(row.get("HOS_FILTER_NAME"), 16));
+                    host.put("transferGroup", text(row.get("TRG_NAME"), 32));
+                    host.put("network", text(row.get("HOS_NETWORK_NAME"), 128));
+                    host.put("comment", block(row.get("HOS_COMMENT"), 1000));
+                    host.put("options", row.get("HOS_OPTIONS"));
+                    host.put("script", source(row.get("HOS_SCRIPT"), MAX_SCRIPT));
+                }
+                items.add(host);
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destination", destination);
+            body.put("hosts", items);
+            body.put("note", "role is delivery (hosts the destination sends to, in priority order) or source (where "
+                    + "acquisition fetches from). Passwords are never shown; option values shown as ******** are hidden "
+                    + "(secured options and anything that looks like a credential) script is the host's script as stored. "
+                    + "A host with propertiesReadable=false is one the user may not open in the Monitor.");
             return observed(body);
         });
     }
@@ -541,6 +683,7 @@ public final class OperationalService implements OperationalApi {
             for (final var row : backend.rows("getOperationalHosts", values)) {
                 final var host = new LinkedHashMap<String, Object>();
                 host.put("priority", number(row, "ASO_PRIORITY"));
+                host.put("hostId", number(row, "HOST_ID"));
                 host.put("name", text(row.get("HOS_NICKNAME"), 64));
                 host.put("type", text(row.get("HOS_TYPE"), 32));
                 host.put("enabled", number(row, "HOS_ACTIVE") != 0);
@@ -560,7 +703,7 @@ public final class OperationalService implements OperationalApi {
             body.put("destination", destination);
             body.put("hosts", items);
             body.put("note", "Hosts in order of priority; errors are history entries flagged as errors. "
-                    + "Addresses and credentials are never reported; lastError looks back seven days.");
+                    + "Addresses, logins and options are in the host properties; lastError looks back seven days.");
             return observed(body);
         });
     }

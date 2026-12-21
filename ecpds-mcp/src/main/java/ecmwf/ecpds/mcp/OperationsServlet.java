@@ -25,11 +25,12 @@ final class OperationsServlet extends HttpServlet {
     }
 
     private static final java.util.regex.Pattern ROUTE = java.util.regex.Pattern
-            .compile("/([A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?:/(failures|queue|hosts|transfers)(?:/([0-9]{1,18}))?)?");
+            .compile("/([A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?:/(failures|queue|hosts|properties|host-properties|transfers)(?:/([0-9]{1,18}))?)?");
 
     /** The query parameters each route of a destination accepts. */
     private static final Map<String, Set<String>> PARAMETERS = Map.of("", Set.of(), "failures",
-            Set.of("from", "until", "limit", "cursor"), "queue", Set.of(), "hosts", Set.of(), "transfers",
+            Set.of("from", "until", "limit", "cursor"), "queue", Set.of(), "hosts", Set.of(), "properties", Set.of(), "host-properties", Set.of(),
+            "transfers",
             Set.of("from", "until", "target", "status", "limit", "cursor"));
 
     @Override
@@ -86,6 +87,8 @@ final class OperationsServlet extends HttpServlet {
         case "failures" -> tools.failureData(token, args);
         case "queue" -> tools.queueData(token, args);
         case "hosts" -> tools.hostsData(token, args);
+        case "properties" -> tools.propertiesData(token, args);
+        case "host-properties" -> tools.hostPropertiesData(token, args);
         case "transfers" -> tools.searchData(token, args);
         case "transfer" -> tools.transferData(token, args);
         default -> tools.statusData(token, args);

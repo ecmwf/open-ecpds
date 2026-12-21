@@ -39,10 +39,11 @@ final class Prompts {
                         "Look at the status, queue, hosts and recent failures of one destination.",
                         List.of(argument("destination", "The destination name")),
                         arguments -> "Nothing seems to arrive on destination " + arguments.get("destination")
-                                + ". Check it: ecpds_get_destination_status, ecpds_get_queue, ecpds_get_hosts, and "
+                                + ". Check it: ecpds_get_destination_status, ecpds_get_queue, ecpds_get_hosts, "
+                                + "ecpds_get_destination_properties, ecpds_get_host_properties and "
                                 + "ecpds_get_recent_failures for the last 24 hours. If there are failures, look at the "
                                 + "history of the two most recent with ecpds_get_transfer. Then summarise: is the "
-                                + "destination enabled, what is waiting and for how long, which host has errors, what the "
+                                + "destination enabled, what is waiting and for how long, which host has errors, whether its address, login, directory or options look wrong, what the "
                                 + "latest errors say, and what could be checked next." + RULES),
                 prompt("was_it_delivered", "Was a file delivered?",
                         "Search the transfers of a destination for a file name.",

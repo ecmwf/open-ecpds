@@ -318,7 +318,8 @@ public final class ECpdsBase extends DataBase {
     /** The queries {@link #getOperationalRows} may run: each one only reads and is bound to its declared values. */
     private static final java.util.Set<String> OPERATIONAL_ROWS = java.util.Set.of("getOperationalOverview",
             "getOperationalQueue", "getOperationalQueueDone", "getOperationalTransfers", "getOperationalTransfer",
-            "getOperationalTransferHistory", "getOperationalHosts");
+            "getOperationalTransferHistory", "getOperationalHosts", "getOperationalDestinationProperties",
+            "getOperationalHostProperties");
 
     /**
      * Runs one of the fixed operational queries and returns its rows as column name to value (strings, numbers or
@@ -340,6 +341,7 @@ public final class ECpdsBase extends DataBase {
                                     : value instanceof Number || value instanceof String ? value
                                             : value == null ? null : value.toString());
                 }
+                OperationalMasking.protect(row);
                 result.add(row);
             }
         }

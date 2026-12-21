@@ -28,6 +28,8 @@ The service offers a small, fixed set of read-only tools, plus [ready-made promp
 | `ecpds_get_queue` | Personal tokens | The backlog of one destination: transfers, bytes and oldest scheduled time per status that is not final, how long the oldest due queued transfer has waited, and the Done transfers of the last 24 hours. |
 | `ecpds_search_transfers` | Personal tokens | The transfers of one destination in a period, by part of the file name and by status, newest first, with sizes and times. |
 | `ecpds_get_transfer` | Personal tokens | One transfer with its history: each status change, bytes sent and whether it was an error. |
+| `ecpds_get_destination_properties` | Personal tokens | The settings of a destination as its Parameters page shows them: retry and start counts and frequencies, connection limits, host-failure and target-exists codes, filter, transfer group, source host, notification switches, options and script. |
+| `ecpds_get_host_properties` | Personal tokens | The properties of a destination's hosts (delivery hosts in priority order and the acquisition source host): address, login, remote directory, limits, connection check, options and script. Never the password. |
 | `ecpds_get_hosts` | Personal tokens with the failure scope | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
 | `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
@@ -126,7 +128,43 @@ from the remote systems. It lists the destination's hosts by priority with
 their type, whether they are enabled, the result of the last connection check,
 the history entries and errors of the last 24 hours, and the last error text of
 the last seven days (single line, at most 200 characters). Host names are the
-nicknames; network addresses, logins and passwords are never reported.
+nicknames; addresses, logins and options are in `ecpds_get_host_properties`.
+
+`ecpds_get_destination_properties` takes a `destination` and shows what the
+Monitor's Parameters page of that destination shows: data user, country,
+enabled state, comment, and under `settings` the retry and start counts and
+frequencies, connection and pending limits, `onHostFailure` and `ifTargetExists`
+(codes as stored; see [Destinations](monitor-ui/destinations.md)), maximum
+file size and inactivity, filter, transfer group, `sourceHostId` and the
+acquisition flag, plus the notification switches, `options` and `script`. It
+needs only the permission to open the destination.
+
+`ecpds_get_host_properties` takes a `destination` and lists its hosts: the
+delivery hosts in priority order (`role` `delivery`) and the host the
+destination acquires from (`role` `source`). For each host the user is allowed
+to open in the Monitor (`/do/transfer/host/<id>`) it gives the address, login,
+remote directory, maximum connections, retry count and frequency, connection
+check settings, notification switches, acquisition frequency, filter, transfer
+group, network and comment, plus the data field as `options` and `script`. A
+host the user may not open is listed with `propertiesReadable=false` and
+nothing else. This is what to read when a destination fails to connect, log in
+or find its directory, or when a module option looks wrong.
+
+What is never returned or is hidden:
+
+- **Passwords** are never returned.
+- **Options** declared `secured` or `visible=false` in
+  `ectrans-options.properties` show `********`, as in the Monitor. So does any
+  option whose name says it holds a credential (`password`, `passphrase`,
+  `secret`, `token`, `privatekey`, ...) unless its value is a plain switch or
+  number, such as `ftp.nopassword=yes`, and a `password=`, `secret=` or
+  `token=` written inside another value (for example `ectrans.notifyAuth`).
+- The **script** after the options is returned as stored (up to 20,000
+  characters, indentation kept), without masking, because it holds logic and no
+  secrets: credentials are read from the options when it runs.
+
+Both tools use the Monitor's own permissions and are audited as
+`destination.properties.read` and `host.properties.read`.
 
 `ecpds_diagnose_destination` requires `destination`, `from`, `until` and
 `limit`, with the same window and page-size bounds as recent failures. It
@@ -302,6 +340,8 @@ GET /api/operations/v1/destinations/{destination}/queue
 GET /api/operations/v1/destinations/{destination}/transfers?from=...&until=...&target=...&status=...&limit=...&cursor=...
 GET /api/operations/v1/destinations/{destination}/transfers/{transfer}
 GET /api/operations/v1/destinations/{destination}/hosts
+GET /api/operations/v1/destinations/{destination}/properties
+GET /api/operations/v1/destinations/{destination}/host-properties
 ```
 
 Send `Authorization: Bearer <personal-access-token>`.
@@ -315,8 +355,9 @@ optional. The first route lists the destinations the token's owner may read
 `limit` is 1 to 500 and defaults to 100, `sort` is `name`, `bad`, `queued` or
 `stuck`, and `cursor` is the previous page's `nextCursor`. The other routes are
 the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
-`ecpds_get_transfer` and `ecpds_get_hosts` with the same parameters; `hosts`
-needs the failure scope like `failures`. `/overview` has its own path so that a
+`ecpds_get_transfer`, `ecpds_get_hosts`, `ecpds_get_destination_properties` and
+`ecpds_get_host_properties` with the same parameters; `hosts` needs the failure
+scope like `failures`. `/overview` has its own path so that a
 destination named `overview` can still be read.
 
 ```bash
@@ -557,7 +598,7 @@ assistant which tools to call and in which order; it grants nothing.
 |---|---|---|
 | `daily_check` | none | An overview, then the destinations with bad transfers and the stuck ones. |
 | `problem_destinations` | none | All destinations with bad transfers, worst first. |
-| `why_is_it_late` | `destination` | Status, queue, hosts and failures of one destination, then a summary. |
+| `why_is_it_late` | `destination` | Status, queue, hosts, destination and host properties and failures of one destination, then a summary. |
 | `was_it_delivered` | `destination`, `file` | A search for a file name over the last 24 hours, widened step by step up to 7 days. |
 
 The arguments are checked (letters, digits and `. _ - /` only) before they are
@@ -587,7 +628,8 @@ jq -rs 'group_by(.operation) | map({operation: .[0].operation, calls: length,
 
 The operations are `destination.list.read`, `destination.overview.read`,
 `destination.status.read`, `destination.queue.read`, `transfer.search.read`,
-`transfer.read`, `destination.failures.read` and `destination.hosts.read`.
+`transfer.read`, `destination.failures.read`, `destination.hosts.read`,
+`destination.properties.read` and `host.properties.read`.
 Many `TIMEOUT` or `UNAVAILABLE` results on one operation show that its queries
 are too heavy for the load; many `FORBIDDEN` results show users asking for
 destinations they cannot read. The same counts are exported as the
@@ -607,6 +649,10 @@ or transfer options.
 - The documentation tools return only the public documentation and source
   packaged with the running build. They need no destination permission and
   return no runtime data.
+- Host properties (address, login, directory, options, script) are returned only
+  for hosts the token's owner may open in the Monitor. The host password column
+  is never read into a result, and secured, invisible and credential-like option
+  values are masked before the Master returns them.
 - Requests must use HTTPS to the exact configured host and port. A request
   with a different `Host`, or with an `Origin` header other than `publicUrl`,
   is rejected.

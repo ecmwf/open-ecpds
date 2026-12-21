@@ -117,6 +117,26 @@ final class Tools implements AutoCloseable {
                                 Map.of("type", "integer", "minimum", 1, "maximum", 100), "cursor",
                                 Map.of("type", "string", "maxLength", 512)),
                         List.of("destination"), annotations, this::search),
+                tool("ecpds_get_destination_properties",
+                        "Show the settings of one destination as the Monitor's Parameters page does: data user, "
+                                + "country, enabled state, comment, retry and start counts and frequencies, maximum "
+                                + "connections, requeue and pending limits, what to do on host failure or if the target "
+                                + "exists, filter, transfer group, source host, notification switches, last update, and "
+                                + "its options and script. Option values shown as ******** are hidden. Use it with "
+                                + "ecpds_get_queue and ecpds_get_hosts to investigate dissemination or acquisition issues.",
+                        Map.of("destination", destination), List.of("destination"), annotations,
+                        this::destinationProperties),
+                tool("ecpds_get_host_properties",
+                        "Show the properties of the hosts of a destination: the delivery hosts in priority order and the "
+                                + "source host used for acquisition. For each host the user may open in the Monitor: "
+                                + "address, login, remote directory, retry and connection limits, connection check "
+                                + "settings, notification switches, acquisition frequency, filter, transfer group, "
+                                + "network, comment, and the data field as options (values shown as ******** are hidden) "
+                                + "and script. Passwords are never shown. A host with propertiesReadable=false is not "
+                                + "visible to the user. Use it to debug connection, login, directory or module option "
+                                + "problems.",
+                        Map.of("destination", destination), List.of("destination"), annotations,
+                        this::hostProperties),
                 tool("ecpds_get_transfer",
                         "Show one transfer of a destination (size, times, retries, status) and its history, newest first: "
                                 + "each status change with its time, bytes sent and whether it was an error. The host and "
@@ -127,7 +147,7 @@ final class Tools implements AutoCloseable {
                 tool("ecpds_get_hosts",
                         "Show the hosts of a destination in order of priority: type, whether enabled, the last "
                                 + "connection check, the history entries and errors of the last 24 hours and the last error "
-                                + "text of the last 7 days. Addresses and credentials are never shown. Needs the failure "
+                                + "text of the last 7 days. Addresses and options are in ecpds_get_host_properties. Needs the failure "
                                 + "scope. Use it when transfers fail or stall to see which host is the problem.",
                         Map.of("destination", destination), List.of("destination"), annotations, this::hosts),
                 tool("ecpds_get_destination_status", "Get the current status of an authorized destination.",
@@ -185,6 +205,18 @@ final class Tools implements AutoCloseable {
                 () -> transferData(token(exchange), request.arguments()));
     }
 
+    private McpSchema.CallToolResult destinationProperties(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("destination"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> propertiesData(token(exchange), request.arguments()));
+    }
+
+    private McpSchema.CallToolResult hostProperties(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("destination"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> hostPropertiesData(token(exchange), request.arguments()));
+    }
+
     private McpSchema.CallToolResult hosts(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
         return call(exchange, request, Set.of("destination"), Set.of(OperationalApi.FAILURE_SCOPE),
                 () -> hostsData(token(exchange), request.arguments()));
@@ -196,6 +228,16 @@ final class Tools implements AutoCloseable {
 
     Map<String, Object> queueData(String token, Map<String, Object> args) {
         return operations.query(token, OperationalApi.QUEUE, Map.of("destination", destination(args)), correlation());
+    }
+
+    Map<String, Object> propertiesData(String token, Map<String, Object> args) {
+        return operations.query(token, OperationalApi.PROPERTIES, Map.of("destination", destination(args)),
+                correlation());
+    }
+
+    Map<String, Object> hostPropertiesData(String token, Map<String, Object> args) {
+        return operations.query(token, OperationalApi.HOST_PROPERTIES, Map.of("destination", destination(args)),
+                correlation());
     }
 
     Map<String, Object> hostsData(String token, Map<String, Object> args) {
