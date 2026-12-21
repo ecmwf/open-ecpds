@@ -319,7 +319,11 @@ public final class ECpdsBase extends DataBase {
     private static final java.util.Set<String> OPERATIONAL_ROWS = java.util.Set.of("getOperationalOverview",
             "getOperationalQueue", "getOperationalQueueDone", "getOperationalTransfers", "getOperationalTransfer",
             "getOperationalTransferHistory", "getOperationalHosts", "getOperationalDestinationProperties",
-            "getOperationalHostProperties");
+            "getOperationalHostProperties", "getOperationalDestinationTraffic", "getOperationalGlobalTraffic",
+            "getOperationalPortalTraffic", "getOperationalGlobalPortalTraffic", "getOperationalChangeLog",
+            "getOperationalAcquisition", "getOperationalAcquisitionFiles", "getOperationalDataUser",
+            "getOperationalDataUserDestinations", "getOperationalDataUserPolicies",
+            "getOperationalDataUserPermissions");
 
     /**
      * Runs one of the fixed operational queries and returns its rows as column name to value (strings, numbers or

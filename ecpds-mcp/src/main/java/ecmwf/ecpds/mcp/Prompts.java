@@ -43,8 +43,36 @@ final class Prompts {
                                 + "ecpds_get_destination_properties, ecpds_get_host_properties and "
                                 + "ecpds_get_recent_failures for the last 24 hours. If there are failures, look at the "
                                 + "history of the two most recent with ecpds_get_transfer. Then summarise: is the "
-                                + "destination enabled, what is waiting and for how long, which host has errors, whether its address, login, directory or options look wrong, what the "
-                                + "latest errors say, and what could be checked next." + RULES),
+                                + "destination enabled, what is waiting and for how long, which host has errors, whether its address, login, directory or options look wrong, "
+                                + "whether anything changed recently (ecpds_get_change_log), what the latest errors say, and what could be checked next." + RULES),
+                prompt("what_changed", "What changed on a destination?",
+                        "Look at the change log of one destination and its hosts.",
+                        List.of(argument("destination", "The destination name")),
+                        arguments -> "Something stopped working on destination " + arguments.get("destination")
+                                + ". Call ecpds_get_change_log for the last 30 days and list who changed what and when, "
+                                + "newest first: settings, host allocation, enabling, addresses, logins, directories and "
+                                + "options. Then look at ecpds_get_destination_traffic to see whether the volume changed "
+                                + "after the most recent change, and say which change is the most likely to be related, "
+                                + "or that none is." + RULES),
+                prompt("acquisition_check", "Is acquisition working?",
+                        "Look at the source host and the files recently acquired for a destination.",
+                        List.of(argument("destination", "The destination name")),
+                        arguments -> "No new data seems to arrive for destination " + arguments.get("destination")
+                                + ". Call ecpds_get_acquisition, and ecpds_get_host_properties for the source host. "
+                                + "Say when the latest file was acquired, how that compares with the acquisition "
+                                + "frequency, how many files and how much data came in the last 24 hours and how long "
+                                + "downloads take. If the source host has errors or the connection check fails, say so "
+                                + "and check ecpds_get_change_log for a recent change of that host." + RULES),
+                prompt("weekly_report", "Weekly report",
+                        "A summary of the week: system traffic, destinations needing attention and recent changes.",
+                        List.of(),
+                        arguments -> "Write a weekly report. Call ecpds_get_global_traffic with days=14 and say how "
+                                + "the last complete day and the last week compare with the week before, for "
+                                + "dissemination and for the Data Portal. Call ecpds_get_overview, then "
+                                + "ecpds_list_destinations with badTransfers=true and sort=bad for the worst ones (at "
+                                + "most ten). For the three worst, call ecpds_get_destination_traffic with days=14 and "
+                                + "ecpds_get_change_log with days=7. End with what needs attention first. If a section "
+                                + "is not open to me, say so and carry on." + RULES),
                 prompt("was_it_delivered", "Was a file delivered?",
                         "Search the transfers of a destination for a file name.",
                         List.of(argument("destination", "The destination name"),

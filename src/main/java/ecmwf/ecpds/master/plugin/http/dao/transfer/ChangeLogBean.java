@@ -28,13 +28,12 @@ package ecmwf.ecpds.master.plugin.http.dao.transfer;
 
 import java.util.Arrays;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.Scanner;
 
 import com.github.difflib.text.DiffRow;
 import com.github.difflib.text.DiffRowGenerator;
 
+import ecmwf.common.database.ChangeLogFields;
 import ecmwf.common.database.DataBaseObject;
 import ecmwf.ecpds.master.plugin.http.model.transfer.ChangeLog;
 import ecmwf.ecpds.master.plugin.http.dao.ModelBeanBase;
@@ -50,96 +49,8 @@ public class ChangeLogBean extends ModelBeanBase implements ChangeLog {
     /** The Constant PARAMETER_MODIFIED. */
     private static final String PARAMETER_MODIFIED = "<i><span class=\"cl-note\">(modified)</span></i>";
 
-    /** The Constant translationMap. */
-    private static final Map<String, String> translationMap = new HashMap<>();
-
-    static {
-        // Destination fields
-        translationMap.put("DES_UPDATE", ""); // ignored
-        translationMap.put("DES_USER_STATUS", ""); // ignored
-        translationMap.put("COU_ISO", "Country");
-        translationMap.put("DES_ACTIVE", "Enabled");
-        translationMap.put("DES_BACKUP", "Backup");
-        translationMap.put("DES_COMMENT", "Comment");
-        translationMap.put("DES_IF_TARGET_EXIST", "If Target Exist");
-        translationMap.put("DES_KEEP_IN_SPOOL", "Keep In Spool");
-        translationMap.put("DES_MAIL_ON_END", "Mail On End");
-        translationMap.put("DES_MAIL_ON_ERROR", "Mail On Error");
-        translationMap.put("DES_MAIL_ON_START", "Mail On Start");
-        translationMap.put("DES_MAIL_ON_UPDATE", "Mail On Update");
-        translationMap.put("DES_MAX_CONNECTIONS", "Maximum Connections");
-        translationMap.put("DES_MAX_PENDING", "Maximum Pending");
-        translationMap.put("DES_MAX_FILE_SIZE", "Maximum File Size");
-        translationMap.put("DES_MAX_REQUEUE", "Maximum Requeue");
-        translationMap.put("DES_MAX_START", "Maximum Start");
-        translationMap.put("DES_MONITOR", "Monitored");
-        translationMap.put("DES_FORCE_PROXY", "Force Proxy Usage");
-        translationMap.put("DES_NAME", "Name");
-        translationMap.put("DES_DATA", "Options");
-        translationMap.put("DES_ON_HOST_FAILURE", "On Host Failure");
-        translationMap.put("DES_RESET_FREQUENCY", "Reset Frequency");
-        translationMap.put("DES_RETRY_COUNT", "Retry Count");
-        translationMap.put("DES_RETRY_FREQUENCY", "Retry Frequency");
-        translationMap.put("DES_START_FREQUENCY", "Start Frequency");
-        translationMap.put("DES_STOP_IF_DIRTY", "Stop If Dirty");
-        translationMap.put("DES_ACQUISITION", "Acquisition");
-        translationMap.put("DES_MAX_INACTIVITY", "Maximum Inactivity");
-        translationMap.put("DES_TRANSFER_RATE", "Transfer Rate");
-        translationMap.put("DES_FILTER_NAME", "Filter Name");
-        translationMap.put("DES_USER_MAIL", "User Mail");
-        translationMap.put("DES_TYPE", "Type");
-        translationMap.put("DES_GROUPBY_DATE", "Group By Date");
-        translationMap.put("DES_DATE_FORMAT", "Date Format");
-        translationMap.put("ECU_NAME", "User Name");
-        translationMap.put("TRG_NAME", "Transfer Group Name");
-        translationMap.put("SCV_ID", "Schedule Identifier");
-        translationMap.put("STA_CODE", "Status");
-        translationMap.put("HOS_NAME_FOR_SOURCE", "Host For Source");
-        // Host fields
-        translationMap.put("HOS_ACTIVE", "Enabled");
-        translationMap.put("HOS_CHECK", "Check");
-        translationMap.put("HOS_TYPE", "Type");
-        translationMap.put("HOS_CHECK_FILENAME", "Check Filename");
-        translationMap.put("HOS_CHECK_FREQUENCY", "Check Frequency");
-        translationMap.put("HOS_ACQUISITION_FREQUENCY", "Acquisition Frequency");
-        translationMap.put("HOS_COMMENT", "Comment");
-        translationMap.put("HOS_DATA", "Options");
-        translationMap.put("HOS_DIR", "Directory");
-        translationMap.put("HOS_HOST", "Hostname");
-        translationMap.put("HOS_LOGIN", "Login");
-        translationMap.put("HOS_MAIL_ON_ERROR", "Mail On Error");
-        translationMap.put("HOS_MAIL_ON_SUCCESS", "Mail On Success");
-        translationMap.put("HOS_MAX_CONNECTIONS", "Maximum Number of Connections");
-        translationMap.put("HOS_NAME", "Id");
-        translationMap.put("HOS_NETWORK_CODE", "Network Code");
-        translationMap.put("HOS_NETWORK_NAME", "Network Name");
-        translationMap.put("HOS_NICKNAME", "Nickname");
-        translationMap.put("HOS_NOTIFY_ONCE", "Notify Once");
-        translationMap.put("HOS_PASSWD", "Password(*)"); // Don't show value
-        translationMap.put("HOS_RETRY_COUNT", "Retry Count");
-        translationMap.put("HOS_RETRY_FREQUENCY", "Retry Frequency");
-        translationMap.put("HOS_USER_MAIL", "User Mail");
-        translationMap.put("TME_NAME", "Transfer Module");
-        translationMap.put("HLO_ID", "Location Identifier");
-        translationMap.put("HOU_ID", "Output Identifier");
-        translationMap.put("HST_ID", "Stats Identifier");
-        translationMap.put("HOS_FILTER_NAME", "Filter Name");
-        translationMap.put("HOS_AUTOMATIC_LOCATION", "Automatic Location");
-        translationMap.put("ASO_ALLOCATED", "Allocated to destination");
-        translationMap.put("ASO_PRIORITY", "Host priority");
-        translationMap.put("HOS_EXISTS", "Host exists");
-    }
-
-    /**
-     * Translate.
-     *
-     * @param key
-     *            the key
-     *
-     * @return the string
-     */
     private static String translate(final String key) {
-        return translationMap.getOrDefault(key, "");
+        return ChangeLogFields.label(key);
     }
 
     /** The change log. */
