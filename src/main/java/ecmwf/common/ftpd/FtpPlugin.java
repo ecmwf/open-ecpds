@@ -75,6 +75,8 @@ import ecmwf.common.version.Version;
 public final class FtpPlugin extends PluginThread {
     private static final Logger LOG = LogManager.getLogger(FtpPlugin.class);
     private static final String NAME = "FtpPlugin";
+    /** Text of the Master's refusal when the user has too many connections; sent to the client as a 421. */
+    private static final String TOO_MANY_CONNECTIONS = "Maximum number of connections exceeded";
     /** Commands registered with the running FTP server (used to validate aliases). */
     private volatile org.apache.ftpserver.command.CommandFactory registeredCommands;
     /** Commands that format a directory listing. */
@@ -353,8 +355,11 @@ public final class FtpPlugin extends PluginThread {
                                 : System.currentTimeMillis() - session.getConnectionTime().getTime(),
                         connections.size());
                 if (session.getUser() instanceof final NativeUser nativeUser) {
-                    nativeUser.fileSystem.dispose();
-                    users.remove(nativeUser);
+                    try {
+                        nativeUser.fileSystem.dispose();
+                    } finally {
+                        users.remove(nativeUser);
+                    }
                 }
                 return FtpletResult.DEFAULT;
             }
@@ -647,11 +652,21 @@ public final class FtpPlugin extends PluginThread {
                     session.getSessionId());
             reply(session, 230, welcome == null || welcome.isBlank() ? "User logged in" : welcome);
         } catch (final Exception e) {
-            LOG.info("FTP login failed user={} from={} attempts={}", session.getUserArgument(),
-                    session.getRemoteAddress(), session.getFailedLogins() + 1);
+            final var tooMany = TOO_MANY_CONNECTIONS.equals(e.getMessage());
+            LOG.info("FTP login {} user={} from={} attempts={}", tooMany ? "refused (too many connections)" : "failed",
+                    session.getUserArgument(), session.getRemoteAddress(),
+                    session.getFailedLogins() + (tooMany ? 0 : 1));
             if (nativeUser != null) {
                 nativeUser.fileSystem.dispose();
                 users.remove(nativeUser);
+            }
+            if (tooMany) {
+                // Not a credential problem: tell the client why, as 421 (service not available, closing the
+                // control connection), and do not count it as a failed login.
+                session.reinitialize();
+                reply(session, 421, TOO_MANY_CONNECTIONS);
+                session.closeOnFlush();
+                return;
             }
             session.reinitialize();
             session.increaseFailedLogins();
@@ -902,8 +917,19 @@ public final class FtpPlugin extends PluginThread {
                 if (current.session != null) {
                     current.session.close(true);
                 }
-                throw new AuthenticationFailedException("Authentication failed");
+                throw new AuthenticationFailedException(
+                        refusedForConnections(e) ? TOO_MANY_CONNECTIONS : "Authentication failed");
             }
+        }
+
+        /** Tells if the Master refused the login because the user has too many connections. */
+        private boolean refusedForConnections(final Throwable failure) {
+            for (var cause = failure; cause != null; cause = cause.getCause() == cause ? null : cause.getCause()) {
+                if (cause.getMessage() != null && cause.getMessage().contains(TOO_MANY_CONNECTIONS)) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         @Override
