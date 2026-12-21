@@ -133,7 +133,7 @@ or properties.
 | `ftp.portTimeOut` | `1m` | Timeout waiting for the data port to open |
 | `ftp.keepAlive` | `0` | How long an idle FTP connection is kept in a cache for reuse by the next transfer (for example `30s`). `0` disables caching |
 | `ftp.useNoop` | `0` | Interval at which NOOP commands are sent on idle connections to keep them open (for example `30s`). `0` disables it |
-| `ftp.keepControlConnectionAlive` | `false` | Keep the control connection from timing out during long data transfers (it is checked with a NOOP when the transfer ends) |
+| `ftp.keepControlConnectionAlive` | `false` | Keep the control connection from timing out during long data transfers (it is checked with a NOOP when the transfer ends). That NOOP waits at most 5 seconds (or `ftp.commTimeOut` if shorter). If the server does not answer, the connection is not reused and is closed without a QUIT; the transfer still succeeds, unless commands follow on the same connection (`ftp.postGetCmd`, `ftp.postPutCmd`, the size check with `ftp.ignoreCheck=no`, the temporary name suffix or a checksum file), in which case it fails with a clear message |
 
 ### Buffer sizes
 

@@ -161,6 +161,9 @@ public final class FtpClient {
     /** The _reply pending. */
     private boolean _replyPending = false;
 
+    /** Set when a command got no answer: a late reply may still arrive, so the connection must not be reused. */
+    private volatile boolean _unreliable = false;
+
     /** The _logged. */
     private boolean _logged = false;
 
@@ -956,7 +959,7 @@ public final class FtpClient {
                 StreamPlugThread.closeQuietly(_dataSocket);
                 _dataSocket = null;
             }
-            if (_logged && gracefully && commandIsOpen()) {
+            if (_logged && gracefully && !_unreliable && commandIsOpen()) {
                 try {
                     _issueCommand("QUIT");
                 } catch (final Throwable t) {
@@ -1822,6 +1825,57 @@ public final class FtpClient {
      */
     public void noop() throws IOException {
         issueCommandCheck(_noopCommand != null ? _noopCommand : "NOOP");
+    }
+
+    /**
+     * Sends a NOOP and waits at most the given time for the answer.
+     * <p>
+     * When the server does not answer in time (or the connection fails) the connection is flagged as unreliable: the
+     * answer may still arrive later and would be taken for the reply of the next command, so no further command should
+     * rely on this connection and it must not be reused. An error reply from the server is an answer: the connection
+     * stays in step.
+     *
+     * @param timeOutMillis
+     *            the maximum time to wait for the answer
+     *
+     * @return true, if the server answered
+     */
+    public boolean noop(final int timeOutMillis) {
+        final var socket = _serverSocket;
+        try {
+            if (socket == null) {
+                throw new IOException("Not connected");
+            }
+            socket.setSoTimeout(timeOutMillis);
+            try {
+                noop();
+            } finally {
+                try {
+                    socket.setSoTimeout(_commTimeOut);
+                } catch (final IOException ignored) {
+                    // The connection is gone anyway.
+                }
+            }
+            return true;
+        } catch (final FtpProtocolException e) {
+            // The server answered (with an error): the connection is still in step.
+            _log.debug("NOOP refused by the server: {}", e.getMessage());
+            return true;
+        } catch (final IOException e) {
+            _unreliable = true;
+            _log.warn("No answer to NOOP within {} ms: the control connection is not used any further", timeOutMillis,
+                    e);
+            return false;
+        }
+    }
+
+    /**
+     * Tells if a command got no answer, in which case the connection must be closed and never reused.
+     *
+     * @return true, if the control connection is unreliable
+     */
+    public boolean isControlUnreliable() {
+        return _unreliable;
     }
 
     /**

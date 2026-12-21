@@ -4113,7 +4113,11 @@ public final class MoverServer extends StarterServer implements MoverInterface {
         public void check() throws IOException {
             try {
                 final var start = System.currentTimeMillis();
-                final var deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+                // How long the source module may take to confirm the end of the transfer (final reply of the
+                // server, optional commands and re-login): a slow source needs more than the default.
+                final var wait = Math.max(1000L,
+                        Cnf.durationAt("ECproxyPlugin", "sourceCompletionTimeOut", 30 * Timer.ONE_SECOND));
+                final var deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(wait);
                 synchronized (_ticket) {
                     while (!_ticket.isCompleted() && !_ticket.isClosed()) {
                         final var remaining = deadline - System.nanoTime();
@@ -4128,7 +4132,8 @@ public final class MoverServer extends StarterServer implements MoverInterface {
                 // Closing a ticket can time out or cancel it without a terminal callback.
                 if (!_ticket.isCompleted()) {
                     throw new IOException(_ticket.hasError() ? _ticket.getError()
-                            : "Source transfer completion was not confirmed (timed out or cancelled)");
+                            : "Source transfer completion was not confirmed within " + Format.formatDuration(wait)
+                                    + " (timed out or cancelled); see ECproxyPlugin sourceCompletionTimeOut");
                 }
                 if (_log.isDebugEnabled()) {
                     _log.debug("Duration on check: {}", Format.formatDuration(start, System.currentTimeMillis()));
