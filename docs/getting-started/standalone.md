@@ -191,7 +191,7 @@ container. For example, list accessible destinations using a trusted copy of
 the Mover's certificate:
 
 ```sh
-curl --ssl-reqd --cacert mover.crt --user test ftp://localhost:7021/DATA/
+curl --ssl-reqd --cacert mover.crt --user test ftp://localhost:7021/
 ```
 
 Prefer EPSV (curl's default): it uses the control connection's address rather
@@ -307,7 +307,7 @@ encrypted passive data connections; plaintext FTP and active mode are disabled:
 
 ```bash
 # List accessible destinations
-curl --ssl-reqd -k -u test ftp://localhost:7021/DATA/
+curl --ssl-reqd -k -u test ftp://localhost:7021/
 
 # List files in the sample destination after it has acquired data
 curl --ssl-reqd -k -u test ftp://localhost:7021/hourly_aq/

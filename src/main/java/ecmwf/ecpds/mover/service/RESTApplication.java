@@ -27,9 +27,12 @@ package ecmwf.ecpds.mover.service;
  */
 
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 import jakarta.ws.rs.core.Application;
+
+import org.glassfish.jersey.server.ServerProperties;
 
 import ecmwf.common.ecaccess.StarterServer;
 import ecmwf.ecpds.mover.MoverServer;
@@ -58,6 +61,19 @@ public final class RESTApplication extends Application {
         // Verifies the HMAC signature on "mover/*" and "master/*" control-channel requests (see RESTSignature).
         s.add(RESTAuthFilter.class);
         return s;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * Gets the properties.
+     */
+    @Override
+    public Map<String, Object> getProperties() {
+        // By default Jersey holds back the first 8 KiB of every response to compute its Content-Length, and flush()
+        // has no effect until then. A live Aviso watch sends small frames and must reach the client at once, so
+        // disable this buffering (Jetty still sets the Content-Length of short responses itself).
+        return Map.of(ServerProperties.OUTBOUND_CONTENT_LENGTH_BUFFER, 0);
     }
 
     /**
