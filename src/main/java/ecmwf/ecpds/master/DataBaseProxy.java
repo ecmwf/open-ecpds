@@ -126,10 +126,16 @@ final class DataBaseProxy implements DataBaseInterface {
     }
 
     @Override
+    public java.util.Map<String, Object> getOperationalQuery(final String bearerToken, final String operation,
+            final java.util.HashMap<String, Object> arguments, final String correlationId) throws RemoteException {
+        return dataBaseInterface.getOperationalQuery(bearerToken, operation, arguments, correlationId);
+    }
+
+    @Override
     public ecmwf.ecpds.api.OperationalApi.DestinationPage getOperationalDestinations(final String bearerToken,
-            final String contains, final int limit, final String cursor, final String correlationId)
-            throws RemoteException {
-        return dataBaseInterface.getOperationalDestinations(bearerToken, contains, limit, cursor, correlationId);
+            final ecmwf.ecpds.api.OperationalApi.DestinationFilter filter, final int limit, final String cursor,
+            final String correlationId) throws RemoteException {
+        return dataBaseInterface.getOperationalDestinations(bearerToken, filter, limit, cursor, correlationId);
     }
 
     @Override

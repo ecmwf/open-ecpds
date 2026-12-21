@@ -21,9 +21,14 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Semaphore;
 import java.util.function.Function;
 
@@ -48,10 +53,17 @@ public final class OperationalService implements OperationalApi {
         List<TransferProblem> failures(String destination, long from, long until, long beforeTime, long beforeId,
                 int limit) throws Exception;
 
-        /** The destinations the subject may read, after the given name, at most {@code limit} of them. */
-        List<DestinationEntry> destinations(String subject, String contains, String after, int limit) throws Exception;
+        /**
+         * The destinations the subject may read: after the given name for a plain filter, or from the offset in the
+         * order of the filter when it is ranked; at most {@code limit} of them.
+         */
+        List<DestinationEntry> destinations(String subject, DestinationFilter filter, String after, int offset,
+                int limit, long now) throws Exception;
 
-        long destinationCount(String subject, String contains) throws Exception;
+        long destinationCount(String subject, DestinationFilter filter, long now) throws Exception;
+
+        /** Runs one of the fixed operational queries; see {@code ECpdsBase.getOperationalRows}. */
+        List<Map<String, Object>> rows(String query, Map<String, Object> values) throws Exception;
     }
 
     @FunctionalInterface
@@ -129,24 +141,34 @@ public final class OperationalService implements OperationalApi {
     static final int MAX_LIST = 500;
 
     @Override
-    public DestinationPage listDestinations(final String bearer, final String contains, final int limit,
+    public DestinationPage listDestinations(final String bearer, final DestinationFilter requested, final int limit,
             final String cursor, final String correlation) {
-        return executeAll(bearer, correlation, caller -> {
-            final var filter = contains == null ? "" : contains;
-            if (limit < 1 || limit > MAX_LIST || !filter.matches("[A-Za-z0-9._-]{0,64}"))
+        return executeAll(bearer, correlation, "destination.list.read", caller -> {
+            final var any = requested == null ? DestinationFilter.ANY : requested;
+            if (limit < 1 || limit > MAX_LIST || !any.contains().matches("[A-Za-z0-9._-]{0,64}")
+                    || !any.status().matches("[A-Za-z]{0,16}") || !any.country().matches("[A-Za-z]{0,2}")
+                    || any.country().length() == 1 || any.minQueued() < 0 || any.minQueued() > 10_000_000
+                    || any.stuckMinutes() < 0 || any.stuckMinutes() > 525_600)
                 throw new ApiException(Error.INVALID_ARGUMENT);
-            final var after = after(cursor);
+            final var filter = new DestinationFilter(any.contains(), any.country().toUpperCase(Locale.ROOT),
+                    any.active(), any.status().toUpperCase(Locale.ROOT), any.badTransfers(), any.minQueued(),
+                    any.stuckMinutes(), any.sort());
+            final var ranked = filter.ranked();
+            final var position = position(cursor, ranked);
             try {
                 final var now = clock.instant();
-                final var rows = backend.destinations(caller.subject(), filter, after, limit + 1);
+                final var rows = backend.destinations(caller.subject(), filter, ranked ? "" : position.after(),
+                        position.offset(), limit + 1, now.toEpochMilli());
                 if (rows.size() > limit + 1)
                     throw new ApiException(Error.UNAVAILABLE);
                 final var truncated = rows.size() > limit;
                 final var page = rows.subList(0, Math.min(limit, rows.size()));
-                final var next = truncated ? Base64.getUrlEncoder().withoutPadding()
-                        .encodeToString(page.getLast().destination().getBytes(StandardCharsets.UTF_8)) : null;
-                return new DestinationPage(page, backend.destinationCount(caller.subject(), filter), next, truncated,
-                        now, ecmwf.common.version.Version.getFullVersion());
+                final var next = !truncated ? null
+                        : Base64.getUrlEncoder().withoutPadding().encodeToString(
+                                (ranked ? "#" + (position.offset() + limit) : page.getLast().destination())
+                                        .getBytes(StandardCharsets.UTF_8));
+                return new DestinationPage(page, backend.destinationCount(caller.subject(), filter, now.toEpochMilli()),
+                        next, truncated, now, ecmwf.common.version.Version.getFullVersion());
             } catch (final ApiException e) {
                 throw e;
             } catch (final Exception e) {
@@ -155,38 +177,416 @@ public final class OperationalService implements OperationalApi {
         });
     }
 
-    private static String after(final String cursor) {
+    private record Position(String after, int offset) {
+    }
+
+    /** A plain list continues after a destination name; a ranked one at a row number ({@code #} and the number). */
+    private static Position position(final String cursor, final boolean ranked) {
         if (cursor == null || cursor.isEmpty())
-            return "";
+            return new Position("", 0);
         try {
             if (cursor.length() > 512 || !cursor.matches("[A-Za-z0-9_-]+"))
                 throw new IllegalArgumentException();
-            final var name = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
-            if (!name.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}"))
+            final var text = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+            if (ranked) {
+                if (!text.matches("#[0-9]{1,7}"))
+                    throw new IllegalArgumentException();
+                return new Position("", Integer.parseInt(text.substring(1)));
+            }
+            if (!text.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}"))
                 throw new IllegalArgumentException();
-            return name;
+            return new Position(text, 0);
         } catch (final IllegalArgumentException e) {
             throw new ApiException(Error.INVALID_ARGUMENT);
         }
     }
 
+    /** Labels of the transfer status codes, as the Monitor shows them. */
+    private static final Map<String, String> STATUS_LABELS = Map.ofEntries(Map.entry("INIT", "Arriving"),
+            Map.entry("SCHE", "Preset"), Map.entry("FETC", "Fetching"), Map.entry("HOLD", "StandBy"),
+            Map.entry("WAIT", "Queued"), Map.entry("EXEC", "Transferring"), Map.entry("DONE", "Done"),
+            Map.entry("RETR", "ReQueued"), Map.entry("STOP", "Stopped"), Map.entry("FAIL", "Failed"),
+            Map.entry("INTR", "Interrupted"));
+
+    /** The longest period a transfer search may cover, and how far back it may start. */
+    private static final Duration MAX_SEARCH_WINDOW = Duration.ofDays(7);
+    private static final Duration MAX_SEARCH_AGE = Duration.ofDays(90);
+    private static final int MAX_SEARCH_PAGE = 100;
+    private static final int OVERVIEW_STUCK_MINUTES = 60;
+
+    @Override
+    public Map<String, Object> query(final String bearer, final String operation, final Map<String, Object> arguments,
+            final String correlation) {
+        final var args = arguments == null ? Map.<String, Object> of() : arguments;
+        if (operation == null)
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        return switch (operation) {
+        case OVERVIEW -> executeAll(bearer, correlation, "destination.overview.read", this::overview);
+        case QUEUE -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE, "destination.queue.read",
+                caller -> queue(destination(args)));
+        case TRANSFERS -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE, "transfer.search.read",
+                caller -> transfers(caller, destination(args), args));
+        case TRANSFER -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE, "transfer.read",
+                caller -> transfer(caller, destination(args), args));
+        case HOSTS -> execute(bearer, destination(args), correlation, FAILURE_SCOPE, "destination.hosts.read",
+                caller -> hosts(destination(args)));
+        default -> throw new ApiException(Error.INVALID_ARGUMENT);
+        };
+    }
+
+    private static String destination(final Map<String, Object> args) {
+        return args.get("destination") instanceof String text ? text : null;
+    }
+
+    private Map<String, Object> observed(final Map<String, Object> body) {
+        body.put("observedAt", clock.instant().toString());
+        body.put("build", ecmwf.common.version.Version.getFullVersion());
+        return body;
+    }
+
+    private <T> T unavailable(final Callable<T> work) {
+        try {
+            return work.call();
+        } catch (final ApiException e) {
+            throw e;
+        } catch (final Exception e) {
+            throw new ApiException(Error.UNAVAILABLE);
+        }
+    }
+
+    private static long number(final Map<String, Object> row, final String column) {
+        return row.get(column) instanceof Number value ? value.longValue() : 0;
+    }
+
+    private static String instant(final Map<String, Object> row, final String column) {
+        return row.get(column) instanceof Number value && value.longValue() > 0
+                ? Instant.ofEpochMilli(value.longValue()).toString() : null;
+    }
+
+    /** Text that came from a remote system or an operator: printable, one line, short. */
+    static String text(final Object value, final int max) {
+        if (!(value instanceof String raw))
+            return null;
+        final var clean = raw.replaceAll("[\\p{Cntrl}\\s]+", " ").trim();
+        if (clean.isEmpty())
+            return null;
+        return clean.length() > max ? clean.substring(0, max - 1) + "…" : clean;
+    }
+
+    /** Whether the caller may also read what went wrong: comments and hosts. */
+    private boolean mayReadProblems(final Caller caller, final String destination) {
+        try {
+            return caller.scopes().contains(FAILURE_SCOPE)
+                    && backend.permitted(caller.subject(), "/do/monitoring/unsuccessful/" + destination);
+        } catch (final Exception e) {
+            throw new ApiException(Error.UNAVAILABLE);
+        }
+    }
+
+    private void requireDestination(final String destination) {
+        try {
+            if (backend.status(destination, clock.instant()) == null)
+                throw new ApiException(Error.NOT_FOUND);
+        } catch (final ApiException e) {
+            throw e;
+        } catch (final Exception e) {
+            throw new ApiException(Error.UNAVAILABLE);
+        }
+    }
+
+    private Map<String, Object> overview(final Caller caller) {
+        return unavailable(() -> {
+            final var subject = caller.subject();
+            final var now = clock.instant();
+            final var rows = backend.rows("getOperationalOverview",
+                    Map.of("subject", subject, "stuck", OVERVIEW_STUCK_MINUTES * 60_000L, "now", now.toEpochMilli()));
+            long total = 0, active = 0, bad = 0, withQueue = 0, stuck = 0, queued = 0, transferring = 0;
+            final var byStatus = new ArrayList<Map<String, Object>>();
+            for (final var row : rows) {
+                total += number(row, "TOTAL");
+                active += number(row, "ACTIVE");
+                bad += number(row, "WITH_BAD");
+                withQueue += number(row, "WITH_QUEUE");
+                stuck += number(row, "STUCK");
+                queued += number(row, "QUEUED");
+                transferring += number(row, "TRANSFERRING");
+                byStatus.add(
+                        Map.of("status", String.valueOf(row.get("STA_CODE")), "destinations", number(row, "TOTAL")));
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destinations", total);
+            body.put("enabled", active);
+            body.put("disabled", total - active);
+            body.put("withBadTransfers", bad);
+            body.put("withQueuedTransfers", withQueue);
+            body.put("stuck", stuck);
+            body.put("stuckMeans",
+                    "oldest due queued transfer waiting for at least " + OVERVIEW_STUCK_MINUTES + " minutes");
+            body.put("queuedTransfers", queued);
+            body.put("runningTransfers", transferring);
+            body.put("bySchedulerStatus", byStatus);
+            return observed(body);
+        });
+    }
+
+    private Map<String, Object> queue(final String destination) {
+        requireDestination(destination);
+        return unavailable(() -> {
+            final var now = clock.instant();
+            final var states = new ArrayList<Map<String, Object>>();
+            long waiting = 0;
+            String oldestDue = null;
+            for (final var row : backend.rows("getOperationalQueue", Map.of("destination", destination))) {
+                final var code = String.valueOf(row.get("STA_CODE"));
+                final var state = new LinkedHashMap<String, Object>();
+                state.put("status", code);
+                state.put("label", STATUS_LABELS.getOrDefault(code, code));
+                state.put("transfers", number(row, "N"));
+                state.put("bytes", number(row, "BYTES"));
+                state.put("oldestScheduledAt", instant(row, "OLDEST"));
+                states.add(state);
+                if ("WAIT".equals(code)) {
+                    waiting = number(row, "N");
+                    final var oldest = number(row, "OLDEST");
+                    if (oldest > 0 && oldest <= now.toEpochMilli())
+                        oldestDue = Duration.ofMillis(now.toEpochMilli() - oldest).toSeconds() + "";
+                }
+            }
+            final var since = now.minus(Duration.ofHours(24)).toEpochMilli();
+            final var done = backend.rows("getOperationalQueueDone",
+                    Map.of("destination", destination, "since", since));
+            final var finished = new LinkedHashMap<String, Object>();
+            finished.put("meaning", "Done transfers that were scheduled during the last 24 hours");
+            if (!done.isEmpty()) {
+                finished.put("transfers", number(done.getFirst(), "N"));
+                finished.put("bytes", number(done.getFirst(), "BYTES"));
+                finished.put("latestFinishedAt", instant(done.getFirst(), "LATEST"));
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destination", destination);
+            body.put("queued", waiting);
+            body.put("oldestDueQueuedSeconds", oldestDue == null ? null : Long.parseLong(oldestDue));
+            body.put("statuses", states);
+            body.put("doneLast24Hours", finished);
+            body.put("note",
+                    "Counts cover the transfers that are not final, whatever their age, plus the Done window.");
+            return observed(body);
+        });
+    }
+
+    private Map<String, Object> transfers(final Caller caller, final String destination,
+            final Map<String, Object> args) {
+        final var now = clock.instant();
+        final Instant from;
+        final Instant until;
+        try {
+            from = Instant.parse((String) args.get("from"));
+            until = Instant.parse((String) args.get("until"));
+        } catch (final RuntimeException e) {
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        }
+        final var target = args.get("target") == null ? "" : args.get("target");
+        final var status = args.get("status") == null ? "" : args.get("status");
+        final var limitValue = args.get("limit");
+        if (!from.isBefore(until) || Duration.between(from, until).compareTo(MAX_SEARCH_WINDOW) > 0
+                || from.isBefore(now.minus(MAX_SEARCH_AGE)) || until.isAfter(now.plus(Duration.ofDays(1)))
+                || !(target instanceof String targetText) || !targetText.matches("[A-Za-z0-9._/@=+,:~ -]{0,128}")
+                || !(status instanceof String statusText)
+                || !(statusText.isEmpty() || STATUS_LABELS.containsKey(statusText))
+                || !(limitValue instanceof Number limitNumber) || limitNumber.intValue() < 1
+                || limitNumber.intValue() > MAX_SEARCH_PAGE)
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        final var limit = limitNumber.intValue();
+        final var cursor = args.get("cursor") instanceof String c ? c : null;
+        final var after = searchPosition(destination, from, until, targetText, statusText, cursor);
+        requireDestination(destination);
+        final var detail = mayReadProblems(caller, destination);
+        return unavailable(() -> {
+            final var values = new HashMap<String, Object>();
+            values.put("destination", destination);
+            values.put("from", from.toEpochMilli());
+            values.put("until", until.toEpochMilli());
+            values.put("target", targetText);
+            values.put("status", statusText);
+            values.put("beforeTime", after[0]);
+            values.put("beforeId", after[1]);
+            values.put("limit", limit + 1);
+            final var rows = backend.rows("getOperationalTransfers", values);
+            if (rows.size() > limit + 1)
+                throw new ApiException(Error.UNAVAILABLE);
+            final var truncated = rows.size() > limit;
+            final var page = rows.subList(0, Math.min(limit, rows.size()));
+            final var items = new ArrayList<Map<String, Object>>();
+            for (final var row : page)
+                items.add(transferItem(row, detail));
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destination", destination);
+            body.put("from", from.toString());
+            body.put("until", until.toString());
+            body.put("windowIs", "product time of the transfer (the Monitor's date), not the delivery time");
+            body.put("transfers", items);
+            body.put("returned", items.size());
+            if (truncated) {
+                final var last = page.getLast();
+                body.put("nextCursor", Base64.getUrlEncoder().withoutPadding()
+                        .encodeToString((destination + "|" + from.toEpochMilli() + "|" + until.toEpochMilli() + "|"
+                                + targetText.hashCode() + "|" + statusText + "|" + number(last, "DAT_TIME_BASE") + "|"
+                                + number(last, "DAT_ID")).getBytes(StandardCharsets.UTF_8)));
+            }
+            body.put("truncated", truncated);
+            body.put("commentsIncluded", detail);
+            return observed(body);
+        });
+    }
+
+    private static Map<String, Object> transferItem(final Map<String, Object> row, final boolean detail) {
+        final var code = String.valueOf(row.get("STA_CODE"));
+        final var item = new LinkedHashMap<String, Object>();
+        item.put("transferId", number(row, "DAT_ID"));
+        item.put("target", text(row.get("DAT_TARGET"), 256));
+        item.put("status", code);
+        item.put("statusLabel", STATUS_LABELS.getOrDefault(code, code));
+        item.put("size", row.get("DAT_SIZE") == null ? null : number(row, "DAT_SIZE"));
+        item.put("sent", number(row, "DAT_SENT"));
+        item.put("productTime", instant(row, "DAT_TIME_BASE"));
+        item.put("scheduledAt", instant(row, "DAT_SCHEDULED_TIME"));
+        item.put("startedAt", instant(row, "DAT_START_TIME"));
+        item.put("finishedAt", instant(row, "DAT_FINISH_TIME"));
+        item.put("starts", number(row, "DAT_START_COUNT"));
+        item.put("requeues", number(row, "DAT_REQUEUE_COUNT"));
+        if (detail) {
+            item.put("comment", text(row.get("DAT_COMMENT"), 200));
+            item.put("userStatus", text(row.get("DAT_USER_STATUS"), 32));
+        }
+        return item;
+    }
+
+    private static long[] searchPosition(final String destination, final Instant from, final Instant until,
+            final String target, final String status, final String cursor) {
+        if (cursor == null || cursor.isEmpty())
+            return new long[] { until.toEpochMilli(), Long.MAX_VALUE };
+        try {
+            if (cursor.length() > 512 || !cursor.matches("[A-Za-z0-9_-]+"))
+                throw new IllegalArgumentException();
+            final var fields = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8).split("\\|",
+                    -1);
+            if (fields.length != 7 || !destination.equals(fields[0]) || Long.parseLong(fields[1]) != from.toEpochMilli()
+                    || Long.parseLong(fields[2]) != until.toEpochMilli()
+                    || Integer.parseInt(fields[3]) != target.hashCode() || !status.equals(fields[4]))
+                throw new IllegalArgumentException();
+            final var time = Long.parseLong(fields[5]);
+            final var id = Long.parseLong(fields[6]);
+            if (time < from.toEpochMilli() || time >= until.toEpochMilli() || id <= 0)
+                throw new IllegalArgumentException();
+            return new long[] { time, id };
+        } catch (final Exception e) {
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        }
+    }
+
+    private Map<String, Object> transfer(final Caller caller, final String destination,
+            final Map<String, Object> args) {
+        if (!(args.get("transfer") instanceof Number id) || id.longValue() < 1 || id.doubleValue() != id.longValue())
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        requireDestination(destination);
+        final var detail = mayReadProblems(caller, destination);
+        return unavailable(() -> {
+            final var found = backend.rows("getOperationalTransfer",
+                    Map.of("destination", destination, "transfer", id.longValue()));
+            if (found.isEmpty())
+                throw new ApiException(Error.NOT_FOUND);
+            final var row = found.getFirst();
+            final var item = transferItem(row, detail);
+            item.put("queuedAt", instant(row, "DAT_QUEUE_TIME"));
+            item.put("lastFailureAt", instant(row, "DAT_FAILED_TIME"));
+            if (detail)
+                item.put("host", text(row.get("HOS_NICKNAME"), 64));
+            final var history = new ArrayList<Map<String, Object>>();
+            final var rows = backend.rows("getOperationalTransferHistory",
+                    Map.of("destination", destination, "transfer", id.longValue(), "limit", 51));
+            for (final var entry : rows.subList(0, Math.min(50, rows.size()))) {
+                final var code = String.valueOf(entry.get("STA_CODE"));
+                final var step = new LinkedHashMap<String, Object>();
+                step.put("at", instant(entry, "TRH_TIME"));
+                step.put("status", code);
+                step.put("statusLabel", STATUS_LABELS.getOrDefault(code, code));
+                step.put("sent", number(entry, "TRH_SENT"));
+                step.put("error", number(entry, "TRH_ERROR") != 0);
+                if (detail) {
+                    step.put("host", text(entry.get("HOS_NICKNAME"), 64));
+                    step.put("comment", text(entry.get("TRH_COMMENT"), 200));
+                }
+                history.add(step);
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destination", destination);
+            body.put("transfer", item);
+            body.put("history", history);
+            body.put("historyTruncated", rows.size() > 50);
+            body.put("historyOrder", "newest first");
+            body.put("commentsIncluded", detail);
+            return observed(body);
+        });
+    }
+
+    private Map<String, Object> hosts(final String destination) {
+        requireDestination(destination);
+        return unavailable(() -> {
+            final var now = clock.instant();
+            final var values = new HashMap<String, Object>();
+            values.put("destination", destination);
+            values.put("since", now.minus(Duration.ofHours(24)).toEpochMilli());
+            values.put("sinceError", now.minus(Duration.ofDays(7)).toEpochMilli());
+            final var items = new ArrayList<Map<String, Object>>();
+            for (final var row : backend.rows("getOperationalHosts", values)) {
+                final var host = new LinkedHashMap<String, Object>();
+                host.put("priority", number(row, "ASO_PRIORITY"));
+                host.put("name", text(row.get("HOS_NICKNAME"), 64));
+                host.put("type", text(row.get("HOS_TYPE"), 32));
+                host.put("enabled", number(row, "HOS_ACTIVE") != 0);
+                final var check = new LinkedHashMap<String, Object>();
+                check.put("lastCheckAt", instant(row, "HST_CHECK_TIME"));
+                check.put("reachable", row.get("HST_VALID") == null ? null : number(row, "HST_VALID") != 0);
+                host.put("connectionCheck", check);
+                final var recent = new LinkedHashMap<String, Object>();
+                recent.put("historyEntries", number(row, "ENTRIES"));
+                recent.put("errors", number(row, "ERRORS"));
+                recent.put("lastErrorAt", instant(row, "LAST_ERROR_TIME"));
+                host.put("last24Hours", recent);
+                host.put("lastError", text(row.get("LAST_ERROR"), 200));
+                items.add(host);
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destination", destination);
+            body.put("hosts", items);
+            body.put("note", "Hosts in order of priority; errors are history entries flagged as errors. "
+                    + "Addresses and credentials are never reported; lastError looks back seven days.");
+            return observed(body);
+        });
+    }
+
     /**
      * Runs an operation that is not about one destination: it needs the destination scope and an unrestricted token.
      */
-    private <T> T executeAll(final String bearer, final String correlation, final Function<Caller, T> operation) {
-        return run(bearer, null, correlation, DESTINATION_SCOPE, "destination.list.read", operation);
+    private <T> T executeAll(final String bearer, final String correlation, final String operationName,
+            final Function<Caller, T> operation) {
+        return run(bearer, null, correlation, DESTINATION_SCOPE, operationName, true, operation);
     }
 
     private <T> T execute(final String bearer, final String destination, final String correlation, final String scope,
             final Function<Caller, T> operation) {
-        return run(bearer, destination, correlation, scope,
+        return execute(bearer, destination, correlation, scope,
                 DESTINATION_SCOPE.equals(scope) ? "destination.status.read" : "destination.failures.read", operation);
     }
 
-    /** {@code destination == null} means the operation covers every destination the owner may read. */
-    private <T> T run(final String bearer, final String destination, final String correlation, final String scope,
+    private <T> T execute(final String bearer, final String destination, final String correlation, final String scope,
             final String operationName, final Function<Caller, T> operation) {
-        final var all = destination == null && "destination.list.read".equals(operationName);
+        return run(bearer, destination, correlation, scope, operationName, false, operation);
+    }
+
+    /** {@code all} means the operation covers every destination the owner may read (and has no destination). */
+    private <T> T run(final String bearer, final String destination, final String correlation, final String scope,
+            final String operationName, final boolean all, final Function<Caller, T> operation) {
         final var start = System.nanoTime();
         Caller caller = null;
         var outcome = "UNAVAILABLE";

@@ -83,7 +83,8 @@ public final class McpBootstrap {
                     .build();
             server = McpServer.sync(transport).jsonMapper(mapper).requestTimeout(Duration.ofSeconds(settings.timeout))
                     .serverInfo("open-ecpds", "1")
-                    .capabilities(McpSchema.ServerCapabilities.builder().tools(false).build()).tools(specifications)
+                    .capabilities(McpSchema.ServerCapabilities.builder().tools(false).prompts(false).build())
+                    .tools(specifications).prompts(new Prompts().specifications())
                     .build();
             AnnotationConfigUtils.registerAnnotationConfigProcessors(application);
             application.registerBean(WebConfiguration.class);
@@ -208,9 +209,11 @@ public final class McpBootstrap {
             filter.setAsyncSupported(true);
             web.addFilter(filter, "/mcp/*", EnumSet.of(DispatcherType.REQUEST));
             web.addFilter(filter, "/api/operations/v1/destinations/*", EnumSet.of(DispatcherType.REQUEST));
+            web.addFilter(filter, "/api/operations/v1/overview", EnumSet.of(DispatcherType.REQUEST));
             web.addServlet(servlet, "/mcp/*");
-            web.addServlet(new ServletHolder("ecpds-operations", new OperationsServlet(tools)),
-                    "/api/operations/v1/destinations/*");
+            var operationsServlet = new ServletHolder("ecpds-operations", new OperationsServlet(tools));
+            web.addServlet(operationsServlet, "/api/operations/v1/destinations/*");
+            web.addServlet(operationsServlet, "/api/operations/v1/overview");
             web.setAttribute("ecpds.mcp.personalTokens", Boolean.TRUE);
             if (settings.assistantEnabled)
                 web.addServlet(new ServletHolder("ecpds-assistant-session", new AssistantSessionServlet(settings,

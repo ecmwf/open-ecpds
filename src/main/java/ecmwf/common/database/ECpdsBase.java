@@ -267,30 +267,83 @@ public final class ECpdsBase extends DataBase {
         }
     }
 
-    /** Destinations the subject may read, in name order, after the given name (empty for the first page). */
+    /**
+     * Destinations the subject may read that match the filter: in name order after the given name (empty for the first
+     * page) for a plain filter, or in the order of the filter, skipping {@code offset} rows, when it needs the
+     * per-destination counters.
+     */
     public List<ecmwf.ecpds.api.OperationalApi.DestinationEntry> getOperationalDestinations(final String subject,
-            final String contains, final String after, final int limit) throws SQLException, IOException {
-        if (limit < 1 || limit > 501)
+            final ecmwf.ecpds.api.OperationalApi.DestinationFilter filter, final String after, final int offset,
+            final int limit, final long now) throws SQLException, IOException {
+        if (limit < 1 || limit > 501 || offset < 0 || offset > 1_000_000)
             throw new IllegalArgumentException("Operational query limit");
         final var result = new ArrayList<ecmwf.ecpds.api.OperationalApi.DestinationEntry>();
-        try (var rows = executeSelect("ECpdsBase", "getOperationalDestinations",
-                parameters("subject", subject, "contains", contains, "after", after, "limit", limit))) {
+        final var ranked = filter.ranked();
+        try (var rows = executeSelect("ECpdsBase",
+                ranked ? "getOperationalDestinationsRanked" : "getOperationalDestinations",
+                filterParameters(subject, filter, now, "after", after, "offset", offset, "limit", limit))) {
             while (rows.next()) {
+                final var permitted = rows.getBoolean("FAILURES_PERMITTED");
+                final var oldest = rows.getObject("OLDEST_DUE");
                 result.add(new ecmwf.ecpds.api.OperationalApi.DestinationEntry(rows.getString("DES_NAME"),
-                        rows.getBoolean("DES_ACTIVE"), rows.getString("STA_CODE"),
-                        rows.getBoolean("FAILURES_PERMITTED")));
+                        rows.getBoolean("DES_ACTIVE"), rows.getString("STA_CODE"), rows.getString("COU_ISO"), permitted,
+                        permitted ? rows.getLong("BAD_COUNT") : 0, rows.getLong("QUEUED"), rows.getLong("TRANSFERRING"),
+                        oldest == null ? -1 : Math.max(0, (now - ((Number) oldest).longValue()) / 1000)));
             }
         }
         return List.copyOf(result);
     }
 
-    /** Number of destinations the subject may read whose name contains the text (any when empty). */
-    public long getOperationalDestinationCount(final String subject, final String contains)
+    private static Map<String, Object> filterParameters(final String subject,
+            final ecmwf.ecpds.api.OperationalApi.DestinationFilter filter, final long now, final Object... more) {
+        final var all = new ArrayList<Object>(List.of("subject", subject, "contains", filter.contains(), "country",
+                filter.country(), "active", filter.active() == null ? -1 : filter.active() ? 1 : 0, "status",
+                filter.status(), "bad", filter.badTransfers() ? 1 : 0, "minQueued", filter.minQueued(), "stuck",
+                filter.stuckMinutes() * 60_000L, "now", now, "metrics",
+                filter.ranked() || filter.badTransfers() ? 1 : 0, "sort", filter.sort().ordinal()));
+        all.addAll(List.of(more));
+        return parameters(all.toArray());
+    }
+
+    /** Number of destinations the subject may read that match the filter. */
+    public long getOperationalDestinationCount(final String subject,
+            final ecmwf.ecpds.api.OperationalApi.DestinationFilter filter, final long now)
             throws SQLException, IOException {
         try (var rows = executeSelect("ECpdsBase", "getOperationalDestinationCount",
-                parameters("subject", subject, "contains", contains))) {
+                filterParameters(subject, filter, now))) {
             return rows.next() ? rows.getLong("TOTAL") : 0;
         }
+    }
+
+    /** The queries {@link #getOperationalRows} may run: each one only reads and is bound to its declared values. */
+    private static final java.util.Set<String> OPERATIONAL_ROWS = java.util.Set.of("getOperationalOverview",
+            "getOperationalQueue", "getOperationalQueueDone", "getOperationalTransfers", "getOperationalTransfer",
+            "getOperationalTransferHistory", "getOperationalHosts");
+
+    /**
+     * Runs one of the fixed operational queries and returns its rows as column name to value (strings, numbers or
+     * null); the caller has already checked the permissions.
+     */
+    public List<Map<String, Object>> getOperationalRows(final String name, final Map<String, Object> values)
+            throws SQLException, IOException {
+        if (!OPERATIONAL_ROWS.contains(name))
+            throw new IllegalArgumentException("Operational query name");
+        final var result = new ArrayList<Map<String, Object>>();
+        try (var rows = executeSelect("ECpdsBase", name, values)) {
+            final var meta = rows.getResultSet().getMetaData();
+            while (rows.next()) {
+                final var row = new java.util.LinkedHashMap<String, Object>();
+                for (var column = 1; column <= meta.getColumnCount(); column++) {
+                    final var value = rows.getObject(column);
+                    row.put(meta.getColumnLabel(column),
+                            value instanceof java.math.BigDecimal number ? (Object) number.longValue()
+                                    : value instanceof Number || value instanceof String ? value
+                                            : value == null ? null : value.toString());
+                }
+                result.add(row);
+            }
+        }
+        return List.copyOf(result);
     }
 
     public List<ecmwf.ecpds.api.OperationalApi.TransferProblem> getOperationalFailures(final String destination,

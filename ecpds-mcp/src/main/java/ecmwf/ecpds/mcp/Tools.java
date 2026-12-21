@@ -41,6 +41,12 @@ final class Tools implements AutoCloseable {
     }
 
     private static final ObjectMapper JSON = new ObjectMapper();
+    /** What the status codes mean, repeated in the descriptions so that an assistant does not have to guess. */
+    static final String STATUS_HELP = "Transfer status codes: INIT arriving, SCHE preset (waiting to be fetched), FETC "
+            + "fetching, HOLD stand-by (waits for download), WAIT queued, EXEC transferring, DONE done, RETR requeued "
+            + "for a retry, STOP stopped (by an operator, an unrecoverable error or too many retries), FAIL failed, INTR "
+            + "interrupted. A destination's scheduler status uses the same kind of codes (for example IDLE, WAIT, EXEC, "
+            + "STOP).";
     private final OperationalApi operations;
     private final ThreadPoolExecutor executor;
     private final int timeout;
@@ -64,13 +70,66 @@ final class Tools implements AutoCloseable {
                 .idempotentHint(true).openWorldHint(false).build();
         return List.of(
                 tool("ecpds_list_destinations",
-                        "List the destinations the token's owner may read, in name order, with the total number. "
-                                + "Use contains to filter by part of the name and cursor to continue.",
+                        "List the destinations the token's owner may read, with the total number of matches. Each entry "
+                                + "has the enabled state (active), the scheduler status, the country, and the number of "
+                                + "queued and running transfers, the age in seconds of the oldest due queued transfer "
+                                + "(-1 if none) and badTransferCount (waiting after a start, requeued, stopped or "
+                                + "failed transfers; 0 when failuresReadable is false). Filters: contains (part of the "
+                                + "name), country (two letters), active, status (scheduler status code), badTransfers=true "
+                                + "(only destinations with problems), minQueued (at least that many queued transfers) and "
+                                + "stuckMinutes (oldest due queued transfer at least that old). sort: name (default), bad, "
+                                + "queued or stuck, the worst first. Use cursor to continue. " + STATUS_HELP,
                         Map.of("contains",
                                 Map.of("type", "string", "maxLength", 64, "pattern", "^[A-Za-z0-9._-]{0,64}$"),
-                                "limit", Map.of("type", "integer", "minimum", 1, "maximum", 500), "cursor",
+                                "country", Map.of("type", "string", "pattern", "^[A-Za-z]{2}$"), "active",
+                                Map.of("type", "boolean"), "status",
+                                Map.of("type", "string", "maxLength", 16, "pattern", "^[A-Za-z]{1,16}$"),
+                                "badTransfers", Map.of("type", "boolean"), "minQueued",
+                                Map.of("type", "integer", "minimum", 1, "maximum", 10000000), "stuckMinutes",
+                                Map.of("type", "integer", "minimum", 1, "maximum", 525600), "sort",
+                                Map.of("type", "string", "enum", List.of("name", "bad", "queued", "stuck")), "limit",
+                                Map.of("type", "integer", "minimum", 1, "maximum", 500), "cursor",
                                 Map.of("type", "string", "maxLength", 512)),
                         List.of(), annotations, this::destinations),
+                tool("ecpds_get_overview",
+                        "Summarise all the destinations the token's owner may read: how many, enabled and disabled, "
+                                + "how many have bad transfers, queued transfers or are stuck (oldest due queued "
+                                + "transfer waiting 60 minutes or more), and the number per scheduler status. Start "
+                                + "here for questions like 'is everything fine?', then use ecpds_list_destinations "
+                                + "with badTransfers, stuckMinutes or sort to see which ones. " + STATUS_HELP,
+                        Map.of(), List.of(), annotations, this::overview),
+                tool("ecpds_get_queue",
+                        "Show the backlog of one destination: the number of transfers, bytes and oldest scheduled time "
+                                + "per transfer status that is not final, how long the oldest due queued transfer has been "
+                                + "waiting, and the Done transfers of the last 24 hours. Use it for 'why is nothing "
+                                + "arriving?' or 'how much is waiting?'. " + STATUS_HELP,
+                        Map.of("destination", destination), List.of("destination"), annotations, this::queue),
+                tool("ecpds_search_transfers",
+                        "Find the transfers of one destination: by default those of the last 24 hours, newest first. "
+                                + "Use target for a part of the file name or path (ignoring case) and status for one "
+                                + "transfer status code. The window (at most 7 days, within 90 days) applies to the product "
+                                + "time, the date the Monitor shows, not to the delivery time; every transfer has its "
+                                + "scheduled, start and finish times. Comments appear only if the token may read failures. "
+                                + "Answers 'was file X delivered to Y?'. " + STATUS_HELP,
+                        Map.of("destination", destination, "from", timestamp, "until", timestamp, "target",
+                                Map.of("type", "string", "maxLength", 128), "status",
+                                Map.of("type", "string", "pattern", "^[A-Za-z]{4}$"), "limit",
+                                Map.of("type", "integer", "minimum", 1, "maximum", 100), "cursor",
+                                Map.of("type", "string", "maxLength", 512)),
+                        List.of("destination"), annotations, this::search),
+                tool("ecpds_get_transfer",
+                        "Show one transfer of a destination (size, times, retries, status) and its history, newest first: "
+                                + "each status change with its time, bytes sent and whether it was an error. The host and "
+                                + "the comments are included only if the token may read failures. Take transferId from "
+                                + "ecpds_search_transfers or ecpds_get_recent_failures. " + STATUS_HELP,
+                        Map.of("destination", destination, "transfer", Map.of("type", "integer", "minimum", 1)),
+                        List.of("destination", "transfer"), annotations, this::transfer),
+                tool("ecpds_get_hosts",
+                        "Show the hosts of a destination in order of priority: type, whether enabled, the last "
+                                + "connection check, the history entries and errors of the last 24 hours and the last error "
+                                + "text of the last 7 days. Addresses and credentials are never shown. Needs the failure "
+                                + "scope. Use it when transfers fail or stall to see which host is the problem.",
+                        Map.of("destination", destination), List.of("destination"), annotations, this::hosts),
                 tool("ecpds_get_destination_status", "Get the current status of an authorized destination.",
                         Map.of("destination", destination), List.of("destination"), annotations, this::status),
                 tool("ecpds_get_recent_failures",
@@ -96,17 +155,116 @@ final class Tools implements AutoCloseable {
     }
 
     private McpSchema.CallToolResult destinations(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
-        // The only tool whose arguments are all optional: a call without any is a valid request for the first page.
+        // The only tools whose arguments are all optional: a call without any is a valid request for the first page.
         var arguments = request.arguments() == null ? Map.<String, Object> of() : request.arguments();
         return call(exchange, new McpSchema.CallToolRequest(request.name(), arguments),
-                Set.of("contains", "limit", "cursor"), Set.of(OperationalApi.DESTINATION_SCOPE),
-                () -> destinationsData(token(exchange), arguments));
+                Set.of("contains", "country", "active", "status", "badTransfers", "minQueued", "stuckMinutes", "sort",
+                        "limit", "cursor"),
+                Set.of(OperationalApi.DESTINATION_SCOPE), () -> destinationsData(token(exchange), arguments));
+    }
+
+    private McpSchema.CallToolResult overview(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        var arguments = request.arguments() == null ? Map.<String, Object> of() : request.arguments();
+        return call(exchange, new McpSchema.CallToolRequest(request.name(), arguments), Set.of(),
+                Set.of(OperationalApi.DESTINATION_SCOPE), () -> overviewData(token(exchange)));
+    }
+
+    private McpSchema.CallToolResult queue(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("destination"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> queueData(token(exchange), request.arguments()));
+    }
+
+    private McpSchema.CallToolResult search(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request,
+                Set.of("destination", "from", "until", "target", "status", "limit", "cursor"),
+                Set.of(OperationalApi.DESTINATION_SCOPE), () -> searchData(token(exchange), request.arguments()));
+    }
+
+    private McpSchema.CallToolResult transfer(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("destination", "transfer"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> transferData(token(exchange), request.arguments()));
+    }
+
+    private McpSchema.CallToolResult hosts(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("destination"), Set.of(OperationalApi.FAILURE_SCOPE),
+                () -> hostsData(token(exchange), request.arguments()));
+    }
+
+    Map<String, Object> overviewData(String token) {
+        return operations.query(token, OperationalApi.OVERVIEW, Map.of(), correlation());
+    }
+
+    Map<String, Object> queueData(String token, Map<String, Object> args) {
+        return operations.query(token, OperationalApi.QUEUE, Map.of("destination", destination(args)), correlation());
+    }
+
+    Map<String, Object> hostsData(String token, Map<String, Object> args) {
+        return operations.query(token, OperationalApi.HOSTS, Map.of("destination", destination(args)), correlation());
+    }
+
+    Map<String, Object> transferData(String token, Map<String, Object> args) {
+        if (!(args.get("transfer") instanceof Number number) || number.doubleValue() != number.longValue()
+                || number.longValue() < 1)
+            throw new IllegalArgumentException();
+        return operations.query(token, OperationalApi.TRANSFER,
+                Map.of("destination", destination(args), "transfer", number.longValue()), correlation());
+    }
+
+    /** Without from and until the search covers the last 24 hours; with only one of them it is refused. */
+    Map<String, Object> searchData(String token, Map<String, Object> args) {
+        if (args.containsKey("from") != args.containsKey("until"))
+            throw new IllegalArgumentException();
+        var now = Instant.now();
+        var query = new java.util.HashMap<String, Object>();
+        query.put("destination", destination(args));
+        query.put("from", args.containsKey("from") ? string(args, "from", 64) : now.minus(Duration.ofDays(1)).toString());
+        query.put("until", args.containsKey("until") ? string(args, "until", 64) : now.toString());
+        query.put("target", args.containsKey("target") ? optionalString(args, "target", 128) : "");
+        var status = args.containsKey("status") ? string(args, "status", 4).toUpperCase(java.util.Locale.ROOT) : "";
+        if (!status.matches("[A-Z]{0,4}"))
+            throw new IllegalArgumentException();
+        query.put("status", status);
+        int limit = 25;
+        if (args.containsKey("limit")) {
+            if (!(args.get("limit") instanceof Number number) || number.doubleValue() != number.intValue()
+                    || number.intValue() < 1 || number.intValue() > 100)
+                throw new IllegalArgumentException();
+            limit = number.intValue();
+        }
+        query.put("limit", limit);
+        if (args.containsKey("cursor")) {
+            var cursor = string(args, "cursor", 512);
+            if (!cursor.matches("[A-Za-z0-9_-]+"))
+                throw new IllegalArgumentException();
+            query.put("cursor", cursor);
+        }
+        Instant.parse((String) query.get("from"));
+        Instant.parse((String) query.get("until"));
+        return operations.query(token, OperationalApi.TRANSFERS, query, correlation());
     }
 
     Map<String, Object> destinationsData(String token, Map<String, Object> args) {
         var contains = args.containsKey("contains") ? optionalString(args, "contains", 64) : "";
         if (!contains.matches("[A-Za-z0-9._-]{0,64}"))
             throw new IllegalArgumentException();
+        Boolean active = args.containsKey("active") ? bool(args, "active") : null;
+        var status = args.containsKey("status") ? string(args, "status", 16) : "";
+        if (!status.matches("[A-Za-z]{0,16}"))
+            throw new IllegalArgumentException();
+        var bad = args.containsKey("badTransfers") && bool(args, "badTransfers");
+        var country = args.containsKey("country") ? string(args, "country", 2) : "";
+        if (!country.matches("[A-Za-z]{0,2}") || country.length() == 1)
+            throw new IllegalArgumentException();
+        int minQueued = args.containsKey("minQueued") ? bounded(args, "minQueued", 1, 10_000_000) : 0;
+        int stuckMinutes = args.containsKey("stuckMinutes") ? bounded(args, "stuckMinutes", 1, 525_600) : 0;
+        var sort = OperationalApi.Sort.NAME;
+        if (args.containsKey("sort")) {
+            try {
+                sort = OperationalApi.Sort.valueOf(string(args, "sort", 8).toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException invalid) {
+                throw new IllegalArgumentException();
+            }
+        }
         int limit = 100;
         if (args.containsKey("limit")) {
             if (!(args.get("limit") instanceof Number number) || number.doubleValue() != number.intValue()
@@ -117,12 +275,22 @@ final class Tools implements AutoCloseable {
         String cursor = args.containsKey("cursor") ? string(args, "cursor", 512) : null;
         if (cursor != null && !cursor.matches("[A-Za-z0-9_-]+"))
             throw new IllegalArgumentException();
-        var page = operations.listDestinations(token, contains, limit, cursor, correlation());
+        var page = operations.listDestinations(token, new OperationalApi.DestinationFilter(contains, country, active, status, bad,
+                minQueued, stuckMinutes, sort), limit, cursor, correlation());
         var items = new ArrayList<Map<String, Object>>();
         for (var entry : page.destinations()) {
-            items.add(Map.of("destination", entry.destination(), "active", entry.active(), "schedulerStatus",
-                    entry.schedulerStatus() == null ? "" : entry.schedulerStatus(), "failuresReadable",
-                    entry.failuresReadable()));
+            var item = new LinkedHashMap<String, Object>();
+            item.put("destination", entry.destination());
+            item.put("active", entry.active());
+            item.put("schedulerStatus", entry.schedulerStatus() == null ? "" : entry.schedulerStatus());
+            item.put("country", entry.country() == null ? "" : entry.country());
+            item.put("queued", entry.queued());
+            item.put("transferring", entry.transferring());
+            item.put("oldestDueQueuedSeconds", entry.oldestDueSeconds());
+            item.put("badTransferCount", entry.badTransferCount());
+            item.put("badTransfers", entry.badTransfers());
+            item.put("failuresReadable", entry.failuresReadable());
+            items.add(item);
         }
         var result = new LinkedHashMap<String, Object>();
         result.put("destinations", items);
@@ -161,9 +329,20 @@ final class Tools implements AutoCloseable {
         if (!destination.equals(status.get("destination")) || !destination.equals(failures.get("destination")))
             throw new OperationalApi.ApiException(OperationalApi.Error.UNAVAILABLE);
         var problems = (List<?>) failures.get("problems");
-        return Map.of("destination", destination, "status", status, "failures", failures, "checks",
+        var documentation = new ArrayList<String>(List.of("docs/monitor-ui/data-transfers.md",
+                "docs/architecture/data-transfer-lifecycle.md"));
+        if (!Boolean.TRUE.equals(status.get("active")))
+            documentation.add("docs/monitor-ui/destinations.md");
+        if (!problems.isEmpty())
+            documentation.add("docs/monitor-ui/hosts.md");
+        return Map.of("destination", destination, "status", status, "failures", failures, "documentation",
+                documentation, "checks",
                 List.of(Boolean.TRUE.equals(status.get("active")) ? "DESTINATION_ACTIVE" : "DESTINATION_INACTIVE",
                         problems.isEmpty() ? "NO_RECORDED_PROBLEMS_IN_PAGE" : "RECORDED_PROBLEMS_IN_PAGE"),
+                "next",
+                List.of("ecpds_get_queue shows the backlog and ecpds_get_hosts which host has errors.",
+                        "ecpds_get_transfer shows the history of one transferId; ecpds_read_documentation reads the "
+                                + "paths in documentation."),
                 "limitations",
                 List.of("Status and failures are separate observations, not an atomic snapshot.",
                         "The failures page is bounded and may be truncated; see its coverage and nextCursor.",
@@ -285,6 +464,19 @@ final class Tools implements AutoCloseable {
         if (!(value instanceof String text) || text.isBlank() || text.length() > max)
             throw new IllegalArgumentException();
         return text;
+    }
+
+    private static int bounded(Map<String, Object> args, String key, int min, int max) {
+        if (!(args.get(key) instanceof Number number) || number.doubleValue() != number.intValue()
+                || number.intValue() < min || number.intValue() > max)
+            throw new IllegalArgumentException();
+        return number.intValue();
+    }
+
+    private static boolean bool(Map<String, Object> args, String key) {
+        if (!(args.get(key) instanceof Boolean value))
+            throw new IllegalArgumentException();
+        return value;
     }
 
     /** Like {@link #string} but an empty value is allowed. */

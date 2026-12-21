@@ -1,0 +1,84 @@
+/*
+ * Licensed under the Apache License, Version 2.0.
+ * ECMWF does not waive its privileges or immunities.
+ */
+package ecmwf.ecpds.mcp;
+
+import java.util.List;
+import java.util.Map;
+
+import io.modelcontextprotocol.server.McpServerFeatures.SyncPromptSpecification;
+import io.modelcontextprotocol.spec.McpSchema;
+
+/**
+ * Ready-made requests that a client offers to its user (often as slash commands). They only tell the assistant which
+ * of the read-only tools to call and in which order; they give no access of their own.
+ */
+final class Prompts {
+    private static final String RULES = " Use only the ECPDS tools and report what they return. Do not guess causes: say "
+            + "what the data shows, what it does not show, and which tool or documentation page would tell more.";
+    private static final String NAME = "[A-Za-z0-9_][A-Za-z0-9._-]{0,127}";
+    private static final String FILE = "[A-Za-z0-9._/@=+,:~ -]{1,128}";
+
+    List<SyncPromptSpecification> specifications() {
+        return List.of(
+                prompt("daily_check", "Daily check of my destinations",
+                        "Is everything fine? Summary of the destinations and the ones that need attention.", List.of(),
+                        arguments -> "Give me a daily check of my destinations. Call ecpds_get_overview first. If some "
+                                + "destinations have bad transfers or are stuck, call ecpds_list_destinations with "
+                                + "badTransfers=true and sort=bad, then with stuckMinutes=60 and sort=stuck, and list at "
+                                + "most ten of each with their queue and status. If everything is fine, say so in one "
+                                + "sentence. End with the destinations I should look at first." + RULES),
+                prompt("problem_destinations", "Destinations with problems",
+                        "List my destinations that have bad transfers, worst first.", List.of(),
+                        arguments -> "List my destinations that have bad transfers, worst first: call "
+                                + "ecpds_list_destinations with badTransfers=true and sort=bad (page through all of it if "
+                                + "it is truncated). Show destination, scheduler status, bad transfer count and queue. "
+                                + "Mention any destination whose failures I am not allowed to read." + RULES),
+                prompt("why_is_it_late", "Why is a destination late?",
+                        "Look at the status, queue, hosts and recent failures of one destination.",
+                        List.of(argument("destination", "The destination name")),
+                        arguments -> "Nothing seems to arrive on destination " + arguments.get("destination")
+                                + ". Check it: ecpds_get_destination_status, ecpds_get_queue, ecpds_get_hosts, and "
+                                + "ecpds_get_recent_failures for the last 24 hours. If there are failures, look at the "
+                                + "history of the two most recent with ecpds_get_transfer. Then summarise: is the "
+                                + "destination enabled, what is waiting and for how long, which host has errors, what the "
+                                + "latest errors say, and what could be checked next." + RULES),
+                prompt("was_it_delivered", "Was a file delivered?",
+                        "Search the transfers of a destination for a file name.",
+                        List.of(argument("destination", "The destination name"),
+                                argument("file", "A part of the file name or path")),
+                        arguments -> "Was the file matching \"" + arguments.get("file") + "\" delivered to destination "
+                                + arguments.get("destination") + "? Call ecpds_search_transfers with target set to that "
+                                + "text for the last 24 hours, and widen the window step by step (up to 7 days) if "
+                                + "nothing is found. For each match give the status, size, scheduled, start and finish "
+                                + "times. Remember that the window is on the product time. If a transfer is not Done, "
+                                + "look at it with ecpds_get_transfer." + RULES));
+    }
+
+    private static McpSchema.PromptArgument argument(String name, String description) {
+        return new McpSchema.PromptArgument(name, name, description + " (letters, digits and . _ - / only)", true);
+    }
+
+    private interface Text {
+        String of(Map<String, Object> arguments);
+    }
+
+    private SyncPromptSpecification prompt(String name, String title, String description,
+            List<McpSchema.PromptArgument> arguments, Text text) {
+        var patterns = Map.of("destination", NAME, "file", FILE);
+        return new SyncPromptSpecification(new McpSchema.Prompt(name, title, description, arguments),
+                (exchange, request) -> {
+                    var values = request.arguments() == null ? Map.<String, Object> of() : request.arguments();
+                    for (var argument : arguments) {
+                        if (!(values.get(argument.name()) instanceof String value)
+                                || !value.matches(patterns.get(argument.name())))
+                            throw new IllegalArgumentException("Invalid prompt argument");
+                    }
+                    if (!arguments.stream().map(McpSchema.PromptArgument::name).toList().containsAll(values.keySet()))
+                        throw new IllegalArgumentException("Invalid prompt argument");
+                    return new McpSchema.GetPromptResult(description, List.of(new McpSchema.PromptMessage(
+                            McpSchema.Role.USER, new McpSchema.TextContent(text.of(values)))));
+                });
+    }
+}
