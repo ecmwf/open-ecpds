@@ -25,12 +25,12 @@ final class OperationsServlet extends HttpServlet {
     }
 
     private static final java.util.regex.Pattern ROUTE = java.util.regex.Pattern
-            .compile("/([A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?:/(failures|queue|hosts|properties|host-properties|transfers)(?:/([0-9]{1,18}))?)?");
+            .compile("/([A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?:/(failures|queue|hosts|properties|host-properties|traffic|changes|acquisition|transfers)(?:/([0-9]{1,18}))?)?");
 
     /** The query parameters each route of a destination accepts. */
     private static final Map<String, Set<String>> PARAMETERS = Map.of("", Set.of(), "failures",
             Set.of("from", "until", "limit", "cursor"), "queue", Set.of(), "hosts", Set.of(), "properties", Set.of(), "host-properties", Set.of(),
-            "transfers",
+            "traffic", Set.of("days"), "changes", Set.of("days", "limit"), "acquisition", Set.of("limit"), "transfers",
             Set.of("from", "until", "target", "status", "limit", "cursor"));
 
     @Override
@@ -38,6 +38,14 @@ final class OperationsServlet extends HttpServlet {
         response.setContentType("application/json");
         if (request.getServletPath().endsWith("/overview")) {
             overview(request, response);
+            return;
+        }
+        if (request.getServletPath().endsWith("/traffic")) {
+            global(request, response);
+            return;
+        }
+        if (request.getServletPath().endsWith("/users")) {
+            dataUser(request, response);
             return;
         }
         String path = request.getPathInfo();
@@ -75,6 +83,14 @@ final class OperationsServlet extends HttpServlet {
                 return;
             }
         }
+        if (args.containsKey("days")) {
+            try {
+                args.put("days", Integer.parseInt((String) args.get("days")));
+            } catch (RuntimeException invalid) {
+                write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+                return;
+            }
+        }
         boolean problems = route.equals("failures") || route.equals("hosts");
         var access = (Tools.Access) request.getAttribute(Tools.ACCESS);
         if (access == null || !access.scopes()
@@ -89,6 +105,9 @@ final class OperationsServlet extends HttpServlet {
         case "hosts" -> tools.hostsData(token, args);
         case "properties" -> tools.propertiesData(token, args);
         case "host-properties" -> tools.hostPropertiesData(token, args);
+        case "traffic" -> tools.destinationTrafficData(token, args);
+        case "changes" -> tools.changesData(token, args);
+        case "acquisition" -> tools.acquisitionData(token, args);
         case "transfers" -> tools.searchData(token, args);
         case "transfer" -> tools.transferData(token, args);
         default -> tools.statusData(token, args);
@@ -98,6 +117,71 @@ final class OperationsServlet extends HttpServlet {
         else {
             write(response, status(result.error()), Map.of("error", Map.of("code", result.error())));
         }
+    }
+
+    private static final java.util.regex.Pattern USER_ROUTE = java.util.regex.Pattern
+            .compile("/([A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127})(?:/(traffic))?");
+
+    /** {@code GET /api/operations/v1/traffic}: the totals of the Data Rates and Portal Traffic pages. */
+    private void global(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        var args = days(request, response, Set.of("days"), null);
+        if (args != null)
+            respond(request, response, token -> tools.globalTrafficData(token, args));
+    }
+
+    /** {@code GET /api/operations/v1/users/{user}} and {@code .../{user}/traffic}. */
+    private void dataUser(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String path = request.getPathInfo();
+        var matcher = path == null ? null : USER_ROUTE.matcher(path);
+        if (matcher == null || !matcher.matches()) {
+            write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+            return;
+        }
+        boolean traffic = matcher.group(2) != null;
+        var args = days(request, response, traffic ? Set.of("days") : Set.of(), matcher.group(1));
+        if (args != null)
+            respond(request, response,
+                    token -> traffic ? tools.portalTrafficData(token, args) : tools.dataUserData(token, args));
+    }
+
+    /** The checked query parameters, or null once a 400 has been written. */
+    private Map<String, Object> days(HttpServletRequest request, HttpServletResponse response, Set<String> allowed,
+            String user) throws IOException {
+        var args = new HashMap<String, Object>();
+        if (user != null)
+            args.put("user", user);
+        if (request.getContentLengthLong() > 0 || request.getHeader("Transfer-Encoding") != null) {
+            write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+            return null;
+        }
+        for (var entry : request.getParameterMap().entrySet()) {
+            if (!allowed.contains(entry.getKey()) || entry.getValue().length != 1) {
+                write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+                return null;
+            }
+            try {
+                args.put(entry.getKey(), Integer.parseInt(entry.getValue()[0]));
+            } catch (RuntimeException invalid) {
+                write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+                return null;
+            }
+        }
+        return args;
+    }
+
+    private void respond(HttpServletRequest request, HttpServletResponse response,
+            java.util.function.Function<String, Map<String, Object>> operation) throws IOException {
+        var access = (Tools.Access) request.getAttribute(Tools.ACCESS);
+        if (access == null || !access.scopes().contains(OperationalApi.DESTINATION_SCOPE)) {
+            write(response, 403, Map.of("error", Map.of("code", "FORBIDDEN")));
+            return;
+        }
+        String token = access.bearer();
+        var result = tools.execute(() -> operation.apply(token));
+        if (result.error() == null)
+            write(response, 200, result.data());
+        else
+            write(response, status(result.error()), Map.of("error", Map.of("code", result.error())));
     }
 
     /** {@code GET /api/operations/v1/overview}: counts over the destinations the token's owner may read. */

@@ -66,6 +66,8 @@ final class Tools implements AutoCloseable {
         var destination = Map.<String, Object> of("type", "string", "minLength", 1, "maxLength", 128, "pattern",
                 "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$");
         var timestamp = Map.<String, Object> of("type", "string", "format", "date-time", "maxLength", 64);
+        var user = Map.<String, Object> of("type", "string", "minLength", 1, "maxLength", 128, "pattern",
+                "^[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}$", "description", "Data user identifier");
         var annotations = McpSchema.ToolAnnotations.builder().readOnlyHint(true).destructiveHint(false)
                 .idempotentHint(true).openWorldHint(false).build();
         return List.of(
@@ -144,6 +146,52 @@ final class Tools implements AutoCloseable {
                                 + "ecpds_search_transfers or ecpds_get_recent_failures. " + STATUS_HELP,
                         Map.of("destination", destination, "transfer", Map.of("type", "integer", "minimum", 1)),
                         List.of("destination", "transfer"), annotations, this::transfer),
+                tool("ecpds_get_destination_traffic",
+                        "Show the daily traffic of one destination, as the Monitor's Traffic page does: per day the bytes "
+                                + "and files delivered and the average transfer rate, newest first (a day without "
+                                + "transfers has no entry), and a trend that compares the latest complete day with the "
+                                + "average of the days before it. Use it for 'has the volume dropped?' or 'is it slower "
+                                + "than usual?'.",
+                        Map.of("destination", destination, "days", days(365, "Number of days, default 30")),
+                        List.of("destination"), annotations, this::destinationTraffic),
+                tool("ecpds_get_change_log",
+                        "Show what changed on a destination and its hosts, newest first: who changed what and when "
+                                + "(the Monitor's Change log), with the before and after of each changed field, options "
+                                + "included (hidden values show ********, passwords only as modified), and the "
+                                + "allocation, enabling or removal of its hosts. Host changes are shown only for hosts "
+                                + "the user may open. Use it for 'it worked yesterday, what changed?'.",
+                        Map.of("destination", destination, "days", days(365, "Look back, default 30 days"), "limit",
+                                Map.of("type", "integer", "minimum", 1, "maximum", 50)),
+                        List.of("destination"), annotations, this::changes),
+                tool("ecpds_get_acquisition",
+                        "Show the acquisition of a destination: its source host, the frequency, the last connection "
+                                + "check, and the files recently fetched from that host with their name, size, product "
+                                + "time, acquisition time, data mover and download duration, plus the time since the "
+                                + "latest file and the volume of the last 24 hours. The files are shown only if the user "
+                                + "may open the source host. Use it for 'why is no new data arriving?'.",
+                        Map.of("destination", destination, "limit", Map.of("type", "integer", "minimum", 1, "maximum", 100)),
+                        List.of("destination"), annotations, this::acquisition),
+                tool("ecpds_get_portal_traffic",
+                        "Show the Data Portal traffic of one data user, as the Monitor's Portal Traffic page does: per "
+                                + "day the connections, denied attempts, bytes uploaded and downloaded and the rates, "
+                                + "newest first, with a trend. Needs the destination scope, a token that is not limited "
+                                + "to some destinations, and the permission to open the page of that data user.",
+                        Map.of("user", user, "days", days(365, "Number of days, default 30")), List.of("user"),
+                        annotations, this::portalTraffic),
+                tool("ecpds_get_data_user",
+                        "Show a data user: whether enabled, comment, country, portal service, last login time and "
+                                + "origin, the destinations, policies and permissions it has, and its Portal traffic of "
+                                + "the last 7 days if the user may open that page. Passwords, keys and secrets are never "
+                                + "shown. Needs a token that is not limited to some destinations.",
+                        Map.of("user", user), List.of("user"), annotations, this::dataUser),
+                tool("ecpds_get_global_traffic",
+                        "Show the totals of the whole system, as the Monitor's Data Rates and Portal Traffic pages do: "
+                                + "per day the bytes and files delivered to all destinations with the average rate, and "
+                                + "the Data Portal connections, denials, uploads and downloads, each with a trend. A "
+                                + "section the user may not open is null. Needs a token that is not limited to some "
+                                + "destinations. Use it for 'is the whole system slow, or only this destination?'.",
+                        Map.of("days", days(90, "Number of days, default 14")), List.of(), annotations,
+                        this::globalTraffic),
                 tool("ecpds_get_hosts",
                         "Show the hosts of a destination in order of priority: type, whether enabled, the last "
                                 + "connection check, the history entries and errors of the last 24 hours and the last error "
@@ -217,6 +265,39 @@ final class Tools implements AutoCloseable {
                 () -> hostPropertiesData(token(exchange), request.arguments()));
     }
 
+    private McpSchema.CallToolResult destinationTraffic(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("destination", "days"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> destinationTrafficData(token(exchange), request.arguments()));
+    }
+
+    private McpSchema.CallToolResult changes(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("destination", "days", "limit"),
+                Set.of(OperationalApi.DESTINATION_SCOPE), () -> changesData(token(exchange), request.arguments()));
+    }
+
+    private McpSchema.CallToolResult acquisition(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("destination", "limit"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> acquisitionData(token(exchange), request.arguments()));
+    }
+
+    private McpSchema.CallToolResult portalTraffic(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("user", "days"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> portalTrafficData(token(exchange), request.arguments()));
+    }
+
+    private McpSchema.CallToolResult dataUser(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("user"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> dataUserData(token(exchange), request.arguments()));
+    }
+
+    private McpSchema.CallToolResult globalTraffic(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("days"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> globalTrafficData(token(exchange), request.arguments()));
+    }
+
     private McpSchema.CallToolResult hosts(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
         return call(exchange, request, Set.of("destination"), Set.of(OperationalApi.FAILURE_SCOPE),
                 () -> hostsData(token(exchange), request.arguments()));
@@ -238,6 +319,63 @@ final class Tools implements AutoCloseable {
     Map<String, Object> hostPropertiesData(String token, Map<String, Object> args) {
         return operations.query(token, OperationalApi.HOST_PROPERTIES, Map.of("destination", destination(args)),
                 correlation());
+    }
+
+    /** The destination and the optional whole-number arguments, checked. */
+    private static Map<String, Object> checked(Map<String, Object> args, boolean forDestination, String... numbers) {
+        var query = new java.util.HashMap<String, Object>();
+        if (forDestination)
+            query.put("destination", destination(args));
+        for (String key : numbers) {
+            if (args.containsKey(key)) {
+                int max = key.equals("days") ? 365 : key.equals("limit") ? 100 : 0;
+                query.put(key, bounded(args, key, 1, max));
+            }
+        }
+        return query;
+    }
+
+    private static Map<String, Object> days(int max, String description) {
+        return Map.of("type", "integer", "minimum", 1, "maximum", max, "description", description);
+    }
+
+    private static String user(Map<String, Object> args) {
+        String value = string(args, "user", 128);
+        if (!value.matches("[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}"))
+            throw new IllegalArgumentException();
+        return value;
+    }
+
+    Map<String, Object> destinationTrafficData(String token, Map<String, Object> args) {
+        return operations.query(token, OperationalApi.DESTINATION_TRAFFIC, checked(args, true, "days"), correlation());
+    }
+
+    Map<String, Object> changesData(String token, Map<String, Object> args) {
+        var query = checked(args, true, "days", "limit");
+        if (query.get("limit") instanceof Integer limit && limit > 50)
+            throw new IllegalArgumentException();
+        return operations.query(token, OperationalApi.CHANGES, query, correlation());
+    }
+
+    Map<String, Object> acquisitionData(String token, Map<String, Object> args) {
+        return operations.query(token, OperationalApi.ACQUISITION, checked(args, true, "limit"), correlation());
+    }
+
+    Map<String, Object> portalTrafficData(String token, Map<String, Object> args) {
+        var query = checked(args, false, "days");
+        query.put("user", user(args));
+        return operations.query(token, OperationalApi.PORTAL_TRAFFIC, query, correlation());
+    }
+
+    Map<String, Object> dataUserData(String token, Map<String, Object> args) {
+        return operations.query(token, OperationalApi.DATA_USER, Map.of("user", user(args)), correlation());
+    }
+
+    Map<String, Object> globalTrafficData(String token, Map<String, Object> args) {
+        var query = checked(args, false, "days");
+        if (query.get("days") instanceof Integer days && days > 90)
+            throw new IllegalArgumentException();
+        return operations.query(token, OperationalApi.GLOBAL_TRAFFIC, query, correlation());
     }
 
     Map<String, Object> hostsData(String token, Map<String, Object> args) {

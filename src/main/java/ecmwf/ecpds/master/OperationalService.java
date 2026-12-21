@@ -236,6 +236,17 @@ public final class OperationalService implements OperationalApi {
                 "destination.properties.read", caller -> destinationProperties(destination(args)));
         case HOST_PROPERTIES -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE,
                 "host.properties.read", caller -> hostProperties(caller, destination(args)));
+        case DESTINATION_TRAFFIC -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE,
+                "destination.traffic.read", caller -> destinationTraffic(destination(args), args));
+        case CHANGES -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE, "destination.changes.read",
+                caller -> changes(caller, destination(args), args));
+        case ACQUISITION -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE,
+                "destination.acquisition.read", caller -> acquisition(caller, destination(args), args));
+        case PORTAL_TRAFFIC -> executeAll(bearer, correlation, "portal.traffic.read",
+                caller -> portalTraffic(caller, args));
+        case DATA_USER -> executeAll(bearer, correlation, "data.user.read", caller -> dataUser(caller, args));
+        case GLOBAL_TRAFFIC -> executeAll(bearer, correlation, "traffic.global.read",
+                caller -> globalTraffic(caller, args));
         default -> throw new ApiException(Error.INVALID_ARGUMENT);
         };
     }
@@ -367,6 +378,11 @@ public final class OperationalService implements OperationalApi {
         return row.get(column) == null ? null : number(row, column) != 0;
     }
 
+    /** A duration stored in milliseconds, in seconds. */
+    private static Object seconds(final Map<String, Object> row, final String column) {
+        return row.get(column) == null ? null : number(row, column) / 1000.0;
+    }
+
     private static Object count(final Map<String, Object> row, final String column) {
         return row.get(column) == null ? null : number(row, column);
     }
@@ -450,7 +466,7 @@ public final class OperationalService implements OperationalApi {
                                             : text(row.get("HOS_CHECK_FILENAME"), 255)));
                     host.put("notifications", fields("onceOnly", flag(row, "HOS_NOTIFY_ONCE"), "onError",
                             flag(row, "HOS_MAIL_ON_ERROR"), "onSuccess", flag(row, "HOS_MAIL_ON_SUCCESS")));
-                    host.put("acquisitionFrequency", count(row, "HOS_ACQUISITION_FREQUENCY"));
+                    host.put("acquisitionFrequencySeconds", seconds(row, "HOS_ACQUISITION_FREQUENCY"));
                     host.put("filter", text(row.get("HOS_FILTER_NAME"), 16));
                     host.put("transferGroup", text(row.get("TRG_NAME"), 32));
                     host.put("network", text(row.get("HOS_NETWORK_NAME"), 128));
@@ -467,6 +483,394 @@ public final class OperationalService implements OperationalApi {
                     + "acquisition fetches from). Passwords are never shown; option values shown as ******** are hidden "
                     + "(secured options and anything that looks like a credential) script is the host's script as stored. "
                     + "A host with propertiesReadable=false is one the user may not open in the Monitor.");
+            return observed(body);
+        });
+    }
+
+    // ---- traffic, change log, acquisition, data users
+
+    /** A whole number argument, or its default when absent. */
+    private static int number(final Map<String, Object> args, final String key, final int fallback, final int min,
+            final int max) {
+        final var value = args.get(key);
+        if (value == null)
+            return fallback;
+        if (!(value instanceof Number number) || number.doubleValue() != number.intValue() || number.intValue() < min
+                || number.intValue() > max)
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        return number.intValue();
+    }
+
+    private static String user(final Map<String, Object> args) {
+        if (!(args.get("user") instanceof String value) || !value.matches("[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}"))
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        return value;
+    }
+
+    private String today() {
+        return java.time.LocalDate.ofInstant(clock.instant(), java.time.ZoneOffset.UTC).toString();
+    }
+
+    private String firstDay(final int days) {
+        return java.time.LocalDate.ofInstant(clock.instant(), java.time.ZoneOffset.UTC).minusDays(days - 1L).toString();
+    }
+
+    private static double mbps(final long bytes, final long duration) {
+        return Math.round(ecmwf.common.text.Format.getMBitsPerSeconds(bytes, duration) * 100.0) / 100.0;
+    }
+
+    /**
+     * Compares the latest complete day with the average of the days before it: a hint, not a verdict. Today is left out
+     * because it is not over. {@code dates} and {@code values} are newest first.
+     */
+    private Map<String, Object> trend(final List<String> dates, final List<Long> values) {
+        final var start = !dates.isEmpty() && today().equals(dates.getFirst()) ? 1 : 0;
+        if (dates.size() - start < 4)
+            return null;
+        final var previous = values.subList(start + 1, Math.min(values.size(), start + 8));
+        final var average = previous.stream().mapToLong(Long::longValue).average().orElse(0);
+        if (average <= 0)
+            return null;
+        final var latest = values.get(start);
+        final var change = Math.round((latest - average) / average * 100.0);
+        final var result = new LinkedHashMap<String, Object>();
+        result.put("day", dates.get(start));
+        result.put("bytes", latest);
+        result.put("averageBytesOfPreviousDays", Math.round(average));
+        result.put("previousDays", previous.size());
+        result.put("changePercent", change);
+        result.put("assessment", change <= -50 ? "much lower than the previous days"
+                : change >= 100 ? "much higher than the previous days" : "within the usual range");
+        return result;
+    }
+
+    private Map<String, Object> destinationTraffic(final String destination, final Map<String, Object> args) {
+        final var days = number(args, "days", 30, 1, 365);
+        requireDestination(destination);
+        return unavailable(() -> {
+            final var rows = backend.rows("getOperationalDestinationTraffic",
+                    Map.of("destination", destination, "since", firstDay(days), "limit", days));
+            final var items = new ArrayList<Map<String, Object>>();
+            final var dates = new ArrayList<String>();
+            final var bytes = new ArrayList<Long>();
+            for (final var row : rows) {
+                final var item = new LinkedHashMap<String, Object>();
+                item.put("date", text(row.get("DAY"), 10));
+                item.put("bytes", number(row, "BYTES"));
+                item.put("files", number(row, "FILES"));
+                item.put("rateMbps", mbps(number(row, "BYTES"), number(row, "DURATION")));
+                items.add(item);
+                dates.add(String.valueOf(item.get("date")));
+                bytes.add(number(row, "BYTES"));
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destination", destination);
+            body.put("days", days);
+            body.put("traffic", items);
+            body.put("trend", trend(dates, bytes));
+            body.put("note", "Newest day first; a day without transfers has no entry. rateMbps is the average "
+                    + "transfer rate while transferring, not the volume over the day. The trend compares the latest "
+                    + "complete day with the average of the days before it.");
+            return observed(body);
+        });
+    }
+
+    private List<Map<String, Object>> portalItems(final List<Map<String, Object>> rows, final List<String> dates,
+            final List<Long> totals) {
+        final var items = new ArrayList<Map<String, Object>>();
+        for (final var row : rows) {
+            final var item = new LinkedHashMap<String, Object>();
+            item.put("date", text(row.get("DAY"), 10));
+            item.put("connections", number(row, "CONNECTIONS"));
+            item.put("denials", number(row, "DENIALS"));
+            item.put("bytesIn", number(row, "BYTES_IN"));
+            item.put("bytesOut", number(row, "BYTES_OUT"));
+            item.put("rateInMbps", mbps(number(row, "BYTES_IN"), number(row, "DURATION_IN")));
+            item.put("rateOutMbps", mbps(number(row, "BYTES_OUT"), number(row, "DURATION_OUT")));
+            items.add(item);
+            dates.add(String.valueOf(item.get("date")));
+            totals.add(number(row, "BYTES_IN") + number(row, "BYTES_OUT"));
+        }
+        return items;
+    }
+
+    private static final String PORTAL_NOTE = "Newest day first. bytesIn is what users uploaded to the Data Portal, "
+            + "bytesOut what they downloaded; denials are refused access attempts. The trend compares the latest "
+            + "complete day (uploads plus downloads) with the average of the days before it.";
+
+    private Map<String, Object> portalTraffic(final Caller caller, final Map<String, Object> args) {
+        final var user = user(args);
+        final var days = number(args, "days", 30, 1, 365);
+        try {
+            if (!backend.permitted(caller.subject(), "/do/user/incoming/portaltraffic/" + user))
+                throw new ApiException(Error.FORBIDDEN);
+        } catch (final ApiException e) {
+            throw e;
+        } catch (final Exception e) {
+            throw new ApiException(Error.UNAVAILABLE);
+        }
+        return unavailable(() -> {
+            if (backend.rows("getOperationalDataUser", Map.of("user", user)).isEmpty())
+                throw new ApiException(Error.NOT_FOUND);
+            final var dates = new ArrayList<String>();
+            final var totals = new ArrayList<Long>();
+            final var items = portalItems(backend.rows("getOperationalPortalTraffic",
+                    Map.of("user", user, "since", firstDay(days), "limit", days)), dates, totals);
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("user", user);
+            body.put("days", days);
+            body.put("traffic", items);
+            body.put("trend", trend(dates, totals));
+            body.put("note", PORTAL_NOTE);
+            return observed(body);
+        });
+    }
+
+    private Map<String, Object> globalTraffic(final Caller caller, final Map<String, Object> args) {
+        final var days = number(args, "days", 14, 1, 90);
+        final boolean rates;
+        final boolean portal;
+        try {
+            rates = backend.permitted(caller.subject(), "/do/datafile/datarates");
+            portal = backend.permitted(caller.subject(), "/do/datafile/portaltraffic");
+        } catch (final Exception e) {
+            throw new ApiException(Error.UNAVAILABLE);
+        }
+        if (!rates && !portal)
+            throw new ApiException(Error.FORBIDDEN);
+        return unavailable(() -> {
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("days", days);
+            if (rates) {
+                final var items = new ArrayList<Map<String, Object>>();
+                final var dates = new ArrayList<String>();
+                final var bytes = new ArrayList<Long>();
+                for (final var row : backend.rows("getOperationalGlobalTraffic",
+                        Map.of("since", firstDay(days), "limit", days))) {
+                    final var item = new LinkedHashMap<String, Object>();
+                    item.put("date", text(row.get("DAY"), 10));
+                    item.put("bytes", number(row, "BYTES"));
+                    item.put("files", number(row, "FILES"));
+                    item.put("rateMbps", mbps(number(row, "BYTES"), number(row, "DURATION")));
+                    items.add(item);
+                    dates.add(String.valueOf(item.get("date")));
+                    bytes.add(number(row, "BYTES"));
+                }
+                final var section = new LinkedHashMap<String, Object>();
+                section.put("days", items);
+                section.put("trend", trend(dates, bytes));
+                body.put("dissemination", section);
+            } else
+                body.put("dissemination", null);
+            if (portal) {
+                final var dates = new ArrayList<String>();
+                final var totals = new ArrayList<Long>();
+                final var items = portalItems(backend.rows("getOperationalGlobalPortalTraffic",
+                        Map.of("since", firstDay(days), "limit", days)), dates, totals);
+                final var section = new LinkedHashMap<String, Object>();
+                section.put("days", items);
+                section.put("trend", trend(dates, totals));
+                body.put("dataPortal", section);
+            } else
+                body.put("dataPortal", null);
+            body.put("note", "Totals over every destination (dissemination) and every data user (Data Portal), as "
+                    + "the Monitor's Data Rates and Portal Traffic pages. A section that is null is not open to this "
+                    + "user. Newest day first. " + PORTAL_NOTE);
+            return observed(body);
+        });
+    }
+
+    private Map<String, Object> changes(final Caller caller, final String destination, final Map<String, Object> args) {
+        final var days = number(args, "days", 30, 1, 365);
+        final var limit = number(args, "limit", 20, 1, 50);
+        requireDestination(destination);
+        return unavailable(() -> {
+            final var since = clock.instant().minus(Duration.ofDays(days)).toEpochMilli();
+            final var rows = backend.rows("getOperationalChangeLog",
+                    Map.of("destination", destination, "since", since, "limit", limit + 1));
+            final var allowed = new HashMap<String, Boolean>();
+            final var items = new ArrayList<Map<String, Object>>();
+            var hidden = 0;
+            for (final var row : rows.subList(0, Math.min(limit, rows.size()))) {
+                if ("HOS_NAME".equals(row.get("CHL_KEY_NAME"))) {
+                    // The change log of a host is part of the host's page: only for those who may open it.
+                    final var id = String.valueOf(row.get("CHL_KEY_VALUE"));
+                    if (!allowed.computeIfAbsent(id, key -> {
+                        try {
+                            return backend.permitted(caller.subject(), "/do/transfer/host/" + key);
+                        } catch (final Exception e) {
+                            throw new ApiException(Error.UNAVAILABLE);
+                        }
+                    })) {
+                        hidden++;
+                        continue;
+                    }
+                }
+                final var item = new LinkedHashMap<String, Object>();
+                item.put("changeId", number(row, "CHL_ID"));
+                item.put("at", instant(row, "CHL_TIME"));
+                item.put("by", text(row.get("WEU_ID"), 32));
+                item.putAll(OperationalChangeLog.describe((String) row.get("CHL_OLD_OBJECT"),
+                        (String) row.get("CHL_NEW_OBJECT")));
+                items.add(item);
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destination", destination);
+            body.put("days", days);
+            body.put("changes", items);
+            body.put("truncated", rows.size() > limit);
+            body.put("entriesHiddenForHosts", hidden);
+            body.put("note", "Newest first: changes to the destination, to its hosts (only the hosts the user may "
+                    + "open in the Monitor) and the allocation, enabling or removal of its hosts. Passwords are never "
+                    + "shown, only that they were modified; option values shown as ******** are hidden, so such an "
+                    + "option appearing with ******** on both sides means its value changed. A script change is only "
+                    + "reported as modified: read the current script with ecpds_get_host_properties.");
+            return observed(body);
+        });
+    }
+
+    private Map<String, Object> acquisition(final Caller caller, final String destination,
+            final Map<String, Object> args) {
+        final var limit = number(args, "limit", 20, 1, 100);
+        requireDestination(destination);
+        return unavailable(() -> {
+            final var found = backend.rows("getOperationalAcquisition", Map.of("destination", destination));
+            if (found.isEmpty())
+                throw new ApiException(Error.NOT_FOUND);
+            final var row = found.getFirst();
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destination", destination);
+            body.put("acquisitionEnabled", flag(row, "DES_ACQUISITION"));
+            if (row.get("HOST_ID") == null) {
+                body.put("sourceHost", null);
+                body.put("note", "The destination has no source host: nothing is acquired for it.");
+                return observed(body);
+            }
+            final var id = number(row, "HOST_ID");
+            final var readable = backend.permitted(caller.subject(), "/do/transfer/host/" + id);
+            final var host = new LinkedHashMap<String, Object>();
+            host.put("hostId", id);
+            host.put("name", text(row.get("HOS_NICKNAME"), 64));
+            host.put("type", text(row.get("HOS_TYPE"), 32));
+            host.put("enabled", flag(row, "HOS_ACTIVE"));
+            host.put("propertiesReadable", readable);
+            body.put("sourceHost", host);
+            if (!readable) {
+                body.put("note", "The files acquired from the source host are shown only to users who may open the "
+                        + "host in the Monitor.");
+                return observed(body);
+            }
+            host.put("acquisitionFrequencySeconds", seconds(row, "HOS_ACQUISITION_FREQUENCY"));
+            host.put("connectionCheck", fields("lastCheckAt", instant(row, "HST_CHECK_TIME"), "reachable",
+                    row.get("HST_VALID") == null ? null : number(row, "HST_VALID") != 0));
+            final var files = backend.rows("getOperationalAcquisitionFiles", Map.of("host", id, "limit", 100));
+            final var now = clock.instant().toEpochMilli();
+            var recentCount = 0L;
+            var recentBytes = 0L;
+            var recentDuration = 0L;
+            final var items = new ArrayList<Map<String, Object>>();
+            for (final var file : files) {
+                final var at = number(file, "DAF_GET_TIME");
+                if (at > 0 && now - at <= 86_400_000L) {
+                    recentCount++;
+                    recentBytes += number(file, "DAF_SIZE");
+                    recentDuration += number(file, "DAF_GET_DURATION");
+                }
+                if (items.size() < limit) {
+                    final var item = new LinkedHashMap<String, Object>();
+                    item.put("fileId", number(file, "DAF_ID"));
+                    item.put("name", text(file.get("DAF_ORIGINAL"), 256));
+                    item.put("size", file.get("DAF_SIZE") == null ? null : number(file, "DAF_SIZE"));
+                    item.put("productTime", instant(file, "DAF_TIME_BASE"));
+                    item.put("acquiredAt", instant(file, "DAF_GET_TIME"));
+                    item.put("dataMover", text(file.get("DAF_GET_HOST"), 32));
+                    item.put("downloadSeconds",
+                            file.get("DAF_GET_DURATION") == null ? null : number(file, "DAF_GET_DURATION") / 1000.0);
+                    item.put("totalSeconds", file.get("DAF_GET_COMPLETE_DURATION") == null ? null
+                            : number(file, "DAF_GET_COMPLETE_DURATION") / 1000.0);
+                    item.put("transferGroup", text(file.get("TRG_NAME"), 32));
+                    item.put("deleted", flag(file, "DAF_DELETED"));
+                    items.add(item);
+                }
+            }
+            final var latest = files.isEmpty() ? 0 : number(files.getFirst(), "DAF_GET_TIME");
+            body.put("latestAcquiredAt", latest > 0 ? Instant.ofEpochMilli(latest).toString() : null);
+            body.put("secondsSinceLatest", latest > 0 && latest <= now ? (now - latest) / 1000 : null);
+            body.put("last24Hours",
+                    fields("files", recentCount, "bytes", recentBytes, "averageDownloadSeconds",
+                            recentCount == 0 ? null : Math.round(recentDuration / (double) recentCount) / 1000.0,
+                            "among", "the latest " + Math.min(files.size(), 100) + " files acquired from this host"));
+            body.put("recentFiles", items);
+            body.put("note", "Files fetched from the source host, newest first (a source host may serve several "
+                    + "destinations). If nothing recent was acquired, compare secondsSinceLatest with the "
+                    + "acquisitionFrequencySeconds and check the host with ecpds_get_hosts and ecpds_get_host_properties.");
+            return observed(body);
+        });
+    }
+
+    private Map<String, Object> dataUser(final Caller caller, final Map<String, Object> args) {
+        final var user = user(args);
+        final boolean traffic;
+        try {
+            if (!backend.permitted(caller.subject(), "/do/user/incoming/" + user))
+                throw new ApiException(Error.FORBIDDEN);
+            traffic = backend.permitted(caller.subject(), "/do/user/incoming/portaltraffic/" + user);
+        } catch (final ApiException e) {
+            throw e;
+        } catch (final Exception e) {
+            throw new ApiException(Error.UNAVAILABLE);
+        }
+        return unavailable(() -> {
+            final var found = backend.rows("getOperationalDataUser", Map.of("user", user));
+            if (found.isEmpty())
+                throw new ApiException(Error.NOT_FOUND);
+            final var row = found.getFirst();
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("user", user);
+            body.put("enabled", flag(row, "INU_ACTIVE"));
+            body.put("comment", block(row.get("INU_COMMENT"), 500));
+            body.put("country", text(row.get("COU_ISO"), 2));
+            body.put("portalService", text(row.get("INU_PORTAL_SERVICE"), 16));
+            body.put("lastLoginAt", instant(row, "INU_LAST_LOGIN"));
+            body.put("lastLoginFrom", text(row.get("INU_LAST_LOGIN_HOST"), 128));
+            final var destinations = backend.rows("getOperationalDataUserDestinations", Map.of("user", user));
+            final var names = new ArrayList<Map<String, Object>>();
+            for (final var destination : destinations.subList(0, Math.min(100, destinations.size())))
+                names.add(fields("destination", text(destination.get("DES_NAME"), 64), "enabled",
+                        flag(destination, "DES_ACTIVE"), "schedulerStatus", text(destination.get("STA_CODE"), 8)));
+            body.put("destinations", names);
+            body.put("destinationsTruncated", destinations.size() > 100);
+            final var policies = backend.rows("getOperationalDataUserPolicies", Map.of("user", user));
+            final var list = new ArrayList<Map<String, Object>>();
+            for (final var policy : policies.subList(0, Math.min(50, policies.size())))
+                list.add(fields("policy", text(policy.get("INP_ID"), 32), "enabled", flag(policy, "INP_ACTIVE"),
+                        "comment", block(policy.get("INP_COMMENT"), 300)));
+            body.put("policies", list);
+            final var permissions = backend.rows("getOperationalDataUserPermissions", Map.of("user", user));
+            final var operations = new ArrayList<String>();
+            for (final var permission : permissions.subList(0, Math.min(100, permissions.size())))
+                operations.add(text(permission.get("OPE_NAME"), 128));
+            body.put("permissions", operations);
+            if (traffic) {
+                var connections = 0L;
+                var denials = 0L;
+                var in = 0L;
+                var out = 0L;
+                for (final var day : backend.rows("getOperationalPortalTraffic",
+                        Map.of("user", user, "since", firstDay(7), "limit", 7))) {
+                    connections += number(day, "CONNECTIONS");
+                    denials += number(day, "DENIALS");
+                    in += number(day, "BYTES_IN");
+                    out += number(day, "BYTES_OUT");
+                }
+                body.put("portalLast7Days",
+                        fields("connections", connections, "denials", denials, "bytesIn", in, "bytesOut", out));
+            } else
+                body.put("portalLast7Days", null);
+            body.put("note",
+                    "Passwords, keys and secrets of a data user are never shown. portalLast7Days is null "
+                            + "if the user may not open the Portal Traffic page of this data user; for more days use "
+                            + "ecpds_get_portal_traffic.");
             return observed(body);
         });
     }

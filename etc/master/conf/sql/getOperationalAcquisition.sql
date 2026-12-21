@@ -1,0 +1,12 @@
+#menu "ECpdsBase"
+#name "getOperationalAcquisition"
+#group "select"
+#timeout "5"
+#prompt "destination;Authorized destination;;"
+#bind "destination;STRING"
+SELECT D.DES_ACQUISITION, D.HOS_NAME_FOR_SOURCE AS HOST_ID, H.HOS_NICKNAME, H.HOS_TYPE, H.HOS_ACTIVE,
+  H.HOS_ACQUISITION_FREQUENCY, S.HST_VALID, S.HST_CHECK_TIME
+FROM DESTINATION D
+LEFT JOIN HOST H ON H.HOS_NAME = D.HOS_NAME_FOR_SOURCE
+LEFT JOIN HOST_STATS S ON S.HST_ID = H.HST_ID
+WHERE D.DES_NAME = :destination

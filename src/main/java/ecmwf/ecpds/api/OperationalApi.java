@@ -143,8 +143,9 @@ public interface OperationalApi {
     /**
      * Other read-only operations, by name; the arguments and the result are plain values (strings, numbers, booleans,
      * lists and maps). Operations: {@link #OVERVIEW}, {@link #QUEUE}, {@link #TRANSFERS}, {@link #TRANSFER},
-     * {@link #HOSTS}, {@link #PROPERTIES} and {@link #HOST_PROPERTIES}; all but the first are about the destination
-     * given as the {@code destination} argument.
+     * {@link #HOSTS}, {@link #PROPERTIES}, {@link #HOST_PROPERTIES}, {@link #DESTINATION_TRAFFIC}, {@link #CHANGES} and
+     * {@link #ACQUISITION} (about the destination given as the {@code destination} argument), {@link #PORTAL_TRAFFIC}
+     * and {@link #DATA_USER} (about the data user given as {@code user}) and {@link #GLOBAL_TRAFFIC}.
      */
     Map<String, Object> query(String bearerToken, String operation, Map<String, Object> arguments,
             String correlationId);
@@ -156,6 +157,12 @@ public interface OperationalApi {
     String HOSTS = "hosts";
     String PROPERTIES = "properties";
     String HOST_PROPERTIES = "hostProperties";
+    String DESTINATION_TRAFFIC = "destinationTraffic";
+    String PORTAL_TRAFFIC = "portalTraffic";
+    String GLOBAL_TRAFFIC = "globalTraffic";
+    String CHANGES = "changes";
+    String ACQUISITION = "acquisition";
+    String DATA_USER = "dataUser";
 
     default PersonalTokens.Identity authenticatePersonalToken(String bearerToken) {
         throw new ApiException(Error.FORBIDDEN);

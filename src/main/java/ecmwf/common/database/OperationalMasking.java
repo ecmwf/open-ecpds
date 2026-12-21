@@ -13,7 +13,9 @@
  */
 package ecmwf.common.database;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -78,6 +80,44 @@ public final class OperationalMasking {
             final var matcher = LINE.matcher(line.trim());
             if (matcher.matches())
                 result.put(matcher.group(1), value(matcher.group(1), matcher.group(2)));
+        }
+        return result;
+    }
+
+    /**
+     * What changed between two data fields: one entry per option that differs, with the values masked. An option whose
+     * value is hidden appears with {@code ********} on both sides when it changed.
+     */
+    public static List<Map<String, Object>> optionChanges(final String module, final String before,
+            final String after) {
+        final var old = raw(module, before);
+        final var current = raw(module, after);
+        final var names = new java.util.TreeSet<String>(old.keySet());
+        names.addAll(current.keySet());
+        final var result = new ArrayList<Map<String, Object>>();
+        for (final var name : names) {
+            final var was = old.get(name);
+            final var is = current.get(name);
+            if (!java.util.Objects.equals(was, is)) {
+                final var change = new LinkedHashMap<String, Object>();
+                change.put("option", name);
+                change.put("before", was == null ? null : value(name, was));
+                change.put("after", is == null ? null : value(name, is));
+                result.add(change);
+            }
+        }
+        return result;
+    }
+
+    /** The options as stored: only to compare them, never returned. */
+    private static Map<String, String> raw(final String module, final String data) {
+        final var result = new LinkedHashMap<String, String>();
+        if (data == null || data.isBlank())
+            return result;
+        for (final var line : new ECtransSetup(module == null ? "" : module, data).getProperties(false).split("\n")) {
+            final var matcher = LINE.matcher(line.trim());
+            if (matcher.matches())
+                result.put(matcher.group(1), matcher.group(2));
         }
         return result;
     }

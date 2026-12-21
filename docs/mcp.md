@@ -30,6 +30,12 @@ The service offers a small, fixed set of read-only tools, plus [ready-made promp
 | `ecpds_get_transfer` | Personal tokens | One transfer with its history: each status change, bytes sent and whether it was an error. |
 | `ecpds_get_destination_properties` | Personal tokens | The settings of a destination as its Parameters page shows them: retry and start counts and frequencies, connection limits, host-failure and target-exists codes, filter, transfer group, source host, notification switches, options and script. |
 | `ecpds_get_host_properties` | Personal tokens | The properties of a destination's hosts (delivery hosts in priority order and the acquisition source host): address, login, remote directory, limits, connection check, options and script. Never the password. |
+| `ecpds_get_destination_traffic` | Personal tokens | The daily traffic of a destination (bytes, files, average rate) as its Traffic page shows it, with a trend. |
+| `ecpds_get_change_log` | Personal tokens | What changed on a destination and its hosts: who, when, and the before and after of each field. |
+| `ecpds_get_acquisition` | Personal tokens | The source host of a destination and the files recently acquired from it. |
+| `ecpds_get_portal_traffic` | Personal tokens | The Data Portal traffic of one data user, as its Portal Traffic page shows it. |
+| `ecpds_get_data_user` | Personal tokens | A data user: state, last login, destinations, policies, permissions and recent Portal traffic. |
+| `ecpds_get_global_traffic` | Personal tokens | The totals of the Data Rates and Portal Traffic pages, with a trend. |
 | `ecpds_get_hosts` | Personal tokens with the failure scope | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
 | `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
@@ -144,7 +150,7 @@ delivery hosts in priority order (`role` `delivery`) and the host the
 destination acquires from (`role` `source`). For each host the user is allowed
 to open in the Monitor (`/do/transfer/host/<id>`) it gives the address, login,
 remote directory, maximum connections, retry count and frequency, connection
-check settings, notification switches, acquisition frequency, filter, transfer
+check settings, notification switches, acquisition frequency (in seconds), filter, transfer
 group, network and comment, plus the data field as `options` and `script`. A
 host the user may not open is listed with `propertiesReadable=false` and
 nothing else. This is what to read when a destination fails to connect, log in
@@ -165,6 +171,59 @@ What is never returned or is hidden:
 
 Both tools use the Monitor's own permissions and are audited as
 `destination.properties.read` and `host.properties.read`.
+
+### Traffic, changes, acquisition and data users
+
+These tools answer "is it slower than usual?", "what changed?", "why does no new
+data arrive?" and "what is this data user doing?". They read the same figures as
+the Monitor pages and use the same permissions.
+
+- `ecpds_get_destination_traffic` takes a `destination` and optional `days`
+  (1 to 365, default 30). It returns one entry per day, newest first, with the
+  bytes, files and average rate in Mbit/s, as the destination's Traffic page
+  (`/do/transfer/destination/<name>?mode=traffic`). A day without transfers has
+  no entry. The `trend` compares the latest complete day (today is left out)
+  with the average of the up to seven days before it and says whether it is
+  *much lower* (down 50% or more), *much higher* (up 100% or more) or *within
+  the usual range*. It is a hint, not a verdict. It needs only the permission to
+  open the destination.
+- `ecpds_get_change_log` takes a `destination`, optional `days` (1 to 365,
+  default 30) and `limit` (1 to 50, default 20). It lists, newest first, who
+  changed what and when, as the Monitor's Change log does: the fields of the
+  destination and of its hosts (address, login, directory, limits, ...) with
+  their value before and after, the options that changed, and the allocation,
+  enabling or removal of hosts. A change of a host appears only if the user may
+  open that host, and `entriesHiddenForHosts` counts those that do not. The
+  **password** of a host appears only as modified. An option whose value is
+  hidden (`********`) appears with `********` on both sides when it changed. A
+  change of the script is reported as modified; read the current script with
+  `ecpds_get_host_properties`.
+- `ecpds_get_acquisition` takes a `destination` and an optional `limit` (1 to
+  100, default 20). It shows the source host of the destination and its
+  acquisition frequency in seconds, the last connection check, the time since
+  the latest file, the files and bytes acquired in the last 24 hours (among the
+  latest 100 files of that host) and the most recent files with their size,
+  product time, acquisition time, data mover and download time. The source host
+  may serve several destinations. The files appear only if the user may open the
+  source host.
+- `ecpds_get_portal_traffic` takes a data `user` and optional `days` (1 to 365,
+  default 30): connections, denied attempts, bytes uploaded and downloaded and
+  rates per day, with a trend, as `/do/user/incoming/portaltraffic/<user>`.
+- `ecpds_get_data_user` takes a data `user`: state, comment, country, portal
+  service, last login time and origin, destinations, policies and permissions,
+  and the Portal traffic of the last 7 days if the user may open that page.
+  Passwords, keys and secrets of a data user are never returned. The user needs
+  permission to open `/do/user/incoming/<user>`.
+- `ecpds_get_global_traffic` takes optional `days` (1 to 90, default 14) and
+  returns the totals of every destination and of the Data Portal, with a trend
+  for each. A section is `null` if the user may not open the matching page
+  (`/do/datafile/datarates`, `/do/datafile/portaltraffic`).
+
+The last three, and the totals above, are not about one destination: they need
+the destination scope and a token that is **not limited to some destinations**.
+They are audited as `destination.traffic.read`, `destination.changes.read`,
+`destination.acquisition.read`, `portal.traffic.read`, `data.user.read` and
+`traffic.global.read`.
 
 `ecpds_diagnose_destination` requires `destination`, `from`, `until` and
 `limit`, with the same window and page-size bounds as recent failures. It
@@ -342,6 +401,12 @@ GET /api/operations/v1/destinations/{destination}/transfers/{transfer}
 GET /api/operations/v1/destinations/{destination}/hosts
 GET /api/operations/v1/destinations/{destination}/properties
 GET /api/operations/v1/destinations/{destination}/host-properties
+GET /api/operations/v1/destinations/{destination}/traffic?days=...
+GET /api/operations/v1/destinations/{destination}/changes?days=...&limit=...
+GET /api/operations/v1/destinations/{destination}/acquisition?limit=...
+GET /api/operations/v1/traffic?days=...
+GET /api/operations/v1/users/{user}
+GET /api/operations/v1/users/{user}/traffic?days=...
 ```
 
 Send `Authorization: Bearer <personal-access-token>`.
@@ -356,8 +421,10 @@ optional. The first route lists the destinations the token's owner may read
 `stuck`, and `cursor` is the previous page's `nextCursor`. The other routes are
 the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
 `ecpds_get_transfer`, `ecpds_get_hosts`, `ecpds_get_destination_properties` and
-`ecpds_get_host_properties` with the same parameters; `hosts` needs the failure
-scope like `failures`. `/overview` has its own path so that a
+`ecpds_get_host_properties`, `ecpds_get_destination_traffic`,
+`ecpds_get_change_log`, `ecpds_get_acquisition`, `ecpds_get_global_traffic`,
+`ecpds_get_data_user` and `ecpds_get_portal_traffic` with the same parameters;
+`hosts` needs the failure scope like `failures`. `/overview` has its own path so that a
 destination named `overview` can still be read.
 
 ```bash
@@ -590,7 +657,7 @@ change cookies to `SameSite=None` or weaken origin checks as a workaround.
 
 ## Prompts
 
-Besides tools, the service offers four prompts that a client can show as
+Besides tools, the service offers seven prompts that a client can show as
 ready-made requests (often as slash commands). A prompt only tells the
 assistant which tools to call and in which order; it grants nothing.
 
@@ -599,6 +666,9 @@ assistant which tools to call and in which order; it grants nothing.
 | `daily_check` | none | An overview, then the destinations with bad transfers and the stuck ones. |
 | `problem_destinations` | none | All destinations with bad transfers, worst first. |
 | `why_is_it_late` | `destination` | Status, queue, hosts, destination and host properties and failures of one destination, then a summary. |
+| `what_changed` | `destination` | The change log of the last 30 days and whether the volume changed after the latest change. |
+| `acquisition_check` | `destination` | The source host, the latest files acquired, their rate and the host's recent changes. |
+| `weekly_report` | none | System traffic of the last weeks, the worst destinations and what changed on them. |
 | `was_it_delivered` | `destination`, `file` | A search for a file name over the last 24 hours, widened step by step up to 7 days. |
 
 The arguments are checked (letters, digits and `. _ - /` only) before they are
@@ -629,7 +699,10 @@ jq -rs 'group_by(.operation) | map({operation: .[0].operation, calls: length,
 The operations are `destination.list.read`, `destination.overview.read`,
 `destination.status.read`, `destination.queue.read`, `transfer.search.read`,
 `transfer.read`, `destination.failures.read`, `destination.hosts.read`,
-`destination.properties.read` and `host.properties.read`.
+`destination.properties.read`, `host.properties.read`,
+`destination.traffic.read`, `destination.changes.read`,
+`destination.acquisition.read`, `portal.traffic.read`, `data.user.read` and
+`traffic.global.read`.
 Many `TIMEOUT` or `UNAVAILABLE` results on one operation show that its queries
 are too heavy for the load; many `FORBIDDEN` results show users asking for
 destinations they cannot read. The same counts are exported as the
@@ -652,7 +725,10 @@ or transfer options.
 - Host properties (address, login, directory, options, script) are returned only
   for hosts the token's owner may open in the Monitor. The host password column
   is never read into a result, and secured, invisible and credential-like option
-  values are masked before the Master returns them.
+  values are masked before the Master returns them. The change log is read from
+  the stored before and after objects in the Master, which returns only the
+  fields the Monitor shows, never the value of a password, and masks hidden
+  options the same way.
 - Requests must use HTTPS to the exact configured host and port. A request
   with a different `Host`, or with an `Origin` header other than `publicUrl`,
   is rejected.
