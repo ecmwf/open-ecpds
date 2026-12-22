@@ -98,12 +98,12 @@ public final class McpBootstrap {
                 var req = (HttpServletRequest) request;
                 var res = (HttpServletResponse) response;
                 if (!validHost(req, settings)) {
-                    res.sendError(403);
+                    reject(res, 403);
                     return;
                 }
                 res.setHeader("Cache-Control", "no-store");
                 if (req.getQueryString() != null && req.getQueryString().length() > settings.maxBytes) {
-                    res.sendError(414);
+                    reject(res, 414);
                     return;
                 }
                 var headers = java.util.Collections.list(req.getHeaders("Authorization"));
@@ -119,7 +119,7 @@ public final class McpBootstrap {
                 } catch (OperationalApi.ApiException failure) {
                     if (failure.error() == OperationalApi.Error.UNAVAILABLE
                             || failure.error() == OperationalApi.Error.TIMEOUT)
-                        res.sendError(503);
+                        reject(res, 503);
                     else
                         unauthorized(res);
                     return;
@@ -131,12 +131,12 @@ public final class McpBootstrap {
                 HttpServletRequest bounded = normalizedHost(req, settings);
                 if ("POST".equals(req.getMethod())) {
                     if (req.getContentLengthLong() > settings.maxBytes) {
-                        res.sendError(413);
+                        reject(res, 413);
                         return;
                     }
                     var bytes = req.getInputStream().readNBytes(settings.maxBytes + 1);
                     if (bytes.length > settings.maxBytes) {
-                        res.sendError(413);
+                        reject(res, 413);
                         return;
                     }
                     bounded = new BufferedRequest(bounded, bytes);
@@ -145,7 +145,7 @@ public final class McpBootstrap {
                 boolean mcp = req.getRequestURI().equals(mcpPath) || req.getRequestURI().startsWith(mcpPath + "/");
                 var sessions = java.util.Collections.list(req.getHeaders("Mcp-Session-Id"));
                 if (mcp && sessions.size() > 1) {
-                    res.sendError(400);
+                    reject(res, 400);
                     return;
                 }
                 String session = sessions.isEmpty() ? null : sessions.getFirst();
@@ -153,18 +153,26 @@ public final class McpBootstrap {
                 if (mcp && session != null && !session.isBlank()) {
                     int status = owners.check(session, owner);
                     if (status != 200) {
-                        res.sendError(status);
+                        reject(res, status);
                         return;
                     }
                 }
                 if (mcp && "POST".equals(req.getMethod()) && (session == null || session.isBlank())) {
-                    if (!admission.tryLock()) {
-                        res.sendError(503);
+                    boolean locked;
+                    try {
+                        // Clients often open several sessions at once: wait a moment instead of refusing at once.
+                        locked = admission.tryLock(2, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        locked = false;
+                    }
+                    if (!locked) {
+                        reject(res, 503);
                         return;
                     }
                     try {
                         if (!owners.reserve()) {
-                            res.sendError(503);
+                            reject(res, 503);
                             return;
                         }
                         var reserved = new AtomicBoolean(true);
@@ -328,9 +336,35 @@ public final class McpBootstrap {
         };
     }
 
+    private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager
+            .getLogger(McpBootstrap.class);
+
     static void unauthorized(HttpServletResponse response) throws IOException {
         response.setHeader("WWW-Authenticate", "Bearer realm=\"ecpds-mcp\"");
-        response.sendError(401);
+        reject(response, 401);
+    }
+
+    /**
+     * Refuses a request with a short JSON body, like the operations API does. {@code sendError} must not be used on
+     * these endpoints: the Monitor maps every error status to its HTML error page, which an MCP or REST client would
+     * receive as a very large body instead of an error it can read.
+     */
+    static void reject(HttpServletResponse response, int status) throws IOException {
+        LOG.debug("Request refused with status {}", status);
+        response.setStatus(status);
+        if (status == 429 || status == 503)
+            response.setHeader("Retry-After", "2");
+        var code = switch (status) {
+        case 400, 413, 414 -> "INVALID_ARGUMENT";
+        case 401 -> "UNAUTHORIZED";
+        case 403 -> "FORBIDDEN";
+        case 404 -> "NOT_FOUND";
+        default -> "UNAVAILABLE";
+        };
+        var body = ("{\"error\":{\"code\":\"" + code + "\"}}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        response.setContentType("application/json");
+        response.setContentLength(body.length);
+        response.getOutputStream().write(body);
     }
 
     private static final class BufferedRequest extends HttpServletRequestWrapper {

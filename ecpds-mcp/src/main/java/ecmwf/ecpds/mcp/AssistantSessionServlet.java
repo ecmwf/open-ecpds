@@ -35,7 +35,7 @@ final class AssistantSessionServlet extends HttpServlet {
     protected void service(HttpServletRequest request, HttpServletResponse response)
             throws jakarta.servlet.ServletException, IOException {
         if (!McpBootstrap.validHost(request, settings)) {
-            response.sendError(403);
+            McpBootstrap.reject(response, 403);
             return;
         }
         response.setHeader("Cache-Control", "no-store");
@@ -45,7 +45,7 @@ final class AssistantSessionServlet extends HttpServlet {
     @Override
     protected void doPost(HttpServletRequest request, HttpServletResponse response) throws IOException {
         if (request.getHeader("Authorization") != null) {
-            response.sendError(400);
+            McpBootstrap.reject(response, 400);
             return;
         }
         var challenges = Collections.list(request.getHeaders(CHALLENGE_HEADER));
@@ -62,31 +62,31 @@ final class AssistantSessionServlet extends HttpServlet {
         var subject = owner.get().subject();
         var binding = owner.get().binding();
         if (!settings.assistantSessions.hasRoom(subject)) {
-            response.sendError(429);
+            McpBootstrap.reject(response, 429);
             return;
         }
         ecmwf.ecpds.api.PersonalTokens.Issued issued;
         try {
             issued = operations.issueAssistantSession(subject, settings.assistantSeconds, settings.resource);
         } catch (OperationalApi.ApiException failure) {
-            response.sendError(switch (failure.error()) {
+            McpBootstrap.reject(response, switch (failure.error()) {
             case FORBIDDEN -> 403;
             case INVALID_ARGUMENT -> 429;
             default -> 503;
             });
             return;
         } catch (RuntimeException failure) {
-            response.sendError(503);
+            McpBootstrap.reject(response, 503);
             return;
         }
         if (issued == null || issued.token() == null || issued.secret() == null) {
-            response.sendError(503);
+            McpBootstrap.reject(response, 503);
             return;
         }
         var token = issued.token();
         if (!settings.assistantSessions.add(token.id(), subject, binding, token.expiresAt())) {
             revoke(subject, token.id());
-            response.sendError(429);
+            McpBootstrap.reject(response, 429);
             return;
         }
         var body = new LinkedHashMap<String, Object>();
@@ -108,7 +108,7 @@ final class AssistantSessionServlet extends HttpServlet {
             principal = settings.authenticate(bearer);
         } catch (OperationalApi.ApiException failure) {
             if (failure.error() == OperationalApi.Error.UNAVAILABLE || failure.error() == OperationalApi.Error.TIMEOUT)
-                response.sendError(503);
+                McpBootstrap.reject(response, 503);
             else
                 McpBootstrap.unauthorized(response);
             return;
@@ -139,7 +139,7 @@ final class AssistantSessionServlet extends HttpServlet {
             }
         } catch (OperationalApi.ApiException failure) {
             if (failure.error() == OperationalApi.Error.UNAVAILABLE || failure.error() == OperationalApi.Error.TIMEOUT) {
-                response.sendError(503);
+                McpBootstrap.reject(response, 503);
                 return;
             }
         } catch (RuntimeException ignored) {

@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **Short JSON errors and higher limits on the MCP and REST endpoints**: refusals answered with the Monitor's HTML error page (about 48 KB); they now return a small `{"error":{"code":...}}` body with `Retry-After` or `WWW-Authenticate`. Defaults raised (32 parallel calls instead of 4, 128 sessions) with a waiting queue (`maxQueue`), a per-token cap (`maxConcurrentPerToken`), a 5 s token cache (`authCacheSeconds`) and a periodic WARN log of refusals.
 - **Session expiry on Access tokens and My access**: reloading either page after the session had expired answered `HTTP ERROR 401`. A browser is now sent to the login page like on the other pages and returns to the page after signing in; background requests still get a 401.
 - **Destination page: list and counters agree**: for users without access to `/do/transfer/data` the list hid every transfer whose initial scheduled time was still in the future, even an ASAP transfer already delivered, while the status counters ignored the rule. Both now show a transfer once its scheduled time has passed or when it is ASAP, as already done for its history.
 - **My access page and renamed tokens menu**: the user menu has a new *My access* page showing your account, profiles, the areas of the Monitor you may open and the destinations you can see (the same checks as the menu and the Destinations page). *MCP access tokens* is now *Access tokens (AI & API)*.

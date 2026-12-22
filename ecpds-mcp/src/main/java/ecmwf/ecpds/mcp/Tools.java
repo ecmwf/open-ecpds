@@ -12,13 +12,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import ecmwf.ecpds.api.OperationalApi;
@@ -54,12 +63,44 @@ final class Tools implements AutoCloseable {
     Tools(OperationalApi operations, Settings settings) {
         this.operations = operations;
         timeout = settings.timeout;
-        executor = new ThreadPoolExecutor(settings.maxConcurrent, settings.maxConcurrent, 0, TimeUnit.SECONDS,
-                new SynchronousQueue<>(), r -> {
+        perToken = settings.maxConcurrentPerToken;
+        BlockingQueue<Runnable> waiting = settings.maxQueue == 0 ? new SynchronousQueue<>()
+                : new ArrayBlockingQueue<>(settings.maxQueue);
+        executor = new ThreadPoolExecutor(settings.maxConcurrent, settings.maxConcurrent, 60, TimeUnit.SECONDS, waiting,
+                r -> {
                     var thread = new Thread(r, "ecpds-mcp-operation");
                     thread.setDaemon(true);
                     return thread;
                 }, new ThreadPoolExecutor.AbortPolicy());
+        executor.allowCoreThreadTimeOut(true);
+    }
+
+    private static final Logger LOG = LogManager.getLogger(Tools.class);
+    private final int perToken;
+    private final ConcurrentHashMap<String, Integer> active = new ConcurrentHashMap<>();
+    private final AtomicLong poolFull = new AtomicLong(), tokenBusy = new AtomicLong();
+    private volatile long lastReport = System.nanoTime();
+
+    /** Counts a refused call and, at most once a minute, says how many were refused and why. */
+    private void refused(AtomicLong reason) {
+        LOG.debug("MCP/REST call refused: {}", reason == poolFull ? "all slots and the waiting queue are full"
+                : "the token already has " + perToken + " calls in progress");
+        reason.incrementAndGet();
+        var now = System.nanoTime();
+        if (now - lastReport < 60_000_000_000L)
+            return;
+        lastReport = now;
+        LOG.warn("MCP/REST calls refused since the last report: {} because the {} slots and the waiting queue are full "
+                + "(maxConcurrent, maxQueue), {} because one token already had {} calls in progress "
+                + "(maxConcurrentPerToken)", poolFull.getAndSet(0), executor.getMaximumPoolSize(), tokenBusy.getAndSet(0),
+                perToken);
+    }
+
+    /** The identifier of the token (not its secret), used to share the slots fairly. */
+    private static String key(Access access) {
+        var bearer = access.bearer();
+        var dot = bearer.indexOf('.');
+        return dot > 0 ? bearer.substring(0, dot) : bearer;
     }
 
     List<SyncToolSpecification> specifications() {
@@ -572,16 +613,52 @@ final class Tools implements AutoCloseable {
     record Outcome(Map<String, Object> data, String error) {
     }
 
+    /** Runs a call for a token: at most {@code maxConcurrentPerToken} at once, the others are refused. */
+    Outcome execute(Access access, Supplier<Map<String, Object>> operation) {
+        if (access == null)
+            return execute(operation);
+        var key = key(access);
+        var admitted = new boolean[1];
+        active.compute(key, (k, n) -> {
+            if (n != null && n >= perToken)
+                return n;
+            admitted[0] = true;
+            return n == null ? 1 : n + 1;
+        });
+        if (!admitted[0]) {
+            refused(tokenBusy);
+            return new Outcome(null, "UNAVAILABLE");
+        }
+        try {
+            return execute(operation);
+        } finally {
+            active.compute(key, (k, n) -> n == null || n <= 1 ? null : n - 1);
+        }
+    }
+
+    /** Gives up a call: stops it and, when it was still waiting for a slot, takes it out of the queue. */
+    private void abandon(Future<?> future) {
+        future.cancel(true);
+        if (future instanceof Runnable waiting)
+            executor.remove(waiting);
+    }
+
     Outcome execute(Supplier<Map<String, Object>> operation) {
         try {
-            var future = executor.submit(operation::get);
+            Future<Map<String, Object>> future;
+            try {
+                future = executor.submit(operation::get);
+            } catch (RejectedExecutionException full) {
+                refused(poolFull);
+                return new Outcome(null, "UNAVAILABLE");
+            }
             try {
                 return new Outcome(future.get(timeout, TimeUnit.SECONDS), null);
             } catch (TimeoutException e) {
-                future.cancel(true);
+                abandon(future);
                 return new Outcome(null, "TIMEOUT");
             } catch (InterruptedException e) {
-                future.cancel(true);
+                abandon(future);
                 Thread.currentThread().interrupt();
                 return new Outcome(null, "UNAVAILABLE");
             }
@@ -606,7 +683,7 @@ final class Tools implements AutoCloseable {
                 throw new IllegalArgumentException();
             if (!access.scopes().containsAll(scopes))
                 return error("FORBIDDEN");
-            var result = execute(operation);
+            var result = execute(access, operation);
             if (result.error() != null)
                 return error(result.error());
             return McpSchema.CallToolResult.builder().addTextContent(JSON.writeValueAsString(result.data()))
