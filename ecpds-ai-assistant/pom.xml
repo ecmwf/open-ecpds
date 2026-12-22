@@ -4,8 +4,7 @@
   <artifactId>ecpds-ai-assistant</artifactId>
   <name>OpenECPDS optional model and chat assistant</name>
   <properties>
-    <external.testRoot>${project.basedir}/../../ecpds-test/open-ecpds</external.testRoot>
-    <assistant.testSourceDirectory>${external.testRoot}/ecpds-ai-assistant/src/test/java</assistant.testSourceDirectory>
+    <assistant.testSourceDirectory>${project.basedir}/src/test/java</assistant.testSourceDirectory>
   </properties>
   <dependencyManagement><dependencies>
     <dependency><groupId>org.springframework</groupId><artifactId>spring-framework-bom</artifactId><version>7.1.0</version><type>pom</type><scope>import</scope></dependency>
