@@ -891,6 +891,8 @@ final class ECpdsGet {
      *            the sort
      * @param order
      *            the order
+     * @param deep
+     *            when not null, the files in a sub-directory (matching this LIKE pattern) are left out
      *
      * @return the data transfers by destination and target2
      *
@@ -900,12 +902,44 @@ final class ECpdsGet {
      *             Signals that an I/O exception has occurred.
      */
     DBResultSet getDataTransfersByDestinationAndTarget2(final String paramDestination, final String target,
-            final boolean runnable, final int sort, final int order) throws SQLException, IOException {
+            final boolean runnable, final int sort, final int order, final String deep)
+            throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getDataTransfersByDestinationAndTarget2",
                 ECpdsBase.parameters("destination", paramDestination, "target", (target != null ? target : ""),
                         "runnable", (runnable ? "true" : "false"), "sort",
                         validOption("getDataTransfersByDestinationAndTarget2", "sort", sort), "order",
-                        portalOrder("getDataTransfersByDestinationAndTarget2", sort, order)));
+                        portalOrder("getDataTransfersByDestinationAndTarget2", sort, order), "flat",
+                        (deep != null ? "true" : "false"), "deep", (deep != null ? deep : ""), "irregular",
+                        ECpdsBase.IRREGULAR_TARGETS));
+    }
+
+    /**
+     * Gets the sub-directories directly below a path, with the most recent scheduled time of the runnable transfers
+     * below each one.
+     *
+     * @param paramDestination
+     *            the destination
+     * @param target
+     *            the LIKE pattern of the targets below the path
+     * @param deep
+     *            the LIKE pattern of the targets that are in a sub-directory
+     * @param skip
+     *            the position of the sub-directory name in the target (starting at 1)
+     * @param paramCurrentTimeMillis
+     *            the current time in milliseconds
+     *
+     * @return the sub-directories (DIR_NAME, DIR_TIME, DIR_ID)
+     *
+     * @throws SQLException
+     *             the SQL exception
+     * @throws IOException
+     *             Signals that an I/O exception has occurred.
+     */
+    DBResultSet getDirectoriesByDestinationAndTarget(final String paramDestination, final String target,
+            final String deep, final int skip, final long paramCurrentTimeMillis) throws SQLException, IOException {
+        return _database.executeSelect("ECpdsBase", "getDirectoriesByDestinationAndTarget",
+                ECpdsBase.parameters("destination", paramDestination, "target", target, "deep", deep, "irregular",
+                        ECpdsBase.IRREGULAR_TARGETS, "skip", skip, "currentTimeMillis", paramCurrentTimeMillis));
     }
 
     /**

@@ -53,6 +53,7 @@ import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
@@ -320,10 +321,34 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
      */
     private CloseableIterator<DataTransfer> getDataTransfers(final String destinationName, final String target,
             final int sort, final int order) throws MasterException {
+        return getDataTransfers(destinationName, target, sort, order, null);
+    }
+
+    /**
+     * Gets the data transfers, optionally leaving out those in a sub-directory.
+     *
+     * @param destinationName
+     *            the destination name
+     * @param target
+     *            the target
+     * @param sort
+     *            the sort
+     * @param order
+     *            the order
+     * @param deep
+     *            when not null, the LIKE pattern of the targets in a sub-directory, which are left out
+     *
+     * @return the iterator
+     *
+     * @throws MasterException
+     *             the master exception
+     */
+    private CloseableIterator<DataTransfer> getDataTransfers(final String destinationName, final String target,
+            final int sort, final int order, final String deep) throws MasterException {
         final var base = master.getDataBase(ECpdsBase.class);
         try {
             return base.getDataTransfersByDestinationAndTargetIterator2(destinationName,
-                    "%".equals(target) ? "" : target, true, sort, order);
+                    "%".equals(target) ? "" : target, true, sort, order, deep);
         } catch (IOException | SQLException e) {
             _log.warn(e);
             throw new MasterException("DataBase error");
@@ -938,7 +963,38 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
                 path = "";
             }
             final var level = new StringTokenizer(path, "/").countTokens();
-            try (var transfers = getDataTransfers(destinationName, Format.unix2sqlWildcards(path) + "%", sort, order)) {
+            // The sub-directories are read with one request (instead of reading all the transfers below them) when
+            // the path is a plain directory
+            final var deep = isPlainDirectory(path) ? Format.unix2sqlWildcards(path) + (path.isEmpty() ? "%/%" : "/%/%")
+                    : null;
+            if (deep != null) {
+                final var prefix = path.isEmpty() ? "%" : Format.unix2sqlWildcards(path) + "/%";
+                final List<ECpdsBase.DirectoryEntry> directories;
+                try {
+                    directories = base.getDirectoriesByDestinationAndTarget(destinationName, prefix, deep,
+                            path.isEmpty() ? 1 : path.length() + 2);
+                } catch (final DataBaseException e) {
+                    _log.warn(e);
+                    throw new MasterException("DataBase error");
+                }
+                directories.sort(directoryComparator(sort, order));
+                for (final var directory : directories) {
+                    if (keys.add(directory.name())) {
+                        final var element = new FileListElement();
+                        element.setComment(destination.getComment());
+                        element.setGroup(destination.getCountryIso());
+                        element.setName(directory.name());
+                        element.setPath(directory.name());
+                        element.setTime(directory.time());
+                        element.setUser(destination.getECUserName());
+                        element.setRight("drwxr-x---");
+                        element.setSize("2048");
+                        elements.add(element);
+                    }
+                }
+            }
+            try (var transfers = getDataTransfers(destinationName, Format.unix2sqlWildcards(path) + "%", sort, order,
+                    deep)) {
                 while (transfers.hasNext()) {
                     final var currentTransfer = transfers.next();
                     var target = Format.normalizePath(currentTransfer.getTarget());
@@ -1010,6 +1066,49 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
         final var size = elements.size();
         _log.debug("List({}|{}|{})", destinationName, path, size);
         return monitor.done(elements.toArray(new FileListElement[size]));
+    }
+
+    /**
+     * Checks if a path can be listed by reading the sub-directories separately: it is empty (root) or is made of plain
+     * names (no wild-cards, no '.' or '..', no empty names).
+     *
+     * @param path
+     *            the path
+     *
+     * @return true, if it is a plain directory
+     */
+    private static boolean isPlainDirectory(final String path) {
+        if (path.isEmpty()) {
+            return true;
+        }
+        if (path.indexOf('*') != -1 || path.indexOf('?') != -1 || path.startsWith("/") || path.endsWith("/")) {
+            return false;
+        }
+        try {
+            return Format.normalizePath(path).equals("/" + path);
+        } catch (final IOException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Gets the order of the sub-directories: by name or by most recent time when requested, the most recent transfer
+     * first otherwise (like the files).
+     *
+     * @param sort
+     *            the sort (2=name, 3=time)
+     * @param order
+     *            the order (2=descending)
+     *
+     * @return the comparator
+     */
+    private static Comparator<ECpdsBase.DirectoryEntry> directoryComparator(final int sort, final int order) {
+        final Comparator<ECpdsBase.DirectoryEntry> comparator = switch (sort) {
+        case 2 -> Comparator.comparing(ECpdsBase.DirectoryEntry::name);
+        case 3 -> Comparator.comparingLong(ECpdsBase.DirectoryEntry::time);
+        default -> Comparator.comparingLong(ECpdsBase.DirectoryEntry::id);
+        };
+        return sort == 2 || sort == 3 ? order == 2 ? comparator.reversed() : comparator : comparator.reversed();
     }
 
     /** The largest number of files returned by a search on the metadata. */

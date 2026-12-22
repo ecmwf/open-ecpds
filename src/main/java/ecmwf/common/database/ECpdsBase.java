@@ -4591,9 +4591,91 @@ public final class ECpdsBase extends DataBase {
     public CloseableIterator<DataTransfer> getDataTransfersByDestinationAndTargetIterator2(final String destinationName,
             final String target, final boolean runnable, final int sort, final int order)
             throws IOException, SQLException {
+        return getDataTransfersByDestinationAndTargetIterator2(destinationName, target, runnable, sort, order, null);
+    }
+
+    /**
+     * Gets the data transfers by destination and target iterator (v2), optionally leaving out the transfers that are in
+     * a sub-directory (see {@link #getDirectoriesByDestinationAndTarget}).
+     *
+     * @param destinationName
+     *            the destination name
+     * @param target
+     *            the target
+     * @param runnable
+     *            the runnable
+     * @param sort
+     *            the sort
+     * @param order
+     *            the order
+     * @param deep
+     *            when not null, the LIKE pattern of the targets in a sub-directory, which are left out
+     *
+     * @return the data transfers by destination and target iterator
+     *
+     * @throws IOException
+     *             Signals that an I/O exception has occurred.
+     * @throws SQLException
+     *             the SQL exception
+     */
+    public CloseableIterator<DataTransfer> getDataTransfersByDestinationAndTargetIterator2(final String destinationName,
+            final String target, final boolean runnable, final int sort, final int order, final String deep)
+            throws IOException, SQLException {
         return listingIterator(
-                ecpds.getDataTransfersByDestinationAndTarget2(destinationName, target, runnable, sort, order),
+                ecpds.getDataTransfersByDestinationAndTarget2(destinationName, target, runnable, sort, order, deep),
                 "getDataTransfersByDestinationAndTargetIterator2");
+    }
+
+    /**
+     * Regular expression of the targets that cannot be handled by SQL when listing directories (empty names, '.' or
+     * '..' elements, back-slashes, trailing slash). They are always returned one by one and normalized in Java.
+     */
+    public static final String IRREGULAR_TARGETS = "(^|/)[.]{1,2}(/|$)|//|[\\\\]|/$";
+
+    /**
+     * A sub-directory with the most recent time of the runnable transfers below it.
+     *
+     * @param name
+     *            the name
+     * @param time
+     *            the most recent scheduled time
+     * @param id
+     *            the most recent data transfer id
+     */
+    public record DirectoryEntry(String name, long time, long id) {
+    }
+
+    /**
+     * Gets the sub-directories directly below a path in one request instead of reading all the transfers below it.
+     *
+     * @param destinationName
+     *            the destination name
+     * @param target
+     *            the LIKE pattern of the targets below the path
+     * @param deep
+     *            the LIKE pattern of the targets that are in a sub-directory
+     * @param skip
+     *            the position of the sub-directory name in the target (starting at 1)
+     *
+     * @return the sub-directories
+     *
+     * @throws DataBaseException
+     *             the data base exception
+     */
+    public List<DirectoryEntry> getDirectoriesByDestinationAndTarget(final String destinationName, final String target,
+            final String deep, final int skip) throws DataBaseException {
+        try (var rs = ecpds.getDirectoriesByDestinationAndTarget(destinationName, target, deep, skip,
+                System.currentTimeMillis())) {
+            final List<DirectoryEntry> list = new ArrayList<>();
+            while (rs.next()) {
+                list.add(new DirectoryEntry(rs.getString("DIR_NAME"), rs.getLong("DIR_TIME"), rs.getLong("DIR_ID")));
+            }
+            logSqlRequest("getDirectoriesByDestinationAndTarget", list.size());
+            return list;
+        } catch (SQLException | IOException e) {
+            _log.warn("getDirectoriesByDestinationAndTarget", e);
+            throw new DataBaseException("getDirectoriesByDestinationAndTarget", e);
+        }
     }
 
     /**
