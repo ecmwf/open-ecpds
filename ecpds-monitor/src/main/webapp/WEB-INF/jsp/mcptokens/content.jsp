@@ -1,6 +1,11 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <section class="mx-auto" style="max-width:70rem">
-  <h1 class="h4 mb-3"><i class="bi bi-key me-2" aria-hidden="true"></i>MCP access tokens</h1>
+  <div class="d-flex align-items-center gap-2 mb-3 px-3 py-2 rounded"
+       style="background:rgba(108,117,125,0.07); color:var(--bs-body-color); border-left:4px solid #6c757d;">
+    <i class="bi bi-key-fill text-secondary flex-shrink-0" aria-hidden="true"></i>
+    <span><strong>Access tokens</strong> &mdash; let an AI assistant (MCP) or a script (REST API) read ECPDS on your behalf</span>
+    <a href="#" class="btn btn-sm btn-outline-info ms-auto flex-shrink-0" onclick="var el=document.getElementById('tokenGuideOffcanvas');if(el)bootstrap.Offcanvas.getOrCreateInstance(el).show();return false;" title="Open the Access Token Guide" aria-label="Open the Access Token Guide"><i class="bi bi-book"></i><span class="d-none d-sm-inline ms-1">Access Token Guide</span></a>
+  </div>
   <p>Tokens use your current permissions and the MCP client policy. They remain valid after signing out until they expire or are revoked.</p>
   <c:if test="${not empty tokenNotice}"><div class="alert alert-info" role="status"><c:out value="${tokenNotice}"/></div></c:if>
   <c:if test="${not empty tokenIssued}">
@@ -20,7 +25,7 @@
   <div class="card shadow-sm mb-3">
     <div class="card-header fw-semibold">Create a token</div>
     <div class="card-body">
-      <p class="small">Maximum <c:out value="${tokenMaxActive}"/> active tokens.</p>
+      <p class="small">Maximum <c:out value="${tokenMaxActive}"/> active tokens, valid for up to <c:out value="${tokenMaxDays}"/> days. Choose the shortest lifetime that suits the use; an unattended script needs a longer one and must be given a new token before the old one expires.</p>
       <form id="create-token-form" method="post" action="<c:out value='${pageContext.request.contextPath}'/>/do/mcptokens">
         <input type="hidden" name="operation" value="create">
         <input type="hidden" name="csrf" value="<c:out value='${tokenCsrf}'/>">
@@ -28,8 +33,12 @@
         <div class="row g-2 align-items-end">
           <div class="col-12 col-md-6"><label class="form-label" for="token-name">Name</label>
             <input id="token-name" name="name" class="form-control" maxlength="100" required autocomplete="off"></div>
-          <div class="col-12 col-md-3"><label class="form-label" for="token-days">Expiry (days)</label>
-            <input id="token-days" name="days" type="number" class="form-control" min="1" max="<c:out value='${tokenMaxDays}'/>" value="<c:out value='${tokenDefaultDays}'/>" required></div>
+          <div class="col-12 col-md-3"><label class="form-label" for="token-days">Expiry</label>
+            <select id="token-days" name="days" class="form-select" required>
+              <c:forEach var="choice" items="${tokenDayChoices}">
+                <option value="<c:out value='${choice.days()}'/>"<c:if test="${choice.days() == tokenDefaultDays}"> selected</c:if>><c:out value="${choice.label()}"/></option>
+              </c:forEach>
+            </select></div>
           <div class="col-12 col-md-3"><button class="btn btn-primary" type="submit">Create token</button></div>
         </div>
       </form>
@@ -59,6 +68,7 @@
     </div>
   </div>
 </section>
+<jsp:include page="/WEB-INF/jsp/mcptokens/guide.jsp"/>
 <script>
 (() => {
     // Create the token in the background and show the result in place: the address stays an ordinary page

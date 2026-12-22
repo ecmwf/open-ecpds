@@ -207,12 +207,48 @@ public final class PersonalTokensController {
         }
     }
 
+    /** A lifetime that can be chosen for a new token. */
+    public record DayChoice(int days, String label) {
+    }
+
+    private static final int[] DAY_PRESETS = { 7, 14, 30, 60, 90, 180, 270, 365 };
+
+    /**
+     * The lifetimes offered when creating a token: the usual ones up to the maximum of the policy, plus the default and
+     * the maximum themselves when they are not among them.
+     *
+     * @param defaultDays
+     *            the default lifetime in days
+     * @param maxDays
+     *            the longest lifetime in days
+     *
+     * @return the choices, shortest first
+     */
+    static List<DayChoice> dayChoices(final int defaultDays, final int maxDays) {
+        final var days = new java.util.TreeSet<Integer>();
+        for (final int preset : DAY_PRESETS) {
+            if (preset <= maxDays) {
+                days.add(preset);
+            }
+        }
+        days.add(defaultDays);
+        days.add(maxDays);
+        final var choices = new ArrayList<DayChoice>();
+        for (final int value : days) {
+            final var months = value >= 30 && value % 30 == 0 ? value / 30 : value == 365 ? 12 : 0;
+            choices.add(new DayChoice(value, value + (value == 1 ? " day" : " days")
+                    + (months > 0 ? " (" + months + (months == 1 ? " month)" : " months)") : "")));
+        }
+        return choices;
+    }
+
     private ModelAndView render(final HttpServletRequest request, final User user, final PersonalTokens.Policy policy,
             final PersonalTokens.Issued issued, final String notice) {
         final var view = new ModelAndView("mcptokens/index");
-        view.addObject("title", "MCP access tokens");
+        view.addObject("title", "Access tokens");
         view.addObject("tokenDefaultDays", policy.defaultDays());
         view.addObject("tokenMaxDays", policy.maxDays());
+        view.addObject("tokenDayChoices", dayChoices(policy.defaultDays(), policy.maxDays()));
         view.addObject("tokenMaxActive", policy.maxActive());
         view.addObject("tokenResource", policy.resource());
         view.addObject("tokenIssued", issued);
@@ -292,7 +328,7 @@ public final class PersonalTokensController {
                 return resource.getScheme() + "://" + resource.getRawAuthority();
             }).distinct().toList();
             request.setAttribute(MonitorErrorController.ERROR_DETAIL,
-                    "MCP access tokens are only available at the Monitor's configured public "
+                    "Access tokens are only available at the Monitor's configured public "
                             + (addresses.size() == 1 ? "address, " : "addresses, ") + String.join(", ", addresses)
                             + ". Open the Monitor at "
                             + (addresses.size() == 1 ? "that address" : "one of these addresses")
@@ -321,7 +357,7 @@ public final class PersonalTokensController {
             reasons.add(resource + ": " + reason);
         }
         try {
-            LOG.warn("MCP access tokens refused: {} (method={}, protocol={}, secure={}, server={}:{}, host={}, "
+            LOG.warn("Access tokens refused: {} (method={}, protocol={}, secure={}, server={}:{}, host={}, "
                     + "origin={})", String.join("; ", reasons), request.getMethod(), request.getProtocol(),
                     request.isSecure(), request.getServerName(), request.getServerPort(), request.getHeader("Host"),
                     request.getHeader("Origin"));

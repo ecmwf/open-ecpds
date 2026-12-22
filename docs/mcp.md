@@ -288,7 +288,7 @@ nothing else is required.
    MCP is not started, the Monitor logs an informational line and the menu
    entry stays hidden.
 3. **Generate a token.** Each web user opens the signed-in user menu beside
-   **Sign Out**, selects **MCP access tokens**, enters a recognizable name
+   **Sign Out**, selects **Access tokens (AI & API)**, enters a recognizable name
    (for example *My laptop*), chooses an expiry within the displayed limit and
    copies the token. It is shown only once. See
    [Personal access tokens](#personal-access-tokens) for the lifecycle.
@@ -333,7 +333,7 @@ The Master's `[OperationalApi]` section has these settings:
 | `audience` | `<MONITOR_PUBLIC_URL>/mcp/` | Optional. The Monitor's public origin followed by `/mcp/`. Must match exactly. A comma or space separated list accepts several Monitors ([Several Monitors](#several-monitors)). |
 | `personalTokensEnabled` | `yes` | Allows web users to generate personal tokens. |
 | `personalTokenDefaultDays` | `7` | Default token lifetime offered to users. |
-| `personalTokenMaxDays` | `30` | Longest lifetime a user can choose. |
+| `personalTokenMaxDays` | `365` | Longest lifetime a user can choose, in days (values above 365 are limited to 365). The page offers 7, 14, 30, 60, 90, 180, 270 and 365 days up to this limit, plus the default. Unattended pipelines need long-lived tokens; set a lower value to force regular renewal. |
 | `personalTokenMaxActive` | `10` | Maximum active tokens per user. |
 
 Use the **same reachable HTTPS origin** on the Monitor and the Master
@@ -357,8 +357,8 @@ own origin. Restart the Master and the Monitors.
 - A token is issued for the Monitor the user is signed in to, and only that
   Monitor accepts it. A token created on `monitor-1` is refused by `monitor-2`;
   the user generates a token on each Monitor they want to use.
-- The **MCP access tokens** page refuses an address that is not in the list and
-  names the allowed ones. The Monitor log line "MCP access tokens refused" shows,
+- The **Access tokens (AI & API)** page refuses an address that is not in the list and
+  names the allowed ones. The Monitor log line "Access tokens refused" shows,
   for each configured address, why it did not match.
 - Removing an address from the list on the Master stops the tokens issued for it
   from working; the tokens of the other Monitors are not affected. The
@@ -519,9 +519,11 @@ enabled by default whenever the operational API is enabled; set
 disable them. When MCP is disabled, the Monitor hides the token menu.
 
 On the Monitor, open the signed-in user menu beside **Sign Out** and select
-**MCP access tokens**. Enter a recognizable name, such as *My laptop*, choose
-an expiry in days within the displayed administrator limit, then generate
-and copy the token. The full value is displayed only in that response.
+**Access tokens (AI & API)**. Enter a recognizable name, such as *My laptop*, choose
+an expiry from the list (7 days up to 12 months, within the administrator
+limit), then generate and copy the token. The **Access Token Guide** button in
+the page header explains the tokens and gives examples for an AI CLI and for the
+REST API. The full value is displayed only in that response.
 The list shows names, creation and expiry times, last use and status, and
 provides a **Revoke** action for each of the user's tokens. After creating or
 revoking a token the page can be reloaded safely: the new token is shown only
@@ -529,7 +531,7 @@ in the response that created it, and reloading never submits the form again.
 The page is available at `<MONITOR_PUBLIC_URL>/do/mcptokens`, and only when
 the Monitor is opened at exactly that address. At any other address (for
 example a different host name or port) the Monitor shows the standard
-**Access denied** page with the message *MCP access tokens are only available
+**Access denied** page with the message *Access tokens are only available
 at the Monitor's configured public address*; open the Monitor at the address
 named in the message and sign in again.
 
@@ -793,7 +795,7 @@ its supported persistent storage so recreation keeps the data.
 | A tool returns `INVALID_ARGUMENT` | An argument is missing, has the wrong type or is out of range, for example `days` above its maximum (365, or 90 for `ecpds_get_global_traffic`) or a window longer than allowed. |
 | A tool returns `TIMEOUT` or `UNAVAILABLE`, or HTTP `504`/`503` | The Master took too long or is busy. Retry, or ask for less: fewer `days`, a smaller `limit`, a shorter search window. The change log and the global traffic read large tables and are the slowest. |
 | `503` | The Master is unreachable or timed out, or the MCP session or concurrency capacity is full. Retry later, check the Master connection, or raise `maxSessions` and `maxConcurrent`. |
-| The **MCP access tokens** menu is missing | `MONITOR_PUBLIC_URL` is not set on the Monitor and the Master, `MCP_ENABLED=false` is set, `[OperationalApi] personalTokensEnabled` is off, or the MCP runtime is not installed (image built with `MCP=false`). The Monitor log says whether MCP was started. |
+| The **Access tokens (AI & API)** menu is missing | `MONITOR_PUBLIC_URL` is not set on the Monitor and the Master, `MCP_ENABLED=false` is set, `[OperationalApi] personalTokensEnabled` is off, or the MCP runtime is not installed (image built with `MCP=false`). The Monitor log says whether MCP was started. |
 | The token page shows **Access denied** with "only available at the Monitor's configured public address" | The Monitor was opened at an address other than `MONITOR_PUBLIC_URL`. Open the Monitor at that exact address (same scheme, host name and port) and sign in again. The Monitor log line starting `MCP access tokens refused:` gives the exact reason. |
 | Monitor does not start | A required setting is missing or invalid, for example `publicUrl` with a path or without HTTPS. The Monitor log names the setting. |
 | A documentation tool returns `INDEX_UNAVAILABLE` | The MCP runtime was built without the packaged documentation. Rebuild it from a complete checkout. |

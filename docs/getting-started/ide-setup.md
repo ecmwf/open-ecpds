@@ -164,7 +164,7 @@ the Monitor classes and copy its resources.
 The Monitor launch passes `-Dmcp.enabled=true` and
 `-Dmcp.publicUrl=https://localhost:3443`, and the Master launch passes
 `-Dmonitor.publicUrl=https://localhost:3443`, so the [MCP service](../mcp.md) is
-always on in Eclipse and **MCP access tokens** appears in the user menu. The
+always on in Eclipse and **Access tokens (AI & API)** appears in the user menu. The
 `eclipse-m2e` profile adds the `ecpds-mcp` module. If you browse the Monitor under
 another address, change the value in both launches. After pulling these changes,
 update the Maven projects (**Maven → Update Project...**).
