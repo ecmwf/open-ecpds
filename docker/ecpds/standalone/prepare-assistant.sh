@@ -55,8 +55,6 @@ cat > "$output/public/mcp.properties" <<EOF
 publicUrl=https://monitor.localhost:8443
 assistant.enabled=true
 idleTimeoutSeconds=300
-maxSessions=32
-maxConcurrent=4
 requestTimeoutSeconds=10
 maxRequestBytes=65536
 EOF

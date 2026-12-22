@@ -100,7 +100,7 @@ final class KnowledgeTools {
             return failure("FORBIDDEN");
         if (index.isEmpty())
             return failure("INDEX_UNAVAILABLE");
-        var outcome = tools.execute(() -> handler.run(args == null ? Map.of() : args));
+        var outcome = tools.execute(caller, () -> handler.run(args == null ? Map.of() : args));
         if (outcome.error() != null)
             return failure(outcome.error());
         try {

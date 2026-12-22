@@ -33,7 +33,8 @@ final class Settings {
 
     final String publicUrl, resource, authority;
     final boolean knowledgeEnabled, assistantEnabled;
-    final int maxSessions, maxConcurrent, timeout, maxBytes, idle, assistantSeconds;
+    final int maxSessions, maxConcurrent, maxQueue, maxConcurrentPerToken, authCacheSeconds, timeout, maxBytes, idle,
+            assistantSeconds;
     final McpHost host;
     final AssistantSessions assistantSessions = new AssistantSessions();
     private final OperationalApi operations;
@@ -55,8 +56,11 @@ final class Settings {
         authority = url.getRawAuthority();
         resource = publicUrl + "/mcp/";
         idle = number(properties, "idleTimeoutSeconds", 300, 1, 86400);
-        maxSessions = number(properties, "maxSessions", 32, 1, 10000);
-        maxConcurrent = number(properties, "maxConcurrent", 4, 1, 256);
+        maxSessions = number(properties, "maxSessions", 128, 1, 10000);
+        maxConcurrent = number(properties, "maxConcurrent", 32, 1, 256);
+        maxQueue = number(properties, "maxQueue", 64, 0, 10000);
+        maxConcurrentPerToken = number(properties, "maxConcurrentPerToken", 8, 1, 256);
+        authCacheSeconds = number(properties, "authCacheSeconds", 5, 0, 60);
         timeout = number(properties, "requestTimeoutSeconds", 10, 1, 300);
         maxBytes = number(properties, "maxRequestBytes", 65536, 1024, 1048576);
         assistantSeconds = number(properties, "assistantSessionSeconds", 900, 60, 3600);
@@ -69,6 +73,40 @@ final class Settings {
      * known to this Monitor and bound to a web session that is still signed in.
      */
     Principal authenticate(String token) {
+        if (authCacheSeconds == 0 || token == null || token.length() > 128 || !token.startsWith(PersonalTokens.PREFIX))
+            return verify(token);
+        var key = fingerprint(token);
+        var now = System.nanoTime();
+        var hit = verified.get(key);
+        if (hit != null && now - hit.at() < authCacheSeconds * 1_000_000_000L
+                && hit.principal().expiresAt().isAfter(Instant.now()))
+            return hit.principal();
+        var principal = verify(token);
+        // Assistant sessions depend on a web session that can end at any moment: always check them.
+        if (!principal.assistant()) {
+            if (verified.size() >= 1024)
+                verified.clear();
+            verified.put(key, new Verified(principal, now));
+        }
+        return principal;
+    }
+
+    private record Verified(Principal principal, long at) {
+    }
+
+    private final java.util.concurrent.ConcurrentHashMap<String, Verified> verified = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The cache never keeps the token itself, only its digest. */
+    private static String fingerprint(String token) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(token.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private Principal verify(String token) {
         if (token == null || !token.matches("ecpds_pat_[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}"))
             throw new IllegalArgumentException("Invalid token");
         var identity = operations.authenticatePersonalToken(token);

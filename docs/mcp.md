@@ -317,8 +317,11 @@ The optional settings of `mcp.properties` have these defaults:
 | Setting | Default | Range | Meaning |
 |---|---|---|---|
 | `idleTimeoutSeconds` | `300` | 1 to 86400 | A session that is idle for this long is closed. |
-| `maxSessions` | `32` | 1 to 10000 | Maximum simultaneous MCP sessions. |
-| `maxConcurrent` | `4` | 1 to 256 | Maximum simultaneous tool calls. |
+| `maxSessions` | `128` | 1 to 10000 | Maximum simultaneous MCP sessions. |
+| `maxConcurrent` | `32` | 1 to 256 | Maximum simultaneous tool calls and REST requests, for the whole Monitor (all users and tokens). A call mostly waits for the Master, so the Master and its database are the real limit. |
+| `maxQueue` | `64` | 0 to 10000 | Calls that wait for a free slot when all `maxConcurrent` slots are busy. A waiting call is still bound by `requestTimeoutSeconds`. Use `0` to refuse at once. |
+| `maxConcurrentPerToken` | `8` | 1 to 256 | Maximum simultaneous calls of one token, so that a script cannot use every slot. |
+| `authCacheSeconds` | `5` | 0 to 60 | How long a verified personal token is trusted before the Master is asked again. A revoked token stops working within this time. Use `0` to ask the Master on every request. |
 | `requestTimeoutSeconds` | `10` | 1 to 300 | Time allowed for one request. |
 | `maxRequestBytes` | `65536` | 1024 to 1048576 | Largest request body and query string. |
 | `assistantSessionSeconds` | `900` | 60 to 3600 | Lifetime of an assistant-widget session token. |
@@ -794,7 +797,7 @@ its supported persistent storage so recreation keeps the data.
 | A tool returns `NOT_FOUND` | The destination, data user or transfer does not exist, or the transfer belongs to another destination. Check the spelling with `ecpds_list_destinations`. |
 | A tool returns `INVALID_ARGUMENT` | An argument is missing, has the wrong type or is out of range, for example `days` above its maximum (365, or 90 for `ecpds_get_global_traffic`) or a window longer than allowed. |
 | A tool returns `TIMEOUT` or `UNAVAILABLE`, or HTTP `504`/`503` | The Master took too long or is busy. Retry, or ask for less: fewer `days`, a smaller `limit`, a shorter search window. The change log and the global traffic read large tables and are the slowest. |
-| `503` | The Master is unreachable or timed out, or the MCP session or concurrency capacity is full. Retry later, check the Master connection, or raise `maxSessions` and `maxConcurrent`. |
+| `503` | The Master is unreachable or timed out, or the MCP session or concurrency capacity is full (`maxConcurrent` and `maxQueue` are shared by all users and tokens of the Monitor; `maxConcurrentPerToken` limits one token). The body is a short `{"error":{"code":"UNAVAILABLE"}}` and `Retry-After` is set. Retry later, call less in parallel, check the Master connection, or raise `maxSessions`, `maxConcurrent`, `maxQueue` or `maxConcurrentPerToken`. The Monitor log reports refused calls once a minute (`WARN`, with the reason) and each one at `DEBUG`. |
 | The **Access tokens (AI & API)** menu is missing | `MONITOR_PUBLIC_URL` is not set on the Monitor and the Master, `MCP_ENABLED=false` is set, `[OperationalApi] personalTokensEnabled` is off, or the MCP runtime is not installed (image built with `MCP=false`). The Monitor log says whether MCP was started. |
 | The token page shows **Access denied** with "only available at the Monitor's configured public address" | The Monitor was opened at an address other than `MONITOR_PUBLIC_URL`. Open the Monitor at that exact address (same scheme, host name and port) and sign in again. The Monitor log line starting `MCP access tokens refused:` gives the exact reason. |
 | Monitor does not start | A required setting is missing or invalid, for example `publicUrl` with a path or without HTTPS. The Monitor log names the setting. |
