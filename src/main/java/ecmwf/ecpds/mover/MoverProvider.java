@@ -723,6 +723,41 @@ public final class MoverProvider extends NativeAuthenticationProvider {
     }
 
     /**
+     * Lists the destinations of a user profile for the log: the name, the name shown to the user if it differs, and
+     * whether it is inactive. Limited to the first 50.
+     *
+     * @param destinations
+     *            the destinations of the profile
+     * @param rootDir
+     *            gives the name shown to the user for a destination
+     *
+     * @return the description
+     */
+    static String describeDestinations(final List<Destination> destinations,
+            final java.util.function.Function<Destination, String> rootDir) {
+        final var result = new StringBuilder();
+        var count = 0;
+        for (final var destination : destinations) {
+            if (count++ >= 50) {
+                result.append(", ...");
+                break;
+            }
+            if (result.length() > 0) {
+                result.append(", ");
+            }
+            result.append(destination.getName());
+            final var shown = rootDir.apply(destination);
+            if (!destination.getName().equals(shown)) {
+                result.append(" shown as ").append(shown);
+            }
+            if (!destination.getActive()) {
+                result.append(" (inactive)");
+            }
+        }
+        return result.toString();
+    }
+
+    /**
      * The Class UserDataSpace.
      */
     public final class UserDataSpace extends UserSession implements DirectHttpUploadSession {
@@ -1163,6 +1198,12 @@ public final class MoverProvider extends NativeAuthenticationProvider {
                 if (destination.getActive() && _getDestinationRootDir(destination).equals(rootdir)) {
                     return destination;
                 }
+            }
+            if (_log.isDebugEnabled()) {
+                _log.debug(
+                        "Destination {} not found for {} ({}): the profile of this session has {} destination(s): {}",
+                        rootdir, getUser(), _protocol, _profile.getDestinations().size(),
+                        describeDestinations(_profile.getDestinations(), this::_getDestinationRootDir));
             }
             throw new EccmdException("Destination not found for " + rootdir);
         }
