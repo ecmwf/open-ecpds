@@ -66,6 +66,7 @@ import org.apache.logging.log4j.Logger;
 import ecmwf.common.ecaccess.EccmdException;
 import ecmwf.common.ecaccess.NativeAuthenticationProvider;
 import ecmwf.common.ectrans.ECtransOptions;
+import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.plugin.PluginThread;
 import ecmwf.common.security.CertificateManager;
 import ecmwf.common.security.LoginManagement;
@@ -476,6 +477,32 @@ public final class FtpPlugin extends PluginThread {
 
     private static int seconds(final int milliseconds) {
         return milliseconds <= 0 ? 0 : (int) ((milliseconds + 999L) / 1000);
+    }
+
+    /**
+     * Gets the idle time of a session in seconds: the Data User option portal.idleTimeout (at least 10 seconds) if set,
+     * the default of the server otherwise.
+     *
+     * @param setup
+     *            the options of the user (can be null)
+     * @param defaultMilliseconds
+     *            the default idle time in milliseconds
+     *
+     * @return the idle time in seconds
+     */
+    static int idleSeconds(final ECtransSetup setup, final int defaultMilliseconds) {
+        if (setup != null) {
+            try {
+                final var duration = setup.getOptionalDuration(ECtransOptions.USER_PORTAL_IDLE_TIMEOUT);
+                if (duration.isPresent()) {
+                    return (int) Math.max(10L, Math.min(Integer.MAX_VALUE, (duration.get().toMillis() + 999L) / 1000L));
+                }
+            } catch (final RuntimeException e) {
+                // A wrong value must not prevent the user from logging in
+                LOG.warn("Invalid portal.idleTimeout ignored, using the default: {}", e.getMessage());
+            }
+        }
+        return seconds(defaultMilliseconds);
     }
 
     private SslConfiguration sslConfiguration() throws Exception {
@@ -903,7 +930,7 @@ public final class FtpPlugin extends PluginThread {
                     throw new IOException("Invalid domain");
                 }
                 final var nativeUser = new NativeUser(new NativeFtpFileSystem(current, protocol), io,
-                        seconds(Cnf.at(NAME, "soTimeOut", 600000)));
+                        idleSeconds(setup, Cnf.at(NAME, "soTimeOut", 600000)));
                 synchronized (users) {
                     if (!nativeAvailable || epoch != generation.get()) {
                         throw new IOException("Native session was reset during authentication");
