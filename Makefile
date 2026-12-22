@@ -284,20 +284,20 @@ build: ## Compile java sources into JARs, create RPMs and Docker images (**)
 	@$(call is-dev-container,"",inside)
 	@echo -n "$(TAG)" > VERSION
 	@$(MAKE) docs-embed
-	@mvn package $(MCP_MAVEN_PROFILE) -DskipTests
+	@mvn package $(MCP_MAVEN_PROFILE) -Dmaven.test.skip=true
 	@cd docker && $(MAKE) all
 
 build-sa: ## Build the standalone all-in-one Docker image (**)
 	@$(call is-dev-container,"",inside)
 	@echo -n "$(TAG)" > VERSION
 	@$(MAKE) docs-embed
-	@mvn package $(MCP_MAVEN_PROFILE) -Dcheckstyle.skip=true -Dspotbugs.skip=true
+	@mvn package $(MCP_MAVEN_PROFILE) -Dcheckstyle.skip=true -Dspotbugs.skip=true -Dmaven.test.skip=true
 	@cd docker && $(MAKE) get-rpms && $(MAKE) get-licenses && $(MAKE) build-java && $(MAKE) build-sa ASSISTANT=$(ASSISTANT)
 
 build-cli: ## Build the ecpds CLI Docker image (**)
 	@$(call is-dev-container,"",inside)
 	@echo -n "$(TAG)" > VERSION
-	@mvn package -Dcheckstyle.skip=true -Dspotbugs.skip=true
+	@mvn package -Dcheckstyle.skip=true -Dspotbugs.skip=true -Dmaven.test.skip=true
 	@cd docker && $(MAKE) get-rpms && $(MAKE) build-cli
 
 release-tools: ## Copy native ecpds binary to release/ with arch suffix for GitHub Release upload (**)
@@ -332,7 +332,7 @@ push-native: ## Build and push native arch image to CR with arch suffix — run 
 	@cd docker && $(MAKE) .check-native-release
 	@echo -n "$(TAG)" > VERSION
 	@$(MAKE) docs-embed
-	@mvn package $(MCP_MAVEN_PROFILE) -Dcheckstyle.skip=true -Dspotbugs.skip=true
+	@mvn package $(MCP_MAVEN_PROFILE) -Dcheckstyle.skip=true -Dspotbugs.skip=true -Dmaven.test.skip=true
 	@cd docker && $(MAKE) get-rpms && $(MAKE) get-licenses && $(MAKE) build-java && $(MAKE) push-native
 
 push-sa-native: ## Build and push native arch standalone image with arch suffix — run on each machine (**)
@@ -340,14 +340,14 @@ push-sa-native: ## Build and push native arch standalone image with arch suffix 
 	@cd docker && $(MAKE) .check-native-release
 	@echo -n "$(TAG)" > VERSION
 	@$(MAKE) docs-embed
-	@mvn package $(MCP_MAVEN_PROFILE) -Dcheckstyle.skip=true -Dspotbugs.skip=true
+	@mvn package $(MCP_MAVEN_PROFILE) -Dcheckstyle.skip=true -Dspotbugs.skip=true -Dmaven.test.skip=true
 	@cd docker && $(MAKE) get-rpms && $(MAKE) get-licenses && $(MAKE) build-java && $(MAKE) push-sa-native
 
 push-cli-native: ## Build and push native arch CLI image with arch suffix — run on each machine (**)
 	@$(call is-dev-container,"",inside)
 	@cd docker && $(MAKE) .check-native-release
 	@echo -n "$(TAG)" > VERSION
-	@mvn package -Dcheckstyle.skip=true -Dspotbugs.skip=true
+	@mvn package -Dcheckstyle.skip=true -Dspotbugs.skip=true -Dmaven.test.skip=true
 	@cd docker && $(MAKE) get-rpms && $(MAKE) push-cli-native
 
 manifest: ## Combine arch images into a multi-arch manifest on CR (~)

@@ -14,8 +14,7 @@
 	<name>OpenECPDS Monitor Server</name>
 
 	<properties>
-		<external.testRoot>${project.basedir}/../../ecpds-test/open-ecpds</external.testRoot>
-		<monitor.testSourceDirectory>${external.testRoot}/ecpds-monitor/src/test/java</monitor.testSourceDirectory>
+		<monitor.testSourceDirectory>${project.basedir}/src/test/java</monitor.testSourceDirectory>
 		<monitor.runtime.excludes>ecpds-core</monitor.runtime.excludes>
 	</properties>
 

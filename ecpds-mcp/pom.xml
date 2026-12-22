@@ -4,8 +4,7 @@
   <artifactId>ecpds-mcp</artifactId>
   <name>OpenECPDS optional MCP adapter</name>
   <properties>
-    <external.testRoot>${project.basedir}/../../ecpds-test/open-ecpds</external.testRoot>
-    <mcp.testSourceDirectory>${external.testRoot}/ecpds-mcp/src/test/java</mcp.testSourceDirectory>
+    <mcp.testSourceDirectory>${project.basedir}/src/test/java</mcp.testSourceDirectory>
   </properties>
   <dependencyManagement><dependencies>
     <dependency><groupId>org.springframework</groupId><artifactId>spring-framework-bom</artifactId><version>7.1.0</version><type>pom</type><scope>import</scope></dependency>
