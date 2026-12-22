@@ -33,7 +33,7 @@ a common task below, or browse the section summaries to see what each area cover
 
 - **[Monitor UI](monitor-ui/overview.md):** Find the screens for destinations, transfer hosts, queues, transfer history, data files, and users. Start here for day-to-day work in the web interface.
 - **Administration:** Configure services using the `ecmwf.properties` references for the [Master](configuration/master.md), [Monitor](configuration/monitor.md), and [Data Mover](configuration/mover.md). Use the administration guides for [TLS certificates](administration/certificates.md), [login configuration](administration/openid-connect.md), and [storage lifecycle policies](administration/storage-lifecycle-policies.md).
-- **Monitoring:** Diagnose transfer performance with [network statistics](monitoring/transfer-statistics.md), monitor services with [JMX, Hawtio, and Prometheus](monitoring/jmx-export.md), or set up [delay notifications](monitoring/delay-notification.md). This is separate from the Monitor UI's guide to screens and controls.
+- **Monitoring:** Diagnose transfer performance with [network statistics](monitoring/transfer-statistics.md), monitor services with [JMX, Hawtio, and Prometheus](monitoring/jmx-export.md), [profile the Master](monitoring/profiling.md), or set up [delay notifications](monitoring/delay-notification.md). This is separate from the Monitor UI's guide to screens and controls.
 - **[Event Logging](event-logging/overview.md):** Look up structured event categories and the meaning of individual fields, including upload history, errors, and notification outcomes.
 
 ## Integrate and find reference material

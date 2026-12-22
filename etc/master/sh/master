@@ -182,6 +182,30 @@ if [ -n "$PROMETHEUS_JMX_PORT" ]; then
   JAVA_OPTS=$JAVA_OPTS" -javaagent:$dir_lib/agents/jmx_prometheus_javaagent.jar=${PROMETHEUS_JMX_HOST:-0.0.0.0}:$PROMETHEUS_JMX_PORT:$dir_conf/jmx_exporter.yml"
 fi
 
+#####################################################################
+## Optional: on-demand profiler (async-profiler). Set PROFILER_ENABLED=true
+## to register the ECaccess:service=Profiler MBean, which profiles CPU,
+## memory allocation, wall-clock or lock time during a time-limited run
+## and writes a flame graph and a text summary. Nothing is loaded and
+## nothing is sampled until a run is started from Hawtio/JMX. The jar is
+## fetched by Maven at build time (lib/agents/async-profiler.jar), see
+## docs/monitoring/profiling.md. Optional settings:
+##   PROFILER_DIR          report directory (default: the log directory/profiler)
+##   PROFILER_MAX_SECONDS  longest run, 5 to 3600 (default: 900)
+##   PROFILER_KEEP         reports kept, 1 to 200 (default: 20)
+#####################################################################
+if [ "$PROFILER_ENABLED" = true ] && [ "$1" = start ]; then
+  if [ -f "$dir_lib/agents/async-profiler.jar" ]; then
+    STARTERPATH=$STARTERPATH":$dir_lib/agents/async-profiler.jar"
+    JAVA_OPTS=$JAVA_OPTS" -Dprofiler.enabled=true"
+    JAVA_OPTS=$JAVA_OPTS" -Dprofiler.dir='${PROFILER_DIR:-$dir_log/profiler}'"
+    [ -n "$PROFILER_MAX_SECONDS" ] && JAVA_OPTS=$JAVA_OPTS" -Dprofiler.maxSeconds='$PROFILER_MAX_SECONDS'"
+    [ -n "$PROFILER_KEEP" ] && JAVA_OPTS=$JAVA_OPTS" -Dprofiler.keep='$PROFILER_KEEP'"
+  else
+    echo "PROFILER_ENABLED is set but $dir_lib/agents/async-profiler.jar is missing: the profiler is disabled" >&2
+  fi
+fi
+
 ##############
 ## TTL options
 ##############

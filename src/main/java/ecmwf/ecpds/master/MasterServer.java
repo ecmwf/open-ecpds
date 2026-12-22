@@ -158,8 +158,10 @@ import ecmwf.common.ecaccess.MBeanScheduler;
 import ecmwf.common.ecaccess.MailMBean;
 import ecmwf.common.ecaccess.NativeAuthenticationProvider;
 import ecmwf.common.ecaccess.TicketRepository;
+import ecmwf.common.mbean.MBeanCenter;
 import ecmwf.common.mbean.MBeanManager;
 import ecmwf.common.mbean.MBeanService;
+import ecmwf.common.mbean.ProfilerControl;
 import ecmwf.common.monitor.MonitorException;
 import ecmwf.common.plugin.PluginContainer;
 import ecmwf.common.plugin.PluginEvent;
@@ -868,6 +870,13 @@ public final class MasterServer extends ECaccessProvider
                 new MBeanManager("ECaccess:service=ECUser", new ECUserMBean());
             } catch (final Exception e) {
                 _log.warn("Starting MBeanManager", e);
+            }
+            if (Boolean.getBoolean("profiler.enabled")) {
+                try {
+                    MBeanCenter.getMBeanCenter().registerMBean(ProfilerControl.create(), ProfilerControl.OBJECT_NAME);
+                } catch (final Exception | LinkageError e) {
+                    _log.warn("Starting the profiler (PROFILER_ENABLED)", e);
+                }
             }
             if (theTransferScheduler != null) {
                 while (!theTransferScheduler.isInitialized()) {
