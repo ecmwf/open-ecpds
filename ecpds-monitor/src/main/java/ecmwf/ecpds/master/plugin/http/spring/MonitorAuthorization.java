@@ -77,4 +77,20 @@ public final class MonitorAuthorization {
         }
         return Result.ALLOWED;
     }
+
+    /**
+     * Answers a page request that has no signed-in user: a browser navigation is sent to the login page (and returns
+     * to {@code mappingPath} afterwards), a background request gets a 401.
+     */
+    public static org.springframework.web.servlet.ModelAndView signIn(final HttpServletRequest request,
+            final HttpServletResponse response, final String mappingPath) {
+        try {
+            return check(request, response, mappingPath, (user, currentPath) -> false) == Result.LOGIN
+                    ? new org.springframework.web.servlet.ModelAndView("forward:/do/login")
+                    : null;
+        } catch (final ECMWFException e) {
+            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            return null;
+        }
+    }
 }
