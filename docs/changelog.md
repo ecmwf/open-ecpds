@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **Faster directory listings in the Data Portal**: for a destination that is not grouped by date, the Master now reads the sub-directories of a listed directory with one grouped request instead of every transfer below it. A directory shows the latest scheduled time of its files and is listed before the files.
 - **On-demand profiler for the Master**: with `PROFILER_ENABLED=true`, Hawtio or any JMX client can start a time-limited CPU, allocation, wall-clock or lock profile of the Master and read the flame graph and text summary. See [Profiling](monitoring/profiling.md).
 - **Aviso live watch**: a `watch` request now returns its headers and the `connection_established` frame at once and delivers each event as it happens. Before, the Mover held the response back, so the client saw nothing.
 - **MCP documentation tools**: MCP clients and the Monitor assistant can search, read and list the documentation of the running version, plus about 120 transfer, scheduling and protocol source files, all packaged into the MCP runtime at build time. They are read-only and on by default (`knowledge.enabled=false` switches them off). See [Documentation tools](mcp.md#documentation-tools).

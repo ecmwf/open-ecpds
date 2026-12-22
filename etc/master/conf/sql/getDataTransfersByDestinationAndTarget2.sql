@@ -17,6 +17,11 @@
 #prompt "runnable;Can this transfer be queued?;%;%|true|false"
 #prompt "sort; Column (1=DAT_SIZE,2=DAT_TARGET,3=DAT_SCHEDULED_TIME);%;%|-1|1|2|3"
 #prompt "order; Ordering (Descending=2,Ascending=1);%;%|-1|1|2"
+#prompt "flat;Leave out the files below a sub-directory (listed separately);%;%|true|false"
+#prompt "deep;Pattern of the targets below a sub-directory;%"
+#bind "deep;STRING"
+#prompt "irregular;Pattern of the targets that are always returned;%"
+#bind "irregular;STRING"
 
 ##
 ## Request(s)
@@ -35,6 +40,9 @@ WHERE
   AND DAT.STA_CODE NOT IN ('INIT', 'SCHE', 'FETC')
   AND DAT.DAT_QUEUE_TIME < :currentTimeMillis
   AND DAT.DAT_DELETED = 0
+#fi
+#if ('$flat' == 'true')
+  AND NOT (TRIM(LEADING '/' FROM DAT.DAT_TARGET) LIKE :deep AND DAT.DAT_TARGET NOT REGEXP :irregular)
 #fi
 ORDER BY
 #if ('$sort' == '1')
