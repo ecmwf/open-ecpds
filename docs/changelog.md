@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **`portal.idleTimeout` for FTP/FTPS**: the Data User option now sets the idle timeout of the FTP/FTPS control connection too (minimum `10s`; `[FtpPlugin] soTimeOut`, 10 minutes, when unset), so the connection slots of clients that never log out are freed sooner. An invalid value is ignored.
 - **Faster directory listings in the Data Portal**: for a destination that is not grouped by date, the Master now reads the sub-directories of a listed directory with one grouped request instead of every transfer below it. A directory shows the latest scheduled time of its files and is listed before the files.
 - **On-demand profiler for the Master**: with `PROFILER_ENABLED=true`, Hawtio or any JMX client can start a time-limited CPU, allocation, wall-clock or lock profile of the Master and read the flame graph and text summary. See [Profiling](monitoring/profiling.md).
 - **Aviso live watch**: a `watch` request now returns its headers and the `connection_established` frame at once and delivers each event as it happens. Before, the Mover held the response back, so the client saw nothing.
