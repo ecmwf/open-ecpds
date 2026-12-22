@@ -265,7 +265,7 @@
 					<!-- Fetch the optional JMX export javaagents (see docs/monitoring/jmx-export.md).
 					     Not regular dependencies (nothing compiles against them); they are attached
 					     to the JVM with -javaagent and only used when JOLOKIA_PORT / PROMETHEUS_JMX_PORT
-					     is set. Filenames must match the ones hardcoded in etc/{master,mover}/sh/*. -->
+					     is set (async-profiler.jar: PROFILER_ENABLED). Filenames must match the ones hardcoded in etc/{master,mover}/sh/*. -->
 					<execution>
 						<id>copy-jmx-export-agents</id>
 						<phase>package</phase>
@@ -287,6 +287,12 @@
 									<artifactId>jmx_prometheus_javaagent</artifactId>
 									<version>1.0.1</version>
 									<destFileName>jmx_prometheus_javaagent.jar</destFileName>
+								</artifactItem>
+								<artifactItem>
+									<groupId>tools.profiler</groupId>
+									<artifactId>async-profiler</artifactId>
+									<version>4.6</version>
+									<destFileName>async-profiler.jar</destFileName>
 								</artifactItem>
 							</artifactItems>
 						</configuration>
@@ -451,6 +457,15 @@
 	</build>
 
 	<dependencies>
+		<!-- On-demand profiler (see ecmwf.common.mbean.ProfilerControl). Compile-only: the jar is
+		     shipped as lib/agents/async-profiler.jar (see copy-jmx-export-agents) and is put on the
+		     class path by etc/*/sh/* only when PROFILER_ENABLED is set. -->
+		<dependency>
+			<groupId>tools.profiler</groupId>
+			<artifactId>async-profiler</artifactId>
+			<version>4.6</version>
+			<scope>provided</scope>
+		</dependency>
 		<dependency>
 			<groupId>org.snmp4j</groupId>
 			<artifactId>snmp4j</artifactId>

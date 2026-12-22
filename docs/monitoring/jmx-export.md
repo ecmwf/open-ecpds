@@ -10,6 +10,8 @@ can make that information available to two optional tools:
 
 These integrations are configured independently. Enable only the one(s) you need.
 
+The Master can also be [profiled on demand](profiling.md) through the same Hawtio connection.
+
 ## For administrators
 
 ### Hawtio access with Jolokia

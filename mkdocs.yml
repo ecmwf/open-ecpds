@@ -201,6 +201,7 @@ nav:
       - Physical System Locations: monitoring/physical-locations.md
       - Transfer Network Statistics: monitoring/transfer-statistics.md
       - JMX Monitoring with Hawtio and Prometheus: monitoring/jmx-export.md
+      - Profiling the Master: monitoring/profiling.md
       - Delay Notification: monitoring/delay-notification.md
   - API Reference (JavaDocs): api-reference.md
   - REST API: rest-api.md
