@@ -69,7 +69,7 @@ WHERE
 	AND DAT_TIME_BASE < :to
 #fi
 #if ('$privilegedUser' == 'false')
-	AND DAT_SCHEDULED_TIME <= :scheduledBefore
+	AND (DAT_SCHEDULED_TIME <= :scheduledBefore OR DAT_ASAP = 1)
 #fi
 #if ('$status' != 'All')
 	AND STA_CODE = :status

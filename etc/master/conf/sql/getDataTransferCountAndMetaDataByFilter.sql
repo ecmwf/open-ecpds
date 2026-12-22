@@ -58,6 +58,7 @@
 #bind "to;LONG"
 #prompt "privilegedUser;Can see everything?;%;%|true|false"
 #prompt "scheduledBefore;Count files scheduled before this date;%;java.sql.Timestamp"
+#bind "scheduledBefore;LONG"
 
 ##
 ## Request(s)
@@ -92,6 +93,9 @@ WHERE
 #fi
 #if ('$to' != '9223372036854775807')
 	AND DAT_TIME_BASE < :to
+#fi
+#if ('$privilegedUser' == 'false')
+	AND (DAT_SCHEDULED_TIME <= :scheduledBefore OR DAT_ASAP = 1)
 #fi
 #if ('$status' != 'All')
 	AND STA_CODE = :status
