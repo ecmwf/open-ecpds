@@ -55,11 +55,15 @@
                         <i class="bi bi-person-circle me-1"></i><span id="navUserFull"><c:out value="${sessionScope.ecmwf_user.commonName}" /><span class="text-white-50"> (<c:out value="${sessionScope.ecmwf_user.uid}" />)</span></span><span id="navUserShort" style="display:none;"><c:out value="${sessionScope.ecmwf_user.uid}" /></span>
                     </a>
                     <ul class="dropdown-menu dropdown-menu-end shadow">
+                        <li><a class="dropdown-item" href="<c:out value='${pageContext.request.contextPath}'/>/do/myaccess">
+                            <i class="bi bi-person-badge me-2"></i>My access
+                        </a></li>
                         <% if (_showPersonalTokens) { %>
                         <li><a class="dropdown-item" href="<c:out value='${pageContext.request.contextPath}'/>/do/mcptokens">
-                            <i class="bi bi-key me-2"></i>MCP access tokens
+                            <i class="bi bi-key me-2"></i>Access tokens (AI &amp; API)
                         </a></li>
                         <% } %>
+                        <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item" href="<c:out value='${pageContext.request.contextPath}'/>/do/logout">
                             <i class="bi bi-box-arrow-right me-2"></i>Sign Out
                         </a></li>

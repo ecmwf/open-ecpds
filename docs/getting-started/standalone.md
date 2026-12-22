@@ -781,7 +781,7 @@ permissions and nobody else's.
 ### 1. Create a token
 
 1. Sign in to the Monitor at `https://localhost:8443` (for example as `admin`).
-2. Open the user menu (your name, top right) and choose **MCP access tokens**.
+2. Open the user menu (your name, top right) and choose **Access tokens (AI & API)**.
 3. Enter a name such as `standalone-test`, keep the default expiry of seven days and
    click **Create token**.
 4. Copy the token at once: it is shown only once. Revoke it on the same page when

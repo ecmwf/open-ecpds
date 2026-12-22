@@ -49,8 +49,8 @@ The start page and navigation menu provide these main areas:
 | **Assistant** | Chat assistant, shown only when it is enabled (see [Assistant](../assistant.md)) |
 
 Each section appears in the menu only if the signed-in user may open at least one of its pages.
-The user menu in the page header also offers **MCP access tokens**, which let external AI
-tools read destinations (status, queues, transfers, hosts, traffic, changes) and the OpenECPDS documentation (see [MCP](../mcp.md)).
+The user menu in the page header offers **My access**, which shows your account, your profiles, the areas of the Monitor you may open and the destinations you can see, and **Access tokens (AI & API)**, which let external AI
+tools and scripts read destinations (status, queues, transfers, hosts, traffic, changes) and the OpenECPDS documentation (see [MCP](../mcp.md)).
 
 The Operations page is a useful starting point for investigating live status:
 
