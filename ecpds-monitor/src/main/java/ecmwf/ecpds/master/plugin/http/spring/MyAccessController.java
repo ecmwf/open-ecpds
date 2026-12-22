@@ -91,7 +91,11 @@ public final class MyAccessController {
         response.setHeader("X-Content-Type-Options", "nosniff");
         final var session = request.getSession(false);
         final var candidate = session == null ? null : session.getAttribute(User.SESSION_KEY);
-        if (!(candidate instanceof WebUser user) || MonitorAccess.isAnonymous(user) || !user.getActive()) {
+        if (candidate == null || candidate instanceof WebUser anonymous && MonitorAccess.isAnonymous(anonymous)) {
+            // Session expired or not signed in: go to the login page like the other pages do.
+            return MonitorAuthorization.signIn(request, response, "/myaccess");
+        }
+        if (!(candidate instanceof WebUser user) || !user.getActive()) {
             response.setStatus(401);
             return null;
         }
