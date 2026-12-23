@@ -158,9 +158,9 @@ at a time: use the date selector to move between days, the page-size selector
 
 | Menu entry | Content | Filters |
 |---|---|---|
-| **Web Events Log** | Audit log of the significant actions performed by Web Users (login and logout events are not listed). Columns: Time, Web User, Action, Status, Entity (the affected object, with a link while it exists), Detail and Ref. | **Web User** box and search box (Action, Status or Entity ID) |
-| **Data Events Log** | Data Portal and protocol transfers by Data Users. Columns: Data User, Destination, Transfer Server, Protocol, File Name, Start Time, Finish Time and Mbits/s. | Search box on the file name (case-sensitive) |
-| **API Events Log** | One row per access check made by an API client. Columns: Time, Client, Service, Host, Result (authorised or denied) and Message (the reason for a denial, empty on success). | **Client ID** box and search box (service, host or message) |
+| **Web Events Log** | Audit log of the significant actions performed by Web Users (login and logout events are not listed). Columns: Time, Web User, Action, Status, Entity (the affected object, with a link while it exists), Detail and Ref. The last 14 days are kept, one day at a time. | **Web User** box and search box (Action, Status or Entity ID) |
+| **Data Events Log** | Data Portal and protocol transfers by Data Users. Columns: Data User, Destination, Transfer Server, Protocol, File Name, Start Time, Finish Time and Mbits/s. The last 14 days are kept, one day at a time. | Search box on the file name (case-sensitive) |
+| **API Events Log** | One row per access check made by an API client. Columns: Time, Client, Service, Host, Result (authorised or denied) and Message (the reason for a denial, empty on success). The last 14 days are kept, one day at a time. | **Client ID** box and search box (client, service, host or message) |
 
 
 ## Rotation Grants

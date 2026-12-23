@@ -2683,20 +2683,6 @@ final class DataBaseProxy implements DataBaseInterface {
 
     /** {@inheritDoc} */
     @Override
-    public ApiEvent[] getApiEventsForClient(final String clientId, final int maxRows)
-            throws DataBaseException, RemoteException {
-        final var monitor = new MonitorCall("getApiEventsForClient(" + clientId + ")");
-        return monitor.done(dataBaseInterface.getApiEventsForClient(clientId, maxRows));
-    }
-
-    /** {@inheritDoc} */
-    @Override
-    public ApiEvent[] getApiEventsAll(final int maxRows) throws DataBaseException, RemoteException {
-        final var monitor = new MonitorCall("getApiEventsAll()");
-        return monitor.done(dataBaseInterface.getApiEventsAll(maxRows));
-    }
-
-    @Override
     public Collection<ApiEvent> getApiEventsFiltered(final String clientId, final java.util.Date date,
             final String search, final DataBaseCursor cursor) throws DataBaseException, RemoteException {
         final var monitor = new MonitorCall("getApiEventsFiltered()");

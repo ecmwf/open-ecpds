@@ -5120,6 +5120,60 @@ public final class ECpdsBase extends DataBase {
     }
 
     /**
+     * Gets the API events of a day, filtered, sorted and paged by the database (the date index limits the rows read to
+     * the day). The collection size (total) is set in the first event.
+     *
+     * @param clientId
+     *            the API client to show (null or blank for all)
+     * @param onDate
+     *            the day
+     * @param search
+     *            the text to look for in client, service, host and message
+     * @param cursor
+     *            the cursor (sort: 0 date, 1 client, 2 service, 3 host; order: 1 ascending, 2 descending)
+     *
+     * @return the API events
+     *
+     * @throws DataBaseException
+     *             the data base exception
+     */
+    public Collection<ApiEvent> getApiEventsFiltered(final String clientId, final Date onDate, final String search,
+            final DataBaseCursor cursor) throws DataBaseException {
+        final var like = getSQLLikeFormattedString(search);
+        final var sort = cursor.getSort() == null || cursor.getSort().length() != 1
+                || "0123".indexOf(cursor.getSort().charAt(0)) < 0 ? "0" : cursor.getSort();
+        final var orderBy = sort + ("1".equals(cursor.getOrder()) ? "A" : "D");
+        try (var rs = ecpds.getApiEvents(clientId, new Timestamp(DateUtil.getStartOfDay(onDate).getTime()),
+                new Timestamp(DateUtil.getEndOfDay(onDate).getTime()), "%".equals(like) ? null : like, orderBy,
+                cursor.getStart(), cursor.getLength())) {
+            ApiEvent first = null; // In the first ApiEvent we set the collection size (total)!
+            final List<ApiEvent> array = new ArrayList<>();
+            while (rs.next()) {
+                final var event = new ApiEvent();
+                if (first == null) {
+                    first = event;
+                }
+                event.setEventId(rs.getLong("APE_ID"));
+                event.setClientId(rs.getString("APU_ID"));
+                event.setService(rs.getString("APE_SERVICE"));
+                event.setHost(rs.getString("APE_HOST"));
+                event.setDate(new Timestamp(rs.getLong("APE_DATE")));
+                event.setSuccess(rs.getBoolean("APE_SUCCESS"));
+                event.setMessage(rs.getString("APE_MESSAGE"));
+                array.add(event);
+            }
+            if (first != null) {
+                first.setCollectionSize(rs.getFoundRows(cursor));
+            }
+            logSqlRequest("getApiEventsFiltered(" + cursor + ")", array.size());
+            return array;
+        } catch (SQLException | IOException e) {
+            _log.warn("getApiEventsFiltered", e);
+            throw new DataBaseException("getApiEventsFiltered", e);
+        }
+    }
+
+    /**
      * Gets the incoming history list.
      *
      * @param incomingUserName

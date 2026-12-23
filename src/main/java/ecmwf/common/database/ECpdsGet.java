@@ -38,6 +38,7 @@ final class ECpdsGet {
 
     private static Object validOption(final String script, final String option, final Object value) throws IOException {
         final var allowed = switch (script + ":" + option) {
+        case "getApiEvents:orderBy" -> java.util.Set.of("0A", "0D", "1A", "1D", "2A", "2D", "3A", "3D");
         case "getDataFilesByMetaData:order" -> java.util.Set.of("1", "2");
         case "getDataFilesByMetaData:sort" -> java.util.Set.of("0", "1", "2", "3");
         case "getDataTransferCountAndMetaDataByFilter:countBy" -> java.util.Set.of("status", "status2", "stream",
@@ -2159,6 +2160,44 @@ final class ECpdsGet {
                         validOption("getECUserEvents", "sort", paramSort), "order",
                         validOption("getECUserEvents", "order", paramOrder), "start", paramStart, "end", paramEnd,
                         "length", paramLength));
+    }
+
+    /**
+     * Gets the API events of a time window, filtered, sorted and paged by the database.
+     *
+     * @param paramClient
+     *            the API client to show (null or blank for all)
+     * @param paramFromDate
+     *            the start of the window
+     * @param paramToDate
+     *            the end of the window
+     * @param paramSearch
+     *            the text to look for in client, service, host and message (null or blank for none)
+     * @param paramOrderBy
+     *            the column (0 date, 1 client, 2 service, 3 host) and direction (A or D)
+     * @param paramStart
+     *            the first row
+     * @param paramLength
+     *            the number of rows
+     *
+     * @return the result set
+     *
+     * @throws SQLException
+     *             the SQL exception
+     * @throws IOException
+     *             Signals that an I/O exception has occurred.
+     */
+    DBResultSet getApiEvents(final String paramClient, final java.sql.Timestamp paramFromDate,
+            final java.sql.Timestamp paramToDate, final String paramSearch, final String paramOrderBy,
+            final int paramStart, final int paramLength) throws SQLException, IOException {
+        final var withClient = paramClient != null && !paramClient.isBlank();
+        final var withSearch = paramSearch != null && !paramSearch.isBlank();
+        return _database.executeSelect("ECpdsBase", "getApiEvents",
+                ECpdsBase.parameters("withClient", withClient ? "1" : "0", "client", withClient ? paramClient : "",
+                        "fromDate", paramFromDate.getTime(), "toDate", paramToDate.getTime(), "withSearch",
+                        withSearch ? "1" : "0", "search", withSearch ? paramSearch : "", "orderBy",
+                        validOption("getApiEvents", "orderBy", paramOrderBy), "start", paramStart, "length",
+                        paramLength));
     }
 
     /**

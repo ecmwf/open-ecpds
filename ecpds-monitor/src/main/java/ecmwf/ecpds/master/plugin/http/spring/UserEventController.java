@@ -188,7 +188,8 @@ public class UserEventController {
         final var format = new SimpleDateFormat("yyyy-MM-dd");
         final var days = new ArrayList<String>();
         final var calendar = Calendar.getInstance();
-        for (var i = 0; i < 9; i++) {
+        // The events are kept 14 days: today and the 14 days before.
+        for (var i = 0; i < 15; i++) {
             days.add(format.format(calendar.getTime()));
             calendar.add(Calendar.DATE, -1);
         }

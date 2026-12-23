@@ -76,7 +76,8 @@ public class ApiEventController {
         final var days = new ArrayList<String>();
         final var calendar = Calendar.getInstance();
         final var format = new SimpleDateFormat("yyyy-MM-dd");
-        for (var i = 0; i < 9; i++) {
+        // The events are kept 14 days: today and the 14 days before.
+        for (var i = 0; i < 15; i++) {
             days.add(format.format(calendar.getTime()));
             calendar.add(Calendar.DATE, -1);
         }
@@ -101,11 +102,12 @@ public class ApiEventController {
         result.put("draw", draw);
         final var rows = result.putArray("data");
         try {
-            Date selected = null;
+            // The events are read for one day only (an invalid date means today): the whole table is never read.
+            Date selected;
             try {
                 selected = new SimpleDateFormat("yyyy-MM-dd").parse(date(request));
             } catch (final java.text.ParseException ignored) {
-                // Preserve the legacy unfiltered-date behavior.
+                selected = new Date();
             }
             final var events = backend.events(request.getParameter("clientId"), selected,
                     request.getParameter("search"),

@@ -129,6 +129,12 @@ LOOP 1000 DELETE FROM PORTAL_TRAFFIC
 WHERE PTR_TIME < DATE_FORMAT(DATE(NOW() - INTERVAL 7 DAY), '%Y-%m-%d 00:00:00')
 LIMIT 1000;
 
+## Remove API_EVENT rows (access checks of the API clients) older than 14 days (same
+## retention as the web user events: the audit logs keep 14 days)
+LOOP 1000 DELETE FROM API_EVENT
+WHERE APE_DATE < :currentTimeMillis - 14*24*60*60*1000
+LIMIT 1000;
+
 ## Remove MQTT activity at its configured expiry, including inactive Masters' history.
 LOOP 1000 DELETE FROM MQTT_ACTIVITY
 WHERE MQA_EXPIRES_AT < :currentTimeMillis
@@ -215,12 +221,12 @@ CHUNK 1000 DELETE FROM MONITORING_VALUE
 
 #ANALYZE TABLE MONITORING_VALUE PERSISTENT FOR ALL;
 
-## Delete events older than 10 days.
+## Delete the web user events older than 14 days (audit log, same retention as the API events).
 ##
 CHUNK 1000 DELETE FROM EVENT
   WHERE EVE_ID IN (
     SELECT EVE_ID FROM EVENT
-    WHERE DATE_SUB(CURDATE(),INTERVAL 10 DAY) > EVE_DATE
+    WHERE DATE_SUB(CURDATE(),INTERVAL 14 DAY) > EVE_DATE
 );
 
 #ANALYZE TABLE EVENT PERSISTENT FOR ALL;
@@ -242,11 +248,12 @@ CHUNK 1000 DELETE FROM UPLOAD_HISTORY
 
 #ANALYZE TABLE UPLOAD_HISTORY PERSISTENT FOR ALL;
 
-## Delete all the incoming history which are more than 1 week old.
+## Delete all the incoming history (data events) which are more than 14 days old (same
+## retention as the other event logs: web user events and API events).
 CHUNK 1000 DELETE FROM INCOMING_HISTORY
   WHERE INH_ID IN (
     SELECT INH_ID FROM INCOMING_HISTORY
-    WHERE INH_SCHEDULED_TIME < (:currentTimeMillis-(7*60*60*24*1000))
+    WHERE INH_SCHEDULED_TIME < (:currentTimeMillis-(14*60*60*24*1000))
 );
 
 #ANALYZE TABLE INCOMING_HISTORY PERSISTENT FOR ALL;
