@@ -51,7 +51,7 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_get_product_summary` | Personal tokens | One row per run of a product (a product at a cycle time for a product time): steps, completed, started, expected, late and not received, the worst delay and the first and last arrival. |
 | `ecpds_get_product_steps` | Personal tokens | The steps of the products with their status, scheduled and arrival times, minutes ahead of the schedule and Monitor colour band, the latest scheduled first, a page at a time. |
 | `ecpds_get_hosts` | Personal tokens | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
-| `ecpds_get_delivery_trace` | Personal tokens | What the transfer module reported about the recent failed delivery attempts of a destination or host: protocol versions, negotiated algorithms, authentication methods tried, steps with their timing, how it ended and the socket statistics. SFTP only for now. |
+| `ecpds_get_delivery_trace` | Personal tokens | What the transfer module reported about the recent failed delivery attempts of a destination or host: protocol versions, negotiated algorithms, authentication methods tried, steps with their timing, how it ended and the socket statistics (SFTP), or the FTP control commands and replies with their timing, the data connection and the socket statistics (FTP). |
 | `ecpds_analyze_failures` | Personal tokens | The failures of a destination over a period: by host (errors, first and last error, last delivery), the most frequent error texts, the transfer servers, the errors hour by hour, and plain observations. Never a cause. |
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
 | `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
@@ -206,8 +206,11 @@ with `ecpds_search_source` for what produces a message.
 
 Traces are written by the Data Mover for the failed attempts only, unless the
 host sets `ectrans.trace` to `all` (every attempt, for a host under
-investigation) or `off`, and kept 14 days. Only the SFTP module records one at
-present.
+investigation) or `off`, and kept 14 days. The SFTP, FTP and FTPS modules record one at
+present (FTP and FTPS: the control commands with the password masked, each reply
+with its time, the connections and, for FTPS, the TLS protocol, cipher suite and
+the server certificate; SFTP: the library lines, algorithms and authentication
+methods); the other modules do not yet.
 
 `ecpds_get_destination_properties` takes a `destination` and shows what the
 Monitor's Parameters page of that destination shows: data user, country,

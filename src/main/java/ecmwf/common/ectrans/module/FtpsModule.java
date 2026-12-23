@@ -64,6 +64,7 @@ import static ecmwf.common.ectrans.ECtransOptions.HOST_FTPS_USESUFFIX;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_FTPS_USETMP;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_FTPS_USE_APPEND;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_FTPS_USE_NOOP;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TRACE;
 import static ecmwf.common.text.Util.isEmpty;
 import static ecmwf.common.text.Util.isNotEmpty;
 
@@ -99,6 +100,7 @@ import org.apache.commons.net.ftp.FTPSClient;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.ectrans.TransferModule;
 import ecmwf.common.security.RandomString;
@@ -178,6 +180,11 @@ public final class FtpsModule extends TransferModule {
     private FTPClient ftp;
 
     private ProtocolCommandListener commandListener;
+
+    /** What happened during this attempt, published to the Mover for the failed attempts. */
+    private volatile DeliveryTrace deliveryTrace;
+
+    private ProtocolCommandListener traceListener;
 
     private int closeTimeout;
 
@@ -397,6 +404,12 @@ public final class FtpsModule extends TransferModule {
         setup.getOptionalByteSize(HOST_FTPS_RECEIVE_BUFF_SIZE)
                 .ifPresent(receiveBuffSize -> this.receiveBufferSize = (int) receiveBuffSize.size());
         setAttribute("remote.hostName", host);
+        final var trace = new DeliveryTrace("ftps", DeliveryTrace.Mode.of(setup.getString(HOST_ECTRANS_TRACE)));
+        deliveryTrace = trace;
+        if (trace.getMode() != DeliveryTrace.Mode.OFF) {
+            setAttribute(trace);
+            trace.line("connect " + host + ":" + port + " user=" + user + " type=" + connectionType);
+        }
         try {
             key = SessionCache.getKey(host, port, user, dir, connectionType, closeTimeout, connectionTimeout,
                     readTimeout, sendBufferSize, receiveBufferSize, listenAddress == null ? "default" : listenAddress,
@@ -462,6 +475,7 @@ public final class FtpsModule extends TransferModule {
                 }
             } else {
                 _log.debug("Found cached ftp connection (keepAlive: {})", keepAlive);
+                trace.line("cached control connection reused");
                 ftp.setSoTimeout(readTimeout);
                 setupSession(ftp);
                 fromCache = true;
@@ -492,12 +506,15 @@ public final class FtpsModule extends TransferModule {
             }
             connected = true;
         } catch (final UnknownHostException _) {
+            trace.line("connect failed: unknown host " + host);
             _log.error("{} is an unknown host", host);
             throw new IOException("unknown host " + host);
         } catch (final ConnectException e) {
+            trace.line("connect failed: " + DeliveryTrace.describe(e));
             _log.error("Connection refused to host {}:{}", host, port, e);
             throw new IOException("connection refused to host " + host + ":" + port);
         } catch (final Exception e) {
+            trace.line("connect failed: " + DeliveryTrace.describe(e));
             _log.error("Connection failed to host {}:{}", host, port, e);
             final var message = e.getMessage();
             throw new IOException(isNotEmpty(message) ? message : "connection failed to host " + host + ":" + port);
@@ -529,6 +546,26 @@ public final class FtpsModule extends TransferModule {
      */
     private void setupSession(final FTPClient ftp) throws IOException {
         setDataMode(ftp);
+        final var trace = deliveryTrace;
+        if (trace != null && trace.getMode() != DeliveryTrace.Mode.OFF) {
+            if (traceListener != null) {
+                ftp.removeProtocolCommandListener(traceListener);
+            }
+            traceListener = new ProtocolCommandListener() {
+                @Override
+                public void protocolCommandSent(final ProtocolCommandEvent event) {
+                    final var command = event.getCommand();
+                    trace.line("> " + ("PASS".equalsIgnoreCase(command) || "ACCT".equalsIgnoreCase(command)
+                            ? command + " ********" : event.getMessage()));
+                }
+
+                @Override
+                public void protocolReplyReceived(final ProtocolCommandEvent event) {
+                    trace.line("< " + event.getMessage());
+                }
+            };
+            ftp.addProtocolCommandListener(traceListener);
+        }
         if (getDebug()) {
             _log.debug("Adding Communication Listener for Debug");
             commandListener = new ProtocolCommandListener() {
@@ -556,11 +593,23 @@ public final class FtpsModule extends TransferModule {
         } else {
             ftp.enterLocalActiveMode();
         }
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.line("data mode " + (getSetup().getBoolean(HOST_FTPS_PASSIVE) ? "passive" : "active"));
+        }
     }
 
     private void connectAndLogin(final String host, final int port, final String login, final String password)
             throws IOException {
-        ftp.connect(host, port);
+        final var trace = deliveryTrace;
+        try {
+            ftp.connect(host, port);
+        } finally {
+            if (trace != null && ftp.isConnected()) {
+                trace.line("control connected: " + ftp.getLocalAddress() + ":" + ftp.getLocalPort() + " -> "
+                        + ftp.getRemoteAddress() + ":" + ftp.getRemotePort());
+            }
+        }
         require(FTPReply.isPositiveCompletion(ftp.getReplyCode()), ftp);
         require(ftp.login(login, password), ftp);
         if (ftp.hasFeature("UTF8") || ftp.hasFeature("UTF-8")) {
@@ -570,6 +619,9 @@ public final class FtpsModule extends TransferModule {
         if (ftp instanceof final FTPSClient secure) {
             secure.execPBSZ(0);
             secure.execPROT("P");
+            if (trace != null && ftp instanceof final RawFTPSClient raw) {
+                trace.line(raw.tlsDetails());
+            }
         }
     }
 
@@ -986,6 +1038,10 @@ public final class FtpsModule extends TransferModule {
                             ftp.removeProtocolCommandListener(commandListener);
                             commandListener = null;
                         }
+                        if (traceListener != null) {
+                            ftp.removeProtocolCommandListener(traceListener);
+                            traceListener = null;
+                        }
                         ftp.setSoTimeout(closeTimeout);
                         cache.put(key, ftp, keepAlive, useNoop);
                     } else {
@@ -1290,6 +1346,10 @@ public final class FtpsModule extends TransferModule {
      */
     private void setStatus(final String status) throws IOException {
         _log.debug("Status set to: {}", status);
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.step(status);
+        }
         if (closed.get()) {
             throw new IOException("Module closed");
         }
@@ -1373,6 +1433,32 @@ public final class FtpsModule extends TransferModule {
                     new java.io.InputStreamReader(_socket_.getInputStream(), StandardCharsets.UTF_8));
             _controlOutput_ = new java.io.BufferedWriter(
                     new java.io.OutputStreamWriter(_socket_.getOutputStream(), StandardCharsets.UTF_8));
+        }
+
+        /**
+         * Describes the TLS session of the control connection: protocol, cipher suite and the certificate of the server
+         * (subject, issuer, validity), which explain most TLS failures.
+         *
+         * @return the description
+         */
+        String tlsDetails() {
+            if (!(_socket_ instanceof final javax.net.ssl.SSLSocket tls)) {
+                return "TLS not active on the control connection";
+            }
+            final var session = tls.getSession();
+            final var details = new StringBuilder("TLS ").append(session.getProtocol()).append(' ')
+                    .append(session.getCipherSuite());
+            try {
+                if (session.getPeerCertificates()[0] instanceof final X509Certificate certificate) {
+                    details.append(" server certificate subject=").append(certificate.getSubjectX500Principal())
+                            .append(" issuer=").append(certificate.getIssuerX500Principal()).append(" valid ")
+                            .append(certificate.getNotBefore().toInstant()).append(" to ")
+                            .append(certificate.getNotAfter().toInstant());
+                }
+            } catch (final javax.net.ssl.SSLPeerUnverifiedException e) {
+                details.append(" server certificate not verified");
+            }
+            return details.toString();
         }
 
         @Override

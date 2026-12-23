@@ -32,6 +32,20 @@ that late asynchronous close statistics reach the database. Use the passive
 Mover-side collector for periodic TCP evidence and correlate by tuple and UTC
 time. FTP diagnostics do not change commands, timeouts, retry or close policy.
 
+### Delivery trace
+
+Without any debug setting, the FTP module records a bounded **delivery trace** of
+each failed attempt (host option `ectrans.trace`: `failures` by default, `all` for
+a host under investigation, `off`). It holds the control commands in order (the
+`PASS` and `AUTHKEY` values are masked and any 64-digit hexadecimal challenge is
+replaced), the first lines of each reply, the time each command took, the control
+connection addresses, the passive negotiation or the active-mode wait and the
+data connection with its timing, the steps of the module, how the attempt ended
+and the socket statistics. It is stored with the transfer for 14 days, shown on
+the Monitor data transfer page and read with the MCP tool
+`ecpds_get_delivery_trace`. Unlike `ectrans.debug`, it needs no log access on the
+Mover. Only the first and the last lines are kept when it is long.
+
 ### Basic connection
 
 The host name / IP and port are taken from the host record. Use the options below to override.

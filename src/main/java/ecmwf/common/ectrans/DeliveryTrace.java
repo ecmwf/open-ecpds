@@ -62,6 +62,9 @@ public final class DeliveryTrace {
     /** The most characters of the whole trace. */
     public static final int MAX_TEXT = 6000;
 
+    /** A 64-digit hexadecimal value: the challenge and the key of the shared-key login are not for a log. */
+    private static final Pattern HEX_KEY = Pattern.compile("(?i)\\b[0-9a-f]{64}\\b");
+
     private static final Pattern SECRET = Pattern.compile(
             "(?i)(pass(?:word|phrase)?|secret|token|authorization|credential|private[ _-]?key)(\\s*[=:]\\s*)\\S+");
 
@@ -106,7 +109,9 @@ public final class DeliveryTrace {
         if (text == null) {
             return "";
         }
-        final var line = SECRET.matcher(text.replaceAll("[^\\x20-\\x7E]+", " ").trim()).replaceAll("$1$2***");
+        final var line = HEX_KEY
+                .matcher(SECRET.matcher(text.replaceAll("[^\\x20-\\x7E]+", " ").trim()).replaceAll("$1$2***"))
+                .replaceAll("***");
         return line.length() > MAX_LINE ? line.substring(0, MAX_LINE - 3) + "..." : line;
     }
 
@@ -122,6 +127,23 @@ public final class DeliveryTrace {
     private static boolean isNoise(final String text) {
         return text.startsWith("client proposal") || text.startsWith("Check") || text.startsWith("Reset ")
                 || text.contains("proposal: languages") || text.contains("proposal: compression");
+    }
+
+    /**
+     * Gives the protocol a rendered trace starts with.
+     *
+     * @param text
+     *            the rendered trace ("sftp trace...")
+     *
+     * @return the protocol, or null
+     */
+    public static String protocolOf(final String text) {
+        if (text == null) {
+            return null;
+        }
+        final var end = text.indexOf(' ');
+        final var name = end > 0 ? text.substring(0, end) : "";
+        return name.matches("[a-z0-9]{2,16}") ? name : null;
     }
 
     /**
