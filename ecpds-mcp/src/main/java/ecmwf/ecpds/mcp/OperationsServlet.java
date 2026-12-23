@@ -25,13 +25,22 @@ final class OperationsServlet extends HttpServlet {
     }
 
     private static final java.util.regex.Pattern ROUTE = java.util.regex.Pattern
-            .compile("/([A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?:/(failures|queue|hosts|properties|host-properties|traffic|changes|acquisition|transfers)(?:/([0-9]{1,18}))?)?");
+            .compile("/([A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?:/(failures|failure-analysis|queue|hosts|properties|host-properties|traffic|changes|acquisition|transfers)(?:/([0-9]{1,18}))?)?");
 
     /** The query parameters each route of a destination accepts. */
-    private static final Map<String, Set<String>> PARAMETERS = Map.of("", Set.of(), "failures",
-            Set.of("from", "until", "limit", "cursor"), "queue", Set.of(), "hosts", Set.of(), "properties", Set.of(), "host-properties", Set.of(),
-            "traffic", Set.of("days"), "changes", Set.of("days", "limit"), "acquisition", Set.of("limit"), "transfers",
-            Set.of("from", "until", "target", "status", "limit", "cursor"));
+    private static final Map<String, Set<String>> PARAMETERS = Map.ofEntries(
+            Map.entry("", Set.of()),
+            Map.entry("failures", Set.of("from", "until", "limit", "cursor")),
+            Map.entry("failure-analysis", Set.of("from", "until", "host")),
+            Map.entry("queue", Set.of()),
+            Map.entry("hosts", Set.of()),
+            Map.entry("properties", Set.of()),
+            Map.entry("host-properties", Set.of()),
+            Map.entry("traffic", Set.of("days")),
+            Map.entry("changes", Set.of("days", "limit")),
+            Map.entry("acquisition", Set.of("limit")),
+            Map.entry("transfers", Set.of("from", "until", "target", "status", "limit", "cursor"))
+            );
 
     @Override
     protected void doGet(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -127,7 +136,7 @@ final class OperationsServlet extends HttpServlet {
                 return;
             }
         }
-        boolean problems = route.equals("failures") || route.equals("hosts");
+        boolean problems = route.equals("failures") || route.equals("hosts") || route.equals("failure-analysis");
         var access = (Tools.Access) request.getAttribute(Tools.ACCESS);
         if (access == null || !access.scopes()
                 .contains(problems ? OperationalApi.FAILURE_SCOPE : OperationalApi.DESTINATION_SCOPE)) {
@@ -139,6 +148,7 @@ final class OperationsServlet extends HttpServlet {
         case "failures" -> tools.failureData(token, args);
         case "queue" -> tools.queueData(token, args);
         case "hosts" -> tools.hostsData(token, args);
+        case "failure-analysis" -> tools.failureAnalysisData(token, args);
         case "properties" -> tools.propertiesData(token, args);
         case "host-properties" -> tools.hostPropertiesData(token, args);
         case "traffic" -> tools.destinationTrafficData(token, args);

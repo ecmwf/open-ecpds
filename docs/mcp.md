@@ -51,6 +51,7 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_get_product_summary` | Personal tokens | One row per run of a product (a product at a cycle time for a product time): steps, completed, started, expected, late and not received, the worst delay and the first and last arrival. |
 | `ecpds_get_product_steps` | Personal tokens | The steps of the products with their status, scheduled and arrival times, minutes ahead of the schedule and Monitor colour band, the latest scheduled first, a page at a time. |
 | `ecpds_get_hosts` | Personal tokens | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
+| `ecpds_analyze_failures` | Personal tokens | The failures of a destination over a period: by host (errors, first and last error, last delivery), the most frequent error texts, the transfer servers, the errors hour by hour, and plain observations. Never a cause. |
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
 | `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
 | `ecpds_diagnose_destination` | Personal tokens and the assistant widget | Deterministic status and recorded-problem observations, checks and limitations; no cause determination. |
@@ -149,6 +150,38 @@ their type, whether they are enabled, the result of the last connection check,
 the history entries and errors of the last 24 hours, and the last error text of
 the last seven days (single line, at most 200 characters). Host names are the
 nicknames; addresses, logins and options are in `ecpds_get_host_properties`.
+
+`ecpds_analyze_failures` takes a `destination` and optionally `from` and
+`until` (both or neither; the last 24 hours by default, at most 3 days) and
+`host` (a host name as `ecpds_get_hosts` shows it) to focus on one host. It
+needs the same permission as `ecpds_get_hosts`, because error texts come from
+the remote systems. It reads the history entries of the period once and
+returns:
+
+- `hosts`: for each host the history entries, the errors, the deliveries, the
+  error ratio, the first and last error, the last delivery and a `state` that
+  says whether the last recorded error is after the last recorded delivery
+  (with `host`, every host is still listed for comparison and the rest is for
+  that host only);
+- `errorTexts`: the ten most frequent error texts, after the numbers, the
+  addresses and the paths are replaced (so `Connection refused: 10.1.2.5:22`
+  and `...: 10.1.2.9:22` are one text), each with its count, share, hosts, first
+  and last time and one original example; `errorTextsCoverage` says whether all
+  the errors are covered;
+- `transferServers`: the history entries, errors and deliveries per transfer
+  server (the one each transfer was last given to);
+- `timeline`: the entries, errors and deliveries hour by hour;
+- `observations`: plain statements such as errors concentrated on one host or
+  one transfer server, every host affected, one error text dominating, a host
+  whose last error is after its last delivery, and the hour the share of errors
+  rose from under 20% to 50% or more.
+
+It describes what the history records and never a cause; use
+`ecpds_get_host_properties`, `ecpds_get_change_log` and `ecpds_search_source`
+to see how the host is set up, what changed and what in the code produces an
+error text. A history entry is one status change of a transfer attempt, so one
+attempt can write several. A busy destination over 3 days can take several
+seconds (about 5 s for 1.5 million history entries); prefer a shorter period.
 
 `ecpds_get_destination_properties` takes a `destination` and shows what the
 Monitor's Parameters page of that destination shows: data user, country,
@@ -539,6 +572,7 @@ GET /api/operations/v1/destinations/{destination}/queue
 GET /api/operations/v1/destinations/{destination}/transfers?from=...&until=...&target=...&status=...&limit=...&cursor=...
 GET /api/operations/v1/destinations/{destination}/transfers/{transfer}
 GET /api/operations/v1/destinations/{destination}/hosts
+GET /api/operations/v1/destinations/{destination}/failure-analysis?from=...&until=...&host=...
 GET /api/operations/v1/destinations/{destination}/properties
 GET /api/operations/v1/destinations/{destination}/host-properties
 GET /api/operations/v1/destinations/{destination}/traffic?days=...
@@ -574,7 +608,8 @@ optional. The first route lists the destinations the token's owner may read
 `limit` is 1 to 500 and defaults to 100, `sort` is `name`, `bad`, `queued` or
 `stuck`, and `cursor` is the previous page's `nextCursor`. The other routes are
 the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
-`ecpds_get_transfer`, `ecpds_get_hosts`, `ecpds_get_destination_properties` and
+`ecpds_get_transfer`, `ecpds_get_hosts`, `ecpds_analyze_failures` (route
+`failure-analysis`), `ecpds_get_destination_properties` and
 `ecpds_get_host_properties`, `ecpds_get_destination_traffic`,
 `ecpds_get_change_log`, `ecpds_get_acquisition`, `ecpds_get_global_traffic`,
 `ecpds_get_data_user`, `ecpds_get_portal_traffic`, `ecpds_get_data_user_properties`,
@@ -659,7 +694,7 @@ page permission; there is nothing to change on the token.
 |---|---|
 | `ecpds_list_destinations`, `ecpds_get_overview` | Nothing more: only the destinations the owner may open are counted. |
 | `ecpds_get_queue`, `ecpds_search_transfers`, `ecpds_get_transfer`, `ecpds_get_destination_status`, `ecpds_get_destination_properties`, `ecpds_get_destination_traffic`, `ecpds_get_change_log`, `ecpds_get_acquisition` | The destination page, `/do/transfer/destination/<destination>`. |
-| `ecpds_get_hosts`, `ecpds_get_recent_failures`, `ecpds_diagnose_destination` | The destination page and its unsuccessful-transfers page, `/do/monitoring/unsuccessful/<destination>`. |
+| `ecpds_get_hosts`, `ecpds_analyze_failures`, `ecpds_get_recent_failures`, `ecpds_diagnose_destination` | The destination page and its unsuccessful-transfers page, `/do/monitoring/unsuccessful/<destination>`. |
 | `ecpds_get_host_properties`; the host part of `ecpds_get_change_log` and `ecpds_get_acquisition` | The host page, `/do/transfer/host/<host id>`, for each host. Other hosts are listed by name only (`propertiesReadable=false`) or left out. |
 | `ecpds_get_data_user` | The data user page, `/do/user/incoming/<user>`. |
 | `ecpds_get_portal_traffic` | `/do/user/incoming/portaltraffic/<user>`. |

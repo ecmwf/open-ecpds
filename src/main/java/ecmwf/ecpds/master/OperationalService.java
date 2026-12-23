@@ -297,6 +297,8 @@ public final class OperationalService implements OperationalApi {
                 caller -> transfer(caller, destination(args), args));
         case HOSTS -> execute(bearer, destination(args), correlation, FAILURE_SCOPE, "destination.hosts.read",
                 caller -> hosts(destination(args)));
+        case FAILURE_ANALYSIS -> execute(bearer, destination(args), correlation, FAILURE_SCOPE,
+                "destination.failure-analysis.read", caller -> failureAnalysis(destination(args), args));
         case PROPERTIES -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE,
                 "destination.properties.read", caller -> destinationProperties(destination(args)));
         case HOST_PROPERTIES -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE,
@@ -1788,6 +1790,305 @@ public final class OperationalService implements OperationalApi {
             body.put("hosts", items);
             body.put("note", "Hosts in order of priority; errors are history entries flagged as errors. "
                     + "Addresses, logins and options are in the host properties; lastError looks back seven days.");
+            return observed(body);
+        });
+    }
+
+    /** The longest period the failure analysis covers. */
+    private static final Duration MAX_ANALYSIS_WINDOW = Duration.ofDays(3);
+
+    /** A host or a server needs this many history entries before its error ratio is called anything. */
+    private static final long ANALYSIS_MINIMUM_ENTRIES = 5;
+
+    /** Accumulates the history entries of a host over the window. */
+    private static final class HostTally {
+        String name;
+        long entries;
+        long errors;
+        long done;
+        long firstError;
+        long lastError;
+        long lastDone;
+    }
+
+    /** Accumulates the entries of an error text, after the parts that vary have been replaced. */
+    private static final class PatternTally {
+        String example;
+        long exampleErrors;
+        long errors;
+        long first = Long.MAX_VALUE;
+        long last;
+        final java.util.Set<String> hosts = new java.util.LinkedHashSet<>();
+    }
+
+    /**
+     * Replaces what changes from one error to the next (numbers, addresses, paths, identifiers) so that the same error
+     * with another file or port is counted once.
+     */
+    static String errorPattern(final Object comment) {
+        final var clean = text(comment, 400);
+        if (clean == null)
+            return "(no comment)";
+        final var pattern = clean.replaceAll("(?i)\\b[0-9a-f]{8,}\\b", "<id>")
+                .replaceAll("\\b\\d{1,3}(\\.\\d{1,3}){3}\\b", "<ip>").replaceAll("(?<![\\w])/[\\w./@+=~,-]+", "<path>")
+                .replaceAll("\\d+", "#").replaceAll("\\s+", " ");
+        return pattern.length() > 160 ? pattern.substring(0, 159) + "…" : pattern;
+    }
+
+    private static String percent(final long part, final long whole) {
+        return whole <= 0 ? "0%" : Math.round(100.0 * part / whole) + "%";
+    }
+
+    /**
+     * Analyses the failures of a destination over a period (the last 24 hours unless given, at most 3 days): where they
+     * are, when they started, what the error texts are and whether one transfer server stands out. It states what the
+     * history shows and never a cause.
+     */
+    private Map<String, Object> failureAnalysis(final String destination, final Map<String, Object> args) {
+        requireDestination(destination);
+        final var window = eventWindow(args, MAX_ANALYSIS_WINDOW);
+        final var focusName = args.get("host") instanceof String host ? host.trim() : null;
+        if (args.get("host") != null && (focusName == null || !focusName.matches("[\\p{L}\\p{N}_.:@=+ -]{1,64}")))
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        return unavailable(() -> {
+            final var values = new HashMap<String, Object>();
+            values.put("destination", destination);
+            values.put("from", window.from().toEpochMilli());
+            values.put("until", window.until().toEpochMilli());
+            // Per host and hour: the whole window is read once.
+            final var hosts = new java.util.TreeMap<Long, HostTally>();
+            final var hours = new java.util.TreeMap<Long, long[]>();
+            long focusId = 0;
+            final var rows = backend.rows("getOperationalFailureHosts", values);
+            for (final var row : rows) {
+                final var id = row.get("HOST_ID") instanceof Number value ? value.longValue() : -1L;
+                final var tally = hosts.computeIfAbsent(id, k -> new HostTally());
+                if (tally.name == null)
+                    tally.name = id < 0 ? null : text(row.get("HOS_NICKNAME"), 64);
+                tally.entries += number(row, "ENTRIES");
+                tally.errors += number(row, "ERRORS");
+                tally.done += number(row, "DONE_ENTRIES");
+                final var firstError = number(row, "FIRST_ERROR");
+                if (firstError > 0 && (tally.firstError == 0 || firstError < tally.firstError))
+                    tally.firstError = firstError;
+                tally.lastError = Math.max(tally.lastError, number(row, "LAST_ERROR"));
+                tally.lastDone = Math.max(tally.lastDone, number(row, "LAST_DONE"));
+            }
+            if (focusName != null) {
+                for (final var entry : hosts.entrySet()) {
+                    if (focusName.equalsIgnoreCase(entry.getValue().name))
+                        focusId = entry.getKey();
+                }
+                if (focusId == 0)
+                    throw new ApiException(Error.NOT_FOUND);
+            }
+            for (final var row : rows) {
+                final var id = row.get("HOST_ID") instanceof Number value ? value.longValue() : -1L;
+                if (focusId != 0 && id != focusId)
+                    continue;
+                final var hour = hours.computeIfAbsent(number(row, "HOUR_BUCKET"), k -> new long[3]);
+                hour[0] += number(row, "ENTRIES");
+                hour[1] += number(row, "ERRORS");
+                hour[2] += number(row, "DONE_ENTRIES");
+            }
+            long totalEntries = 0;
+            long totalErrors = 0;
+            for (final var entry : hosts.entrySet()) {
+                if (focusId != 0 && entry.getKey() != focusId)
+                    continue;
+                totalEntries += entry.getValue().entries;
+                totalErrors += entry.getValue().errors;
+            }
+            values.put("hostId", focusId);
+            // The error texts, merged once what varies is replaced.
+            final var patterns = new HashMap<String, PatternTally>();
+            long coveredErrors = 0;
+            if (totalErrors > 0) {
+                final var names = new HashMap<Long, String>();
+                hosts.forEach((id, tally) -> names.put(id, tally.name));
+                for (final var row : backend.rows("getOperationalFailurePatterns", values)) {
+                    final var tally = patterns.computeIfAbsent(errorPattern(row.get("COMMENT")),
+                            k -> new PatternTally());
+                    final var errors = number(row, "ERRORS");
+                    coveredErrors += errors;
+                    tally.errors += errors;
+                    if (errors > tally.exampleErrors) {
+                        tally.exampleErrors = errors;
+                        tally.example = text(row.get("EXAMPLE"), 200);
+                    }
+                    final var first = number(row, "FIRST_AT");
+                    if (first > 0)
+                        tally.first = Math.min(tally.first, first);
+                    tally.last = Math.max(tally.last, number(row, "LAST_AT"));
+                    final var name = row.get("HOST_ID") instanceof Number value ? names.get(value.longValue()) : null;
+                    if (name != null && tally.hosts.size() < 5)
+                        tally.hosts.add(name);
+                }
+            }
+            final var servers = new ArrayList<Map<String, Object>>();
+            long serverEntries = 0;
+            final var serverRows = backend.rows("getOperationalFailureServers", values);
+            for (final var row : serverRows)
+                serverEntries += number(row, "ENTRIES");
+            for (final var row : serverRows) {
+                final var server = new LinkedHashMap<String, Object>();
+                server.put("server", text(row.get("SERVER"), 64));
+                server.put("historyEntries", number(row, "ENTRIES"));
+                server.put("errors", number(row, "ERRORS"));
+                server.put("deliveries", number(row, "DONE_ENTRIES"));
+                servers.add(server);
+            }
+            servers.sort((x, y) -> Long.compare((Long) y.get("errors"), (Long) x.get("errors")));
+            final var observations = new ArrayList<Map<String, Object>>();
+            if (totalErrors == 0) {
+                observations.add(Map.of("code", "NO_ERRORS_RECORDED", "text",
+                        "No history entry is flagged as an error in this period"
+                                + (focusName != null ? " for host " + focusName : "") + "."));
+            }
+            final var hostItems = new ArrayList<Map<String, Object>>();
+            final var sorted = new ArrayList<Map.Entry<Long, HostTally>>(hosts.entrySet());
+            sorted.sort((x, y) -> Long.compare(y.getValue().errors, x.getValue().errors));
+            long hostsWithEntries = 0;
+            long hostsFailing = 0;
+            for (final var entry : sorted) {
+                final var tally = entry.getValue();
+                if (entry.getKey() < 0 || tally.name == null)
+                    continue;
+                final var host = new LinkedHashMap<String, Object>();
+                host.put("name", tally.name);
+                host.put("historyEntries", tally.entries);
+                host.put("errors", tally.errors);
+                host.put("deliveries", tally.done);
+                host.put("errorRatio", percent(tally.errors, tally.entries));
+                host.put("firstErrorAt",
+                        tally.firstError > 0 ? Instant.ofEpochMilli(tally.firstError).toString() : null);
+                host.put("lastErrorAt", tally.lastError > 0 ? Instant.ofEpochMilli(tally.lastError).toString() : null);
+                host.put("lastDeliveryAt", tally.lastDone > 0 ? Instant.ofEpochMilli(tally.lastDone).toString() : null);
+                final var state = tally.errors == 0 ? "NO_ERRORS" : tally.lastDone > tally.lastError
+                        ? "DELIVERING_AFTER_LAST_ERROR" : "LAST_RECORDED_ERROR_AFTER_LAST_DELIVERY";
+                host.put("state", state);
+                if (hostItems.size() < 50)
+                    hostItems.add(host);
+                if (tally.entries >= ANALYSIS_MINIMUM_ENTRIES) {
+                    hostsWithEntries++;
+                    if (tally.errors * 2 >= tally.entries)
+                        hostsFailing++;
+                }
+                if (tally.errors >= 3 && "LAST_RECORDED_ERROR_AFTER_LAST_DELIVERY".equals(state)) {
+                    observations.add(Map.of("code", "HOST_NOT_DELIVERING_SINCE_LAST_ERROR", "text",
+                            "Host " + tally.name + ": the last recorded error (" + Instant.ofEpochMilli(tally.lastError)
+                                    + ") is after the last recorded delivery"
+                                    + (tally.lastDone > 0 ? " (" + Instant.ofEpochMilli(tally.lastDone) + ")"
+                                            : " (none in the period)")
+                                    + "; first error " + Instant.ofEpochMilli(tally.firstError) + "."));
+                }
+            }
+            if (focusId == 0 && sorted.size() > 1 && totalErrors >= ANALYSIS_MINIMUM_ENTRIES) {
+                final var top = sorted.getFirst().getValue();
+                if (top.name != null && top.errors * 10 >= totalErrors * 8) {
+                    observations.add(Map.of("code", "ERRORS_CONCENTRATED_ON_ONE_HOST", "text",
+                            "Host " + top.name + " holds " + top.errors + " of the " + totalErrors + " errors ("
+                                    + percent(top.errors, totalErrors) + ")."));
+                }
+            }
+            if (focusId == 0 && hostsWithEntries >= 2 && hostsFailing == hostsWithEntries) {
+                observations.add(Map.of("code", "EVERY_HOST_AFFECTED", "text",
+                        "Every host with at least " + ANALYSIS_MINIMUM_ENTRIES
+                                + " history entries has errors on half or more of them; look at what the hosts share "
+                                + "(the destination settings, the network, the transfer servers) before one host."));
+            }
+            final var patternItems = new ArrayList<Map<String, Object>>();
+            final var patternList = new ArrayList<Map.Entry<String, PatternTally>>(patterns.entrySet());
+            patternList.sort((x, y) -> Long.compare(y.getValue().errors, x.getValue().errors));
+            for (final var entry : patternList) {
+                if (patternItems.size() >= 10)
+                    break;
+                final var tally = entry.getValue();
+                final var item = new LinkedHashMap<String, Object>();
+                item.put("pattern", entry.getKey());
+                item.put("example", tally.example);
+                item.put("errors", tally.errors);
+                item.put("share", percent(tally.errors, coveredErrors));
+                item.put("hosts", new ArrayList<>(tally.hosts));
+                item.put("firstAt",
+                        tally.first == Long.MAX_VALUE ? null : Instant.ofEpochMilli(tally.first).toString());
+                item.put("lastAt", tally.last > 0 ? Instant.ofEpochMilli(tally.last).toString() : null);
+                patternItems.add(item);
+            }
+            if (!patternList.isEmpty() && coveredErrors > 0) {
+                final var top = patternList.getFirst();
+                if (patternList.size() > 1 && top.getValue().errors * 10 >= coveredErrors * 6) {
+                    observations.add(Map.of("code", "ONE_ERROR_DOMINATES", "text", "\"" + top.getKey() + "\" is "
+                            + percent(top.getValue().errors, coveredErrors) + " of the errors."));
+                }
+            }
+            if (servers.size() > 1 && totalErrors >= ANALYSIS_MINIMUM_ENTRIES) {
+                final var top = servers.getFirst();
+                final var errors = (Long) top.get("errors");
+                final var entries = (Long) top.get("historyEntries");
+                if (errors * 10 >= totalErrors * 8 && entries * 10 <= serverEntries * 6) {
+                    observations.add(Map.of("code", "ERRORS_CONCENTRATED_ON_ONE_SERVER", "text",
+                            "Transfer server " + top.get("server") + " holds " + percent(errors, totalErrors)
+                                    + " of the errors but only " + percent(entries, serverEntries)
+                                    + " of the history entries."));
+                }
+            }
+            // The first hour from which at least half of the entries are errors, after an hour that was not.
+            String onset = null;
+            double previous = -1;
+            for (final var hour : hours.entrySet()) {
+                final var ratio = hour.getValue()[0] == 0 ? 0 : (double) hour.getValue()[1] / hour.getValue()[0];
+                if (onset == null && hour.getValue()[0] >= ANALYSIS_MINIMUM_ENTRIES && ratio >= 0.5
+                        && (previous >= 0 && previous < 0.2)) {
+                    onset = Instant.ofEpochMilli(hour.getKey() * 3600_000L).toString();
+                }
+                previous = hour.getValue()[0] >= ANALYSIS_MINIMUM_ENTRIES ? ratio : previous;
+            }
+            if (onset != null) {
+                observations.add(Map.of("code", "ERROR_RATIO_ROSE", "text",
+                        "The share of errors rose from under 20% to 50% or more in the hour starting " + onset + "."));
+            }
+            final var timeline = new ArrayList<Map<String, Object>>();
+            for (final var hour : hours.entrySet()) {
+                final var item = new LinkedHashMap<String, Object>();
+                item.put("hour", Instant.ofEpochMilli(hour.getKey() * 3600_000L).toString());
+                item.put("historyEntries", hour.getValue()[0]);
+                item.put("errors", hour.getValue()[1]);
+                item.put("deliveries", hour.getValue()[2]);
+                timeline.add(item);
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destination", destination);
+            body.put("from", window.from().toString());
+            body.put("until", window.until().toString());
+            if (focusName != null)
+                body.put("host", focusName);
+            body.put("historyEntries", totalEntries);
+            body.put("errors", totalErrors);
+            body.put("observations", observations);
+            body.put("hostsNote", focusName == null ? "Every host with history entries in the period."
+                    : "Every host with history entries in the period, for comparison; the totals, the error texts, "
+                            + "the transfer servers and the timeline are for " + focusName + " only.");
+            body.put("hosts", hostItems);
+            body.put("errorTexts", patternItems);
+            body.put("errorTextsCoverage", totalErrors == 0 ? "complete"
+                    : coveredErrors >= totalErrors ? "complete" : coveredErrors + " of " + totalErrors + " errors");
+            body.put("transferServers", servers.size() > 10 ? new ArrayList<>(servers.subList(0, 10)) : servers);
+            body.put("timeline", timeline);
+            body.put("next", List.of(
+                    "ecpds_get_host_properties and ecpds_get_destination_properties show how the host is set up "
+                            + "(protocol, options, limits); ecpds_search_source finds in the code what produces an error "
+                            + "text.",
+                    "ecpds_get_change_log shows what was changed recently; ecpds_get_transfer shows the history of one "
+                            + "transfer; ecpds_get_hosts shows the last connection check."));
+            body.put("limitations", List.of(
+                    "These are history entries (one transfer attempt can write several), flagged as errors by the "
+                            + "transfer service; they describe what was recorded, not the cause.",
+                    "The transfer server is the one each transfer was last given to, which may differ from the one "
+                            + "that ran an earlier attempt.",
+                    "Error texts are grouped after numbers, addresses and paths are replaced; only the most frequent "
+                            + "400 groups per host are read (see errorTextsCoverage).",
+                    "A host or server with fewer than " + ANALYSIS_MINIMUM_ENTRIES + " entries is not compared."));
             return observed(body);
         });
     }

@@ -827,10 +827,10 @@ curl -sk -H "Authorization: Bearer $TOKEN" -H "$H" -H "$A" -H "Mcp-Session-Id: $
 ```
 
 The matches come from the documentation packaged in this image, for example the Data
-Portal **Map viewer** section. A `tools/list` request lists all thirty-five tools:
+Portal **Map viewer** section. A `tools/list` request lists all thirty-six tools:
 `ecpds_list_destinations`, `ecpds_get_overview`, `ecpds_get_destination_status`,
 `ecpds_get_queue`, `ecpds_search_transfers`, `ecpds_get_transfer`,
-`ecpds_get_hosts`, `ecpds_get_destination_properties`,
+`ecpds_get_hosts`, `ecpds_analyze_failures`, `ecpds_get_destination_properties`,
 `ecpds_get_host_properties`, `ecpds_get_destination_traffic`,
 `ecpds_get_change_log`, `ecpds_get_acquisition`, `ecpds_get_portal_traffic`,
 `ecpds_get_data_user`, `ecpds_get_global_traffic`, `ecpds_list_data_users`,
