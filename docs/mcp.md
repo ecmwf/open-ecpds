@@ -48,6 +48,8 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_rank_data_events` | Personal tokens | The data users, destinations, protocols, transfer servers or directions with the most files or bytes in a window of at most 3 days. |
 | `ecpds_list_api_events` | Personal tokens | The calls of the API clients, newest first, a page at a time, in a window of at most 3 days; filters by client, outcome, service and message. |
 | `ecpds_rank_api_events` | Personal tokens | The API clients, services or outcomes with the most calls in a window of at most 7 days, with the refused calls. |
+| `ecpds_get_product_summary` | Personal tokens | One row per run of a product (a product at a cycle time for a product time): steps, completed, started, expected, late and not received, the worst delay and the first and last arrival. |
+| `ecpds_get_product_steps` | Personal tokens | The steps of the products with their status, scheduled and arrival times, minutes ahead of the schedule and Monitor colour band, the latest scheduled first, a page at a time. |
 | `ecpds_get_hosts` | Personal tokens | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
 | `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
@@ -238,7 +240,8 @@ to check: each needs the permission to open the matching Monitor page (see
 `traffic.global.read`, `data.users.read`, `data.user.properties.read`,
 `web.users.read`, `web.user.read`, `api.clients.read`, `api.client.read`,
 `web.user.events.read`, `web.user.events.ranking.read`, `data.events.read`,
-`data.events.ranking.read`, `api.events.read` and `api.events.ranking.read`.
+`data.events.ranking.read`, `api.events.read`, `api.events.ranking.read`, `product.summary.read` and
+`product.steps.read`.
 
 The account tools list and show the data users, web users and API clients:
 
@@ -298,6 +301,36 @@ Every query reads only the window and stops after 5 seconds with `TIMEOUT`; a ve
 busy system may need a shorter window. The API events query needs the index
 `apiEventDate` of `API_EVENT` to stay fast on a large table: see the
 [changelog](changelog.md) for the database update.
+
+The product tools show the monitoring of the products, the data of the Monitor's
+Monitoring Overview and Product Summary pages:
+
+- A product is a stream at a cycle time (for example `GWAEF` at `12`) and has steps of
+  a type (for example `fc`). Each step has a scheduled time and, once it has
+  arrived, the time of its arrival; its status is `expected`, `started` or
+  `completed`.
+- `ecpds_get_product_steps` lists the steps whose scheduled time is in the window
+  (the last 24 hours unless `from` and `until` are given; at most 3 days; `until` may
+  be up to a day ahead to see what is expected), the latest first, a page at a time
+  with `limit` (1 to 100, default 50) and `nextCursor`. Filters: `product`, `time`,
+  `type`, `step`, `status` and `late` (`true` for the steps that are late).
+- Each step has `minutesAheadOfSchedule`, counted as the Monitor does: the minutes
+  between its scheduled time and its arrival (or now, if it has not arrived), plus
+  its buffer; a negative number is a delay. `band` is the colour of the Monitor:
+  `moreThan30MinutesAhead` (green), `30to15MinutesAhead` (yellow),
+  `15to0MinutesAhead` (orange), `late` (purple) and `notReceived` (red: still
+  expected more than 15 minutes after its time).
+- `ecpds_get_product_summary` gives one row per run of a product in a window of at
+  most 7 days: the number of steps, how many are completed, started or expected, how
+  many are late or not received, the worst delay and the first and last scheduled and
+  arrival times. It takes `product`, `time` and `type`, `limit` (1 to 100, default
+  50) and `offset`, and `hasMore` tells whether another page follows. Use it to find
+  the runs that are late, then the steps tool to see which steps.
+- Comments of a step are shortened and anything that looks like a credential is
+  hidden. The data is the same the Monitor shows, read from the database
+  with the same arithmetic; the tools do not need the Monitor's own calculated grid.
+  The queries need the index `productStatusSchedule` of `PRODUCT_STATUS` (see the
+  changelog for the database update).
 
 `ecpds_diagnose_destination` requires `destination`, `from`, `until` and
 `limit`, with the same window and page-size bounds as recent failures. It
@@ -524,6 +557,8 @@ GET /api/operations/v1/data-events?user=...&destination=...&protocol=...&upload=
 GET /api/operations/v1/data-events/ranking?by=...&metric=...&user=...&destination=...&protocol=...&upload=...&from=...&until=...&limit=...
 GET /api/operations/v1/api-events?client=...&success=...&service=...&search=...&from=...&until=...&limit=...&cursor=...
 GET /api/operations/v1/api-events/ranking?by=...&client=...&success=...&service=...&from=...&until=...&limit=...
+GET /api/operations/v1/products?product=...&time=...&type=...&from=...&until=...&limit=...&offset=...
+GET /api/operations/v1/products/steps?product=...&time=...&type=...&step=...&status=...&late=...&from=...&until=...&limit=...&cursor=...
 ```
 
 Send `Authorization: Bearer <personal-access-token>`.
@@ -544,7 +579,8 @@ the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
 `ecpds_list_data_users`, `ecpds_list_web_users`, `ecpds_get_web_user`,
 `ecpds_list_api_clients`, `ecpds_get_api_client`, `ecpds_list_web_user_events`,
 `ecpds_rank_web_user_events`, `ecpds_list_data_events`, `ecpds_rank_data_events`,
-`ecpds_list_api_events` and `ecpds_rank_api_events` with the same parameters
+`ecpds_list_api_events`, `ecpds_rank_api_events`, `ecpds_get_product_summary` and
+`ecpds_get_product_steps` with the same parameters
 (`enabled` is `true` or `false`, `limit` is 1 to 100 and defaults to 50, `offset` defaults to 0);
 `hosts` needs the same permission as `failures`. `/overview` has its own path so that a
 destination named `overview` can still be read.
@@ -632,6 +668,7 @@ page permission; there is nothing to change on the token.
 | `ecpds_list_web_user_events`, `ecpds_rank_web_user_events` | The web user events page, `/do/user/event`. |
 | `ecpds_list_data_events`, `ecpds_rank_data_events` | The data user history page, `/do/user/history`. |
 | `ecpds_list_api_events`, `ecpds_rank_api_events` | The API events page, `/do/user/api/events`. |
+| `ecpds_get_product_summary`, `ecpds_get_product_steps` | The product summary page, `/do/monitoring/summary`; when a product is asked for, its page `/do/monitoring/summary/<product>`, with a cycle `/do/monitoring/summary/<product>/<time>` and with a step and a type `/do/monitoring/summary/<product>/<time>/<step>/<type>`. |
 | `ecpds_get_global_traffic` | `/do/datafile/datarates` for the delivery totals and `/do/datafile/portaltraffic` for the Data Portal totals; a section that is not open comes back as `null`. |
 | The documentation tools | Nothing: they return only the packaged documentation. |
 
@@ -857,7 +894,8 @@ The operations are `destination.list.read`, `destination.overview.read`,
 `traffic.global.read`, `data.users.read`, `data.user.properties.read`,
 `web.users.read`, `web.user.read`, `api.clients.read`, `api.client.read`,
 `web.user.events.read`, `web.user.events.ranking.read`, `data.events.read`,
-`data.events.ranking.read`, `api.events.read` and `api.events.ranking.read`.
+`data.events.ranking.read`, `api.events.read`, `api.events.ranking.read`, `product.summary.read` and
+`product.steps.read`.
 Many `TIMEOUT` or `UNAVAILABLE` results on one operation show that its queries
 are too heavy for the load; many `FORBIDDEN` results show users asking for
 destinations they cannot read. The same counts are exported as the

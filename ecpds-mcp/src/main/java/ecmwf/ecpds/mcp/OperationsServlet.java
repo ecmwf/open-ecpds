@@ -66,6 +66,16 @@ final class OperationsServlet extends HttpServlet {
                     OperationalApi.API_EVENT_RANKING);
             return;
         }
+        if (request.getServletPath().endsWith("/products")) {
+            String path = request.getPathInfo();
+            if (path == null || path.equals("/"))
+                accounts(request, response, Tools.PRODUCT_SUMMARY_KEYS, OperationalApi.PRODUCT_SUMMARY);
+            else if (path.equals("/steps"))
+                accounts(request, response, Tools.PRODUCT_STEP_KEYS, OperationalApi.PRODUCT_STEPS);
+            else
+                write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+            return;
+        }
         if (request.getServletPath().endsWith("/web-users")) {
             account(request, response, Tools.WEB_USER_KEYS, OperationalApi.WEB_USERS, false);
             return;
@@ -202,12 +212,12 @@ final class OperationsServlet extends HttpServlet {
             var value = entry.getValue()[0];
             try {
                 switch (entry.getKey()) {
-                case "enabled", "failed", "upload", "success" -> {
+                case "enabled", "failed", "upload", "success", "late" -> {
                     if (!value.equals("true") && !value.equals("false"))
                         throw new IllegalArgumentException();
                     args.put(entry.getKey(), Boolean.valueOf(value));
                 }
-                case "limit", "offset" -> args.put(entry.getKey(), Integer.valueOf(value));
+                case "limit", "offset", "step" -> args.put(entry.getKey(), Integer.valueOf(value));
                 default -> args.put(entry.getKey(), value);
                 }
             } catch (RuntimeException invalid) {

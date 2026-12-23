@@ -107,6 +107,12 @@ final class Tools implements AutoCloseable {
                 "Rows to skip, default 0");
         var cursor = Map.<String, Object> of("type", "string", "maxLength", 512, "pattern", "^[A-Za-z0-9_-]+$",
                 "description", "nextCursor of the previous page");
+        var product = Map.<String, Object> of("type", "string", "maxLength", 64, "pattern",
+                "^[A-Za-z0-9_][A-Za-z0-9_.+=-]{0,63}$", "description", "Product (stream), for example GWAEF");
+        var cycle = Map.<String, Object> of("type", "string", "maxLength", 16, "pattern", "^[A-Za-z0-9_.:-]{1,16}$",
+                "description", "Cycle time of the product, for example 00 or 12");
+        var productType = Map.<String, Object> of("type", "string", "maxLength", 32, "pattern",
+                "^[A-Za-z0-9_.-]{1,32}$", "description", "Type of the product, for example fc");
         var upload = Map.<String, Object> of("type", "boolean", "description",
                 "true for uploads only, false for downloads only");
         var top = Map.<String, Object> of("type", "integer", "minimum", 1, "maximum", 50, "description",
@@ -352,6 +358,37 @@ final class Tools implements AutoCloseable {
                                         + "ones only"), "service", search, "from", timestamp, "until", timestamp,
                                 "limit", top),
                         List.of(), annotations, this::apiEventRanking),
+                tool("ecpds_get_product_summary",
+                        "One row per run of a product (a product at a cycle time such as 00 or 12, for a product "
+                                + "time), the latest first, over the steps scheduled in the window (the last 24 hours "
+                                + "unless from and until are given, at most 7 days): number of steps, completed, "
+                                + "started and expected, how many are late or not received, the worst delay in "
+                                + "minutes, and the first and last scheduled and arrival times. Filter by product, "
+                                + "time (the cycle) and type. hasMore tells whether another page follows (use offset). "
+                                + "Use ecpds_get_product_steps to see which steps. Needs the permission to open the "
+                                + "product summary page, /do/monitoring/summary (or of the product asked for).",
+                        Map.of("product", product, "time", cycle, "type", productType, "from", timestamp, "until",
+                                timestamp, "limit", page, "offset", offset),
+                        List.of(), annotations, this::productSummary),
+                tool("ecpds_get_product_steps",
+                        "The steps of the products as the Monitor's product pages see them, the latest scheduled "
+                                + "first, a page at a time: product, cycle time, step, type, status (expected, started "
+                                + "or completed), scheduled and arrival times, minutes ahead of the schedule "
+                                + "(negative means late) and the colour band of the Monitor, with the comment. The "
+                                + "window is on the scheduled time: the last 24 hours unless from and until are "
+                                + "given, at most 3 days (until may be in the next 24 hours to see what is expected). "
+                                + "Filter by product, time, type, step, status and late (true for late steps only). "
+                                + "When truncated is true, call again with nextCursor. Needs the permission to open "
+                                + "the product summary page, /do/monitoring/summary (or of the product, cycle and "
+                                + "step asked for).",
+                        Map.of("product", product, "time", cycle, "type", productType, "step", Map.<String, Object> of(
+                                "type", "integer", "minimum", 0, "maximum", 1000000, "description", "Step of the "
+                                        + "product"), "status", Map.<String, Object> of("type", "string", "enum",
+                                                List.of("expected", "started", "completed")), "late", Map.<String, Object> of(
+                                                        "type", "boolean", "description", "true for late steps only, "
+                                                                + "false for the ones that are not late"),
+                                "from", timestamp, "until", timestamp, "limit", page, "cursor", cursor),
+                        List.of(), annotations, this::productSteps),
                 tool("ecpds_get_hosts",
                         "Show the hosts of a destination in order of priority: type, whether enabled, the last "
                                 + "connection check, the history entries and errors of the last 24 hours and the last error "
@@ -474,6 +511,15 @@ final class Tools implements AutoCloseable {
         return list(exchange, request, API_RANK_KEYS, OperationalApi.API_EVENT_RANKING);
     }
 
+    private McpSchema.CallToolResult productSteps(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return list(exchange, request, PRODUCT_STEP_KEYS, OperationalApi.PRODUCT_STEPS);
+    }
+
+    private McpSchema.CallToolResult productSummary(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return list(exchange, request, PRODUCT_SUMMARY_KEYS, OperationalApi.PRODUCT_SUMMARY);
+    }
+
     private McpSchema.CallToolResult dataUsers(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
         return list(exchange, request, DATA_USER_KEYS, OperationalApi.DATA_USERS);
     }
@@ -511,6 +557,10 @@ final class Tools implements AutoCloseable {
             "from", "until", "limit");
     static final Set<String> API_EVENT_KEYS = Set.of("client", "success", "service", "search", "from", "until", "limit",
             "cursor");
+    static final Set<String> PRODUCT_STEP_KEYS = Set.of("product", "time", "type", "step", "status", "late", "from",
+            "until", "limit", "cursor");
+    static final Set<String> PRODUCT_SUMMARY_KEYS = Set.of("product", "time", "type", "from", "until", "limit",
+            "offset");
     static final Set<String> API_RANK_KEYS = Set.of("by", "client", "success", "service", "from", "until", "limit");
 
     Map<String, Object> dataUserPropertiesData(String token, Map<String, Object> args) {
@@ -532,7 +582,8 @@ final class Tools implements AutoCloseable {
             if (!args.containsKey(key))
                 continue;
             switch (key) {
-            case "enabled", "failed", "upload", "success" -> query.put(key, bool(args, key));
+            case "enabled", "failed", "upload", "success", "late" -> query.put(key, bool(args, key));
+            case "step" -> query.put(key, bounded(args, key, 0, 1_000_000));
             case "limit" -> query.put(key, bounded(args, key, 1, 100));
             case "offset" -> query.put(key, bounded(args, key, 0, 100_000));
             case "from", "until" -> {

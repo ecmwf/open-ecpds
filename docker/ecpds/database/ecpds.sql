@@ -2043,7 +2043,8 @@ CREATE TABLE `PRODUCT_STATUS` (
   `PRS_TYPE` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL,
   `PRS_BUFFER` bigint(20) DEFAULT 0,
   PRIMARY KEY (`PRS_ID`),
-  KEY `STA_CODE` (`STA_CODE`)
+  KEY `STA_CODE` (`STA_CODE`),
+  KEY `productStatusSchedule` (`PRS_SCHEDULE_TIME`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
