@@ -263,13 +263,14 @@ Database broker and JDBC configuration. `cacheStatistics=yes` enables the Hibern
 | `backup` | No direct literal reader; template entry | `${master.conf}/backup.sql` | [Template:362](https://github.com/ecmwf/open-ecpds/blob/master/etc/master/conf/ecmwf.properties#L362) |
 | `brokerFactory` | `ecmwf.common.database.BrokerFactoryOJB` | `ecmwf.common.database.BrokerFactoryHibernate` | [ECaccessServer:165](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L165) |
 | `cacheStatistics` | `false` | `no` | [HibernateSessionFactory:233](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/HibernateSessionFactory.java#L233) |
-| `debugCache` | `false` | - | [BrokerHibernate:120](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L120) |
-| `debugFrequency` | `10000` | - | [BrokerHibernate:126](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L126) |
-| `debugPool` | `false` | - | [BrokerHibernate:123](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L123) |
+| `debugCache` | `false` | - | [BrokerHibernate:126](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L126) |
+| `debugFrequency` | `10000` | - | [BrokerHibernate:132](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L132) |
+| `debugPool` | `false` | - | [BrokerHibernate:129](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L129) |
 | `debugSql` | `false` | `no` | [ECaccessServer:169](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L169) |
+| `defaultQueryTimeout` | `10` | - | [BrokerHibernate:108](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L108) |
 | `driver` | `null` (no reader fallback) | `org.mariadb.jdbc.Driver` | [ECaccessServer:166](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L166) |
 | `emulateCalcFoundRows` | `"hsqldb".equalsIgnoreCase(Cnf.at("DataBase", "subProtocol", ""))` | - | [DBResultSet:55](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/DBResultSet.java#L55) |
-| `enableStreamingFetch` | `true` | `no` | [BrokerHibernate:105](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L105) |
+| `enableStreamingFetch` | `true` | `no` | [BrokerHibernate:111](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L111) |
 | `fetchSize` | `500` | - | [BrokerHibernate:102](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L102) |
 | `initCount` | `1` | - | [ECaccessServer:148](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L148) |
 | `initSleep` | `30` | - | [ECaccessServer:149](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L149) |
@@ -280,11 +281,11 @@ Database broker and JDBC configuration. `cacheStatistics=yes` enables the Hibern
 | `protocol` | `null` (no reader fallback) | `jdbc` | [ECaccessServer:166](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L166) |
 | `purge` | `360` | `360` | [ECaccessServer:232](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L232) |
 | `repository` | `null` (no reader fallback) | `${master.conf}/sql` | [ECaccessServer:168](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L168) |
-| `retryTransactionCount` | `2` | - | [BrokerHibernate:114](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L114) |
-| `retryTransactionDelay` | `1000` | - | [BrokerHibernate:117](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L117) |
+| `retryTransactionCount` | `2` | - | [BrokerHibernate:120](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L120) |
+| `retryTransactionDelay` | `1000` | - | [BrokerHibernate:123](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L123) |
 | `server` | `null` (no reader fallback) | - | [ECaccessServer:168](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L168) |
-| `setAutoCommit` | `false` | - | [BrokerHibernate:108](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L108) |
-| `setReadOnly` | `false` | - | [BrokerHibernate:111](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L111) |
+| `setAutoCommit` | `false` | - | [BrokerHibernate:114](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L114) |
+| `setReadOnly` | `false` | - | [BrokerHibernate:117](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L117) |
 | `subProtocol` | Empty string | `mariadb` | [DBResultSet:56](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/DBResultSet.java#L56) |
 | `subProtocol` | `null` (no reader fallback) | `mariadb` | [ECaccessServer:166](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L166) |
 | `user` | `null` (no reader fallback) | `master` | [ECaccessServer:167](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ecaccess/ECaccessServer.java#L167) |
@@ -559,7 +560,7 @@ Storage rules for local account passwords. `hashWritesEnabled` (default `yes`) s
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `allowEmptyDataUserPasswords` | `false` | `no` | [MasterServer:1316](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L1316) |
-| `hashWritesEnabled` | `true` | `yes` | [BrokerHibernate:1108](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L1108) |
+| `hashWritesEnabled` | `true` | `yes` | [BrokerHibernate:1114](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/database/BrokerHibernate.java#L1114) |
 | `s3EncryptionKeyAlias` | `s3-signing` | - | [DatabaseEncryption:64](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/DatabaseEncryption.java#L64) |
 | `s3EncryptionKeyStore` | Empty | - | [DatabaseEncryption:62](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/DatabaseEncryption.java#L62) |
 | `s3EncryptionKeyStorePassword` | Empty | - | [DatabaseEncryption:63](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/security/DatabaseEncryption.java#L63) |

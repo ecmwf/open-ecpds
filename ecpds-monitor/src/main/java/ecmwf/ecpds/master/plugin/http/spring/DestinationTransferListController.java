@@ -137,7 +137,7 @@ public class DestinationTransferListController {
         } catch (final IOException e) {
             root.put("recordsTotal", 0);
             root.put("recordsFiltered", 0);
-            root.put("error", e.getMessage());
+            root.put("error", QueryFailure.message(e, e.getMessage()));
             response.setContentType("application/json; charset=UTF-8");
             JSON.writeValue(response.getWriter(), root);
             return null;
@@ -188,7 +188,7 @@ public class DestinationTransferListController {
             selectedIds.removeAll();
             root.put("recordsTotal", 0);
             root.put("recordsFiltered", 0);
-            root.put("error", "Could not load transfers.");
+            root.put("error", QueryFailure.message(e, "Could not load transfers."));
         }
         response.setContentType("application/json; charset=UTF-8");
         JSON.writeValue(response.getWriter(), root);
@@ -239,7 +239,7 @@ public class DestinationTransferListController {
         } catch (final Exception e) {
             LOG.warn("Cannot load transfer IDs for destination {}", destination, e);
             response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
-            root.put("error", "Could not load transfers.");
+            root.put("error", QueryFailure.message(e, "Could not load transfers."));
             ids.removeAll();
         }
         response.setContentType("application/json; charset=UTF-8");

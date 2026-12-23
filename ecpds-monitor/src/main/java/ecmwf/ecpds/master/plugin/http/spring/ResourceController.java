@@ -131,7 +131,7 @@ public class ResourceController {
             rows.removeAll();
             root.put("recordsTotal", 0);
             root.put("recordsFiltered", 0);
-            root.put("error", "Unable to load Web Resources");
+            root.put("error", QueryFailure.message(e, "Unable to load Web Resources"));
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
         try {

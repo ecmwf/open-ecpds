@@ -101,6 +101,12 @@ final class BrokerHibernate implements Broker {
     /** The Constant FETCH_SIZE. */
     private static final int FETCH_SIZE = Cnf.at("DataBase", "fetchSize", 500);
 
+    /**
+     * The time in seconds a query may run when its script gives no #timeout (every bound script: all the heavy Monitor
+     * pages). When it is exceeded the query is stopped and the page shows that it took too long.
+     */
+    private static final int DEFAULT_QUERY_TIMEOUT = Cnf.at("DataBase", "defaultQueryTimeout", 10);
+
     /** The Constant ENABLE_STREAMING_FETCH. */
     private static final boolean ENABLE_STREAMING_FETCH = Cnf.at("DataBase", "enableStreamingFetch", true);
 
@@ -429,7 +435,7 @@ final class BrokerHibernate implements Broker {
             final Object[] parameters, final int timeout) throws SQLException {
         final var statement = connection.prepareStatement(sql);
         try {
-            statement.setQueryTimeout(timeout < 0 ? 5 : timeout);
+            statement.setQueryTimeout(timeout < 0 ? DEFAULT_QUERY_TIMEOUT : timeout);
             for (var i = 0; i < parameters.length; i++) {
                 bindJdbc(statement, i + 1, parameters[i]);
             }

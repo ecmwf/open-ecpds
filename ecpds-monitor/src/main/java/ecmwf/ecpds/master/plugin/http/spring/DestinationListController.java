@@ -229,7 +229,7 @@ public class DestinationListController {
         } catch (final Exception e) {
             root.put("recordsTotal", 0);
             root.put("recordsFiltered", 0);
-            root.put("queryError", "Could not load destinations.");
+            root.put("queryError", QueryFailure.message(e, "Could not load destinations."));
             data.removeAll();
         }
         JSON.writeValue(response.getWriter(), root);

@@ -555,7 +555,7 @@ function _updateTransferSearchBanner(queryError, total, hasSearch, loadError) {
         help += '<div class="mt-2 text-muted small"><i class="bi bi-lightbulb"><\/i> Tip: Not sure about the syntax? Use the <a href="#" onclick="event.stopPropagation(); toggleQBPanel(\'queryBuilder\',\'btnTransferQB\'); document.getElementById(\'btnTransferQB\').scrollIntoView({behavior:\'smooth\',block:\'center\'}); return false;" class="link-secondary"><i class="bi bi-sliders2"><\/i> query builder<\/a> above to build a valid search expression.<\/div>';
     }
     if (queryError) {
-        div.innerHTML = '<strong>Error in your query:<\/strong> ' + esc(queryError) + help;
+        div.innerHTML = '<strong>' + (/took too long/.test(queryError) ? 'Query stopped:' : 'Error in your query:') + '<\/strong> ' + esc(queryError) + help;
         div.style.display = '';
     } else if (total === 0 && hasSearch) {
         div.innerHTML = 'No Data Transfers found. Default search is by target.' + help;

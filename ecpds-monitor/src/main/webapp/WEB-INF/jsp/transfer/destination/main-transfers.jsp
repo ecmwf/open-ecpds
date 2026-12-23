@@ -223,7 +223,7 @@ var _dftSearchHelp = '<p class="mb-1 mt-2">You can conduct an extended search us
             var err = document.getElementById('destTableError');
             if (json && json.error) {
                 function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
-                err.innerHTML = '<strong>Error in your query:<\/strong> ' + esc(json.error) + _dftSearchHelp;
+                err.innerHTML = '<strong>' + (/took too long/.test(json.error) ? 'Query stopped:' : 'Error in your query:') + '<\/strong> ' + esc(json.error) + _dftSearchHelp;
                 err.style.display = '';
             } else {
                 err.style.display = 'none';

@@ -183,7 +183,7 @@ public class IncomingUserListController {
             rows.removeAll();
             result.put("recordsTotal", 0);
             result.put("recordsFiltered", 0);
-            result.put("error", "Unable to load Data Users");
+            result.put("error", QueryFailure.message(e, "Unable to load Data Users"));
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
         write(response, result);

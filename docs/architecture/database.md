@@ -236,7 +236,10 @@ whole seconds alongside their `#menu`, `#name` and `#group` directives:
 #timeout "10"
 ```
 
-Without this directive, the configured default statement timeout applies.
+Without this directive, the default of 10 seconds (`DataBase.defaultQueryTimeout`) applies to
+scripts with bound parameters, which includes the queries behind the heavy Monitor pages. When a
+query is stopped for taking too long, the Monitor says so ("The database took too long to answer,
+so the data could not be loaded. Nothing is missing: ...") instead of showing an empty list.
 Use `#timeout "0"` to explicitly disable the statement timeout. Other database,
 driver and connection limits still apply.
 Use a single non-negative whole number of seconds. Invalid or duplicate directives
