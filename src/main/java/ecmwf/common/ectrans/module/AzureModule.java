@@ -48,6 +48,7 @@ import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_SCHEME;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_URL;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_USER_ASSIGNED_CLIENT_ID;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_AZURE_USE_MD5;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TRACE;
 import static ecmwf.common.text.Util.isEmpty;
 import static ecmwf.common.text.Util.isNotEmpty;
 
@@ -85,7 +86,12 @@ import java.util.zip.GZIPOutputStream;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.azure.core.http.HttpPipelineCallContext;
+import com.azure.core.http.HttpPipelineNextPolicy;
+import com.azure.core.http.HttpPipelineNextSyncPolicy;
+import com.azure.core.http.HttpPipelinePosition;
 import com.azure.core.http.netty.NettyAsyncHttpClientBuilder;
+import com.azure.core.http.policy.HttpPipelinePolicy;
 import com.azure.core.util.FluxUtil;
 import com.azure.identity.ClientCertificateCredentialBuilder;
 import com.azure.identity.ClientSecretCredentialBuilder;
@@ -104,6 +110,7 @@ import com.azure.storage.common.StorageSharedKeyCredential;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import ecmwf.common.checksum.Checksum;
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.ectrans.TransferModule;
 import ecmwf.common.technical.PipedInputStream;
@@ -364,6 +371,20 @@ public final class AzureModule extends TransferModule {
             capability.connect(this, endpoint, "/", setup, bundle);
             return;
         }
+        final var trace = new DeliveryTrace("azure", DeliveryTrace.Mode.of(setup.getString(HOST_ECTRANS_TRACE)));
+        if (trace.getMode() != DeliveryTrace.Mode.OFF) {
+            deliveryTrace = trace;
+            CURRENT_TRACE.set(trace);
+            setAttribute(trace);
+            final var query = url.indexOf('?');
+            trace.line(
+                    "connect " + (query >= 0 ? url.substring(0, query) : url) + " container="
+                            + (isNotEmpty(containerName) ? containerName : "-") + " auth="
+                            + (isNotEmpty(tenantId) ? "entra" : isNotEmpty(user) && isNotEmpty(password) ? "sharedkey"
+                                    : isNotEmpty(sasUrl) && isNotEmpty(sasKey) ? "sas"
+                                            : isNotEmpty(getSetup().getString(HOST_AZURE_USER_ASSIGNED_CLIENT_ID))
+                                                    ? "managed-identity" : "none"));
+        }
         try {
             service = BlobServiceClientCache.getBlobServiceClientCache(getSetup().getString(HOST_AZURE_SAS_URL),
                     getSetup().getString(HOST_AZURE_SAS_SUBSCRIPTION_KEY), user, password,
@@ -373,6 +394,7 @@ public final class AzureModule extends TransferModule {
                     getSetup().getString(HOST_AZURE_AUTHORITY_HOST));
             connected = true;
         } catch (final Throwable e) {
+            trace.line("connect failed: " + DeliveryTrace.describe(e));
             _log.error("Connection failed to {}", url, e);
             final var message = e.getMessage();
             throw new IOException(isNotEmpty(message) ? message : "connection failed to " + url);
@@ -545,19 +567,19 @@ public final class AzureModule extends TransferModule {
             try {
                 final var containerClient = service.buildAsyncClient().getBlobContainerAsyncClient(cnb[0]);
                 // If the container does not exists do we have to create it ?
-                if (getSetup().getBoolean(HOST_AZURE_MK_CONTAINER) && !existsMono(containerClient.exists())) {
+                if (getSetup().getBoolean(HOST_AZURE_MK_CONTAINER) && !existsMono(traced(containerClient.exists()))) {
                     if (getDebug()) {
                         _log.debug("Creating container");
                     }
-                    containerClient.create().block();
+                    traced(containerClient.create()).block();
                 }
                 final var blobClient = containerClient.getBlobAsyncClient(cnb[1]);
                 // If a blob with the same name already exists do we have to delete it ?
-                if (!getSetup().getBoolean(HOST_AZURE_IGNORE_DELETE) && existsMono(blobClient.exists())) {
+                if (!getSetup().getBoolean(HOST_AZURE_IGNORE_DELETE) && existsMono(traced(blobClient.exists()))) {
                     if (getDebug()) {
                         _log.debug("Deleting original blob");
                     }
-                    blobClient.delete().block();
+                    traced(blobClient.delete()).block();
                 }
                 final var dataFlux = createStreamingFlux(in);
                 BlobRequestConditions requestConditions = null;
@@ -571,7 +593,7 @@ public final class AzureModule extends TransferModule {
                 final var uploadOptions = new BlobParallelUploadOptions(dataFlux)
                         .setParallelTransferOptions(parallelOptions).setRequestConditions(requestConditions);
                 // then call upload with this options object
-                blobClient.uploadWithResponse(uploadOptions).block();
+                traced(blobClient.uploadWithResponse(uploadOptions)).block();
             } catch (final Exception e) {
                 _log.debug("upload", reportableFailure(e));
                 throw new IOException(reportableFailure(e).getMessage());
@@ -634,19 +656,19 @@ public final class AzureModule extends TransferModule {
         try {
             final var containerClient = service.buildAsyncClient().getBlobContainerAsyncClient(cnb[0]);
             // If the container does not exists do we have to create it ?
-            if (getSetup().getBoolean(HOST_AZURE_MK_CONTAINER) && !existsMono(containerClient.exists())) {
+            if (getSetup().getBoolean(HOST_AZURE_MK_CONTAINER) && !existsMono(traced(containerClient.exists()))) {
                 if (getDebug()) {
                     _log.debug("Creating container");
                 }
-                containerClient.create().block();
+                traced(containerClient.create()).block();
             }
             final var blobClient = containerClient.getBlobAsyncClient(cnb[1]);
             // If a blob with the same name already exists do we have to delete it ?
-            if (!getSetup().getBoolean(HOST_AZURE_IGNORE_DELETE) && existsMono(blobClient.exists())) {
+            if (!getSetup().getBoolean(HOST_AZURE_IGNORE_DELETE) && existsMono(traced(blobClient.exists()))) {
                 if (getDebug()) {
                     _log.debug("Deleting original blob");
                 }
-                blobClient.delete().block();
+                traced(blobClient.delete()).block();
             }
             final var output = new PipedOutputStream();
             final var input = getMD5InputStream(new PipedInputStream(output, StreamPlugThread.DEFAULT_BUFF_SIZE));
@@ -667,7 +689,7 @@ public final class AzureModule extends TransferModule {
                         final var uploadOptions = new BlobParallelUploadOptions(dataFlux)
                                 .setParallelTransferOptions(parallelOptions).setRequestConditions(requestConditions);
                         // then call upload with this options object
-                        blobClient.uploadWithResponse(uploadOptions).block();
+                        traced(blobClient.uploadWithResponse(uploadOptions)).block();
                         _log.debug("File uploaded");
                     } catch (final Exception e) {
                         _log.debug("File NOT uploaded", reportableFailure(e));
@@ -1144,6 +1166,7 @@ public final class AzureModule extends TransferModule {
     @Override
     public void close() throws IOException {
         if (closed.compareAndSet(false, true)) {
+            CURRENT_TRACE.remove();
             if (rotatingCredential) {
                 try {
                     closeSessionResources(azureInput, () -> {
@@ -1189,6 +1212,12 @@ public final class AzureModule extends TransferModule {
      */
     private void setStatus(final String status) throws IOException {
         _log.debug("Status set to: {}", status);
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.step(status);
+            // The calling thread identifies the attempt for the requests of the synchronous clients
+            CURRENT_TRACE.set(trace);
+        }
         if (closed.get()) {
             throw new IOException("Module closed");
         }
@@ -1430,7 +1459,8 @@ public final class AzureModule extends TransferModule {
                                     }
                                 });
                         final var builder = new BlobServiceClientBuilder()
-                                .httpClient(new NettyAsyncHttpClientBuilder(nettyHttpClient).build()).endpoint(url);
+                                .httpClient(new NettyAsyncHttpClientBuilder(nettyHttpClient).build()).endpoint(url)
+                                .addPolicy(new TracePolicy());
                         Instant sasExpiresAt = null;
                         if (isNotEmpty(tenantId)) {
                             // Using a Microsoft Entra ID service principal
@@ -1588,5 +1618,94 @@ public final class AzureModule extends TransferModule {
         final var chunkSize = (int) chunkSizeLong;
         return (chunkSize == 0 ? FluxUtil.toFluxByteBuffer(in) : FluxUtil.toFluxByteBuffer(in, chunkSize))
                 .subscribeOn(Schedulers.boundedElastic());
+    }
+
+    /** What happened during this attempt, published to the Mover for the failed attempts. */
+    private volatile DeliveryTrace deliveryTrace;
+
+    /** The trace of the attempt running on this thread (the Azure clients are shared between the attempts). */
+    private static final ThreadLocal<DeliveryTrace> CURRENT_TRACE = new ThreadLocal<>();
+
+    /** The key of the trace in the Reactor context of the asynchronous calls. */
+    private static final String TRACE_KEY = "ecpds.deliveryTrace";
+
+    /**
+     * Gives the asynchronous call access to the trace of this attempt (the call runs on other threads).
+     *
+     * @param <T>
+     *            the type
+     * @param mono
+     *            the call
+     *
+     * @return the call
+     */
+    private <T> Mono<T> traced(final Mono<T> mono) {
+        final var trace = deliveryTrace;
+        return trace == null ? mono : mono.contextWrite(context -> context.put(TRACE_KEY, trace));
+    }
+
+    /**
+     * Records each HTTP request of the Azure clients (retries included): method, target without the query (which holds
+     * the SAS token), status, time and the Azure request id and error code. Never records a request header.
+     */
+    private static final class TracePolicy implements HttpPipelinePolicy {
+        @Override
+        public HttpPipelinePosition getPipelinePosition() {
+            return HttpPipelinePosition.PER_RETRY;
+        }
+
+        private static String target(final HttpPipelineCallContext context) {
+            final var url = context.getHttpRequest().getUrl();
+            return context.getHttpRequest().getHttpMethod() + " " + url.getHost() + url.getPath();
+        }
+
+        private static void response(final DeliveryTrace trace, final com.azure.core.http.HttpResponse response,
+                final long started) {
+            final var line = new StringBuilder("< ").append(response.getStatusCode()).append(" in ")
+                    .append((System.nanoTime() - started) / 1_000_000).append("ms");
+            for (final var name : new String[] { "x-ms-error-code", "x-ms-request-id", "retry-after" }) {
+                final var value = response.getHeaderValue(name);
+                if (value != null) {
+                    line.append(' ').append(name).append('=').append(value);
+                }
+            }
+            trace.line(line.toString());
+        }
+
+        @Override
+        public Mono<com.azure.core.http.HttpResponse> process(final HttpPipelineCallContext context,
+                final HttpPipelineNextPolicy next) {
+            return Mono.deferContextual(reactor -> {
+                final DeliveryTrace trace = reactor.getOrDefault(TRACE_KEY, CURRENT_TRACE.get());
+                if (trace == null) {
+                    return next.process();
+                }
+                final var started = System.nanoTime();
+                trace.line("> " + target(context));
+                return next.process().doOnNext(r -> response(trace, r, started))
+                        .doOnError(e -> trace.line("request failed after " + (System.nanoTime() - started) / 1_000_000
+                                + "ms: " + DeliveryTrace.describe(e)));
+            });
+        }
+
+        @Override
+        public com.azure.core.http.HttpResponse processSync(final HttpPipelineCallContext context,
+                final HttpPipelineNextSyncPolicy next) {
+            final var trace = CURRENT_TRACE.get();
+            if (trace == null) {
+                return next.processSync();
+            }
+            final var started = System.nanoTime();
+            trace.line("> " + target(context));
+            try {
+                final var r = next.processSync();
+                response(trace, r, started);
+                return r;
+            } catch (final RuntimeException e) {
+                trace.line("request failed after " + (System.nanoTime() - started) / 1_000_000 + "ms: "
+                        + DeliveryTrace.describe(e));
+                throw e;
+            }
+        }
     }
 }
