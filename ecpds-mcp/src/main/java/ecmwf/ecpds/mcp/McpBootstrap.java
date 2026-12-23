@@ -220,12 +220,16 @@ public final class McpBootstrap {
             web.addFilter(filter, "/api/operations/v1/overview", EnumSet.of(DispatcherType.REQUEST));
             web.addFilter(filter, "/api/operations/v1/traffic", EnumSet.of(DispatcherType.REQUEST));
             web.addFilter(filter, "/api/operations/v1/users/*", EnumSet.of(DispatcherType.REQUEST));
+            web.addFilter(filter, "/api/operations/v1/web-users/*", EnumSet.of(DispatcherType.REQUEST));
+            web.addFilter(filter, "/api/operations/v1/api-clients/*", EnumSet.of(DispatcherType.REQUEST));
             web.addServlet(servlet, "/mcp/*");
             var operationsServlet = new ServletHolder("ecpds-operations", new OperationsServlet(tools));
             web.addServlet(operationsServlet, "/api/operations/v1/destinations/*");
             web.addServlet(operationsServlet, "/api/operations/v1/overview");
             web.addServlet(operationsServlet, "/api/operations/v1/traffic");
             web.addServlet(operationsServlet, "/api/operations/v1/users/*");
+            web.addServlet(operationsServlet, "/api/operations/v1/web-users/*");
+            web.addServlet(operationsServlet, "/api/operations/v1/api-clients/*");
             web.setAttribute("ecpds.mcp.personalTokens", Boolean.TRUE);
             if (settings.assistantEnabled)
                 web.addServlet(new ServletHolder("ecpds-assistant-session", new AssistantSessionServlet(settings,

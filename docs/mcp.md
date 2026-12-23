@@ -36,6 +36,12 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_get_portal_traffic` | Personal tokens | The Data Portal traffic of one data user, as its Portal Traffic page shows it. |
 | `ecpds_get_data_user` | Personal tokens | A data user: state, last login, destinations, policies, permissions and recent Portal traffic. |
 | `ecpds_get_global_traffic` | Personal tokens | The totals of the Data Rates and Portal Traffic pages, with a trend. |
+| `ecpds_list_data_users` | Personal tokens | The data users, a page at a time: state, comment, country, portal service, last login and number of destinations; filters by text, country, destination and state. |
+| `ecpds_get_data_user_properties` | Personal tokens | The options of a data user as the Monitor shows them, with hidden values masked, and the number of its authorized SSH keys. |
+| `ecpds_list_web_users` | Personal tokens | The web users (Monitor accounts), a page at a time: name, state, last login and categories; filters by text, category and state. |
+| `ecpds_get_web_user` | Personal tokens | A web user: categories, the Monitor pages they give access to, and its options such as the limits of its access tokens. |
+| `ecpds_list_api_clients` | Personal tokens | The command-line and REST API clients, a page at a time: comment, state, country, creation and last use, number of permissions. |
+| `ecpds_get_api_client` | Personal tokens | An API client: state, creation and last use, and its permission patterns. |
 | `ecpds_get_hosts` | Personal tokens | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
 | `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
@@ -222,8 +228,33 @@ the Monitor pages and use the same permissions.
 The last three are not about one destination, so there is no destination
 to check: each needs the permission to open the matching Monitor page (see
 [Permissions](#permissions-of-each-tool)). They are audited as `destination.traffic.read`, `destination.changes.read`,
-`destination.acquisition.read`, `portal.traffic.read`, `data.user.read` and
-`traffic.global.read`.
+`destination.acquisition.read`, `portal.traffic.read`, `data.user.read`,
+`traffic.global.read`, `data.users.read`, `data.user.properties.read`,
+`web.users.read`, `web.user.read`, `api.clients.read` and `api.client.read`.
+
+The account tools list and show the data users, web users and API clients:
+
+- `ecpds_list_data_users`, `ecpds_list_web_users` and `ecpds_list_api_clients`
+  list the accounts a page at a time, sorted by identifier. All arguments are
+  optional: `search` (part of the identifier, name or comment, not case
+  sensitive, up to 64 characters), `enabled` (`true` or `false`), `limit`
+  (1 to 100, default 50) and `offset` (default 0); data users also take
+  `country` (two letters) and `destination`, web users `category`.
+  `hasMore` is `true` when another page follows: ask again with a larger
+  `offset`.
+- `ecpds_get_data_user_properties` takes a data `user` and returns its options
+  as the Monitor shows them (for example the `portal.*` limits), with the value
+  of a hidden or credential-like option replaced by `********`, plus whether the
+  user is synchronized and the number of lines of its authorized SSH keys.
+- `ecpds_get_web_user` takes a web `user`: name, state, last login time, its
+  categories, the Monitor pages those categories give access to (at most 300;
+  a path ending with `/` covers everything below it) and its options, such as
+  `monitor.apiMaxConcurrent`.
+- `ecpds_get_api_client` takes a `client` identifier: state, comment, country,
+  creation and last use times and the permission patterns (at most 200).
+
+Passwords, password hashes, S3 secrets, API client secrets, SSH keys, tokens and
+the hosts the accounts connected from are never returned by any of these tools.
 
 `ecpds_diagnose_destination` requires `destination`, `from`, `until` and
 `limit`, with the same window and page-size bounds as recent failures. It
@@ -438,6 +469,12 @@ GET /api/operations/v1/destinations/{destination}/acquisition?limit=...
 GET /api/operations/v1/traffic?days=...
 GET /api/operations/v1/users/{user}
 GET /api/operations/v1/users/{user}/traffic?days=...
+GET /api/operations/v1/users/{user}/properties
+GET /api/operations/v1/users?search=...&country=...&destination=...&enabled=...&limit=...&offset=...
+GET /api/operations/v1/web-users?search=...&category=...&enabled=...&limit=...&offset=...
+GET /api/operations/v1/web-users/{user}
+GET /api/operations/v1/api-clients?search=...&enabled=...&limit=...&offset=...
+GET /api/operations/v1/api-clients/{client}
 ```
 
 Send `Authorization: Bearer <personal-access-token>`.
@@ -454,7 +491,10 @@ the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
 `ecpds_get_transfer`, `ecpds_get_hosts`, `ecpds_get_destination_properties` and
 `ecpds_get_host_properties`, `ecpds_get_destination_traffic`,
 `ecpds_get_change_log`, `ecpds_get_acquisition`, `ecpds_get_global_traffic`,
-`ecpds_get_data_user` and `ecpds_get_portal_traffic` with the same parameters;
+`ecpds_get_data_user`, `ecpds_get_portal_traffic`, `ecpds_get_data_user_properties`,
+`ecpds_list_data_users`, `ecpds_list_web_users`, `ecpds_get_web_user`,
+`ecpds_list_api_clients` and `ecpds_get_api_client` with the same parameters
+(`enabled` is `true` or `false`, `limit` is 1 to 100 and defaults to 50, `offset` defaults to 0);
 `hosts` needs the same permission as `failures`. `/overview` has its own path so that a
 destination named `overview` can still be read.
 
@@ -534,6 +574,10 @@ page permission; there is nothing to change on the token.
 | `ecpds_get_host_properties`; the host part of `ecpds_get_change_log` and `ecpds_get_acquisition` | The host page, `/do/transfer/host/<host id>`, for each host. Other hosts are listed by name only (`propertiesReadable=false`) or left out. |
 | `ecpds_get_data_user` | The data user page, `/do/user/incoming/<user>`. |
 | `ecpds_get_portal_traffic` | `/do/user/incoming/portaltraffic/<user>`. |
+| `ecpds_list_data_users` | The data users page, `/do/user/incoming`. |
+| `ecpds_get_data_user_properties` | The data user page, `/do/user/incoming/<user>`. |
+| `ecpds_list_web_users`, `ecpds_get_web_user` | The web users page, `/do/user/user`, and for one user its page, `/do/user/user/<user>`. |
+| `ecpds_list_api_clients`, `ecpds_get_api_client` | The API clients page, `/do/user/api`, and for one client its page, `/do/user/api/<client>`. |
 | `ecpds_get_global_traffic` | `/do/datafile/datarates` for the delivery totals and `/do/datafile/portaltraffic` for the Data Portal totals; a section that is not open comes back as `null`. |
 | The documentation tools | Nothing: they return only the packaged documentation. |
 
@@ -755,8 +799,9 @@ The operations are `destination.list.read`, `destination.overview.read`,
 `transfer.read`, `destination.failures.read`, `destination.hosts.read`,
 `destination.properties.read`, `host.properties.read`,
 `destination.traffic.read`, `destination.changes.read`,
-`destination.acquisition.read`, `portal.traffic.read`, `data.user.read` and
-`traffic.global.read`.
+`destination.acquisition.read`, `portal.traffic.read`, `data.user.read`,
+`traffic.global.read`, `data.users.read`, `data.user.properties.read`,
+`web.users.read`, `web.user.read`, `api.clients.read` and `api.client.read`.
 Many `TIMEOUT` or `UNAVAILABLE` results on one operation show that its queries
 are too heavy for the load; many `FORBIDDEN` results show users asking for
 destinations they cannot read. The same counts are exported as the

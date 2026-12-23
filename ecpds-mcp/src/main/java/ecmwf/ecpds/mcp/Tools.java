@@ -95,6 +95,18 @@ final class Tools implements AutoCloseable {
         var timestamp = Map.<String, Object> of("type", "string", "format", "date-time", "maxLength", 64);
         var user = Map.<String, Object> of("type", "string", "minLength", 1, "maxLength", 128, "pattern",
                 "^[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}$", "description", "Data user identifier");
+        var search = Map.<String, Object> of("type", "string", "maxLength", 64, "description",
+                "Part of the name or comment to look for (not case sensitive), empty for any");
+        var country = Map.<String, Object> of("type", "string", "pattern", "^[A-Za-z]{2}$", "description",
+                "Two-letter country code");
+        var enabled = Map.<String, Object> of("type", "boolean", "description",
+                "true for the enabled ones only, false for the disabled ones only");
+        var page = Map.<String, Object> of("type", "integer", "minimum", 1, "maximum", 100, "description",
+                "Rows per page, default 50");
+        var offset = Map.<String, Object> of("type", "integer", "minimum", 0, "maximum", 100000, "description",
+                "Rows to skip, default 0");
+        var webUser = Map.<String, Object> of("type", "string", "minLength", 1, "maxLength", 128, "pattern",
+                "^[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}$", "description", "Identifier");
         var annotations = McpSchema.ToolAnnotations.builder().readOnlyHint(true).destructiveHint(false)
                 .idempotentHint(true).openWorldHint(false).build();
         return List.of(
@@ -218,6 +230,53 @@ final class Tools implements AutoCloseable {
                                 + "section the user may not open is null. Use it for 'is the whole system slow, or only this destination?'.",
                         Map.of("days", days(90, "Number of days, default 14")), List.of(), annotations,
                         this::globalTraffic),
+                tool("ecpds_list_data_users",
+                        "List the data users (the accounts that connect to the Data Portal and the transfer "
+                                + "servers), sorted by identifier, a page at a time: whether enabled, comment, country, "
+                                + "portal service, last login time and number of destinations. Filter by part of the "
+                                + "identifier or comment, country, destination or enabled. hasMore tells whether "
+                                + "another page follows (use offset). Needs the permission to open the data users page.",
+                        Map.of("search", search, "country", country, "destination", destination, "enabled", enabled,
+                                "limit", page, "offset", offset),
+                        List.of(), annotations, this::dataUsers),
+                tool("ecpds_get_data_user_properties",
+                        "Show the properties of a data user as the Monitor does: its options (for example the "
+                                + "portal.* limits and permissions), with hidden values shown as ********, the portal "
+                                + "service, whether it is synchronized, and the number of lines of its authorized SSH "
+                                + "keys. Passwords, secrets and keys are never shown. Destinations, policies and "
+                                + "permissions are in ecpds_get_data_user. Needs the permission to open the data "
+                                + "user's page.",
+                        Map.of("user", user), List.of("user"), annotations, this::dataUserProperties),
+                tool("ecpds_list_web_users",
+                        "List the web users (the accounts that sign in to the Monitor), sorted by identifier, a "
+                                + "page at a time: name, whether enabled, last login time and the names of their "
+                                + "categories. Filter by part of the identifier or name, category name or enabled. "
+                                + "hasMore tells whether another page follows (use offset). Needs the permission to "
+                                + "open the web users page.",
+                        Map.of("search", search, "category", search, "enabled", enabled, "limit", page, "offset",
+                                offset),
+                        List.of(), annotations, this::webUsers),
+                tool("ecpds_get_web_user",
+                        "Show a web user: name, whether enabled, last login time, its categories (with their "
+                                + "description and whether enabled), the Monitor pages those categories give access to "
+                                + "(a path ending with / covers everything below it), and its properties, such as the "
+                                + "limits of its access tokens (monitor.apiMaxConcurrent and the like), with hidden "
+                                + "values shown as ********. Passwords are never shown. Needs the permission to open "
+                                + "the web user's page.",
+                        Map.of("user", webUser), List.of("user"), annotations, this::webUser),
+                tool("ecpds_list_api_clients",
+                        "List the clients of the command-line and REST API (the Monitor's API users), sorted by "
+                                + "identifier, a page at a time: comment, whether enabled, country, creation time, "
+                                + "last use and number of permissions. Filter by part of the identifier or comment or "
+                                + "enabled. hasMore tells whether another page follows (use offset). Needs the "
+                                + "permission to open the API clients page.",
+                        Map.of("search", search, "enabled", enabled, "limit", page, "offset", offset), List.of(),
+                        annotations, this::apiClients),
+                tool("ecpds_get_api_client",
+                        "Show an API client: comment, whether enabled, country, creation time, last use and the "
+                                + "permission patterns of the operations it may call. The secret is never shown. "
+                                + "Needs the permission to open the API client's page.",
+                        Map.of("client", webUser), List.of("client"), annotations, this::apiClient),
                 tool("ecpds_get_hosts",
                         "Show the hosts of a destination in order of priority: type, whether enabled, the last "
                                 + "connection check, the history entries and errors of the last 24 hours and the last error "
@@ -311,6 +370,87 @@ final class Tools implements AutoCloseable {
             McpSchema.CallToolRequest request) {
         return call(exchange, request, Set.of("user", "days"), Set.of(OperationalApi.DESTINATION_SCOPE),
                 () -> portalTrafficData(token(exchange), request.arguments()));
+    }
+
+    private McpSchema.CallToolResult dataUsers(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return list(exchange, request, DATA_USER_KEYS, OperationalApi.DATA_USERS);
+    }
+
+    private McpSchema.CallToolResult webUsers(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return list(exchange, request, WEB_USER_KEYS, OperationalApi.WEB_USERS);
+    }
+
+    private McpSchema.CallToolResult apiClients(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return list(exchange, request, API_CLIENT_KEYS, OperationalApi.API_CLIENTS);
+    }
+
+    /** The tools whose arguments are all optional: a call without any is a valid request for the first page. */
+    private McpSchema.CallToolResult list(McpSyncServerExchange exchange, McpSchema.CallToolRequest request,
+            Set<String> keys, String operation) {
+        var arguments = request.arguments() == null ? Map.<String, Object> of() : request.arguments();
+        return call(exchange, new McpSchema.CallToolRequest(request.name(), arguments), keys,
+                Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> listData(token(exchange), operation, arguments, keys));
+    }
+
+    /** One page of data users, web users or API clients; the arguments are checked here. */
+    Map<String, Object> listData(String token, String operation, Map<String, Object> args, Set<String> keys) {
+        return operations.query(token, operation, listQuery(args, keys), correlation());
+    }
+
+    static final Set<String> DATA_USER_KEYS = Set.of("search", "country", "destination", "enabled", "limit", "offset");
+    static final Set<String> WEB_USER_KEYS = Set.of("search", "category", "enabled", "limit", "offset");
+    static final Set<String> API_CLIENT_KEYS = Set.of("search", "enabled", "limit", "offset");
+
+    Map<String, Object> dataUserPropertiesData(String token, Map<String, Object> args) {
+        return operations.query(token, OperationalApi.DATA_USER_PROPERTIES, Map.of("user", user(args)), correlation());
+    }
+
+    Map<String, Object> webUserData(String token, Map<String, Object> args) {
+        return operations.query(token, OperationalApi.WEB_USER, Map.of("user", user(args)), correlation());
+    }
+
+    Map<String, Object> apiClientData(String token, Map<String, Object> args) {
+        return operations.query(token, OperationalApi.API_CLIENT, Map.of("client", client(args)), correlation());
+    }
+
+    /** The arguments of a list, checked: text up to 64 characters, true or false, and whole numbers in range. */
+    private static Map<String, Object> listQuery(Map<String, Object> args, Set<String> keys) {
+        var query = new java.util.HashMap<String, Object>();
+        for (String key : keys) {
+            if (!args.containsKey(key))
+                continue;
+            switch (key) {
+            case "enabled" -> query.put(key, bool(args, key));
+            case "limit" -> query.put(key, bounded(args, key, 1, 100));
+            case "offset" -> query.put(key, bounded(args, key, 0, 100_000));
+            default -> query.put(key, optionalString(args, key, 64));
+            }
+        }
+        return query;
+    }
+
+    private McpSchema.CallToolResult dataUserProperties(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("user"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> dataUserPropertiesData(token(exchange), request.arguments()));
+    }
+
+    private McpSchema.CallToolResult webUser(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("user"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> webUserData(token(exchange), request.arguments()));
+    }
+
+    private McpSchema.CallToolResult apiClient(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("client"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> apiClientData(token(exchange), request.arguments()));
+    }
+
+    private static String client(Map<String, Object> args) {
+        String value = string(args, "client", 128);
+        if (!value.matches("[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}"))
+            throw new IllegalArgumentException();
+        return value;
     }
 
     private McpSchema.CallToolResult dataUser(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {

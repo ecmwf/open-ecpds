@@ -23,6 +23,7 @@ import java.util.stream.Collectors;
 
 import ecmwf.common.ectrans.ECtransOptionDefinition;
 import ecmwf.common.ectrans.ECtransOptionRegistry;
+import ecmwf.common.ectrans.ECtransGroups;
 import ecmwf.common.ectrans.ECtransSetup;
 
 /**
@@ -124,8 +125,9 @@ public final class OperationalMasking {
 
     /**
      * The data field never leaves as stored: in a row of an operational query, {@code HOS_DATA} and {@code DES_DATA}
-     * become {@code HOS_OPTIONS}/{@code DES_OPTIONS} (hidden values masked) and {@code HOS_SCRIPT}/{@code DES_SCRIPT}.
-     * An error here fails the whole query rather than returning the raw text.
+     * become {@code HOS_OPTIONS}/{@code DES_OPTIONS} (hidden values masked) and {@code HOS_SCRIPT}/{@code DES_SCRIPT},
+     * {@code INU_DATA} (a data user) becomes {@code INU_OPTIONS} and {@code WEU_ENVIRONMENT} (a web user) becomes
+     * {@code WEU_OPTIONS}. An error here fails the whole query rather than returning the raw text.
      */
     public static void protect(final Map<String, Object> row) {
         for (final var field : new String[] { "HOS_DATA", "DES_DATA" }) {
@@ -136,6 +138,13 @@ public final class OperationalMasking {
                 row.put(field.substring(0, 3) + "_SCRIPT", script(module, data));
             }
         }
+        // The properties of a data user and of a web user have the same form as the options of a host.
+        if (row.containsKey("INU_DATA"))
+            row.put("INU_OPTIONS",
+                    options(ECtransGroups.Module.USER_PORTAL.getName(), (String) row.remove("INU_DATA")));
+        if (row.containsKey("WEU_ENVIRONMENT"))
+            row.put("WEU_OPTIONS",
+                    options(ECtransGroups.Module.WEB_MONITOR.getName(), (String) row.remove("WEU_ENVIRONMENT")));
     }
 
     /** The script that follows the options of a data field, or null if there is none. */

@@ -164,6 +164,12 @@ public interface OperationalApi {
     String CHANGES = "changes";
     String ACQUISITION = "acquisition";
     String DATA_USER = "dataUser";
+    String DATA_USERS = "dataUsers";
+    String DATA_USER_PROPERTIES = "dataUserProperties";
+    String WEB_USERS = "webUsers";
+    String WEB_USER = "webUser";
+    String API_CLIENTS = "apiClients";
+    String API_CLIENT = "apiClient";
 
     default PersonalTokens.Identity authenticatePersonalToken(String bearerToken) {
         throw new ApiException(Error.FORBIDDEN);

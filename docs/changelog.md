@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **Data users, web users and API clients in MCP and REST**: six read-only tools and routes list and show the accounts (state, last login, categories, pages, permissions) and the options of a data or web user, secrets masked.
 - **Access token limits per web user, on the whole system**: the Master had a fixed limit of 4 operational calls for everybody; it is now configurable (`[OperationalApi] maxConcurrent` 32, `maxWaitSeconds` 3) with a share per user (`userMaxConcurrent` 8). The web user properties `monitor.apiEnabled`, `monitor.apiMaxConcurrent`, `monitor.apiMaxActiveTokens` and `monitor.apiMaxTokenDays` override them. Over the limit: `RATE_LIMITED` (HTTP 429).
 - **Access Token Guide names the server after the Monitor**: the Claude Code command and the JSON example register the Monitor under its nickname in lowercase (letters, digits and dashes, `ecpds` when there is none) instead of `ecpds`, so several Monitors can be added to the same client side by side.
 - **Short JSON errors and higher limits on the MCP and REST endpoints**: refusals answered with the Monitor's HTML error page (about 48 KB); they now return a small `{"error":{"code":...}}` body with `Retry-After` or `WWW-Authenticate`. Monitor defaults raised (32 parallel calls instead of 4, 128 sessions) with a waiting queue (`maxQueue`), a 5 s token cache (`authCacheSeconds`) and a periodic WARN log of refusals.

@@ -45,7 +45,18 @@ final class OperationsServlet extends HttpServlet {
             return;
         }
         if (request.getServletPath().endsWith("/users")) {
-            dataUser(request, response);
+            if (request.getPathInfo() == null || request.getPathInfo().equals("/"))
+                accounts(request, response, Tools.DATA_USER_KEYS, OperationalApi.DATA_USERS);
+            else
+                dataUser(request, response);
+            return;
+        }
+        if (request.getServletPath().endsWith("/web-users")) {
+            account(request, response, Tools.WEB_USER_KEYS, OperationalApi.WEB_USERS, false);
+            return;
+        }
+        if (request.getServletPath().endsWith("/api-clients")) {
+            account(request, response, Tools.API_CLIENT_KEYS, OperationalApi.API_CLIENTS, true);
             return;
         }
         String path = request.getPathInfo();
@@ -120,7 +131,7 @@ final class OperationsServlet extends HttpServlet {
     }
 
     private static final java.util.regex.Pattern USER_ROUTE = java.util.regex.Pattern
-            .compile("/([A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127})(?:/(traffic))?");
+            .compile("/([A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127})(?:/(traffic|properties))?");
 
     /** {@code GET /api/operations/v1/traffic}: the totals of the Data Rates and Portal Traffic pages. */
     private void global(HttpServletRequest request, HttpServletResponse response) throws IOException {
@@ -137,11 +148,69 @@ final class OperationsServlet extends HttpServlet {
             write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
             return;
         }
-        boolean traffic = matcher.group(2) != null;
+        boolean traffic = "traffic".equals(matcher.group(2));
+        boolean properties = "properties".equals(matcher.group(2));
         var args = days(request, response, traffic ? Set.of("days") : Set.of(), matcher.group(1));
         if (args != null)
-            respond(request, response,
-                    token -> traffic ? tools.portalTrafficData(token, args) : tools.dataUserData(token, args));
+            respond(request, response, token -> traffic ? tools.portalTrafficData(token, args)
+                    : properties ? tools.dataUserPropertiesData(token, args) : tools.dataUserData(token, args));
+    }
+
+    private static final java.util.regex.Pattern ACCOUNT_ROUTE = java.util.regex.Pattern
+            .compile("/([A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127})");
+
+    /** A list of accounts: all the query parameters are optional. */
+    private void accounts(HttpServletRequest request, HttpServletResponse response, Set<String> keys,
+            String operation) throws IOException {
+        if (request.getContentLengthLong() > 0 || request.getHeader("Transfer-Encoding") != null) {
+            write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+            return;
+        }
+        var args = new HashMap<String, Object>();
+        for (var entry : request.getParameterMap().entrySet()) {
+            if (!keys.contains(entry.getKey()) || entry.getValue().length != 1) {
+                write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+                return;
+            }
+            var value = entry.getValue()[0];
+            try {
+                switch (entry.getKey()) {
+                case "enabled" -> {
+                    if (!value.equals("true") && !value.equals("false"))
+                        throw new IllegalArgumentException();
+                    args.put("enabled", Boolean.valueOf(value));
+                }
+                case "limit", "offset" -> args.put(entry.getKey(), Integer.valueOf(value));
+                default -> args.put(entry.getKey(), value);
+                }
+            } catch (RuntimeException invalid) {
+                write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+                return;
+            }
+        }
+        respond(request, response, token -> tools.listData(token, operation, args, keys));
+    }
+
+    /**
+     * {@code GET /api/operations/v1/web-users[/{user}]} and {@code .../api-clients[/{client}]}: the list, or one
+     * account.
+     */
+    private void account(HttpServletRequest request, HttpServletResponse response, Set<String> keys, String operation,
+            boolean client) throws IOException {
+        String path = request.getPathInfo();
+        if (path == null || path.equals("/")) {
+            accounts(request, response, keys, operation);
+            return;
+        }
+        var matcher = ACCOUNT_ROUTE.matcher(path);
+        if (!matcher.matches() || !request.getParameterMap().isEmpty() || request.getContentLengthLong() > 0
+                || request.getHeader("Transfer-Encoding") != null) {
+            write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+            return;
+        }
+        Map<String, Object> args = Map.of(client ? "client" : "user", matcher.group(1));
+        respond(request, response,
+                token -> client ? tools.apiClientData(token, args) : tools.webUserData(token, args));
     }
 
     /** The checked query parameters, or null once a 400 has been written. */

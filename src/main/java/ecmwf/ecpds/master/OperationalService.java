@@ -311,6 +311,13 @@ public final class OperationalService implements OperationalApi {
         case DATA_USER -> executeAll(bearer, correlation, "data.user.read", caller -> dataUser(caller, args));
         case GLOBAL_TRAFFIC -> executeAll(bearer, correlation, "traffic.global.read",
                 caller -> globalTraffic(caller, args));
+        case DATA_USERS -> executeAll(bearer, correlation, "data.users.read", caller -> dataUsers(caller, args));
+        case DATA_USER_PROPERTIES -> executeAll(bearer, correlation, "data.user.properties.read",
+                caller -> dataUserProperties(caller, args));
+        case WEB_USERS -> executeAll(bearer, correlation, "web.users.read", caller -> webUsers(caller, args));
+        case WEB_USER -> executeAll(bearer, correlation, "web.user.read", caller -> webUser(caller, args));
+        case API_CLIENTS -> executeAll(bearer, correlation, "api.clients.read", caller -> apiClients(caller, args));
+        case API_CLIENT -> executeAll(bearer, correlation, "api.client.read", caller -> apiClient(caller, args));
         default -> throw new ApiException(Error.INVALID_ARGUMENT);
         };
     }
@@ -563,6 +570,202 @@ public final class OperationalService implements OperationalApi {
                 || number.intValue() > max)
             throw new ApiException(Error.INVALID_ARGUMENT);
         return number.intValue();
+    }
+
+    /** The Monitor page the user must be allowed to open, as for the pages themselves: nothing more is shown. */
+    private void requirePath(final Caller caller, final String path) {
+        try {
+            if (!backend.permitted(caller.subject(), path))
+                throw new ApiException(Error.FORBIDDEN);
+        } catch (final ApiException e) {
+            throw e;
+        } catch (final Exception e) {
+            throw new ApiException(Error.UNAVAILABLE);
+        }
+    }
+
+    /** A word to look for, at most 64 characters, or empty. */
+    private static String search(final Map<String, Object> args, final String key) {
+        final var value = args.get(key);
+        if (value == null)
+            return "";
+        if (!(value instanceof String text) || !text.matches("[\\p{L}\\p{N} _.@+=:/-]{0,64}"))
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        return text.strip();
+    }
+
+    private static String code(final Map<String, Object> args, final String key, final String pattern) {
+        final var value = args.get(key);
+        if (value == null)
+            return "";
+        if (!(value instanceof String text) || !text.matches(pattern))
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        return text;
+    }
+
+    /** 1 or 0 for a given enabled flag, -1 for any. */
+    private static int enabled(final Map<String, Object> args) {
+        final var value = args.get("enabled");
+        if (value == null)
+            return -1;
+        if (!(value instanceof Boolean flag))
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        return flag ? 1 : 0;
+    }
+
+    private static String identifier(final Map<String, Object> args, final String key) {
+        if (!(args.get(key) instanceof String value) || !value.matches("[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}"))
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        return value;
+    }
+
+    /**
+     * One page of a list. The query is asked for one row more than the page to tell whether there is a next page, and
+     * the values are the filters, the offset and that limit.
+     */
+    private Map<String, Object> page(final Map<String, Object> args, final String query,
+            final Map<String, Object> filters,
+            final java.util.function.Function<Map<String, Object>, Map<String, Object>> item) {
+        final var limit = number(args, "limit", 50, 1, 100);
+        final var offset = number(args, "offset", 0, 0, 100_000);
+        final var values = new HashMap<>(filters);
+        values.put("offset", offset);
+        values.put("limit", limit + 1);
+        return unavailable(() -> {
+            final var rows = backend.rows(query, values);
+            final var items = new ArrayList<Map<String, Object>>();
+            for (final var row : rows.subList(0, Math.min(limit, rows.size())))
+                items.add(item.apply(row));
+            return fields("items", items, "offset", offset, "limit", limit, "hasMore", rows.size() > limit);
+        });
+    }
+
+    private Map<String, Object> dataUsers(final Caller caller, final Map<String, Object> args) {
+        requirePath(caller, "/do/user/incoming");
+        final var filters = new HashMap<String, Object>();
+        filters.put("search", search(args, "search"));
+        filters.put("country", code(args, "country", "[A-Za-z]{2}"));
+        filters.put("destination", code(args, "destination", "[A-Za-z0-9_][A-Za-z0-9._-]{0,127}"));
+        filters.put("enabled", enabled(args));
+        return page(args, "getOperationalDataUsers", filters,
+                row -> fields("user", text(row.get("INU_ID"), 128), "enabled", flag(row, "INU_ACTIVE"), "comment",
+                        block(row.get("INU_COMMENT"), 200), "country", text(row.get("COU_ISO"), 2), "portalService",
+                        text(row.get("INU_PORTAL_SERVICE"), 16), "lastLoginAt", instant(row, "INU_LAST_LOGIN"),
+                        "destinations", count(row, "DESTINATIONS")));
+    }
+
+    private Map<String, Object> dataUserProperties(final Caller caller, final Map<String, Object> args) {
+        final var user = identifier(args, "user");
+        requirePath(caller, "/do/user/incoming/" + user);
+        return unavailable(() -> {
+            final var found = backend.rows("getOperationalDataUserProperties", Map.of("user", user));
+            if (found.isEmpty())
+                throw new ApiException(Error.NOT_FOUND);
+            final var row = found.getFirst();
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("user", user);
+            body.put("enabled", flag(row, "INU_ACTIVE"));
+            body.put("portalService", text(row.get("INU_PORTAL_SERVICE"), 16));
+            body.put("country", text(row.get("COU_ISO"), 2));
+            body.put("synchronized", flag(row, "INU_SYNCHRONIZED"));
+            body.put("authorizedKeyLines", count(row, "SSH_KEY_LINES"));
+            body.put("options", row.get("INU_OPTIONS"));
+            body.put("note",
+                    "The options are the properties of the data user as the Monitor shows them. Option "
+                            + "values shown as ******** are hidden (secured options and anything that looks like a "
+                            + "credential). Passwords, secrets and the SSH keys themselves are never shown; "
+                            + "authorizedKeyLines is the number of lines of the authorized keys.");
+            return observed(body);
+        });
+    }
+
+    private Map<String, Object> webUsers(final Caller caller, final Map<String, Object> args) {
+        requirePath(caller, "/do/user/user");
+        final var filters = new HashMap<String, Object>();
+        filters.put("search", search(args, "search"));
+        filters.put("category", search(args, "category"));
+        filters.put("enabled", enabled(args));
+        return page(args, "getOperationalWebUsers", filters, row -> {
+            final var categories = row.get("CATEGORIES") instanceof String list && !list.isEmpty()
+                    ? List.of(list.split(",")) : List.<String> of();
+            return fields("user", text(row.get("WEU_ID"), 32), "name", text(row.get("WEU_NAME"), 255), "enabled",
+                    flag(row, "WEU_ACTIVE"), "lastLoginAt", instant(row, "WEU_LAST_LOGIN"), "categories", categories);
+        });
+    }
+
+    private Map<String, Object> webUser(final Caller caller, final Map<String, Object> args) {
+        final var user = identifier(args, "user");
+        requirePath(caller, "/do/user/user/" + user);
+        return unavailable(() -> {
+            final var found = backend.rows("getOperationalWebUser", Map.of("user", user));
+            if (found.isEmpty())
+                throw new ApiException(Error.NOT_FOUND);
+            final var row = found.getFirst();
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("user", user);
+            body.put("name", text(row.get("WEU_NAME"), 255));
+            body.put("enabled", flag(row, "WEU_ACTIVE"));
+            body.put("lastLoginAt", instant(row, "WEU_LAST_LOGIN"));
+            final var categories = new ArrayList<Map<String, Object>>();
+            final var rows = backend.rows("getOperationalWebUserCategories", Map.of("user", user));
+            for (final var category : rows.subList(0, Math.min(100, rows.size())))
+                categories.add(fields("name", text(category.get("CAT_NAME"), 255), "description",
+                        block(category.get("CAT_DESCRIPTION"), 300), "enabled", flag(category, "CAT_ACTIVE"),
+                        "resources", count(category, "RESOURCES")));
+            body.put("categories", categories);
+            body.put("categoriesTruncated", rows.size() > 100);
+            final var resources = new ArrayList<String>();
+            final var paths = backend.rows("getOperationalWebUserResources", Map.of("user", user));
+            for (final var path : paths.subList(0, Math.min(300, paths.size())))
+                resources.add(text(path.get("URL_NAME"), 255));
+            body.put("resources", resources);
+            body.put("resourcesTruncated", paths.size() > 300);
+            body.put("options", row.get("WEU_OPTIONS"));
+            body.put("note", "resources are the Monitor pages (paths) that the enabled categories give access to; a "
+                    + "path ending with / covers everything below it. The options are the properties of the web "
+                    + "user (limits of its access tokens, for example monitor.apiMaxConcurrent); values shown as "
+                    + "******** are hidden. Passwords are never shown.");
+            return observed(body);
+        });
+    }
+
+    private Map<String, Object> apiClients(final Caller caller, final Map<String, Object> args) {
+        requirePath(caller, "/do/user/api");
+        final var filters = new HashMap<String, Object>();
+        filters.put("search", search(args, "search"));
+        filters.put("enabled", enabled(args));
+        return page(args, "getOperationalApiClients", filters,
+                row -> fields("client", text(row.get("APU_ID"), 64), "enabled", flag(row, "APU_ACTIVE"), "comment",
+                        block(row.get("APU_COMMENT"), 200), "country", text(row.get("COU_ISO"), 2), "createdAt",
+                        instant(row, "APU_CREATED"), "lastUsedAt", instant(row, "APU_LAST_USED"), "permissions",
+                        count(row, "PERMISSIONS")));
+    }
+
+    private Map<String, Object> apiClient(final Caller caller, final Map<String, Object> args) {
+        final var client = identifier(args, "client");
+        requirePath(caller, "/do/user/api/" + client);
+        return unavailable(() -> {
+            final var found = backend.rows("getOperationalApiClient", Map.of("client", client));
+            if (found.isEmpty())
+                throw new ApiException(Error.NOT_FOUND);
+            final var row = found.getFirst();
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("client", client);
+            body.put("enabled", flag(row, "APU_ACTIVE"));
+            body.put("comment", block(row.get("APU_COMMENT"), 500));
+            body.put("country", text(row.get("COU_ISO"), 2));
+            body.put("createdAt", instant(row, "APU_CREATED"));
+            body.put("lastUsedAt", instant(row, "APU_LAST_USED"));
+            final var patterns = new ArrayList<String>();
+            final var rows = backend.rows("getOperationalApiPermissions", Map.of("client", client));
+            for (final var permission : rows.subList(0, Math.min(200, rows.size())))
+                patterns.add(text(permission.get("APP_PATTERN"), 256));
+            body.put("permissions", patterns);
+            body.put("permissionsTruncated", rows.size() > 200);
+            body.put("note", "permissions are the patterns of the operations the client may call. The secret of the "
+                    + "client is never shown.");
+            return observed(body);
+        });
     }
 
     private static String user(final Map<String, Object> args) {
