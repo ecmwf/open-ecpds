@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **HTTP and WebDAV delivery trace**: every request (redirects, retries, authentication rounds) with method, target without query, status, time, selected response headers, connection and TLS session; same option, table and tools.
 - **S3 delivery trace**: each request (operation, target, status, request ids, time, retries) and the AWS error code of a failure are recorded in the trace. The login is no longer part of the trace's connect line.
 - **FTP and FTPS delivery trace**: the modules record the control commands (password masked) and replies with their timing, the connections and, for FTPS, the TLS protocol, cipher and server certificate; same option, table and tools as SFTP.
 - **SFTP delivery trace**: the SFTP module records what happened in a failed attempt (versions, algorithms, auth methods, step timing, socket statistics) in `TRANSFER_TRACE` (`update.sql`, 14 days, option `ectrans.trace`), read with `ecpds_get_delivery_trace` and on the Monitor data transfer page (Delivery trace).

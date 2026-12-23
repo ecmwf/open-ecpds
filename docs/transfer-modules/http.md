@@ -7,6 +7,22 @@
     The [Option reference](#option-reference) at the end of this page lists every `http.*` option with its type and default.
     The module can also upload files (PUT or POST) for dissemination; see [Upload settings](#upload-settings-dissemination-put).
 
+## Delivery trace
+
+Each failed attempt records a bounded **delivery trace** (host option
+`ectrans.trace`: `failures` by default, `all`, `off`): every request the module
+sends, including each redirect, authentication round and retry, with the method,
+the target (the query string is replaced by `?...` because it can carry a token),
+the status, the time it took and the response headers that help to diagnose
+(`server`, the redirect `location` without its query, `retry-after`,
+`content-length`, request identifiers such as `x-request-id`, and only the
+**scheme** of a `www-authenticate` challenge). It also records the connection
+endpoints and, for HTTPS, the TLS protocol, cipher suite and server certificate
+subject, and the cause of a request that failed before an answer (connection
+refused, timeout, handshake failure). No request header, credential or cookie is
+recorded. It is stored for 14 days, shown on the Monitor data transfer page and
+read with the MCP tool `ecpds_get_delivery_trace`.
+
 ## Listing
 
 The **Directory** field holds the URL (or MQTT topic). Choose the mode that matches how the remote server exposes its data.
