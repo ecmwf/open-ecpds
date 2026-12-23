@@ -22,7 +22,7 @@ includes the operational event, storage lifecycle and credential rotation tables
 |---|---|
 | `DATA_FILE` | Registered data files, including their source, arrival details, size and file-level metadata. |
 | `DATA_TRANSFER` | Transfer requests and their current scheduling, delivery, retry and expiry state. |
-| `TRANSFER_HISTORY` | Timestamped transfer status and event history, including host, comments and errors. |
+| `TRANSFER_HISTORY` | Timestamped transfer status and event history, including host, the transfer server that ran the attempt, comments and errors. |
 | `INCOMING_HISTORY` | History of incoming-user and Data Portal file operations. |
 | `TRANSFER_STATISTICS` | Per-connection network statistics captured during a transfer. |
 | `WEATHER_SENDING` | Network Weather sending outcomes, including failures without socket measurements. |
