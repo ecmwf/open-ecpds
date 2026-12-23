@@ -156,6 +156,9 @@ public interface OperationalApi {
     String TRANSFERS = "transfers";
     String TRANSFER = "transfer";
     String HOSTS = "hosts";
+
+    /** The analysis of the failures of a destination over a period: by host, hour, error text and transfer server. */
+    String FAILURE_ANALYSIS = "failureAnalysis";
     String PROPERTIES = "properties";
     String HOST_PROPERTIES = "hostProperties";
     String DESTINATION_TRAFFIC = "destinationTraffic";

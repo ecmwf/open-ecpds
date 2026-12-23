@@ -395,6 +395,21 @@ final class Tools implements AutoCloseable {
                                 + "text of the last 7 days. Addresses and options are in ecpds_get_host_properties. Needs the permission to open "
                                 + "the unsuccessful-transfers page. Use it when transfers fail or stall to see which host is the problem.",
                         Map.of("destination", destination), List.of("destination"), annotations, this::hosts),
+                tool("ecpds_analyze_failures",
+                        "Analyse the failures of one destination over a period (the last 24 hours unless from and "
+                                + "until are given, at most 3 days, within the last 7 days): the hosts with their errors, "
+                                + "first and last error and last delivery; the most frequent error texts with the "
+                                + "numbers, addresses and paths replaced; the transfer servers; the errors hour by "
+                                + "hour; and plain observations (errors concentrated on one host or one transfer "
+                                + "server, every host affected, the hour the share of errors rose). Give host (its "
+                                + "name as ecpds_get_hosts shows it) to focus on one host. It states what the history "
+                                + "records, never a cause. Needs the permission to open the unsuccessful-transfers "
+                                + "page. Start here when transfers to a destination fail, then use "
+                                + "ecpds_get_host_properties, ecpds_get_change_log and ecpds_search_source.",
+                        Map.of("destination", destination, "from", timestamp, "until", timestamp, "host",
+                                Map.of("type", "string", "minLength", 1, "maxLength", 64, "description",
+                                        "Name of one host of the destination, to focus on it")),
+                        List.of("destination"), annotations, this::analyzeFailures),
                 tool("ecpds_get_destination_status", "Get the current status of an authorized destination.",
                         Map.of("destination", destination), List.of("destination"), annotations, this::status),
                 tool("ecpds_get_recent_failures",
@@ -647,6 +662,12 @@ final class Tools implements AutoCloseable {
                 () -> globalTrafficData(token(exchange), request.arguments()));
     }
 
+    private McpSchema.CallToolResult analyzeFailures(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("destination", "from", "until", "host"),
+                Set.of(OperationalApi.FAILURE_SCOPE), () -> failureAnalysisData(token(exchange), request.arguments()));
+    }
+
     private McpSchema.CallToolResult hosts(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
         return call(exchange, request, Set.of("destination"), Set.of(OperationalApi.FAILURE_SCOPE),
                 () -> hostsData(token(exchange), request.arguments()));
@@ -725,6 +746,20 @@ final class Tools implements AutoCloseable {
         if (query.get("days") instanceof Integer days && days > 90)
             throw new IllegalArgumentException();
         return operations.query(token, OperationalApi.GLOBAL_TRAFFIC, query, correlation());
+    }
+
+    Map<String, Object> failureAnalysisData(String token, Map<String, Object> args) {
+        if (args.containsKey("from") != args.containsKey("until"))
+            throw new IllegalArgumentException();
+        var query = new java.util.HashMap<String, Object>();
+        query.put("destination", destination(args));
+        if (args.containsKey("from")) {
+            query.put("from", string(args, "from", 64));
+            query.put("until", string(args, "until", 64));
+        }
+        if (args.containsKey("host"))
+            query.put("host", string(args, "host", 64));
+        return operations.query(token, OperationalApi.FAILURE_ANALYSIS, query, correlation());
     }
 
     Map<String, Object> hostsData(String token, Map<String, Object> args) {
