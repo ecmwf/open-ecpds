@@ -76,7 +76,7 @@ public class DataRatesController {
         } catch (final Exception e) {
             LOG.error("Failed to load global traffic data", e);
             view.addObject("trafficList", Collections.emptyList());
-            view.addObject("trafficError", e.getMessage());
+            view.addObject("trafficError", QueryFailure.message(e, e.getMessage()));
         }
         return view;
     }

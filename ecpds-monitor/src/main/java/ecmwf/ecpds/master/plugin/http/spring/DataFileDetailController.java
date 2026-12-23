@@ -98,7 +98,7 @@ public class DataFileDetailController {
         try {
             view.addObject("storageLifecycle", backend.lifecycle(Long.parseLong(file.getId())));
         } catch (final Exception e) {
-            view.addObject("storageLifecycleError", e.getMessage() == null ? "Unavailable" : e.getMessage());
+            view.addObject("storageLifecycleError", QueryFailure.message(e, e.getMessage() == null ? "Unavailable" : e.getMessage()));
         }
         return view;
     }

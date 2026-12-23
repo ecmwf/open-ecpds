@@ -139,7 +139,7 @@ public class DestinationBasketListController {
             LOG.warn("Cannot load selected transfers for destination {}", destination, e);
             root.put("recordsTotal", 0);
             root.put("recordsFiltered", 0);
-            root.put("error", "Could not load selected transfers.");
+            root.put("error", QueryFailure.message(e, "Could not load selected transfers."));
             data.removeAll();
             selectedIds.removeAll();
         }

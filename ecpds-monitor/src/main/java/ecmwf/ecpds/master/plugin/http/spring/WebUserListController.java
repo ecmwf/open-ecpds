@@ -176,7 +176,7 @@ public class WebUserListController {
             data.removeAll();
             root.put("recordsTotal", 0);
             root.put("recordsFiltered", 0);
-            root.put("error", "Unable to load Web Users");
+            root.put("error", QueryFailure.message(e, "Unable to load Web Users"));
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
         write(response, root);

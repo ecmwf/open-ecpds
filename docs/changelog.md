@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **Slow queries are reported, never hidden**: the Monitor says when a query was stopped for taking too long (default 5 s raised to 10 s, `DataBase.defaultQueryTimeout`); hosts, disk usage and data users no longer lose entries silently.
 - **UPLOAD_HISTORY retired**: a delivery is already recorded by its `DATA_TRANSFER` (host, times, size), so the table, its insert per delivery and its purge are gone; the weather discovery reads the transfers. Drop the table after the upgrade (`update.sql`).
 - **Event logs kept 14 days, API Events Log from the database**: web user, data and API events are kept 14 days (the date selectors offer all of them); the API Events Log reads one day in SQL, not the whole table. Unused API event methods removed.
 - **Product monitoring in MCP and REST**: `ecpds_get_product_summary` and `ecpds_get_product_steps` (and `/products` routes) show the runs and steps of the products with scheduled and arrival times, delay and the Monitor's colour band.

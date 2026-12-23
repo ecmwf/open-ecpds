@@ -119,7 +119,7 @@ public class TransferListRowsController {
         try {
             ECpdsBase.validateDataTransferSearch(search);
         } catch (final IOException e) {
-            queryError = e.getMessage();
+            queryError = QueryFailure.message(e, e.getMessage());
         }
         if (queryError != null) {
             result.put("recordsTotal", 0);
@@ -181,7 +181,7 @@ public class TransferListRowsController {
                 data.removeAll();
                 result.put("recordsTotal", 0);
                 result.put("recordsFiltered", 0);
-                result.put("error", "Unable to load transfers.");
+                result.put("error", QueryFailure.message(e, "Unable to load transfers."));
             }
         }
         try {

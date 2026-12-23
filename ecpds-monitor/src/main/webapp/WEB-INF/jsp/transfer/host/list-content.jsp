@@ -391,7 +391,7 @@ function _updateHostSearchBanner(queryError, total, hasSearch) {
     if (!div) return;
     function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
     if (queryError) {
-        div.innerHTML = '<strong>Error in your query:<\/strong> ' + esc(queryError) + _hostSearchHelp;
+        div.innerHTML = '<strong>' + (/took too long/.test(queryError) ? 'Query stopped:' : 'Error in your query:') + '<\/strong> ' + esc(queryError) + _hostSearchHelp;
         div.style.display = '';
     } else if (total === 0 && hasSearch) {
         div.innerHTML = 'No Hosts found. Default search is by nickname.' + _hostSearchHelp;
@@ -927,7 +927,7 @@ function _updateHostSearchBanner(queryError, total, hasSearch) {
                 if (geojson.queryError) {
                     document.getElementById('mapFoundLabel').innerHTML =
                         '<span class="text-danger"><i class="bi bi-exclamation-triangle me-1"></i>'
-                        + '<strong>Error in your query:</strong> ' + esc(geojson.queryError) + '</span>';
+                        + '<strong>' + (/took too long/.test(geojson.queryError) ? 'Query stopped:' : 'Error in your query:') + '</strong> ' + esc(geojson.queryError) + '</span>';
                     olSource.clear(true);
                     return;
                 }

@@ -136,7 +136,7 @@ public class TransferHistoryRowsController {
             data.removeAll();
             result.put("recordsTotal", 0);
             result.put("recordsFiltered", 0);
-            result.put("error", "Unable to load transfer history.");
+            result.put("error", QueryFailure.message(e, "Unable to load transfer history."));
         }
         try {
             response.setContentType("application/json; charset=UTF-8");

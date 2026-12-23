@@ -92,7 +92,7 @@ public class PortalTrafficController {
         } catch (final Exception e) {
             LOG.error("Failed to load portal traffic data", e);
             view.addObject("portalTrafficList", Collections.emptyList());
-            view.addObject("portalTrafficError", e.getMessage());
+            view.addObject("portalTrafficError", QueryFailure.message(e, e.getMessage()));
         }
         return view;
     }

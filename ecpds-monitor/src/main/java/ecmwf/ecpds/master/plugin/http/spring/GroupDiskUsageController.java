@@ -68,7 +68,16 @@ public class GroupDiskUsageController {
         try {
             snapshot = backend.volumes(group);
         } catch (final Exception e) {
-            snapshot = Map.of();
+            // Not an empty answer: it would read as "no volumes". The page keeps its last values on a failure.
+            response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+            try {
+                response.setContentType("application/json; charset=UTF-8");
+                JSON.writeValue(response.getWriter(),
+                        Map.of("error", QueryFailure.message(e, "The disk usage is temporarily unavailable.")));
+            } catch (final java.io.IOException ignored) {
+                // The client is gone.
+            }
+            return null;
         }
         final var root = JSON.createObjectNode();
         final var groups = root.putObject("groups");

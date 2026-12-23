@@ -136,7 +136,7 @@ public class ApiClientController {
             rows.removeAll();
             root.put("recordsTotal", 0);
             root.put("recordsFiltered", 0);
-            root.put("error", e.getMessage() == null ? "Unable to load API clients" : e.getMessage());
+            root.put("error", QueryFailure.message(e, e.getMessage() == null ? "Unable to load API clients" : e.getMessage()));
         }
         try {
             response.setContentType("application/json; charset=UTF-8");

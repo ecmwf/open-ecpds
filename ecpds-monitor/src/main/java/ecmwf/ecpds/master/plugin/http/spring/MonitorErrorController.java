@@ -111,6 +111,11 @@ public class MonitorErrorController {
             view.addObject("retryErrorPage", path.equals(monitoring) || path.startsWith(monitoring + "/")
                     || (path.startsWith(destination) && !path.substring(destination.length()).contains("/")));
         }
+        final var failure = request.getAttribute(RequestDispatcher.ERROR_EXCEPTION);
+        if (status == 500 && failure instanceof Throwable error && QueryFailure.isTimeout(error)) {
+            view.addObject("errorMessage", QueryFailure.TIMEOUT_MESSAGE);
+            return view;
+        }
         view.addObject("errorMessage", switch (status) {
         case 400 -> "The request is invalid. Please check the entered values and try again.";
         case 401, 403 -> "Access denied.";

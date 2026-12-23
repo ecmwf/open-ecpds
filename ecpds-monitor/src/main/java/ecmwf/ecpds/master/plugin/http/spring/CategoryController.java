@@ -123,7 +123,7 @@ public class CategoryController {
             rows.removeAll();
             root.put("recordsTotal", 0);
             root.put("recordsFiltered", 0);
-            root.put("error", "Unable to load Web Categories");
+            root.put("error", QueryFailure.message(e, "Unable to load Web Categories"));
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
         try {

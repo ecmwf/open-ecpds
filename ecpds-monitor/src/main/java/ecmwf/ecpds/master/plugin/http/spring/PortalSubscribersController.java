@@ -170,7 +170,7 @@ public class PortalSubscribersController {
             rows.removeAll();
             result.put("recordsTotal", 0);
             result.put("recordsFiltered", 0);
-            result.put("error", "Unable to load subscribers");
+            result.put("error", QueryFailure.message(e, "Unable to load subscribers"));
             response.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
         }
         write(response, result);

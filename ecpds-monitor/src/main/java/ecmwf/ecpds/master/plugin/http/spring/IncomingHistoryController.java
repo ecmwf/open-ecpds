@@ -132,7 +132,7 @@ public class IncomingHistoryController {
             rows.removeAll();
             result.put("recordsTotal", 0);
             result.put("recordsFiltered", 0);
-            result.put("error", e.getMessage() == null ? "Unable to load events" : e.getMessage());
+            result.put("error", QueryFailure.message(e, e.getMessage() == null ? "Unable to load events" : e.getMessage()));
         }
         try {
             response.setContentType("application/json; charset=UTF-8");

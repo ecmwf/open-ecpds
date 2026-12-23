@@ -92,7 +92,7 @@ public class DestinationTrafficController {
             view.addObject("trafficJson", JSON.writeValueAsString(rows).replace("<", "\\u003c").replace(">", "\\u003e")
                     .replace("&", "\\u0026"));
         } catch (final Exception e) {
-            view.addObject("trafficError", "Could not load destination traffic.");
+            view.addObject("trafficError", QueryFailure.message(e, "Could not load destination traffic."));
         }
         return view;
     }

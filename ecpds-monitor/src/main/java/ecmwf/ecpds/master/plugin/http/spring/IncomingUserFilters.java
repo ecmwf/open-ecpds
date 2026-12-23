@@ -277,7 +277,10 @@ final class IncomingUserFilters {
                 try {
                     final var country = u.getCountry();
                     iso = country != null ? country.getIso() : "";
-                } catch (final Exception ignored) {
+                } catch (final Exception e) {
+                    // A timeout must not silently drop users from the list.
+                    if (QueryFailure.isTimeout(e))
+                        throw e instanceof RuntimeException re ? re : new IllegalStateException(e);
                 }
                 if (!countryFilter.equalsIgnoreCase(iso)) {
                     continue;
@@ -337,6 +340,9 @@ final class IncomingUserFilters {
                     filtered.add(u);
             } catch (final Exception e) {
                 log.warn("Error checking assignments for user {}: {}", u.getId(), e.getMessage());
+                // A timeout must not silently drop users from the list.
+                if (QueryFailure.isTimeout(e))
+                    throw e instanceof RuntimeException re ? re : new IllegalStateException(e);
             }
         }
         return filtered;
@@ -368,6 +374,9 @@ final class IncomingUserFilters {
                 }
             } catch (final Exception e) {
                 log.warn("Error checking destinations for user {}: {}", u.getId(), e.getMessage());
+                // A timeout must not silently drop users from the list.
+                if (QueryFailure.isTimeout(e))
+                    throw e instanceof RuntimeException re ? re : new IllegalStateException(e);
             }
         }
         return filtered;

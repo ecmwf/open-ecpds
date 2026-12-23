@@ -410,7 +410,7 @@ function _updateDestSearchBanner(queryError, total, hasSearch) {
     if (!div) return;
     function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
     if (queryError) {
-        div.innerHTML = '<strong>Error in your query:<\/strong> ' + esc(queryError) + _destSearchHelp;
+        div.innerHTML = '<strong>' + (/took too long/.test(queryError) ? 'Query stopped:' : 'Error in your query:') + '<\/strong> ' + esc(queryError) + _destSearchHelp;
         div.style.display = '';
     } else if (total === 0 && hasSearch) {
         div.innerHTML = 'No Destinations found. The default search is by name or email address.' + _destSearchHelp;

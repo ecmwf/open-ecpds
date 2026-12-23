@@ -107,7 +107,7 @@ final class HostListService {
                         param(parameter, "network", "All"), param(parameter, "hostType", "All"),
                         param(parameter, "hostSearch", ""), cursor);
             } catch (final Exception e) {
-                queryError = e.getMessage();
+                queryError = QueryFailure.message(e, e.getMessage());
             }
         } else {
             final var allowed = new LinkedHashSet<Host>();
@@ -117,10 +117,13 @@ final class HostListService {
                         allowed.add(backend.host(name));
                     } catch (final Exception e) {
                         LOG.warn("Cannot load authorized host {}", name, e);
+                        // Never show a shorter list as if it were complete.
+                        if (queryError == null)
+                            queryError = QueryFailure.message(e, "Some of your hosts could not be loaded.");
                     }
                 }
             } catch (final Exception e) {
-                queryError = e.getMessage();
+                queryError = QueryFailure.message(e, e.getMessage());
             }
             hosts = allowed;
         }
@@ -128,7 +131,10 @@ final class HostListService {
         try {
             destinations = backend.destinations(user, full);
         } catch (final Exception e) {
+            LOG.warn("Cannot load the destinations of the hosts", e);
             destinations = Collections.emptyMap();
+            if (queryError == null)
+                queryError = QueryFailure.message(e, "The destinations of the hosts could not be loaded.");
         }
         final var names = destinations;
         List<Host> rows = new ArrayList<>(hosts);
