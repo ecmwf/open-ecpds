@@ -3328,6 +3328,27 @@ final class ECpdsGet {
     }
 
     /**
+     * Gets the delivery traces of a data transfer, the most recent first.
+     *
+     * @param paramDatId
+     *            the data transfer id
+     * @param resultClass
+     *            the result class
+     *
+     * @return the traces
+     *
+     * @throws SQLException
+     *             the SQL exception
+     * @throws IOException
+     *             Signals that an I/O exception has occurred.
+     */
+    <T extends DataBaseObject> DBIterator<T> getTransferTraceByDataTransferId(final long paramDatId,
+            final Class<T> resultClass) throws SQLException, IOException {
+        return _database.executeQuery("ECpdsBase", "getTransferTraceByDataTransferId", resultClass,
+                ECpdsBase.parameters("datId", paramDatId));
+    }
+
+    /**
      * Gets all active destination metadata field definitions.
      */
     <T extends DataBaseObject> DBIterator<T> getDestinationMetaFields(final Class<T> resultClass)

@@ -30,6 +30,7 @@ import javax.management.timer.Timer;
 import ecmwf.common.database.DataFile;
 import ecmwf.common.database.DataTransfer;
 import ecmwf.common.database.MSUser;
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ectrans.ECtransCallback;
 import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.ectrans.TransferModule;
@@ -492,6 +493,7 @@ final class MoverCallback implements ProgressHandler, ECtransCallback {
                 _transfer.setComment(comment);
                 _transfer.recordDeliveredName(fileName);
                 _transfer.setStatistics(statisticsString);
+                _transfer.setDeliveryTrace(deliveryTrace(module, comment, statisticsString, false));
                 _transfer.setCompressed(_filter);
                 _transfer.setStatusCode(StatusFactory.DONE);
                 _mover.transferRepository.notifyAll();
@@ -528,6 +530,35 @@ final class MoverCallback implements ProgressHandler, ECtransCallback {
                 _descriptor.releaseStorageReader();
             }
         }
+    }
+
+    /**
+     * Gives the trace of the attempt to store with it: the one of the module with how the attempt ended and the socket
+     * statistics (round trip time, congestion window...), or null when nothing is recorded.
+     *
+     * @param module
+     *            the module
+     * @param comment
+     *            how the attempt ended
+     * @param statistics
+     *            the socket statistics
+     * @param failure
+     *            whether the attempt failed (the trace of a success is kept only when every attempt is traced)
+     *
+     * @return the trace, or null
+     */
+    private static String deliveryTrace(final TransferModule module, final String comment, final String statistics,
+            final boolean failure) {
+        final var trace = module == null ? null : module.getAttribute(DeliveryTrace.class);
+        if (trace == null || trace.getMode() == DeliveryTrace.Mode.OFF
+                || !failure && trace.getMode() != DeliveryTrace.Mode.ALL) {
+            return null;
+        }
+        trace.line((failure ? "failed: " : "completed: ") + comment);
+        if (statistics != null && !statistics.isBlank()) {
+            trace.line("socket " + statistics);
+        }
+        return trace.render();
     }
 
     /**
@@ -573,6 +604,7 @@ final class MoverCallback implements ProgressHandler, ECtransCallback {
                 _transfer.setComment(comment);
                 _transfer.setFailedTime(new Timestamp(System.currentTimeMillis()));
                 _transfer.setStatistics(statisticsString);
+                _transfer.setDeliveryTrace(deliveryTrace(module, comment, statisticsString, true));
                 _transfer.setStatusCode(StatusFactory.RETR);
                 _mover.transferRepository.notifyAll();
             }

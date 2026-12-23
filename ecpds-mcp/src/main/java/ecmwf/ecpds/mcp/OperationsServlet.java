@@ -25,13 +25,14 @@ final class OperationsServlet extends HttpServlet {
     }
 
     private static final java.util.regex.Pattern ROUTE = java.util.regex.Pattern
-            .compile("/([A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?:/(failures|failure-analysis|queue|hosts|properties|host-properties|traffic|changes|acquisition|transfers)(?:/([0-9]{1,18}))?)?");
+            .compile("/([A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?:/(failures|failure-analysis|delivery-trace|queue|hosts|properties|host-properties|traffic|changes|acquisition|transfers)(?:/([0-9]{1,18}))?)?");
 
     /** The query parameters each route of a destination accepts. */
     private static final Map<String, Set<String>> PARAMETERS = Map.ofEntries(
             Map.entry("", Set.of()),
             Map.entry("failures", Set.of("from", "until", "limit", "cursor")),
             Map.entry("failure-analysis", Set.of("from", "until", "host")),
+            Map.entry("delivery-trace", Set.of("from", "until", "host", "transfer", "limit")),
             Map.entry("queue", Set.of()),
             Map.entry("hosts", Set.of()),
             Map.entry("properties", Set.of()),
@@ -128,6 +129,14 @@ final class OperationsServlet extends HttpServlet {
                 return;
             }
         }
+        if (route.equals("delivery-trace") && args.get("transfer") instanceof String id) {
+            try {
+                args.put("transfer", Long.parseLong(id));
+            } catch (RuntimeException invalid) {
+                write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+                return;
+            }
+        }
         if (args.containsKey("days")) {
             try {
                 args.put("days", Integer.parseInt((String) args.get("days")));
@@ -136,7 +145,8 @@ final class OperationsServlet extends HttpServlet {
                 return;
             }
         }
-        boolean problems = route.equals("failures") || route.equals("hosts") || route.equals("failure-analysis");
+        boolean problems = route.equals("failures") || route.equals("hosts") || route.equals("failure-analysis")
+                || route.equals("delivery-trace");
         var access = (Tools.Access) request.getAttribute(Tools.ACCESS);
         if (access == null || !access.scopes()
                 .contains(problems ? OperationalApi.FAILURE_SCOPE : OperationalApi.DESTINATION_SCOPE)) {
@@ -146,6 +156,7 @@ final class OperationsServlet extends HttpServlet {
         String token = access.bearer();
         var result = tools.execute(() -> switch (one ? "transfer" : route) {
         case "failures" -> tools.failureData(token, args);
+        case "delivery-trace" -> tools.deliveryTraceData(token, args);
         case "queue" -> tools.queueData(token, args);
         case "hosts" -> tools.hostsData(token, args);
         case "failure-analysis" -> tools.failureAnalysisData(token, args);

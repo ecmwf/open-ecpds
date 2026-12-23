@@ -36,6 +36,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.servlet.ModelAndView;
 import ecmwf.common.database.TransferStatistics;
+import ecmwf.common.database.TransferTrace;
 import ecmwf.ecpds.master.MasterManager;
 import ecmwf.ecpds.master.plugin.http.ECMWFException;
 import ecmwf.ecpds.master.plugin.http.dao.Util;
@@ -62,6 +63,8 @@ public class TransferDetailController {
 
         List<TransferStatistics> statistics(long id) throws Exception;
 
+        List<TransferTrace> traces(long id) throws Exception;
+
         Collection<DataTransfer> older(DataTransfer transfer) throws Exception;
     }
 
@@ -82,6 +85,10 @@ public class TransferDetailController {
 
             public List<TransferStatistics> statistics(final long id) throws Exception {
                 return MasterManager.getDB().getTransferStatisticsByDataTransferId(id);
+            }
+
+            public List<TransferTrace> traces(final long id) throws Exception {
+                return MasterManager.getDB().getTransferTraceByDataTransferId(id);
             }
 
             public Collection<DataTransfer> older(final DataTransfer transfer) throws Exception {
@@ -191,6 +198,15 @@ public class TransferDetailController {
             view.addObject("transferStatisticsSections", sections(backend.statistics(Long.parseLong(id))));
         } catch (final Exception e) {
             LOG.warn("Unable to load transfer statistics for {}", id, e);
+        }
+        // What the transfer module reported about the attempts: remote texts, so only for who may open the
+        // unsuccessful-transfers page of the destination (as the history comments are).
+        if (user.hasAccess("/do/monitoring/unsuccessful/" + transfer.getDestinationName())) {
+            try {
+                view.addObject("deliveryTraces", backend.traces(recordId));
+            } catch (final Exception e) {
+                LOG.warn("Unable to load the delivery traces for {}", id, e);
+            }
         }
         try {
             final var older = new ArrayList<DataTransfer>();

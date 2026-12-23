@@ -337,7 +337,7 @@ public final class ECpdsBase extends DataBase {
             "getOperationalWebUserEvents", "getOperationalWebUserEventRanking", "getOperationalDataEvents",
             "getOperationalDataEventRanking", "getOperationalApiEvents", "getOperationalApiEventRanking",
             "getOperationalProductSteps", "getOperationalProductSummary", "getOperationalFailureHosts",
-            "getOperationalFailurePatterns", "getOperationalFailureServers");
+            "getOperationalFailurePatterns", "getOperationalFailureServers", "getOperationalDeliveryTraces");
 
     /**
      * Runs one of the fixed operational queries and returns its rows as column name to value (strings, numbers or
@@ -6889,6 +6889,27 @@ public final class ECpdsBase extends DataBase {
             _log.warn("getTransferStatisticsByDataTransferId", e);
         }
         logSqlRequest("getTransferStatisticsByDataTransferId", list.size());
+        return list;
+    }
+
+    /**
+     * Gets the delivery traces of a data transfer (the most recent first).
+     *
+     * @param dataTransferId
+     *            the data transfer id
+     *
+     * @return the traces (may be empty, never null)
+     */
+    public List<TransferTrace> getTransferTraceByDataTransferId(final long dataTransferId) {
+        final List<TransferTrace> list = new ArrayList<>();
+        try (var it = ecpds.getTransferTraceByDataTransferId(dataTransferId, TransferTrace.class)) {
+            while (it.hasNext()) {
+                list.add(it.next());
+            }
+        } catch (SQLException | IOException e) {
+            _log.warn("getTransferTraceByDataTransferId", e);
+        }
+        logSqlRequest("getTransferTraceByDataTransferId", list.size());
         return list;
     }
 

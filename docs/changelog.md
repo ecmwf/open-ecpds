@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **SFTP delivery trace**: the SFTP module records what happened in a failed attempt (versions, algorithms, auth methods, step timing, socket statistics) in `TRANSFER_TRACE` (`update.sql`, 14 days, option `ectrans.trace`), read with `ecpds_get_delivery_trace` and on the Monitor data transfer page (Delivery trace).
 - **Transfer server on every history entry**: `TRANSFER_HISTORY.TRS_NAME` records the server that ran each attempt (add the column with `update.sql`, instant). `ecpds_get_transfer` shows it and `ecpds_analyze_failures` attributes errors to it exactly.
 - **MCP `ecpds_analyze_failures`**: the failures of a destination (or one host) over up to 3 days: errors per host, grouped error texts, transfer servers, hour by hour, and plain observations. REST route `failure-analysis`; 36 tools.
 - **Slow queries are reported, never hidden**: the Monitor says when a query was stopped for taking too long (default 5 s raised to 10 s, `DataBase.defaultQueryTimeout`); hosts, disk usage and data users no longer lose entries silently.

@@ -237,6 +237,9 @@ public class DataTransfer extends DataBaseObject {
 
     /** The statistics. */
     protected String statistics;
+
+    /** What happened during the last attempt (carried from the Mover, stored once with the history). */
+    protected String deliveryTrace;
     private String weatherExecutionId;
     private String traceParent;
     private String traceState;
@@ -503,6 +506,37 @@ public class DataTransfer extends DataBaseObject {
      */
     public synchronized void setStatistics(final String statistics) {
         this.statistics = statistics;
+    }
+
+    /**
+     * Gets what happened during the last delivery attempt, as reported by the transfer module.
+     *
+     * @return the trace, or null
+     */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    public String getDeliveryTrace() {
+        return deliveryTrace;
+    }
+
+    /**
+     * Sets the delivery trace.
+     *
+     * @param deliveryTrace
+     *            the trace
+     */
+    public synchronized void setDeliveryTrace(final String deliveryTrace) {
+        this.deliveryTrace = deliveryTrace;
+    }
+
+    /**
+     * Takes the delivery trace, so that it is stored once.
+     *
+     * @return the trace, or null
+     */
+    public synchronized String takeDeliveryTrace() {
+        final var taken = deliveryTrace;
+        deliveryTrace = null;
+        return taken;
     }
 
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)

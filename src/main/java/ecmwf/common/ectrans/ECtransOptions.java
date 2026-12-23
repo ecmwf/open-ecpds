@@ -420,6 +420,12 @@ public enum ECtransOptions implements ECtransOptionDefinition {
     /** The host ectrans socket statistics. */
     HOST_ECTRANS_SOCKET_STATISTICS("socketStatistics", Boolean.class, true),
 
+    /**
+     * What the transfer module records about each delivery attempt, to diagnose it: nothing (off), the failed attempts
+     * (failures) or every attempt (all, for a host under investigation).
+     */
+    HOST_ECTRANS_TRACE("trace", String.class, "failures", Arrays.asList("off", "failures", "all")),
+
     /** The host ectrans tcp congestion control. */
     HOST_ECTRANS_TCP_CONGESTION_CONTROL("tcpCongestionControl", String.class, STRING_NONE),
 

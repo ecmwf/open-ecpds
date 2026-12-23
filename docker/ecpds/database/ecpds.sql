@@ -2295,6 +2295,29 @@ INSERT INTO `TRANSFER_GROUP` VALUES
 UNLOCK TABLES;
 
 --
+-- Table structure for table `TRANSFER_TRACE`
+--
+
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `TRANSFER_TRACE` (
+  `TRT_ID` bigint(20) NOT NULL DEFAULT 0,
+  `DAT_ID` decimal(10,0) NOT NULL DEFAULT 0,
+  `HOS_NAME` decimal(10,0) DEFAULT NULL,
+  `DES_NAME` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL,
+  `TRS_NAME` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL,
+  `TRT_TIME` decimal(20,0) NOT NULL DEFAULT 0,
+  `TRT_PROTOCOL` varchar(16) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL,
+  `TRT_ERROR` smallint(6) NOT NULL DEFAULT 0,
+  `TRT_TEXT` text CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL,
+  PRIMARY KEY (`TRT_ID`),
+  KEY `TRANSFER_TRACE_DES_NAME_TRT_TIME` (`DES_NAME`,`TRT_TIME`),
+  KEY `TRANSFER_TRACE_DAT_ID` (`DAT_ID`),
+  KEY `TRANSFER_TRACE_TRT_TIME` (`TRT_TIME`)
+) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `TRANSFER_HISTORY`
 --
 

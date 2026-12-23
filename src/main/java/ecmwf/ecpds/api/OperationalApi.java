@@ -159,6 +159,8 @@ public interface OperationalApi {
 
     /** The analysis of the failures of a destination over a period: by host, hour, error text and transfer server. */
     String FAILURE_ANALYSIS = "failureAnalysis";
+    /** What the transfer modules reported about the recent delivery attempts of a destination (SFTP first). */
+    String DELIVERY_TRACE = "deliveryTrace";
     String PROPERTIES = "properties";
     String HOST_PROPERTIES = "hostProperties";
     String DESTINATION_TRAFFIC = "destinationTraffic";

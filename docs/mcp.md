@@ -51,6 +51,7 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_get_product_summary` | Personal tokens | One row per run of a product (a product at a cycle time for a product time): steps, completed, started, expected, late and not received, the worst delay and the first and last arrival. |
 | `ecpds_get_product_steps` | Personal tokens | The steps of the products with their status, scheduled and arrival times, minutes ahead of the schedule and Monitor colour band, the latest scheduled first, a page at a time. |
 | `ecpds_get_hosts` | Personal tokens | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
+| `ecpds_get_delivery_trace` | Personal tokens | What the transfer module reported about the recent failed delivery attempts of a destination or host: protocol versions, negotiated algorithms, authentication methods tried, steps with their timing, how it ended and the socket statistics. SFTP only for now. |
 | `ecpds_analyze_failures` | Personal tokens | The failures of a destination over a period: by host (errors, first and last error, last delivery), the most frequent error texts, the transfer servers, the errors hour by hour, and plain observations. Never a cause. |
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
 | `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
@@ -185,6 +186,28 @@ to see how the host is set up, what changed and what in the code produces an
 error text. A history entry is one status change of a transfer attempt, so one
 attempt can write several. A busy destination over 3 days can take several
 seconds (about 5 s for 1.5 million history entries); prefer a shorter period.
+
+`ecpds_get_delivery_trace` takes a `destination` and optionally `from` and
+`until` (both or neither; the last 24 hours by default, at most 3 days), `host`
+(a host name as `ecpds_get_hosts` shows it), `transfer` (an id) and `limit`
+(1 to 10, 3 by default). It returns the most recent traces, newest first, each
+with the time, the transfer, the host, the transfer server, the protocol,
+whether the attempt failed and the `trace` text: the lines the protocol
+library reports (remote and local version strings, the algorithms the server
+proposes and the ones negotiated, the authentication methods offered and
+tried), the steps of the module with their time in milliseconds since the
+start of the attempt, how the attempt ended (the exception and its causes) and
+the socket statistics (round trip time, congestion window, segments). The
+text is at most 6 KB (the middle is left out when it is longer) and never
+holds a password or a key. It needs the same permission as `ecpds_get_hosts`.
+It is the second step after `ecpds_analyze_failures`: compare the trace with
+`ecpds_get_host_properties` (the options the host sets) and look in the code
+with `ecpds_search_source` for what produces a message.
+
+Traces are written by the Data Mover for the failed attempts only, unless the
+host sets `ectrans.trace` to `all` (every attempt, for a host under
+investigation) or `off`, and kept 14 days. Only the SFTP module records one at
+present.
 
 `ecpds_get_destination_properties` takes a `destination` and shows what the
 Monitor's Parameters page of that destination shows: data user, country,
@@ -576,6 +599,7 @@ GET /api/operations/v1/destinations/{destination}/transfers?from=...&until=...&t
 GET /api/operations/v1/destinations/{destination}/transfers/{transfer}
 GET /api/operations/v1/destinations/{destination}/hosts
 GET /api/operations/v1/destinations/{destination}/failure-analysis?from=...&until=...&host=...
+GET /api/operations/v1/destinations/{destination}/delivery-trace?from=...&until=...&host=...&transfer=...&limit=...
 GET /api/operations/v1/destinations/{destination}/properties
 GET /api/operations/v1/destinations/{destination}/host-properties
 GET /api/operations/v1/destinations/{destination}/traffic?days=...
@@ -612,7 +636,7 @@ optional. The first route lists the destinations the token's owner may read
 `stuck`, and `cursor` is the previous page's `nextCursor`. The other routes are
 the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
 `ecpds_get_transfer`, `ecpds_get_hosts`, `ecpds_analyze_failures` (route
-`failure-analysis`), `ecpds_get_destination_properties` and
+`failure-analysis`), `ecpds_get_delivery_trace` (route `delivery-trace`), `ecpds_get_destination_properties` and
 `ecpds_get_host_properties`, `ecpds_get_destination_traffic`,
 `ecpds_get_change_log`, `ecpds_get_acquisition`, `ecpds_get_global_traffic`,
 `ecpds_get_data_user`, `ecpds_get_portal_traffic`, `ecpds_get_data_user_properties`,
@@ -697,7 +721,7 @@ page permission; there is nothing to change on the token.
 |---|---|
 | `ecpds_list_destinations`, `ecpds_get_overview` | Nothing more: only the destinations the owner may open are counted. |
 | `ecpds_get_queue`, `ecpds_search_transfers`, `ecpds_get_transfer`, `ecpds_get_destination_status`, `ecpds_get_destination_properties`, `ecpds_get_destination_traffic`, `ecpds_get_change_log`, `ecpds_get_acquisition` | The destination page, `/do/transfer/destination/<destination>`. |
-| `ecpds_get_hosts`, `ecpds_analyze_failures`, `ecpds_get_recent_failures`, `ecpds_diagnose_destination` | The destination page and its unsuccessful-transfers page, `/do/monitoring/unsuccessful/<destination>`. |
+| `ecpds_get_hosts`, `ecpds_analyze_failures`, `ecpds_get_delivery_trace`, `ecpds_get_recent_failures`, `ecpds_diagnose_destination` | The destination page and its unsuccessful-transfers page, `/do/monitoring/unsuccessful/<destination>`. |
 | `ecpds_get_host_properties`; the host part of `ecpds_get_change_log` and `ecpds_get_acquisition` | The host page, `/do/transfer/host/<host id>`, for each host. Other hosts are listed by name only (`propertiesReadable=false`) or left out. |
 | `ecpds_get_data_user` | The data user page, `/do/user/incoming/<user>`. |
 | `ecpds_get_portal_traffic` | `/do/user/incoming/portaltraffic/<user>`. |

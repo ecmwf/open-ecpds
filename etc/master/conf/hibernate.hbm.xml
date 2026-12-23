@@ -1305,6 +1305,37 @@
 		</many-to-one>
 	</class>
 
+	<class name="TransferTrace" table="TRANSFER_TRACE">
+		<id name="TRT_ID" type="java.lang.Long">
+			<column name="TRT_ID" />
+			<generator class="increment" />
+		</id>
+		<property name="DAT_ID" type="java.math.BigDecimal">
+			<column name="DAT_ID" />
+		</property>
+		<property name="HOS_NAME" type="java.lang.Integer">
+			<column name="HOS_NAME" precision="10" />
+		</property>
+		<property name="DES_NAME" type="java.lang.String">
+			<column name="DES_NAME" />
+		</property>
+		<property name="TRS_NAME" type="java.lang.String">
+			<column name="TRS_NAME" />
+		</property>
+		<property name="TRT_TIME" type="java.math.BigDecimal">
+			<column name="TRT_TIME" />
+		</property>
+		<property name="TRT_PROTOCOL" type="java.lang.String">
+			<column name="TRT_PROTOCOL" />
+		</property>
+		<property name="TRT_ERROR" type="int">
+			<column name="TRT_ERROR" />
+		</property>
+		<property name="TRT_TEXT" type="java.lang.String">
+			<column name="TRT_TEXT" />
+		</property>
+	</class>
+
 	<class name="TransferHistory" table="TRANSFER_HISTORY">
 		<id name="TRH_ID" type="java.lang.Long">
 			<column name="TRH_ID" />
