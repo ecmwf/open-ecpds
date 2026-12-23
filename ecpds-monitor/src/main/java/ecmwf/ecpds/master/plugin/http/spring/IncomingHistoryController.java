@@ -76,7 +76,8 @@ public class IncomingHistoryController {
         final var days = new ArrayList<String>();
         final var calendar = Calendar.getInstance();
         final var format = new SimpleDateFormat("yyyy-MM-dd");
-        for (var i = 0; i < 9; i++) {
+        // The data events are kept 14 days: today and the 14 days before.
+        for (var i = 0; i < 15; i++) {
             days.add(format.format(calendar.getTime()));
             calendar.add(Calendar.DATE, -1);
         }

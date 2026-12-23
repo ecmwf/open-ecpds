@@ -1951,10 +1951,6 @@ public interface DataBaseInterface extends Remote {
 
     void addApiEvent(ApiEvent event) throws DataBaseException, RemoteException;
 
-    ApiEvent[] getApiEventsForClient(String clientId, int maxRows) throws DataBaseException, RemoteException;
-
-    ApiEvent[] getApiEventsAll(int maxRows) throws DataBaseException, RemoteException;
-
     Collection<ApiEvent> getApiEventsFiltered(String clientId, java.util.Date date, String search,
             DataBaseCursor cursor) throws DataBaseException, RemoteException;
 

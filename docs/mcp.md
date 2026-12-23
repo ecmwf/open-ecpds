@@ -273,7 +273,9 @@ The event tools read the three logs of the Monitor and rank them:
   (Data User History page) and `ecpds_list_api_events` (API Events page) return the
   newest events first. The window is the last 24 hours unless `from` and `until`
   (UTC ISO-8601 instants) are given; it may not be longer than 3 days and it may be
-  as far back as the log goes. `limit` is 1 to 100 (default 50). When `truncated`
+  as far back as the log goes: the web user events, the data events and the API
+  events are kept 14 days, the days the Monitor pages offer, and an older window is
+  empty. `limit` is 1 to 100 (default 50). When `truncated`
   is `true`, ask again with `nextCursor` as `cursor`: the page continues the same
   window, without counting or skipping events. Web user events leave out logins and
   logouts, as the page does.
