@@ -24,7 +24,7 @@ includes the operational event, storage lifecycle and credential rotation tables
 | `DATA_TRANSFER` | Transfer requests and their current scheduling, delivery, retry and expiry state. |
 | `TRANSFER_HISTORY` | Timestamped transfer status and event history, including host, the transfer server that ran the attempt, comments and errors. |
 | `INCOMING_HISTORY` | History of incoming-user and Data Portal file operations. |
-| `TRANSFER_TRACE` | What the transfer module reported about a delivery attempt (SFTP, FTP and FTPS), for the failed attempts; purged after 14 days. |
+| `TRANSFER_TRACE` | What the transfer module reported about a delivery attempt (SFTP, FTP, FTPS and S3), for the failed attempts; purged after 14 days. |
 | `TRANSFER_STATISTICS` | Per-connection network statistics captured during a transfer. |
 | `WEATHER_SENDING` | Network Weather sending outcomes, including failures without socket measurements. |
 | `WEATHER_CONNECTION` | Connection records associated with Network Weather measurements. |

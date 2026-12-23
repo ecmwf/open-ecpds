@@ -41,6 +41,7 @@ import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_QUICK_ACK;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_TIME_STAMP;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_USER_TIMEOUT;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_WINDOW_CLAMP;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TRACE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_S3_ACCELERATION;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_S3_ALLOW_EMPTY_BUCKET_NAME;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_S3_BUCKET_NAME;
@@ -181,6 +182,7 @@ import software.amazon.awssdk.services.sts.StsClient;
 import software.amazon.awssdk.services.sts.model.AssumeRoleRequest;
 import software.amazon.awssdk.utils.IoUtils;
 
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.ectrans.TransferModule;
 import ecmwf.common.rmi.ClientSocketStatistics;
@@ -329,6 +331,9 @@ public final class AmazonS3Module extends TransferModule {
     /** The closed. */
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
+    /** What happened during this attempt, published to the Mover for the failed attempts. */
+    private volatile DeliveryTrace deliveryTrace;
+
     /**
      * Gets the status.
      *
@@ -436,6 +441,15 @@ public final class AmazonS3Module extends TransferModule {
         _log.debug("AmazonS3 connection on {} ({})", isNotEmpty(url) ? url : "default-regional-endpoint", user);
         var connected = false;
         setAttribute("remote.hostName", host);
+        final var trace = new DeliveryTrace("s3", DeliveryTrace.Mode.of(setup.getString(HOST_ECTRANS_TRACE)));
+        deliveryTrace = trace;
+        if (trace.getMode() != DeliveryTrace.Mode.OFF) {
+            setAttribute(trace);
+            trace.line("connect " + (isNotEmpty(url) ? url : "default regional endpoint") + " region="
+                    + (isNotEmpty(region) ? region : "default") + " bucket=" + bucketName + " pathStyle="
+                    + setup.getBoolean(HOST_S3_ENABLE_PATH_STYLE_ACCESS) + " crossRegion="
+                    + setup.getBoolean(HOST_S3_CROSS_REGION_ACCESS));
+        }
         final ClientSocketStatistics statistics;
         if (setup.getBoolean(HOST_ECTRANS_SOCKET_STATISTICS) && getAttribute("connectOptions") != null) {
             _log.debug("Activating Socket Statistics");
@@ -473,19 +487,22 @@ public final class AmazonS3Module extends TransferModule {
                     setup.getInteger(HOST_S3_DURATION_SECONDS), setup.getString(HOST_S3_EXTERNAL_ID),
                     setup.getString(HOST_S3_STS_REGION), setup.getString(HOST_S3_REQUEST_CHECKSUM_CALCULATION),
                     setup.getString(HOST_S3_RESPONSE_CHECKSUM_VALIDATION),
-                    setup.getBoolean(HOST_S3_DISABLE_SDK_RETRIES), getDebug());
+                    setup.getBoolean(HOST_S3_DISABLE_SDK_RETRIES), getDebug(), trace);
             // Surface the discovered region in the transfer comment so operators can see what
             // value to configure in s3.region. Only set when "auto" was used or when
             // crossRegionAccess corrected a wrong explicit region.
             final var discoveredRegion = Session.getCachedRegion(bucketName);
             if (discoveredRegion != null && ("auto".equalsIgnoreCase(region) || !discoveredRegion.equals(region))) {
                 setAttribute("s3.discoveredRegion", discoveredRegion);
+                trace.line("bucket region discovered: " + discoveredRegion);
             }
             connected = true;
         } catch (final S3Exception e) {
+            trace.line("connect failed: " + DeliveryTrace.describe(e) + " [" + TracingInterceptor.details(e) + "]");
             _log.error("Connection failed to {}", url, e);
             throw new IOException("Connection failed to " + url + ": " + formatS3Exception(e));
         } catch (final Throwable t) {
+            trace.line("connect failed: " + DeliveryTrace.describe(t));
             _log.error("Connection failed to {}", url, t);
             throw new IOException("Connection failed to " + url + ": " + Format.getMessage(t, "", 0));
         } finally {
@@ -1152,6 +1169,10 @@ public final class AmazonS3Module extends TransferModule {
      */
     private void setStatus(final String status) throws IOException {
         _log.debug("Status set to: {}", status);
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.step(status);
+        }
         if (closed.get()) {
             throw new IOException("Module closed");
         }
@@ -1429,6 +1450,81 @@ public final class AmazonS3Module extends TransferModule {
     /**
      * The Class Session.
      */
+    /**
+     * Records each request of the S3 client in the delivery trace: the operation, the target (without the query, which
+     * can carry a signature), the status, the request identifiers the service returns (what AWS support asks for), the
+     * time taken and, for a failure, the error code and message. Each transmission is recorded, so a retry is visible.
+     * No header carrying a credential is recorded.
+     */
+    private static final class TracingInterceptor implements ExecutionInterceptor {
+        private static final software.amazon.awssdk.core.interceptor.ExecutionAttribute<Long> STARTED = new software.amazon.awssdk.core.interceptor.ExecutionAttribute<>(
+                "ecpds.trace.started");
+
+        private final DeliveryTrace trace;
+
+        TracingInterceptor(final DeliveryTrace trace) {
+            this.trace = trace;
+        }
+
+        /**
+         * Describes what an S3 failure says: status, error code, request identifiers.
+         *
+         * @param failure
+         *            the failure
+         *
+         * @return the details
+         */
+        static String details(final Throwable failure) {
+            if (failure instanceof final S3Exception e && e.awsErrorDetails() != null) {
+                return "status=" + e.statusCode() + " code=" + e.awsErrorDetails().errorCode() + " requestId="
+                        + e.requestId() + " extendedRequestId=" + e.extendedRequestId();
+            }
+            return "no service response";
+        }
+
+        @Override
+        public void beforeExecution(final Context.BeforeExecution context, final ExecutionAttributes attributes) {
+            attributes.putAttribute(STARTED, System.nanoTime());
+        }
+
+        @Override
+        public void beforeTransmission(final Context.BeforeTransmission context, final ExecutionAttributes attributes) {
+            final var request = context.httpRequest();
+            trace.line("> " + context.request().getClass().getSimpleName().replace("Request", "") + " "
+                    + request.method() + " " + request.host() + request.encodedPath());
+        }
+
+        @Override
+        public void afterTransmission(final Context.AfterTransmission context, final ExecutionAttributes attributes) {
+            final var response = context.httpResponse();
+            trace.line("< " + response.statusCode() + " " + response.statusText().orElse("") + " requestId="
+                    + header(response, "x-amz-request-id") + " id2=" + header(response, "x-amz-id-2")
+                    + (header(response, "x-amz-bucket-region").isEmpty() ? ""
+                            : " bucketRegion=" + header(response, "x-amz-bucket-region")));
+        }
+
+        @Override
+        public void afterExecution(final Context.AfterExecution context, final ExecutionAttributes attributes) {
+            final var started = attributes.getAttribute(STARTED);
+            if (started != null) {
+                trace.line("done " + context.request().getClass().getSimpleName().replace("Request", "") + " in "
+                        + (System.nanoTime() - started) / 1_000_000 + "ms");
+            }
+        }
+
+        @Override
+        public void onExecutionFailure(final Context.FailedExecution context, final ExecutionAttributes attributes) {
+            final var started = attributes.getAttribute(STARTED);
+            trace.line("request failed"
+                    + (started == null ? "" : " after " + (System.nanoTime() - started) / 1_000_000 + "ms") + ": "
+                    + DeliveryTrace.describe(context.exception()) + " [" + details(context.exception()) + "]");
+        }
+
+        private static String header(final software.amazon.awssdk.http.SdkHttpResponse response, final String name) {
+            return response.firstMatchingHeader(name).orElse("");
+        }
+    }
+
     private static class Session {
 
         /**
@@ -1592,8 +1688,8 @@ public final class AmazonS3Module extends TransferModule {
                 final String url, final String region, final boolean mkBucket, final String roleArn,
                 final String roleSessionName, final int durationSeconds, final String externalId,
                 final String stsRegion, final String requestChecksumCalculation,
-                final String responseChecksumValidation, final boolean disableSdkRetries, final boolean debug)
-                throws NoSuchAlgorithmException, KeyManagementException {
+                final String responseChecksumValidation, final boolean disableSdkRetries, final boolean debug,
+                final DeliveryTrace trace) throws NoSuchAlgorithmException, KeyManagementException {
             // Build socket factories for both schemes.
             // TcpTunedSslSocketFactory hooks into prepareSocket() to apply TCP options + track HTTPS sockets.
             // TcpTunedPlainSocketFactory hooks into connectSocket() to apply TCP options + track HTTP sockets.
@@ -1717,6 +1813,9 @@ public final class AmazonS3Module extends TransferModule {
                         context.httpResponse().headers().forEach((k, v) -> _log.debug("Response Header: {}={}", k, v));
                     }
                 });
+            }
+            if (trace != null && trace.getMode() != DeliveryTrace.Mode.OFF) {
+                overrideCfgBuilder.addExecutionInterceptor(new TracingInterceptor(trace));
             }
             clientBuilder.overrideConfiguration(overrideCfgBuilder.build());
             var connected = false;

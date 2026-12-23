@@ -761,7 +761,7 @@ public class JSftpModule extends TransferModule {
                     : DeliveryTrace.Mode.of(setup.getString(HOST_ECTRANS_TRACE)));
             if (deliveryTrace.getMode() != DeliveryTrace.Mode.OFF) {
                 setAttribute(deliveryTrace);
-                deliveryTrace.line("connect " + host + ":" + port + " user=" + user);
+                deliveryTrace.line("connect " + host + ":" + port);
             }
             authTrace = new AuthTrace(getDebug() ? new JSftpLogger() : null, deliveryTrace);
             session.setLogger(authTrace);
