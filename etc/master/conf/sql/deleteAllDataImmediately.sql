@@ -12,7 +12,7 @@
 ## in the same operation).
 ##
 ## Deletion order respects foreign-key constraints:
-##   1. Null-out back-references in UPLOAD_HISTORY / INCOMING_HISTORY
+##   1. Null-out back-references in INCOMING_HISTORY
 ##   2. Delete TRANSFER_STATISTICS (FK → DATA_TRANSFER)
 ##   3. Delete TRANSFER_HISTORY   (FK → DATA_TRANSFER)
 ##   4. Delete PUBLICATION        (FK → DATA_TRANSFER)
@@ -20,12 +20,6 @@
 ##   6. Delete METADATA_VALUE     (FK → DATA_FILE)
 ##   7. Delete DATA_FILE
 ##
-
-CHUNK 1000 UPDATE UPLOAD_HISTORY SET DAT_ID = NULL
-  WHERE UPH_ID IN (
-    SELECT UPH_ID FROM UPLOAD_HISTORY
-    WHERE DAT_ID IS NOT NULL
-);
 
 CHUNK 1000 UPDATE INCOMING_HISTORY SET DAT_ID = NULL
   WHERE INH_ID IN (

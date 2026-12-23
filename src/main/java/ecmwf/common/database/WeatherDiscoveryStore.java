@@ -192,7 +192,7 @@ public final class WeatherDiscoveryStore {
         for (int page = 0; !hosts.isEmpty() && page < 10 && rows + 500 + 101 <= 10_000
                 && System.nanoTime() < deadline; page++) {
             int count = 0;
-            for (final var upload : database.getWeatherUploadHistory(since, now, time, id)) {
+            for (final var upload : database.getWeatherUploads(since, now, time, id)) {
                 count++;
                 rows++;
                 time = upload.time();

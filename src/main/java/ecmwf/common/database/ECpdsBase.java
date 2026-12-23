@@ -6955,20 +6955,20 @@ public final class ECpdsBase extends DataBase {
         }
     }
 
-    List<WeatherUpload> getWeatherUploadHistory(final long since, final long until, final long cursorTime,
+    List<WeatherUpload> getWeatherUploads(final long since, final long until, final long cursorTime,
             final long cursorId) throws DataBaseException {
         final var uploads = new ArrayList<WeatherUpload>();
-        try (final var rows = executeSelect("ECpdsBase", "getWeatherUploadHistory",
-                parameters("since", since, "until", until, "cursorTime", cursorTime, "cursorId", cursorId))) {
+        try (final var rows = executeSelect("ECpdsBase", "getWeatherUploads", parameters("since", since, "until", until,
+                "cursorTime", Math.max(cursorTime, since), "cursorId", cursorId))) {
             while (rows.next()) {
-                uploads.add(new WeatherUpload(rows.getLong("UPH_QUEUE_TIME"), rows.getLong("UPH_ID"),
-                        rows.getString("UPH_HOST_ADDRESS"), rows.getLong("UPH_FILE_SIZE")));
+                uploads.add(new WeatherUpload(rows.getLong("DAT_QUEUE_TIME"), rows.getLong("DAT_ID"),
+                        rows.getString("HOS_HOST"), rows.getLong("DAF_SIZE")));
             }
-            logSqlRequest("getWeatherUploadHistory", uploads.size());
+            logSqlRequest("getWeatherUploads", uploads.size());
             return List.copyOf(uploads);
         } catch (SQLException | IOException e) {
-            _log.warn("getWeatherUploadHistory", e);
-            throw new DataBaseException("getWeatherUploadHistory", e);
+            _log.warn("getWeatherUploads", e);
+            throw new DataBaseException("getWeatherUploads", e);
         }
     }
 

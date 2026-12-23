@@ -27,7 +27,6 @@ import java.time.Instant;
 import javax.management.timer.Timer;
 import ecmwf.common.database.ECpdsBase;
 import ecmwf.common.database.TransferHistory;
-import ecmwf.common.database.UploadHistory;
 import ecmwf.common.ecaccess.StorageRepository;
 import ecmwf.common.technical.Cnf;
 import ecmwf.common.technical.Synchronized;
@@ -95,35 +94,9 @@ final class HistoryRepository extends StorageRepository<TransferHistory> {
         final var file = transfer.getDataFile();
         final var base = _master.getDataBase();
         if (completed && host != null) {
-            // And now let's insert a new UploadHistory!
+            // The upload of the file is recorded by the DataTransfer itself (status, host,
+            // times, size): there is no separate UploadHistory table anymore.
             try {
-                final var upload = new UploadHistory();
-                upload.setDataTransfer(transfer);
-                upload.setDataTransferId(transfer.getId());
-                upload.setDestination(transfer.getDestinationName());
-                upload.setFileName(transfer.getTarget());
-                upload.setFileSize(file.getSize());
-                upload.setMetaStream(file.getMetaStream());
-                upload.setMetaType(file.getMetaType());
-                upload.setMetaTime(file.getMetaTime());
-                upload.setPriority(transfer.getPriority());
-                upload.setQueueTime(transfer.getQueueTime());
-                upload.setRequeueCount(transfer.getRequeueHistory());
-                upload.setScheduledTime(transfer.getScheduledTime());
-                upload.setStartTime(transfer.getStartTime());
-                upload.setPutTime(transfer.getPutTime());
-                upload.setDuration(transfer.getDuration());
-                upload.setSent(sent);
-                upload.setStatusCode(code);
-                upload.setRetrievalTime(file.getGetTime());
-                upload.setTimeBase(file.getTimeBase());
-                upload.setTimeStep(file.getTimeStep());
-                upload.setFinishTime(transfer.getFinishTime());
-                upload.setTransferModule(host.getTransferMethod().getECtransModuleName());
-                upload.setTransferServer(transfer.getTransferServerName());
-                upload.setNetworkCode(host.getNetworkCode());
-                upload.setHostAddress(host.getHost());
-                base.insert(upload, true);
                 final var socketStatistics = nullToNone(transfer.getStatistics());
                 if (transfer.getRecordUPH() && MasterServer._operationalEvents.isEnabled()) {
                     // For the accounting!
@@ -133,34 +106,32 @@ final class HistoryRepository extends StorageRepository<TransferHistory> {
                     final var startTime = transfer.getStartTime();
                     MasterServer._operationalEvents.emit(transfer, "UPH", field("Monitored", destination.getMonitor()),
                             field("TimeStamp", Timestamp.from(Instant.now())),
-                            field("DataTransferId", upload.getDataTransferId()),
-                            field("DestinationName", destination.getName()),
+                            field("DataTransferId", transfer.getId()), field("DestinationName", destination.getName()),
                             field("DestinationType", DestinationOption.getLabel(destination.getType())),
-                            field("FileName", upload.getFileName()), field("FileSize", upload.getFileSize()),
+                            field("FileName", transfer.getTarget()), field("FileSize", file.getSize()),
                             field("Identity", transfer.getIdentity()),
-                            field("MetaStream", nullToNone(upload.getMetaStream())),
-                            field("MetaType", nullToNone(upload.getMetaType())),
-                            field("MetaTime", upload.getMetaTime()), field("Priority", upload.getPriority()),
-                            field("QueueTime", upload.getQueueTime()), field("RequeueCount", upload.getRequeueCount()),
-                            field("ScheduledTime", upload.getScheduledTime()),
+                            field("MetaStream", nullToNone(file.getMetaStream())),
+                            field("MetaType", nullToNone(file.getMetaType())), field("MetaTime", file.getMetaTime()),
+                            field("Priority", transfer.getPriority()), field("QueueTime", transfer.getQueueTime()),
+                            field("RequeueCount", transfer.getRequeueHistory()),
+                            field("ScheduledTime", transfer.getScheduledTime()),
                             field("StartTime", (retryTime != null ? retryTime : startTime)),
-                            field("PutTime", upload.getPutTime()), field("Duration", upload.getDuration()),
-                            field("DurationOnClose", transfer.getDurationOnClose()),
-                            field("BytesSent", upload.getSent()), field("StatusCode", upload.getStatusCode()),
-                            field("RetrievalTime", nullToNone(upload.getRetrievalTime())),
-                            field("TimeBase", upload.getTimeBase()), field("TimeStep", upload.getTimeStep()),
-                            field("FinishTime", upload.getFinishTime()),
-                            field("TransferProtocol", upload.getTransferModule()),
-                            field("TransferServer", upload.getTransferServer()),
-                            field("NetworkCode", HostOption.getLabel(upload.getNetworkCode())),
-                            field("HostAddress", upload.getHostAddress()), field("PreSchedule", transfer.getAsap()),
+                            field("PutTime", transfer.getPutTime()), field("Duration", transfer.getDuration()),
+                            field("DurationOnClose", transfer.getDurationOnClose()), field("BytesSent", sent),
+                            field("StatusCode", code), field("RetrievalTime", nullToNone(file.getGetTime())),
+                            field("TimeBase", file.getTimeBase()), field("TimeStep", file.getTimeStep()),
+                            field("FinishTime", transfer.getFinishTime()),
+                            field("TransferProtocol", host.getTransferMethod().getECtransModuleName()),
+                            field("TransferServer", transfer.getTransferServerName()),
+                            field("NetworkCode", HostOption.getLabel(host.getNetworkCode())),
+                            field("HostAddress", host.getHost()), field("PreSchedule", transfer.getAsap()),
                             field("ProxyHost", nullToNone(proxyHost != null ? proxyHost.getHost() : null)),
                             field("Proxied", (transfer.getProxyName() != null)),
                             field("SocketStatistics", socketStatistics),
                             field("Compressed", nullToNone(transfer.getCompressed())),
                             field("CompressedOnTheFly", transfer.getCompressedOnTheFly()));
                 }
-                MasterServer._log.debug("UploadHistory created for DataTransfer {} (statistics: {})", transfer.getId(),
+                MasterServer._log.debug("Upload completed for DataTransfer {} (statistics: {})", transfer.getId(),
                         socketStatistics);
                 // Persist per-connection TCP statistics
                 if (!"none".equals(socketStatistics) && transfer.getWeatherExecutionId() == null) {
@@ -197,7 +168,7 @@ final class HistoryRepository extends StorageRepository<TransferHistory> {
                     }
                 }
             } catch (final Throwable t) {
-                MasterServer._log.error("Creating UploadHistory", t);
+                MasterServer._log.error("Recording the upload of the DataTransfer", t);
             }
         }
         // Let's insert a new transfer history!

@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **UPLOAD_HISTORY retired**: a delivery is already recorded by its `DATA_TRANSFER` (host, times, size), so the table, its insert per delivery and its purge are gone; the weather discovery reads the transfers. Drop the table after the upgrade (`update.sql`).
 - **Event logs kept 14 days, API Events Log from the database**: web user, data and API events are kept 14 days (the date selectors offer all of them); the API Events Log reads one day in SQL, not the whole table. Unused API event methods removed.
 - **Product monitoring in MCP and REST**: `ecpds_get_product_summary` and `ecpds_get_product_steps` (and `/products` routes) show the runs and steps of the products with scheduled and arrival times, delay and the Monitor's colour band.
 - **Event logs and rankings in MCP and REST**: six tools and routes list the web user events, data user history and API events (3-day windows, paged, addresses partly hidden) and rank users, destinations, clients or services over up to 7 days.
