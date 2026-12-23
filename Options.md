@@ -1140,6 +1140,18 @@ Define the home directory when accessing this host via the virtual FTP server on
 
 These options allow customising the behaviour of the monitoring portal for individual Web Users.
 
+### monitor.apiEnabled
+Allow this Web User to use access tokens, the AI CLI and the REST API. When set to "no", new tokens are refused and the tokens this Web User already has stop working; they are kept and work again when set back to "yes" (default: "yes").
+
+### monitor.apiMaxActiveTokens
+Maximum number of active access tokens of this Web User. 0 or unset uses "[OperationalApi] personalTokenMaxActive" on the Master; at most 100.
+
+### monitor.apiMaxConcurrent
+Calls of this Web User that can run at the same time on the whole system, whichever Monitor and token they use. Over the limit a call waits a few seconds, then fails with RATE_LIMITED. 0 or unset uses "[OperationalApi] userMaxConcurrent" on the Master; at most 256.
+
+### monitor.apiMaxTokenDays
+Longest lifetime, in days, of an access token of this Web User. 0 or unset uses "[OperationalApi] personalTokenMaxDays" on the Master; at most 365.
+
 ### monitor.shareFeedback
 Control the visibility of the "Share Feedback" icon in the portal header for this Web User. When set to "no", the feedback button is hidden. The change takes effect on the user's next login (default: "yes").
 

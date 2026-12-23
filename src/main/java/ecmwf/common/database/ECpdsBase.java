@@ -249,6 +249,14 @@ public final class ECpdsBase extends DataBase {
         }
     }
 
+    /** The properties of the web user, where its access token limits are set; empty for an unknown user. */
+    public String getOperationalSubjectProperties(final String subject) throws SQLException, IOException {
+        try (var rows = executeSelect("ECpdsBase", "getOperationalSubject", parameters("subject", subject))) {
+            final var value = rows.next() ? rows.getString("WEU_ENVIRONMENT") : null;
+            return value == null ? "" : value;
+        }
+    }
+
     public boolean hasOperationalAccess(final String subject, final String path) throws SQLException, IOException {
         try (var rows = executeSelect("ECpdsBase", "getOperationalResource",
                 parameters("subject", subject, "path", path))) {

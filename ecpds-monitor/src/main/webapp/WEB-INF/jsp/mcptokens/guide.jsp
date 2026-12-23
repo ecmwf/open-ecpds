@@ -3,6 +3,7 @@
 <%@ taglib uri="jakarta.tags.functions" prefix="fn" %>
 <%-- Access token guide offcanvas --%>
 <c:set var="guideMcp" value="${empty tokenResource ? 'https://monitor.example/mcp/' : tokenResource}"/>
+<c:set var="guideName" value="${empty tokenServerName ? 'ecpds' : tokenServerName}"/>
 <c:set var="guideBase" value="${fn:contains(guideMcp, '/mcp/') ? fn:substringBefore(guideMcp, '/mcp/') : 'https://monitor.example'}"/>
 <div class="offcanvas offcanvas-end" tabindex="-1" id="tokenGuideOffcanvas"
      aria-labelledby="tokenGuideLabel" style="width:760px;max-width:95vw;">
@@ -62,14 +63,14 @@
         <p class="small text-muted mb-1">Add the server once. Keep the token in an environment variable rather than typing it in the command:</p>
 <pre class="small bg-body-tertiary border rounded p-2 mb-3" style="white-space:pre-wrap">export ECPDS_TOKEN='&lt;paste the token here&gt;'
 
-claude mcp add --transport http ecpds <c:out value="${guideMcp}"/> \
+claude mcp add --transport http <c:out value="${guideName}"/> <c:out value="${guideMcp}"/> \
   --header "Authorization: Bearer $ECPDS_TOKEN"</pre>
 
         <h6 class="small fw-semibold">Other MCP clients</h6>
         <p class="small text-muted mb-1">Most clients take a JSON entry of this shape (the exact keys differ, check the documentation of your client):</p>
 <pre class="small bg-body-tertiary border rounded p-2 mb-3" style="white-space:pre-wrap">{
   "mcpServers": {
-    "ecpds": {
+    "<c:out value="${guideName}"/>": {
       "type": "http",
       "url": "<c:out value="${guideMcp}"/>",
       "headers": { "Authorization": "Bearer &lt;token&gt;" }
@@ -140,6 +141,16 @@ for d in r.json()["destinations"]:
           interrupted. Put the expiry date in your calendar and create the replacement token <em>before</em> it ends;
           both can be valid together.</li>
           <li>The list below shows when each token expires. Expired tokens stop working at once.</li>
+        </ul>
+        <h6 class="small fw-semibold">Limits</h6>
+        <ul class="small">
+          <li>Your account has a limit on the number of active tokens and on how long a token may live, shown above
+          the creation form. An administrator can change them for your account.</li>
+          <li>The calls of all your tokens together are limited too<c:if test="${tokenMaxConcurrent > 0}"> (at most
+          <strong><c:out value="${tokenMaxConcurrent}"/></strong> at the same time)</c:if>, on the whole system
+          whichever Monitor you use. A call over the limit waits a few seconds, then is refused with
+          <code>RATE_LIMITED</code> (HTTP <code>429</code> with a <code>Retry-After</code> header): wait and retry,
+          and avoid sending many requests at once.</li>
         </ul>
         <h6 class="small fw-semibold">Keeping a token safe</h6>
         <ul class="small mb-0">

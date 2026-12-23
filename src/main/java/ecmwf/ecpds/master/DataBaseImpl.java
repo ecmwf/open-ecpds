@@ -267,6 +267,10 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
                                 return ecpds.hasOperationalAccess(subject, path);
                             }
 
+                            public String properties(final String subject) throws Exception {
+                                return ecpds.getOperationalSubjectProperties(subject);
+                            }
+
                             public ecmwf.ecpds.api.OperationalApi.DestinationStatus status(final String destination,
                                     final java.time.Instant observedAt) throws Exception {
                                 return ecpds.getOperationalDestination(destination, observedAt);

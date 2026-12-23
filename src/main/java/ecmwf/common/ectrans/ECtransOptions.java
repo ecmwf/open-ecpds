@@ -1989,7 +1989,19 @@ public enum ECtransOptions implements ECtransOptionDefinition {
             Arrays.asList("TLSv1", "TLSv1.1", "TLSv1.2", "TLSv1.3")),
 
     /** The web monitor share feedback. */
-    WEB_MONITOR_SHARE_FEEDBACK("shareFeedback", Boolean.class, true);
+    WEB_MONITOR_SHARE_FEEDBACK("shareFeedback", Boolean.class, true),
+
+    /** Allows this web user to use the access tokens (AI CLI and REST API). */
+    WEB_MONITOR_API_ENABLED("apiEnabled", Boolean.class, true),
+
+    /** The most calls of this web user that run at the same time, on the whole system (0: the Master default). */
+    WEB_MONITOR_API_MAX_CONCURRENT("apiMaxConcurrent", Integer.class, 0),
+
+    /** The most active access tokens of this web user (0: the Master default). */
+    WEB_MONITOR_API_MAX_ACTIVE_TOKENS("apiMaxActiveTokens", Integer.class, 0),
+
+    /** The longest lifetime, in days, of an access token of this web user (0: the Master default). */
+    WEB_MONITOR_API_MAX_TOKEN_DAYS("apiMaxTokenDays", Integer.class, 0);
 
     /** The Constant _log. */
     private static final Logger _log = LogManager.getLogger(ECtransOptions.class);

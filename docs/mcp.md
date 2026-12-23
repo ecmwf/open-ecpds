@@ -318,9 +318,8 @@ The optional settings of `mcp.properties` have these defaults:
 |---|---|---|---|
 | `idleTimeoutSeconds` | `300` | 1 to 86400 | A session that is idle for this long is closed. |
 | `maxSessions` | `128` | 1 to 10000 | Maximum simultaneous MCP sessions. |
-| `maxConcurrent` | `32` | 1 to 256 | Maximum simultaneous tool calls and REST requests, for the whole Monitor (all users and tokens). A call mostly waits for the Master, so the Master and its database are the real limit. |
+| `maxConcurrent` | `32` | 1 to 256 | Maximum simultaneous tool calls and REST requests of this Monitor (all users and tokens). It protects the Monitor only: the limits that apply to a user, on the whole system, are set on the Master (see below). |
 | `maxQueue` | `64` | 0 to 10000 | Calls that wait for a free slot when all `maxConcurrent` slots are busy. A waiting call is still bound by `requestTimeoutSeconds`. Use `0` to refuse at once. |
-| `maxConcurrentPerToken` | `8` | 1 to 256 | Maximum simultaneous calls of one token, so that a script cannot use every slot. |
 | `authCacheSeconds` | `5` | 0 to 60 | How long a verified personal token is trusted before the Master is asked again. A revoked token stops working within this time. Use `0` to ask the Master on every request. |
 | `requestTimeoutSeconds` | `10` | 1 to 300 | Time allowed for one request. |
 | `maxRequestBytes` | `65536` | 1024 to 1048576 | Largest request body and query string. |
@@ -338,6 +337,30 @@ The Master's `[OperationalApi]` section has these settings:
 | `personalTokenDefaultDays` | `7` | Default token lifetime offered to users. |
 | `personalTokenMaxDays` | `365` | Longest lifetime a user can choose, in days (values above 365 are limited to 365). The page offers 7, 14, 30, 60, 90, 180, 270 and 365 days up to this limit, plus the default. Unattended pipelines need long-lived tokens; set a lower value to force regular renewal. |
 | `personalTokenMaxActive` | `10` | Maximum active tokens per user. |
+| `maxConcurrent` | `32` | Calls running at the same time on this Master, for all users and all Monitors. A call mostly waits for the database. |
+| `maxWaitSeconds` | `3` | How long a call waits for a free place (its user's or a shared one) before it is refused (0 to 8). |
+| `userMaxConcurrent` | `8` | Calls of one web user running at the same time, on the whole system, whichever Monitor and token they use. |
+
+### Limits of a web user
+
+The limits that depend on the user are set on the Master and in the user's
+properties, not in each Monitor's `mcp.properties`: two Monitors in front of the
+same Master share them, and `mcp.properties` only protects the Monitor it is in.
+An administrator can override the defaults for a web user in its **Properties**
+field (`/do/user/user/<uid>`), see [Web User Options](concepts/web-user-options.md):
+
+| Property | Default from | Effect |
+|---|---|---|
+| `monitor.apiEnabled` | `yes` | Set to `no` to refuse access tokens, the AI CLI and the REST API to this user: new tokens are refused and the tokens the user already has stop working (within a few seconds; they are kept, and work again when the option is set back to `yes`). The user can still list and revoke its tokens on the **Access tokens** page, which shows a notice instead of the creation form. |
+| `monitor.apiMaxConcurrent` | `userMaxConcurrent` | Calls of the user at the same time (at most 256). |
+| `monitor.apiMaxActiveTokens` | `personalTokenMaxActive` | Active tokens of the user (at most 100). |
+| `monitor.apiMaxTokenDays` | `personalTokenMaxDays` | Longest token lifetime for the user, in days (at most 365). |
+
+A call over the limit of its user waits up to `maxWaitSeconds`, then fails with
+`RATE_LIMITED` (HTTP `429` with `Retry-After`). When the Master itself is full the
+answer is `UNAVAILABLE` (HTTP `503`). A change of the properties applies within
+a few seconds for `monitor.apiEnabled` and about ten seconds for the other limits, and at once for new tokens. The user sees its own
+limits on the **Access tokens** page.
 
 Use the **same reachable HTTPS origin** on the Monitor and the Master
 (`MONITOR_PUBLIC_URL`). Configure a matching Monitor certificate and client trust;
@@ -385,6 +408,11 @@ With Claude Code (the Claude CLI), add the server once:
 claude mcp add --transport http ecpds https://monitor.example/mcp/ \
   --header "Authorization: Bearer <personal-access-token>"
 ```
+
+The word after `http` is the name your client shows for this server. The **Access
+Token Guide** of the Monitor uses the Monitor's nickname in lowercase (letters,
+digits and dashes; `ecpds` when there is none), so that several Monitors can be
+added side by side.
 
 Other clients use their own configuration for a remote HTTP server with a
 header; consult the client's documentation for the exact syntax. Keep the
@@ -797,7 +825,8 @@ its supported persistent storage so recreation keeps the data.
 | A tool returns `NOT_FOUND` | The destination, data user or transfer does not exist, or the transfer belongs to another destination. Check the spelling with `ecpds_list_destinations`. |
 | A tool returns `INVALID_ARGUMENT` | An argument is missing, has the wrong type or is out of range, for example `days` above its maximum (365, or 90 for `ecpds_get_global_traffic`) or a window longer than allowed. |
 | A tool returns `TIMEOUT` or `UNAVAILABLE`, or HTTP `504`/`503` | The Master took too long or is busy. Retry, or ask for less: fewer `days`, a smaller `limit`, a shorter search window. The change log and the global traffic read large tables and are the slowest. |
-| `503` | The Master is unreachable or timed out, or the MCP session or concurrency capacity is full (`maxConcurrent` and `maxQueue` are shared by all users and tokens of the Monitor; `maxConcurrentPerToken` limits one token). The body is a short `{"error":{"code":"UNAVAILABLE"}}` and `Retry-After` is set. Retry later, call less in parallel, check the Master connection, or raise `maxSessions`, `maxConcurrent`, `maxQueue` or `maxConcurrentPerToken`. The Monitor log reports refused calls once a minute (`WARN`, with the reason) and each one at `DEBUG`. |
+| `429` or `RATE_LIMITED` | The user already has as many calls running at the same time as its limit allows (`userMaxConcurrent`, or `monitor.apiMaxConcurrent` in its properties), on the whole system. Wait for `Retry-After`, send fewer requests at once, or ask an administrator to raise the limit of the user. |
+| `503` | The Master is unreachable or timed out, or the MCP session or concurrency capacity is full (`maxConcurrent` and `maxQueue` are shared by all users of the Monitor; the Master has its own `maxConcurrent`). The body is a short `{"error":{"code":"UNAVAILABLE"}}` and `Retry-After` is set. Retry later, call less in parallel, check the Master connection, or raise `maxSessions`, `maxConcurrent` or `maxQueue` (Monitor), or `maxConcurrent` in `[OperationalApi]` (Master). The Monitor log reports refused calls once a minute (`WARN`, with the reason) and each one at `DEBUG`. |
 | The **Access tokens (AI & API)** menu is missing | `MONITOR_PUBLIC_URL` is not set on the Monitor and the Master, `MCP_ENABLED=false` is set, `[OperationalApi] personalTokensEnabled` is off, or the MCP runtime is not installed (image built with `MCP=false`). The Monitor log says whether MCP was started. |
 | The token page shows **Access denied** with "only available at the Monitor's configured public address" | The Monitor was opened at an address other than `MONITOR_PUBLIC_URL`. Open the Monitor at that exact address (same scheme, host name and port) and sign in again. The Monitor log line starting `MCP access tokens refused:` gives the exact reason. |
 | Monitor does not start | A required setting is missing or invalid, for example `publicUrl` with a path or without HTTPS. The Monitor log names the setting. |

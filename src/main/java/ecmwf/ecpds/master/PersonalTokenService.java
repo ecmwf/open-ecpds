@@ -55,6 +55,11 @@ final class PersonalTokenService {
         void touch(String id, long now, long before) throws Exception;
 
         boolean active(String owner) throws Exception;
+
+        /** The properties of the web user, where its access token limits are set. */
+        default String properties(final String owner) throws Exception {
+            return "";
+        }
     }
 
     private final Store store;
@@ -96,6 +101,10 @@ final class PersonalTokenService {
 
             public boolean active(final String owner) throws Exception {
                 return base.isOperationalSubjectActive(owner);
+            }
+
+            public String properties(final String owner) throws Exception {
+                return base.getOperationalSubjectProperties(owner);
             }
         }, clock, PersonalTokenService::configuredPolicy, PersonalTokenService::configuredClientPolicy,
                 PersonalTokenService::configuredIssuer);
@@ -168,6 +177,26 @@ final class PersonalTokenService {
         return current;
     }
 
+    /**
+     * The policy for one web user: the Master defaults, overridden by the {@code monitor.api*} properties of the user
+     * (within hard ceilings). Disabled when the user may not use access tokens.
+     */
+    PersonalTokens.Policy policy(final String owner) {
+        final var base = policy();
+        var limits = WebUserApiLimits.DEFAULT;
+        try {
+            limits = WebUserApiLimits.of(store.properties(owner));
+        } catch (final Exception e) {
+            // The defaults apply when the properties cannot be read.
+        }
+        final var max = WebUserApiLimits.effective(limits.maxTokenDays(), base.maxDays(),
+                WebUserApiLimits.MAX_TOKEN_DAYS);
+        return new PersonalTokens.Policy(
+                base.enabled() && limits.enabled(), Math.min(base.defaultDays(), max), max, WebUserApiLimits
+                        .effective(limits.maxActiveTokens(), base.maxActive(), WebUserApiLimits.MAX_ACTIVE_TOKENS),
+                base.resource(), base.resources(), limits.concurrent());
+    }
+
     private void checkSchema() {
         if (schemaChecked)
             return;
@@ -214,7 +243,9 @@ final class PersonalTokenService {
     PersonalTokens.Issued create(final String owner, final String label, final int days, final String requested)
             throws Exception {
         requireEnabled();
-        final var policy = policy();
+        final var policy = policy(owner);
+        if (!policy.enabled())
+            throw forbidden();
         final var resource = resourceFor(policy, requested);
         final var name = label == null ? "" : label.strip();
         if (name.isEmpty() || name.length() > 100 || name.codePoints().anyMatch(Character::isISOControl) || days < 1
@@ -251,7 +282,7 @@ final class PersonalTokenService {
         if (owner == null || !owner.matches("[A-Za-z0-9_.@:-]{1,128}") || ttlSeconds < MIN_SESSION_SECONDS
                 || ttlSeconds > MAX_SESSION_SECONDS)
             throw new OperationalApi.ApiException(OperationalApi.Error.INVALID_ARGUMENT);
-        if (!store.active(owner))
+        if (!store.active(owner) || !policy(owner).enabled())
             throw forbidden();
         synchronized (LOCKS[(owner.hashCode() & Integer.MAX_VALUE) % LOCKS.length]) {
             requireEnabled();
@@ -339,7 +370,9 @@ final class PersonalTokenService {
             throw forbidden();
         final var client = PersonalTokens.ASSISTANT_CLIENT.equals(row.client()) ? SESSION_POLICY : clientSource.call();
         if (!client.id().equals(row.client()) || !row.issuer().equals(issuerSource.apply(row.resource()))
-                || !policy().resources().contains(row.resource()) || !store.active(row.owner()))
+                || !policy().resources().contains(row.resource()) || !store.active(row.owner())
+                // monitor.apiEnabled="no" in the properties of the user: its tokens stop working, but are kept.
+                || !WebUserApiLimits.of(store.properties(row.owner())).enabled())
             throw forbidden();
         final var scopes = values(row.scopes()).stream().filter(client.scopes()::contains).collect(Collectors.toSet());
         if (scopes.isEmpty())

@@ -99,7 +99,7 @@ final class OperationsServlet extends HttpServlet {
             return;
         }
         String token = access.bearer();
-        var result = tools.execute(access, () -> switch (one ? "transfer" : route) {
+        var result = tools.execute(() -> switch (one ? "transfer" : route) {
         case "failures" -> tools.failureData(token, args);
         case "queue" -> tools.queueData(token, args);
         case "hosts" -> tools.hostsData(token, args);
@@ -177,7 +177,7 @@ final class OperationsServlet extends HttpServlet {
             return;
         }
         String token = access.bearer();
-        var result = tools.execute(access, () -> operation.apply(token));
+        var result = tools.execute(() -> operation.apply(token));
         if (result.error() == null)
             write(response, 200, result.data());
         else
@@ -197,7 +197,7 @@ final class OperationsServlet extends HttpServlet {
             return;
         }
         String token = access.bearer();
-        var result = tools.execute(access, () -> tools.overviewData(token));
+        var result = tools.execute(() -> tools.overviewData(token));
         if (result.error() == null)
             write(response, 200, result.data());
         else
@@ -245,7 +245,7 @@ final class OperationsServlet extends HttpServlet {
             return;
         }
         String token = access.bearer();
-        var result = tools.execute(access, () -> tools.destinationsData(token, args));
+        var result = tools.execute(() -> tools.destinationsData(token, args));
         if (result.error() == null)
             write(response, 200, result.data());
         else
@@ -256,6 +256,7 @@ final class OperationsServlet extends HttpServlet {
         return switch (error) {
         case "INVALID_ARGUMENT" -> 400;
         case "FORBIDDEN" -> 403;
+        case "RATE_LIMITED" -> 429;
         case "NOT_FOUND" -> 404;
         case "TIMEOUT" -> 504;
         default -> 503;
@@ -264,7 +265,7 @@ final class OperationsServlet extends HttpServlet {
 
     private void write(HttpServletResponse response, int status, Map<String, Object> body) throws IOException {
         response.setStatus(status);
-        if (status == 503)
+        if (status == 503 || status == 429)
             response.setHeader("Retry-After", "2");
         json.writeValue(response.getOutputStream(), body);
     }

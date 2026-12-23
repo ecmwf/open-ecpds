@@ -359,6 +359,7 @@ public final class McpBootstrap {
         case 401 -> "UNAUTHORIZED";
         case 403 -> "FORBIDDEN";
         case 404 -> "NOT_FOUND";
+        case 429 -> "RATE_LIMITED";
         default -> "UNAVAILABLE";
         };
         var body = ("{\"error\":{\"code\":\"" + code + "\"}}").getBytes(java.nio.charset.StandardCharsets.UTF_8);

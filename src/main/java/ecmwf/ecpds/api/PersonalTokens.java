@@ -24,7 +24,7 @@ public final class PersonalTokens {
      * to the Monitor the user is on.
      */
     public record Policy(boolean enabled, int defaultDays, int maxDays, int maxActive, String resource,
-            java.util.List<String> resources) implements Serializable {
+            java.util.List<String> resources, int maxConcurrent) implements Serializable {
         public Policy {
             resources = resources == null || resources.isEmpty()
                     ? (resource == null || resource.isEmpty() ? java.util.List.of() : java.util.List.of(resource))
@@ -32,13 +32,19 @@ public final class PersonalTokens {
         }
 
         public Policy(final boolean enabled, final int defaultDays, final int maxDays, final int maxActive,
+                final String resource, final java.util.List<String> resources) {
+            this(enabled, defaultDays, maxDays, maxActive, resource, resources, 0);
+        }
+
+        public Policy(final boolean enabled, final int defaultDays, final int maxDays, final int maxActive,
                 final String resource) {
-            this(enabled, defaultDays, maxDays, maxActive, resource, null);
+            this(enabled, defaultDays, maxDays, maxActive, resource, null, 0);
         }
 
         /** The same policy, narrowed to one of its resources. */
         public Policy forResource(final String selected) {
-            return new Policy(enabled, defaultDays, maxDays, maxActive, selected, java.util.List.of(selected));
+            return new Policy(enabled, defaultDays, maxDays, maxActive, selected, java.util.List.of(selected),
+                    maxConcurrent);
         }
     }
 

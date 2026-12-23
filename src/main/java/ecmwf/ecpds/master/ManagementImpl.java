@@ -104,8 +104,7 @@ import ecmwf.ecpds.master.transfer.TransferServerProvider;
 final class ManagementImpl extends CallBackObject implements ManagementInterface {
     @Override
     public ecmwf.ecpds.api.PersonalTokens.Policy getPersonalTokenPolicy(final ECpdsSession session) throws Exception {
-        master.personalTokenActor(session, interactiveOrigin());
-        return master.personalTokens().policy();
+        return master.personalTokens().policy(master.personalTokenActor(session, interactiveOrigin()));
     }
 
     @Override
