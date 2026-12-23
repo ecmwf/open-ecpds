@@ -24,6 +24,81 @@ Entries are shown according to the administrator's permissions.
 
 ![Administration](img/admin.png)
 
+## Outstanding Transfers
+
+**Administrative Tools → Outstanding Transfers** (`/do/admin/requeue`) lists, across
+all destinations, the transfers that are in an error or retry state and may need
+attention: **Failed**, **Stopped** (by the system after an unrecoverable error or
+after the maximum number of retries, not stopped by a user), **Queued** with at
+least one earlier failed attempt, and **ReQueued** by the scheduler (not by a user).
+Deleted transfers and transfers that a user stopped or requeued manually are not
+listed. The table shows Destination, Host, Target, Status, Priority and Comment,
+with a search box, sorting, paging and a column selector.
+
+**Requeue all** asks for confirmation and then requeues every listed transfer so
+that it is processed again. **Delete all** asks for confirmation and permanently
+deletes every listed transfer; it cannot be undone. Both buttons are disabled while
+the list is empty. To act on a single transfer, open it from
+[Data Transfers](data-transfers.md) or from its destination instead.
+
+## Upload Files
+
+**Administrative Tools → Upload Files** (`/do/admin/upload`) writes a small text
+file directly to a Transfer Host, bypassing the normal transfer queue. Use it to
+check that a Host is reachable and that its credentials allow writing. Fill in:
+
+- **Transfer Host**: type to search, then pick the Host from the list.
+- **Target File Name**: the path to write on the remote Host, for example
+  `file.txt` or `/path/to/file.txt`.
+- **From Position**: the byte offset at which writing starts; `0` writes from the
+  beginning of the file.
+- **File Content**: the text to write.
+
+Select **Launch Upload** to run it. The page refuses an empty target, a position
+that is not a whole number of at least 0, and a missing Host.
+
+## Compress Files
+
+**Administrative Tools → Compress Files** (`/do/admin/filter`) runs a *compression
+simulation*: it compresses existing files of a destination with a chosen algorithm
+to show how much space compression would save. Nothing is changed for the
+destination. When the simulation ends, a report is sent by e-mail. Fill in:
+
+- **Destination**: type to search, then pick one.
+- **File Pattern**: which files to include.
+- **Data Compression**: the algorithm to test.
+- **Date**: the day whose files are selected (today or earlier).
+- **Email**: where the report is sent (required).
+- **Include Standby**: also include files of transfers that are in **StandBy**.
+
+Files that were already compressed are not compressed again, but their compressed
+size is counted in the report. Files created by the simulation are removed from the
+Data Movers afterwards; files that already existed in compressed form are kept.
+
+## User Feedback
+
+**Administrative Tools → User Feedback** (`/do/admin/feedback`) lists the feedback
+that users submitted with the **Share Feedback** button of the page header (the
+button can be hidden per Web User with
+[`monitor.shareFeedback`](../concepts/web-user-options.md)). Columns: Date, Rating,
+User (or *anonymous*), Comment / One Thing / Contact, Usage, Component, Quote? and
+Status. Filter by **All statuses**, **Pending** or **Reviewed**. Use the row actions
+to mark an entry as reviewed or delete it, **Delete All Reviewed** or **Delete All**
+(which also deletes pending entries; both ask for confirmation), and **Export to CSV**
+to download the list.
+
+## Origin Location
+
+**System Configuration → Origin Location** (`/do/admin/origin`) sets the geographic
+position of this installation, used only for the origin marker on the Live Earth
+globe; it has no effect on transfers. By default **Automatic Location** is ticked
+and the position is found with a GeoIP lookup (a database that maps an address to
+an approximate place) of the server's host name or IP address. This can fail for
+private or internal addresses; the page then shows *Unresolved* and says that the
+location is set manually. To set it by hand, untick **Automatic Location** and type
+the **Latitude** and **Longitude** in degrees, or select **Pick on map** and click
+a point on the map, then select **Save**.
+
 ## Storage Lifecycle Policies
 
 At `/do/admin/storagepolicies`, administrators define and test replica-retention policies,

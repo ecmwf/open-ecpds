@@ -351,7 +351,7 @@ field (`/do/user/user/<uid>`), see [Web User Options](concepts/web-user-options.
 
 | Property | Default from | Effect |
 |---|---|---|
-| `monitor.apiEnabled` | `yes` | Set to `no` to refuse access tokens, the AI CLI and the REST API to this user: new tokens are refused and the tokens the user already has stop working (within a few seconds; they are kept, and work again when the option is set back to `yes`). The user can still list and revoke its tokens on the **Access tokens** page, which shows a notice instead of the creation form. |
+| `monitor.apiEnabled` | `yes` | Set to `no` to refuse access tokens, the AI CLI and the operational REST API (`/api/operations/v1/`) to this user: new tokens are refused and the tokens the user already has stop working (within a few seconds; they are kept, and work again when the option is set back to `yes`). The user can still list and revoke its tokens on the **Access tokens** page, which shows a notice instead of the creation form. |
 | `monitor.apiMaxConcurrent` | `userMaxConcurrent` | Calls of the user at the same time (at most 256). |
 | `monitor.apiMaxActiveTokens` | `personalTokenMaxActive` | Active tokens of the user (at most 100). |
 | `monitor.apiMaxTokenDays` | `personalTokenMaxDays` | Longest token lifetime for the user, in days (at most 365). |
@@ -819,7 +819,7 @@ its supported persistent storage so recreation keeps the data.
 | Symptom | Likely cause and fix |
 |---|---|
 | `401` on every request | The token is missing, malformed, expired or revoked, or the owner's account is disabled. Generate a new token. The response carries `WWW-Authenticate: Bearer realm="ecpds-mcp"`. |
-| `401` with a valid token | None of the Master's audiences (derived from `MONITOR_PUBLIC_URL`, or `[OperationalApi] audience`) exactly equals the Monitor origin followed by `/mcp/` (or the token was issued for a Monitor address that is no longer listed), `MONITOR_PUBLIC_URL` is not set on the Master, or `[OperationalApi] enabled` or `personalTokensEnabled` is off. Fix the Master settings and restart. |
+| `401` with a valid token | None of the Master's audiences (derived from `MONITOR_PUBLIC_URL`, or `[OperationalApi] audience`) exactly equals the Monitor origin followed by `/mcp/` (or the token was issued for a Monitor address that is not in the Master's list), `MONITOR_PUBLIC_URL` is not set on the Master, or `[OperationalApi] enabled` or `personalTokensEnabled` is off. Fix the Master settings and restart. |
 | `403` | The request host or port differs from the public URL, or the `Origin` header is not the public URL. Connect to the advertised origin, and keep a reverse proxy from rewriting `Host`. A destination the token's owner cannot access in the Monitor is also refused. |
 | A tool returns `FORBIDDEN` | The owner may not open the Monitor page that the tool reads: see [Permissions of each tool](#permissions-of-each-tool). Ask a Monitor administrator for that page. |
 | A tool returns `NOT_FOUND` | The destination, data user or transfer does not exist, or the transfer belongs to another destination. Check the spelling with `ecpds_list_destinations`. |

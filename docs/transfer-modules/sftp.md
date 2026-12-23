@@ -197,6 +197,12 @@ sftp.ignoreMkdirsCmdErrors = "yes"
 sftp.cwd = "/data/incoming"
 ```
 
+## Retrieval by chunks
+
+A large file can be retrieved in several parallel pieces with the `retrieval.chunkSize` option (see
+[Retrieval by Chunks](../use-cases/acquisition-options.md#retrieval-by-chunks)). It is only used when the Master
+retrieves (acquires) files, never when the Host is used to send files.
+
 ## Related
 
 - [Transfer Modules overview](index.md)

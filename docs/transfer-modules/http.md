@@ -530,6 +530,10 @@ retrieval.maximumDuration = "PT1H40M"   # abort if a single file takes longer
 retrieval.interruptSlow = "yes"         # enable the slow-transfer kill switch
 ```
 
+A large file can also be retrieved in several parallel pieces with the `retrieval.chunkSize` option
+(see [Retrieval by Chunks](../use-cases/acquisition-options.md#retrieval-by-chunks)). This requires a server that
+answers HTTP `Range` requests; otherwise the file is retrieved in one piece.
+
 ### Symlinks & inline payload (MQTT)
 
 ```properties

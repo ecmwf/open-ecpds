@@ -109,6 +109,11 @@ application records directly in the database.
 Keep developer-only test evidence, readiness assessments and implementation
 investigations in local, untracked notes rather than end-user/admin guides.
 Dedicated contributor and IDE-development pages remain separate.
+Every new page must be added to the `nav` section of `mkdocs.yml` and listed in the
+[documentation guide](documentation-guide.md); a new term goes into the
+[glossary](glossary.md). The pages under `docs/` are also packed into the
+[read-only MCP service](mcp.md#documentation-tools) and the built-in documentation of
+the Monitor, so keep them self-contained.
 Physical database table names belong only in the [database reference](architecture/database.md)
 and [changelog](changelog.md), not in other documentation or user-facing option help.
 

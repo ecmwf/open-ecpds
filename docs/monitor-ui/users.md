@@ -70,7 +70,22 @@ For a full reference including authentication options and access-control details
 
 ![Web Users](img/web-users.png)
 
-Open a Web User to inspect its assigned Web Categories. Categories control which
+Open a Web User (`/do/user/user/<uid>`) to inspect its assigned Web Categories.
+The **Properties** field of the user holds optional `monitor.*` settings, written
+one per line as `name = "value"`:
+`monitor.shareFeedback` (show or hide the **Share Feedback** button) and, for the
+user's [access tokens](../mcp.md#limits-of-a-web-user), `monitor.apiEnabled`,
+`monitor.apiMaxConcurrent`, `monitor.apiMaxActiveTokens` and `monitor.apiMaxTokenDays`.
+Setting `monitor.apiEnabled = "no"` refuses new access tokens and makes the user's
+existing tokens stop working. Each option, its default and its limits are described
+in [Web User Options](../concepts/web-user-options.md).
+
+Each Web User manages its own tokens from the user menu entry
+**Access tokens (AI & API)** (`/do/mcptokens`, see [MCP](../mcp.md); the entry
+appears only when that feature is configured), and can check what its account may
+open and see with **My access**.
+
+Categories control which
 destinations and operations are available; a Web User is not a Data Portal account.
 
 ![Web User detail showing assigned categories](img/web-user-detail.png)

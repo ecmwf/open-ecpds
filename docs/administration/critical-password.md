@@ -9,7 +9,7 @@ The **Critical Password** is a secondary administrator credential required to au
 
 ## Setting or Renewing the Password
 
-Navigate to **Administration → Critical Password** (`/do/admin/criticalpassword`).
+Navigate to **System Configuration → Critical Password** (`/do/admin/criticalpassword`).
 
 ### Initial setup (no password exists)
 

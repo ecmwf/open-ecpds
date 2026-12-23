@@ -2,7 +2,7 @@
 
 Storage Lifecycle Policies reduce redundant Data Mover copies while preserving
 downloads and requeue, per destination, destination type, transfer group or file name. They are managed at
-`/do/admin/storagepolicies` (Administration → **Storage Lifecycle Policies**).
+`/do/admin/storagepolicies` (**System Configuration → Storage Lifecycle Policies**).
 
 !!! warning "Opt-in enforcement"
     The feature defaults to **disabled**. Set `[StoragePolicy] enabled=yes` on the Master

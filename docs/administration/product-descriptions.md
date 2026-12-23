@@ -66,7 +66,7 @@ products on the [Delay Notification](../monitoring/delay-notification.md) page.
 
 ### How to
 
-1. Open **Admin → Product Descriptions** (`/do/admin/productdescriptions`) and scroll to the **Product Models** card.
+1. Open **System Configuration → Product Descriptions** (`/do/admin/productdescriptions`) and scroll to the **Product Models** card.
 2. In the last row, enter a **model name** (for example `IFS`) and tick the **products** in the drop-down list. Only products that have a product description can be selected.
 3. Click the save button on the row. To change a model, edit its name or ticked products and save again.
 4. To remove a model, click the delete button on its row and confirm. Its products are kept, but left without a model.
