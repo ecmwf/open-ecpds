@@ -42,6 +42,12 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_get_web_user` | Personal tokens | A web user: categories, the Monitor pages they give access to, and its options such as the limits of its access tokens. |
 | `ecpds_list_api_clients` | Personal tokens | The command-line and REST API clients, a page at a time: comment, state, country, creation and last use, number of permissions. |
 | `ecpds_get_api_client` | Personal tokens | An API client: state, creation and last use, and its permission patterns. |
+| `ecpds_list_web_user_events` | Personal tokens | What the web users did in the Monitor, newest first, a page at a time, in a window of at most 3 days; filters by user, text and failure. |
+| `ecpds_rank_web_user_events` | Personal tokens | The web users, or the actions, with the most events in a window of at most 7 days, with the failed ones. |
+| `ecpds_list_data_events` | Personal tokens | The files data users uploaded or downloaded, newest first, a page at a time, in a window of at most 3 days; filters by user, destination, protocol, direction and file name. |
+| `ecpds_rank_data_events` | Personal tokens | The data users, destinations, protocols, transfer servers or directions with the most files or bytes in a window of at most 3 days. |
+| `ecpds_list_api_events` | Personal tokens | The calls of the API clients, newest first, a page at a time, in a window of at most 3 days; filters by client, outcome, service and message. |
+| `ecpds_rank_api_events` | Personal tokens | The API clients, services or outcomes with the most calls in a window of at most 7 days, with the refused calls. |
 | `ecpds_get_hosts` | Personal tokens | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
 | `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
@@ -230,7 +236,9 @@ to check: each needs the permission to open the matching Monitor page (see
 [Permissions](#permissions-of-each-tool)). They are audited as `destination.traffic.read`, `destination.changes.read`,
 `destination.acquisition.read`, `portal.traffic.read`, `data.user.read`,
 `traffic.global.read`, `data.users.read`, `data.user.properties.read`,
-`web.users.read`, `web.user.read`, `api.clients.read` and `api.client.read`.
+`web.users.read`, `web.user.read`, `api.clients.read`, `api.client.read`,
+`web.user.events.read`, `web.user.events.ranking.read`, `data.events.read`,
+`data.events.ranking.read`, `api.events.read` and `api.events.ranking.read`.
 
 The account tools list and show the data users, web users and API clients:
 
@@ -255,6 +263,41 @@ The account tools list and show the data users, web users and API clients:
 
 Passwords, password hashes, S3 secrets, API client secrets, SSH keys, tokens and
 the hosts the accounts connected from are never returned by any of these tools.
+
+The event tools read the three logs of the Monitor and rank them:
+
+- `ecpds_list_web_user_events` (Web User Events page), `ecpds_list_data_events`
+  (Data User History page) and `ecpds_list_api_events` (API Events page) return the
+  newest events first. The window is the last 24 hours unless `from` and `until`
+  (UTC ISO-8601 instants) are given; it may not be longer than 3 days and it may be
+  as far back as the log goes. `limit` is 1 to 100 (default 50). When `truncated`
+  is `true`, ask again with `nextCursor` as `cursor`: the page continues the same
+  window, without counting or skipping events. Web user events leave out logins and
+  logouts, as the page does.
+- The filters are `user` and `search` (part of the action or comment) and `failed`
+  for web user events; `user`, `destination`, `protocol`, `upload` (`true` for
+  uploads, `false` for downloads) and `search` (part of the file name) for data
+  events; `client`, `success`, `service` and `search` (part of the message) for API
+  events. `search` and `service` are not case sensitive and take up to 64 characters.
+- `ecpds_rank_web_user_events`, `ecpds_rank_data_events` and
+  `ecpds_rank_api_events` give the first `limit` (1 to 50, default 10) names with
+  the most events in the window, most first. `by` chooses what is ranked: `user` or
+  `action` for web user events; `user`, `destination`, `protocol`, `server` or
+  `direction` for data events, with `metric` `files` (default) or `bytes`;
+  `client`, `service` or `outcome` for API events. The window is at most 7 days
+  (3 days for data events) and the filters of the list apply. A ranking returns
+  the number of events and the last time for each name, and for data events the
+  bytes sent, the transfer time and the average rate.
+- Addresses of web users, data users and API clients are shown with their
+  identifying part hidden (`192.168.*.*`, `2001:db8:*`, `*.example.org`), texts are
+  shortened to one line and anything that looks like a credential in a comment or
+  message is replaced by `********`. Times of web user events are those of the
+  Master's clock.
+
+Every query reads only the window and stops after 5 seconds with `TIMEOUT`; a very
+busy system may need a shorter window. The API events query needs the index
+`apiEventDate` of `API_EVENT` to stay fast on a large table: see the
+[changelog](changelog.md) for the database update.
 
 `ecpds_diagnose_destination` requires `destination`, `from`, `until` and
 `limit`, with the same window and page-size bounds as recent failures. It
@@ -475,6 +518,12 @@ GET /api/operations/v1/web-users?search=...&category=...&enabled=...&limit=...&o
 GET /api/operations/v1/web-users/{user}
 GET /api/operations/v1/api-clients?search=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/api-clients/{client}
+GET /api/operations/v1/web-user-events?user=...&search=...&failed=...&from=...&until=...&limit=...&cursor=...
+GET /api/operations/v1/web-user-events/ranking?by=...&user=...&from=...&until=...&limit=...
+GET /api/operations/v1/data-events?user=...&destination=...&protocol=...&upload=...&search=...&from=...&until=...&limit=...&cursor=...
+GET /api/operations/v1/data-events/ranking?by=...&metric=...&user=...&destination=...&protocol=...&upload=...&from=...&until=...&limit=...
+GET /api/operations/v1/api-events?client=...&success=...&service=...&search=...&from=...&until=...&limit=...&cursor=...
+GET /api/operations/v1/api-events/ranking?by=...&client=...&success=...&service=...&from=...&until=...&limit=...
 ```
 
 Send `Authorization: Bearer <personal-access-token>`.
@@ -493,7 +542,9 @@ the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
 `ecpds_get_change_log`, `ecpds_get_acquisition`, `ecpds_get_global_traffic`,
 `ecpds_get_data_user`, `ecpds_get_portal_traffic`, `ecpds_get_data_user_properties`,
 `ecpds_list_data_users`, `ecpds_list_web_users`, `ecpds_get_web_user`,
-`ecpds_list_api_clients` and `ecpds_get_api_client` with the same parameters
+`ecpds_list_api_clients`, `ecpds_get_api_client`, `ecpds_list_web_user_events`,
+`ecpds_rank_web_user_events`, `ecpds_list_data_events`, `ecpds_rank_data_events`,
+`ecpds_list_api_events` and `ecpds_rank_api_events` with the same parameters
 (`enabled` is `true` or `false`, `limit` is 1 to 100 and defaults to 50, `offset` defaults to 0);
 `hosts` needs the same permission as `failures`. `/overview` has its own path so that a
 destination named `overview` can still be read.
@@ -578,6 +629,9 @@ page permission; there is nothing to change on the token.
 | `ecpds_get_data_user_properties` | The data user page, `/do/user/incoming/<user>`. |
 | `ecpds_list_web_users`, `ecpds_get_web_user` | The web users page, `/do/user/user`, and for one user its page, `/do/user/user/<user>`. |
 | `ecpds_list_api_clients`, `ecpds_get_api_client` | The API clients page, `/do/user/api`, and for one client its page, `/do/user/api/<client>`. |
+| `ecpds_list_web_user_events`, `ecpds_rank_web_user_events` | The web user events page, `/do/user/event`. |
+| `ecpds_list_data_events`, `ecpds_rank_data_events` | The data user history page, `/do/user/history`. |
+| `ecpds_list_api_events`, `ecpds_rank_api_events` | The API events page, `/do/user/api/events`. |
 | `ecpds_get_global_traffic` | `/do/datafile/datarates` for the delivery totals and `/do/datafile/portaltraffic` for the Data Portal totals; a section that is not open comes back as `null`. |
 | The documentation tools | Nothing: they return only the packaged documentation. |
 
@@ -801,7 +855,9 @@ The operations are `destination.list.read`, `destination.overview.read`,
 `destination.traffic.read`, `destination.changes.read`,
 `destination.acquisition.read`, `portal.traffic.read`, `data.user.read`,
 `traffic.global.read`, `data.users.read`, `data.user.properties.read`,
-`web.users.read`, `web.user.read`, `api.clients.read` and `api.client.read`.
+`web.users.read`, `web.user.read`, `api.clients.read`, `api.client.read`,
+`web.user.events.read`, `web.user.events.ranking.read`, `data.events.read`,
+`data.events.ranking.read`, `api.events.read` and `api.events.ranking.read`.
 Many `TIMEOUT` or `UNAVAILABLE` results on one operation show that its queries
 are too heavy for the load; many `FORBIDDEN` results show users asking for
 destinations they cannot read. The same counts are exported as the

@@ -51,6 +51,21 @@ final class OperationsServlet extends HttpServlet {
                 dataUser(request, response);
             return;
         }
+        if (request.getServletPath().endsWith("/web-user-events")) {
+            events(request, response, Tools.WEB_EVENT_KEYS, OperationalApi.WEB_USER_EVENTS, Tools.WEB_RANK_KEYS,
+                    OperationalApi.WEB_USER_EVENT_RANKING);
+            return;
+        }
+        if (request.getServletPath().endsWith("/data-events")) {
+            events(request, response, Tools.DATA_EVENT_KEYS, OperationalApi.DATA_EVENTS, Tools.DATA_RANK_KEYS,
+                    OperationalApi.DATA_EVENT_RANKING);
+            return;
+        }
+        if (request.getServletPath().endsWith("/api-events")) {
+            events(request, response, Tools.API_EVENT_KEYS, OperationalApi.API_EVENTS, Tools.API_RANK_KEYS,
+                    OperationalApi.API_EVENT_RANKING);
+            return;
+        }
         if (request.getServletPath().endsWith("/web-users")) {
             account(request, response, Tools.WEB_USER_KEYS, OperationalApi.WEB_USERS, false);
             return;
@@ -159,7 +174,19 @@ final class OperationsServlet extends HttpServlet {
     private static final java.util.regex.Pattern ACCOUNT_ROUTE = java.util.regex.Pattern
             .compile("/([A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127})");
 
-    /** A list of accounts: all the query parameters are optional. */
+    /** {@code GET .../{log}} lists the events of a log and {@code GET .../{log}/ranking} ranks them. */
+    private void events(HttpServletRequest request, HttpServletResponse response, Set<String> listKeys,
+            String listOperation, Set<String> rankKeys, String rankOperation) throws IOException {
+        String path = request.getPathInfo();
+        if (path == null || path.equals("/"))
+            accounts(request, response, listKeys, listOperation);
+        else if (path.equals("/ranking"))
+            accounts(request, response, rankKeys, rankOperation);
+        else
+            write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+    }
+
+    /** A list of accounts or events: all the query parameters are optional. */
     private void accounts(HttpServletRequest request, HttpServletResponse response, Set<String> keys,
             String operation) throws IOException {
         if (request.getContentLengthLong() > 0 || request.getHeader("Transfer-Encoding") != null) {
@@ -175,10 +202,10 @@ final class OperationsServlet extends HttpServlet {
             var value = entry.getValue()[0];
             try {
                 switch (entry.getKey()) {
-                case "enabled" -> {
+                case "enabled", "failed", "upload", "success" -> {
                     if (!value.equals("true") && !value.equals("false"))
                         throw new IllegalArgumentException();
-                    args.put("enabled", Boolean.valueOf(value));
+                    args.put(entry.getKey(), Boolean.valueOf(value));
                 }
                 case "limit", "offset" -> args.put(entry.getKey(), Integer.valueOf(value));
                 default -> args.put(entry.getKey(), value);

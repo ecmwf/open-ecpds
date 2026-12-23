@@ -38,6 +38,7 @@ import org.apache.logging.log4j.LogManager;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import ecmwf.common.database.OperationalMasking;
 import ecmwf.common.technical.Cnf;
 import ecmwf.ecpds.api.OperationalApi;
 import io.opentelemetry.api.GlobalOpenTelemetry;
@@ -318,6 +319,16 @@ public final class OperationalService implements OperationalApi {
         case WEB_USER -> executeAll(bearer, correlation, "web.user.read", caller -> webUser(caller, args));
         case API_CLIENTS -> executeAll(bearer, correlation, "api.clients.read", caller -> apiClients(caller, args));
         case API_CLIENT -> executeAll(bearer, correlation, "api.client.read", caller -> apiClient(caller, args));
+        case WEB_USER_EVENTS -> executeAll(bearer, correlation, "web.user.events.read",
+                caller -> webUserEvents(caller, args));
+        case WEB_USER_EVENT_RANKING -> executeAll(bearer, correlation, "web.user.events.ranking.read",
+                caller -> webUserEventRanking(caller, args));
+        case DATA_EVENTS -> executeAll(bearer, correlation, "data.events.read", caller -> dataEvents(caller, args));
+        case DATA_EVENT_RANKING -> executeAll(bearer, correlation, "data.events.ranking.read",
+                caller -> dataEventRanking(caller, args));
+        case API_EVENTS -> executeAll(bearer, correlation, "api.events.read", caller -> apiEvents(caller, args));
+        case API_EVENT_RANKING -> executeAll(bearer, correlation, "api.events.ranking.read",
+                caller -> apiEventRanking(caller, args));
         default -> throw new ApiException(Error.INVALID_ARGUMENT);
         };
     }
@@ -605,7 +616,12 @@ public final class OperationalService implements OperationalApi {
 
     /** 1 or 0 for a given enabled flag, -1 for any. */
     private static int enabled(final Map<String, Object> args) {
-        final var value = args.get("enabled");
+        return triState(args, "enabled");
+    }
+
+    /** 1 or 0 for a true or false argument, -1 when it is not given. */
+    private static int triState(final Map<String, Object> args, final String key) {
+        final var value = args.get(key);
         if (value == null)
             return -1;
         if (!(value instanceof Boolean flag))
@@ -766,6 +782,284 @@ public final class OperationalService implements OperationalApi {
                     + "client is never shown.");
             return observed(body);
         });
+    }
+
+    private static final Duration MAX_EVENT_WINDOW = Duration.ofDays(3);
+    private static final Duration MAX_RANKING_WINDOW = Duration.ofDays(7);
+    private static final java.time.format.DateTimeFormatter LOCAL_TIME = java.time.format.DateTimeFormatter
+            .ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    private record EventWindow(Instant from, Instant until) {
+    }
+
+    /**
+     * The window of an event query: the last 24 hours unless given, never longer than {@code max}. A page after the
+     * first one without a window of its own continues the window of its cursor.
+     */
+    private EventWindow eventWindow(final Map<String, Object> args, final Duration max) {
+        final var now = clock.instant();
+        try {
+            final Instant from;
+            final Instant until;
+            if (args.get("cursor") instanceof String cursor && args.get("from") == null && args.get("until") == null) {
+                if (cursor.length() > 512 || !cursor.matches("[A-Za-z0-9_-]+"))
+                    throw new ApiException(Error.INVALID_ARGUMENT);
+                final var fields = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8)
+                        .split("\\|", -1);
+                if (fields.length != 6)
+                    throw new ApiException(Error.INVALID_ARGUMENT);
+                from = Instant.ofEpochMilli(Long.parseLong(fields[1]));
+                until = Instant.ofEpochMilli(Long.parseLong(fields[2]));
+            } else {
+                until = args.get("until") == null ? now : Instant.parse((String) args.get("until"));
+                from = args.get("from") == null ? until.minus(Duration.ofHours(24))
+                        : Instant.parse((String) args.get("from"));
+            }
+            if (!from.isBefore(until) || Duration.between(from, until).compareTo(max) > 0
+                    || until.isAfter(now.plus(Duration.ofDays(1))))
+                throw new ApiException(Error.INVALID_ARGUMENT);
+            return new EventWindow(from, until);
+        } catch (final ClassCastException | IllegalArgumentException | java.time.DateTimeException e) {
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        }
+    }
+
+    /** The web user events are stored with the local date and time of the Master. */
+    private static String localTime(final Instant instant) {
+        return LOCAL_TIME.format(java.time.LocalDateTime.ofInstant(instant, java.time.ZoneId.systemDefault()));
+    }
+
+    private static String localInstant(final Object value) {
+        if (!(value instanceof String text) || text.isBlank())
+            return null;
+        try {
+            return java.time.LocalDateTime.parse(text.trim().replace(' ', 'T')).atZone(java.time.ZoneId.systemDefault())
+                    .toInstant().toString();
+        } catch (final RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static String choice(final Map<String, Object> args, final String key, final List<String> allowed) {
+        final var value = args.get(key);
+        if (value == null)
+            return allowed.getFirst();
+        if (!(value instanceof String text) || !allowed.contains(text))
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        return text;
+    }
+
+    /** The position after which the next page starts: {time, id}, or the newest possible one for a first page. */
+    private static String[] eventPosition(final Object cursor, final String kind, final EventWindow window,
+            final String filters, final boolean local) {
+        final var first = new String[] { local ? "9999-12-31 23:59:59" : String.valueOf(Long.MAX_VALUE),
+                String.valueOf(Long.MAX_VALUE) };
+        if (cursor == null || "".equals(cursor))
+            return first;
+        try {
+            final var text = (String) cursor;
+            if (text.length() > 512 || !text.matches("[A-Za-z0-9_-]+"))
+                throw new IllegalArgumentException();
+            final var fields = new String(Base64.getUrlDecoder().decode(text), StandardCharsets.UTF_8).split("\\|", -1);
+            if (fields.length != 6 || !kind.equals(fields[0])
+                    || Long.parseLong(fields[1]) != window.from().toEpochMilli()
+                    || Long.parseLong(fields[2]) != window.until().toEpochMilli()
+                    || Integer.parseInt(fields[3]) != filters.hashCode() || Long.parseLong(fields[5]) <= 0)
+                throw new IllegalArgumentException();
+            if (local ? !fields[4].matches("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2}")
+                    : Long.parseLong(fields[4]) <= 0)
+                throw new IllegalArgumentException();
+            return new String[] { fields[4], fields[5] };
+        } catch (final RuntimeException e) {
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        }
+    }
+
+    /**
+     * One page of an event log, newest first. {@code time} gives the position text of a row and {@code id} its
+     * identifier column; the queries are asked for one row more than the page to know whether another one follows.
+     */
+    private Map<String, Object> eventLog(final String kind, final String query, final EventWindow window,
+            final Map<String, Object> filters, final Map<String, Object> args, final boolean local,
+            final java.util.function.Function<Map<String, Object>, Map<String, Object>> item,
+            final java.util.function.Function<Map<String, Object>, String> time, final String id, final String note) {
+        final var limit = number(args, "limit", 50, 1, 100);
+        final var key = String.join("|", filters.values().stream().map(String::valueOf).toList());
+        final var after = eventPosition(args.get("cursor"), kind, window, key, local);
+        return unavailable(() -> {
+            final var values = new HashMap<>(filters);
+            values.put("since", local ? localTime(window.from()) : window.from().toEpochMilli());
+            values.put("upTo", local ? localTime(window.until()) : window.until().toEpochMilli());
+            values.put("beforeTime", local ? after[0] : Long.parseLong(after[0]));
+            values.put("beforeId", Long.parseLong(after[1]));
+            values.put("limit", limit + 1);
+            final var rows = backend.rows(query, values);
+            final var more = rows.size() > limit;
+            final var page = rows.subList(0, Math.min(limit, rows.size()));
+            final var items = new ArrayList<Map<String, Object>>();
+            for (final var row : page)
+                items.add(item.apply(row));
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("from", window.from().toString());
+            body.put("until", window.until().toString());
+            body.put("events", items);
+            body.put("returned", items.size());
+            body.put("truncated", more);
+            if (more) {
+                final var last = page.getLast();
+                body.put("nextCursor", Base64.getUrlEncoder().withoutPadding()
+                        .encodeToString((kind + "|" + window.from().toEpochMilli() + "|" + window.until().toEpochMilli()
+                                + "|" + key.hashCode() + "|" + time.apply(last) + "|" + number(last, id))
+                                        .getBytes(StandardCharsets.UTF_8)));
+            }
+            body.put("note", note);
+            return observed(body);
+        });
+    }
+
+    /** The first rows of a ranking of the events of a window, in the order the query gives them. */
+    private Map<String, Object> eventRanking(final String query, final EventWindow window,
+            final Map<String, Object> filters, final Map<String, Object> args, final boolean local,
+            final java.util.function.Function<Map<String, Object>, Map<String, Object>> item, final String by,
+            final String note) {
+        final var limit = number(args, "limit", 10, 1, 50);
+        return unavailable(() -> {
+            final var values = new HashMap<>(filters);
+            values.put("since", local ? localTime(window.from()) : window.from().toEpochMilli());
+            values.put("upTo", local ? localTime(window.until()) : window.until().toEpochMilli());
+            values.put("limit", limit);
+            final var rows = backend.rows(query, values);
+            final var items = new ArrayList<Map<String, Object>>();
+            for (final var row : rows)
+                items.add(item.apply(row));
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("from", window.from().toString());
+            body.put("until", window.until().toString());
+            body.put("by", by);
+            body.put("ranking", items);
+            body.put("returned", items.size());
+            body.put("note", note);
+            return observed(body);
+        });
+    }
+
+    private static final String LOCAL_NOTE = " Times are exact to the second for web user events (the Master's clock).";
+    private static final String MASK_NOTE = " Addresses are shown with their identifying part hidden (192.168.*.*, "
+            + "*.example.org) and texts are shortened with anything that looks like a credential hidden.";
+
+    private Map<String, Object> webUserEvents(final Caller caller, final Map<String, Object> args) {
+        requirePath(caller, "/do/user/event");
+        final var window = eventWindow(args, MAX_EVENT_WINDOW);
+        final var filters = new LinkedHashMap<String, Object>();
+        filters.put("user", code(args, "user", "[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,31}"));
+        filters.put("search", search(args, "search"));
+        filters.put("failed", triState(args, "failed"));
+        return eventLog("web", "getOperationalWebUserEvents", window, filters, args, true,
+                row -> fields("eventId", number(row, "EVE_ID"), "time",
+                        localInstant(row.get("EVE_DATE") + " " + row.get("EVE_TIME")), "user",
+                        text(row.get("ECU_NAME"), 32), "service", text(row.get("ACT_PLUGIN"), 64), "host",
+                        OperationalMasking.host(row.get("ACT_HOST")), "action",
+                        OperationalMasking.scrub(row.get("EVE_ACTION"), 100), "comment",
+                        OperationalMasking.scrub(row.get("EVE_COMMENT"), 200), "failed", flag(row, "EVE_ERROR")),
+                row -> row.get("EVE_DATE") + " " + row.get("EVE_TIME"), "EVE_ID",
+                "Actions of the web users in the Monitor, newest first, as the Web User Events page shows them "
+                        + "(logins and logouts are not listed)." + LOCAL_NOTE + MASK_NOTE);
+    }
+
+    private Map<String, Object> webUserEventRanking(final Caller caller, final Map<String, Object> args) {
+        requirePath(caller, "/do/user/event");
+        final var window = eventWindow(args, MAX_RANKING_WINDOW);
+        final var by = choice(args, "by", List.of("user", "action"));
+        final var filters = new LinkedHashMap<String, Object>();
+        filters.put("by", by);
+        filters.put("user", code(args, "user", "[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,31}"));
+        return eventRanking("getOperationalWebUserEventRanking", window, filters, args, true,
+                row -> fields("name", text(row.get("NAME"), 100), "events", count(row, "EVENTS"), "failed",
+                        count(row, "FAILED"), "lastAt", localInstant(row.get("LAST_AT"))),
+                by, "The web users, or the actions, with the most events in the window, most first (logins and "
+                        + "logouts are not counted).");
+    }
+
+    private Map<String, Object> dataEventFilters(final Map<String, Object> args) {
+        final var filters = new LinkedHashMap<String, Object>();
+        filters.put("user", code(args, "user", "[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}"));
+        filters.put("destination", code(args, "destination", "[A-Za-z0-9_][A-Za-z0-9._-]{0,127}"));
+        filters.put("protocol", code(args, "protocol", "[A-Za-z0-9_-]{1,16}"));
+        filters.put("upload", triState(args, "upload"));
+        return filters;
+    }
+
+    private Map<String, Object> dataEvents(final Caller caller, final Map<String, Object> args) {
+        requirePath(caller, "/do/user/history");
+        final var window = eventWindow(args, MAX_EVENT_WINDOW);
+        final var filters = dataEventFilters(args);
+        filters.put("search", search(args, "search"));
+        return eventLog("data", "getOperationalDataEvents", window, filters, args, false,
+                row -> fields("eventId", number(row, "INH_ID"), "startedAt", instant(row, "INH_START_TIME"), "user",
+                        text(row.get("INH_USER_NAME"), 128), "direction",
+                        number(row, "INH_UPLOAD") != 0 ? "upload" : "download", "destination",
+                        text(row.get("INH_DESTINATION"), 128), "file", text(row.get("INH_FILE_NAME"), 256), "size",
+                        count(row, "INH_FILE_SIZE"), "sent", count(row, "INH_SENT"), "durationSeconds",
+                        seconds(row, "INH_DURATION"), "protocol", text(row.get("INH_PROTOCOL"), 16), "server",
+                        text(row.get("INH_TRANSFER_SERVER"), 128), "host",
+                        OperationalMasking.host(row.get("INH_HOST_ADDRESS")), "transferId", count(row, "DAT_ID")),
+                row -> String.valueOf(number(row, "INH_START_TIME")), "INH_ID",
+                "Files that data users uploaded to or downloaded from the Data Portal and the transfer servers, "
+                        + "newest first, as the Data User History page shows them." + MASK_NOTE);
+    }
+
+    private Map<String, Object> dataEventRanking(final Caller caller, final Map<String, Object> args) {
+        requirePath(caller, "/do/user/history");
+        final var window = eventWindow(args, MAX_EVENT_WINDOW);
+        final var by = choice(args, "by", List.of("user", "destination", "protocol", "server", "direction"));
+        final var metric = choice(args, "metric", List.of("files", "bytes"));
+        final var filters = dataEventFilters(args);
+        filters.put("by", by);
+        filters.put("metric", metric);
+        return eventRanking("getOperationalDataEventRanking", window, filters, args, false, row -> {
+            final var bytes = number(row, "BYTES");
+            final var millis = number(row, "DURATION");
+            return fields("name", text(row.get("NAME"), 128), "files", count(row, "FILES"), "bytes", bytes,
+                    "transferSeconds", millis / 1000.0, "averageBytesPerSecond",
+                    millis > 0 ? Math.round(bytes * 1000.0 / millis) : null, "lastAt", instant(row, "LAST_AT"));
+        }, by, "The data users, destinations, protocols, transfer servers or directions with the most files "
+                + "(or bytes, as asked) in the window, most first. Bytes are the bytes actually sent; the average "
+                + "rate is bytes over the summed transfer time.");
+    }
+
+    private Map<String, Object> apiEventFilters(final Map<String, Object> args) {
+        final var filters = new LinkedHashMap<String, Object>();
+        filters.put("client", code(args, "client", "[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,63}"));
+        filters.put("success", triState(args, "success"));
+        filters.put("service", search(args, "service"));
+        return filters;
+    }
+
+    private Map<String, Object> apiEvents(final Caller caller, final Map<String, Object> args) {
+        requirePath(caller, "/do/user/api/events");
+        final var window = eventWindow(args, MAX_EVENT_WINDOW);
+        final var filters = apiEventFilters(args);
+        filters.put("search", search(args, "search"));
+        return eventLog("api", "getOperationalApiEvents", window, filters, args, false,
+                row -> fields("eventId", number(row, "APE_ID"), "time", instant(row, "APE_DATE"), "client",
+                        text(row.get("APU_ID"), 64), "service", text(row.get("APE_SERVICE"), 255), "host",
+                        OperationalMasking.host(row.get("APE_HOST")), "success", flag(row, "APE_SUCCESS"), "message",
+                        OperationalMasking.scrub(row.get("APE_MESSAGE"), 200)),
+                row -> String.valueOf(number(row, "APE_DATE")), "APE_ID",
+                "Calls of the command-line and REST API clients, newest first, as the API Events page shows them."
+                        + MASK_NOTE);
+    }
+
+    private Map<String, Object> apiEventRanking(final Caller caller, final Map<String, Object> args) {
+        requirePath(caller, "/do/user/api/events");
+        final var window = eventWindow(args, MAX_RANKING_WINDOW);
+        final var by = choice(args, "by", List.of("client", "service", "outcome"));
+        final var filters = apiEventFilters(args);
+        filters.put("by", by);
+        return eventRanking("getOperationalApiEventRanking", window, filters, args, false,
+                row -> fields("name", text(row.get("NAME"), 255), "events", count(row, "EVENTS"), "refused",
+                        count(row, "REFUSED"), "lastAt", instant(row, "LAST_AT")),
+                by, "The API clients, services or outcomes with the most calls in the window, most first.");
     }
 
     private static String user(final Map<String, Object> args) {
