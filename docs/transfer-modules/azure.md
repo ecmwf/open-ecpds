@@ -179,6 +179,20 @@ azure.ignoreCheck = "no"
 azure.useMD5 = "yes"
 ```
 
+## Delivery trace
+
+Each failed attempt records a bounded **delivery trace** (host option
+`ectrans.trace`: `failures` by default, `all`, `off`): the connection settings
+(endpoint, container and the authentication method in use: shared key, SAS,
+Entra ID or managed identity) and every HTTP request of the Azure client,
+retries included, with its method, the target (host and path: the query string
+is never recorded because it holds the SAS token), the status, the time it took
+and the `x-ms-error-code` (for example `AuthorizationFailure`, `BlobNotFound`,
+`ServerBusy`), the `x-ms-request-id` that Microsoft support asks for and the
+`retry-after` delay. The account key, the SAS token, the signature and the
+login are never recorded. It is stored for 14 days, shown on the Monitor data
+transfer page and read with the MCP tool `ecpds_get_delivery_trace`.
+
 ## Related
 
 - [Transfer Modules overview](index.md)

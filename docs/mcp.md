@@ -206,7 +206,7 @@ with `ecpds_search_source` for what produces a message.
 
 Traces are written by the Data Mover for the failed attempts only, unless the
 host sets `ectrans.trace` to `all` (every attempt, for a host under
-investigation) or `off`, and kept 14 days. The SFTP, FTP, FTPS, S3, HTTP, WebDAV and GCS modules record one at
+investigation) or `off`, and kept 14 days. The SFTP, FTP, FTPS, S3, HTTP, WebDAV, GCS and Azure modules record one at
 present (FTP and FTPS: the control commands with the password masked, each reply
 with its time, the connections and, for FTPS, the TLS protocol, cipher suite and
 the server certificate; SFTP: the library lines, algorithms and authentication
@@ -214,7 +214,8 @@ methods; S3: each request with its operation, target, status, the request
 identifiers (`x-amz-request-id`, `x-amz-id-2`), the time taken, the retries and,
 for a failure, the AWS error code; HTTP and WebDAV: each request including redirects
 and retries with its status, time, selected response headers and the TLS session; GCS: each request with its status, time, the upload
-identifier and, for a failure, the Google error code); the other modules do not yet.
+identifier and, for a failure, the Google error code; Azure: each request with its status, time, `x-ms-error-code`
+and `x-ms-request-id`); the other modules do not yet.
 
 `ecpds_get_destination_properties` takes a `destination` and shows what the
 Monitor's Parameters page of that destination shows: data user, country,

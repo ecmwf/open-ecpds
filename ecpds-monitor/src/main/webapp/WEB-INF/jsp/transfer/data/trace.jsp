@@ -22,7 +22,7 @@
   negotiated algorithms, authentication methods offered and tried), the steps of the module with the time in
   milliseconds since the start of the attempt, how the attempt ended and the socket statistics. It is recorded for
   the failed attempts (host option <code>ectrans.trace</code>: <code>off</code>, <code>failures</code> or
-  <code>all</code>), for SFTP, FTP, FTPS, S3, HTTP, WebDAV and GCS, and kept 14 days. It never holds a password or a key.</p>
+  <code>all</code>), for SFTP, FTP, FTPS, S3, HTTP, WebDAV, GCS and Azure, and kept 14 days. It never holds a password or a key.</p>
 </div>
 </div>
 <div class="card-body p-0">
