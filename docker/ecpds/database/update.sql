@@ -11,6 +11,10 @@
 --   * PRODUCT_STATUS: index productStatusSchedule on PRS_SCHEDULE_TIME. The product tools of the
 --     operational API read the steps of the products scheduled in a time window; without the index
 --     they read the whole table.
+--   * TRANSFER_HISTORY: column TRS_NAME, the transfer server that ran the attempt. Each history entry
+--     now records it, so the operational API (MCP and REST) can say which server a failure happened on
+--     instead of the one the transfer was last given to. The older entries keep an empty value. The
+--     column is added instantly (ALGORITHM=INSTANT): the table is not rebuilt.
 --
 --   * UPLOAD_HISTORY is retired: the table is no longer written or read (the deliveries are read
 --     from DATA_TRANSFER, which already holds the host and the times). It can be dropped once the
@@ -25,6 +29,7 @@
 -- Check:    SHOW INDEX FROM API_EVENT;  SHOW INDEX FROM PRODUCT_STATUS;
 -- Roll back: ALTER TABLE API_EVENT DROP INDEX apiEventDate;
 --            ALTER TABLE PRODUCT_STATUS DROP INDEX productStatusSchedule;
+--            ALTER TABLE TRANSFER_HISTORY DROP COLUMN TRS_NAME;
 
 DELIMITER //
 BEGIN NOT ATOMIC
@@ -32,16 +37,18 @@ BEGIN NOT ATOMIC
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Select the ecpds database: mariadb ecpds < update.sql';
   END IF;
   IF (SELECT COUNT(*) FROM information_schema.TABLES
-      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('API_EVENT', 'PRODUCT_STATUS')) <> 2 THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tables API_EVENT and PRODUCT_STATUS not found: this is not an ECPDS database';
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN ('API_EVENT', 'PRODUCT_STATUS', 'TRANSFER_HISTORY')) <> 3 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Tables API_EVENT, PRODUCT_STATUS and TRANSFER_HISTORY not found: this is not an ECPDS database';
   END IF;
   ALTER TABLE API_EVENT ADD INDEX IF NOT EXISTS apiEventDate (APE_DATE), ALGORITHM=INPLACE, LOCK=NONE;
   ALTER TABLE PRODUCT_STATUS ADD INDEX IF NOT EXISTS productStatusSchedule (PRS_SCHEDULE_TIME), ALGORITHM=INPLACE, LOCK=NONE;
+  ALTER TABLE TRANSFER_HISTORY ADD COLUMN IF NOT EXISTS TRS_NAME varchar(32) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL, ALGORITHM=INSTANT;
 END//
 DELIMITER ;
 
 SHOW INDEX FROM API_EVENT WHERE Key_name = 'apiEventDate';
 SHOW INDEX FROM PRODUCT_STATUS WHERE Key_name = 'productStatusSchedule';
+SHOW COLUMNS FROM TRANSFER_HISTORY LIKE 'TRS_NAME';
 
 -- Retired table UPLOAD_HISTORY: run this ONLY after every Master and Monitor runs this release
 -- (an older Master still writes to it). Take a backup first; the table is not used anymore.

@@ -50,6 +50,9 @@ public class TransferHistory extends DataBaseObject {
     /** The trh user status. */
     protected String TRH_USER_STATUS;
 
+    /** The transfer server that ran the attempt (null for the history recorded before it was kept). */
+    protected String TRS_NAME;
+
     /** The des name. */
     protected String DES_NAME;
 
@@ -142,6 +145,25 @@ public class TransferHistory extends DataBaseObject {
      */
     public void setHostName(final String param) {
         HOS_NAME = stringToInteger(param);
+    }
+
+    /**
+     * Gets the name of the transfer server that was running the transfer when this entry was recorded.
+     *
+     * @return the transfer server name, or null if it was not recorded
+     */
+    public String getTransferServerName() {
+        return TRS_NAME;
+    }
+
+    /**
+     * Sets the name of the transfer server that was running the transfer when this entry was recorded.
+     *
+     * @param param
+     *            the transfer server name
+     */
+    public void setTransferServerName(final String param) {
+        TRS_NAME = strim(param, 32);
     }
 
     /**

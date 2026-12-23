@@ -5790,6 +5790,8 @@ public final class MasterServer extends ECaccessProvider
             history.setHost(host);
             history.setHostName(host.getName());
         }
+        // The transfer server running the transfer now, which is the one of this attempt.
+        history.setTransferServerName(transfer.getTransferServerName());
         history.setSent(transfer.getSent());
         history.setStatusCode(code);
         history.setTime(new Timestamp(System.currentTimeMillis()));

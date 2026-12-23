@@ -1742,6 +1742,7 @@ public final class OperationalService implements OperationalApi {
                 step.put("error", number(entry, "TRH_ERROR") != 0);
                 if (detail) {
                     step.put("host", text(entry.get("HOS_NICKNAME"), 64));
+                    step.put("server", text(entry.get("TRS_NAME"), 64));
                     step.put("comment", text(entry.get("TRH_COMMENT"), 200));
                 }
                 history.add(step);
@@ -1927,9 +1928,12 @@ public final class OperationalService implements OperationalApi {
             }
             final var servers = new ArrayList<Map<String, Object>>();
             long serverEntries = 0;
+            long serverRecorded = 0;
             final var serverRows = backend.rows("getOperationalFailureServers", values);
-            for (final var row : serverRows)
+            for (final var row : serverRows) {
                 serverEntries += number(row, "ENTRIES");
+                serverRecorded += number(row, "RECORDED");
+            }
             for (final var row : serverRows) {
                 final var server = new LinkedHashMap<String, Object>();
                 server.put("server", text(row.get("SERVER"), 64));
@@ -2074,6 +2078,10 @@ public final class OperationalService implements OperationalApi {
             body.put("errorTextsCoverage", totalErrors == 0 ? "complete"
                     : coveredErrors >= totalErrors ? "complete" : coveredErrors + " of " + totalErrors + " errors");
             body.put("transferServers", servers.size() > 10 ? new ArrayList<>(servers.subList(0, 10)) : servers);
+            body.put("transferServersRecorded", serverEntries == 0 ? "no entries"
+                    : serverRecorded >= serverEntries ? "all entries" : percent(serverRecorded, serverEntries)
+                            + " of the entries (the others are attributed to the server their transfer was last "
+                            + "given to)");
             body.put("timeline", timeline);
             body.put("next", List.of(
                     "ecpds_get_host_properties and ecpds_get_destination_properties show how the host is set up "
@@ -2084,8 +2092,10 @@ public final class OperationalService implements OperationalApi {
             body.put("limitations", List.of(
                     "These are history entries (one transfer attempt can write several), flagged as errors by the "
                             + "transfer service; they describe what was recorded, not the cause.",
-                    "The transfer server is the one each transfer was last given to, which may differ from the one "
-                            + "that ran an earlier attempt.",
+                    "Each history entry records the transfer server that ran the attempt since the release that "
+                            + "added it; for older entries the server is the one the transfer was last given to, "
+                            + "which may differ from the one that ran an earlier attempt (see "
+                            + "transferServersRecorded).",
                     "Error texts are grouped after numbers, addresses and paths are replaced; only the most frequent "
                             + "400 groups per host are read (see errorTextsCoverage).",
                     "A host or server with fewer than " + ANALYSIS_MINIMUM_ENTRIES + " entries is not compared."));

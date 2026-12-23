@@ -139,8 +139,9 @@ destination's unsuccessful-transfers page.
 
 `ecpds_get_transfer` takes a `destination` and a `transfer` identifier (from a
 search or from `ecpds_get_recent_failures`) and returns the transfer with up to
-50 history entries, newest first. The host name and the comments are included
-under the same condition as above. A transfer of another destination is
+50 history entries, newest first. The host name, the transfer server that ran the
+attempt (empty for the entries recorded before the release that added it) and the
+comments are included under the same condition as above. A transfer of another destination is
 reported as not found.
 
 `ecpds_get_hosts` takes a `destination` and needs the permission to open the
@@ -169,7 +170,9 @@ returns:
   and last time and one original example; `errorTextsCoverage` says whether all
   the errors are covered;
 - `transferServers`: the history entries, errors and deliveries per transfer
-  server (the one each transfer was last given to);
+  server that ran the attempt, as each history entry records it;
+  `transferServersRecorded` says for how many entries that is known (the older
+  ones are attributed to the server their transfer was last given to);
 - `timeline`: the entries, errors and deliveries hour by hour;
 - `observations`: plain statements such as errors concentrated on one host or
   one transfer server, every host affected, one error text dominating, a host

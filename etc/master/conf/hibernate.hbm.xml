@@ -1319,6 +1319,9 @@
 		<property name="TRH_USER_STATUS" type="java.lang.String">
 			<column name="TRH_USER_STATUS" />
 		</property>
+		<property name="TRS_NAME" type="java.lang.String">
+			<column name="TRS_NAME" />
+		</property>
 		<property name="DES_NAME" type="java.lang.String">
 			<column name="DES_NAME" />
 		</property>
