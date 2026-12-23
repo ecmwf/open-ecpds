@@ -15,7 +15,7 @@
 --     now records it, so the operational API (MCP and REST) can say which server a failure happened on
 --     instead of the one the transfer was last given to. The older entries keep an empty value. The
 --     column is added instantly (ALGORITHM=INSTANT): the table is not rebuilt.
---   * TRANSFER_TRACE: new table. The transfer module (SFTP, FTP, FTPS, S3, HTTP, WebDAV, GCS and Azure) reports what happened during a
+--   * TRANSFER_TRACE: new table. The transfer module (SFTP, FTP, FTPS, S3, HTTP, WebDAV, GCS, Azure, FDB and Exec) reports what happened during a
 --     delivery attempt (protocol versions, negotiated algorithms, authentication methods, the steps
 --     with their timing, how it ended, the socket statistics). It is stored for the failed attempts
 --     (host option ectrans.trace: off, failures, all) and purged after 14 days. It is read by the

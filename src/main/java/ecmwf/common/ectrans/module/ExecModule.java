@@ -26,6 +26,7 @@ package ecmwf.common.ectrans.module;
  * @since 2024-07-01
  */
 
+import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TRACE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_EXEC_RETURN_CODE;
 import static ecmwf.common.text.Util.isNotEmpty;
 
@@ -42,6 +43,7 @@ import java.util.List;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.ectrans.TransferModule;
 import ecmwf.common.technical.Cnf;
@@ -126,6 +128,53 @@ public final class ExecModule extends TransferModule {
         if (_prefix.isEmpty() && _suffix.isEmpty()) {
             _suffix = ".tmp";
         }
+        final var trace = new DeliveryTrace("exec", DeliveryTrace.Mode.of(setup.getString(HOST_ECTRANS_TRACE)));
+        if (trace.getMode() != DeliveryTrace.Mode.OFF) {
+            deliveryTrace = trace;
+            setAttribute(trace);
+            // Never the arguments (they can hold the password) nor the script options
+            trace.line("connect script=" + new File(_script.trim().split("\\s+")[0]).getName() + " dir=" + _dir
+                    + " mode=" + (_usePipe ? "pipe" : "argument") + " synchronous=" + _synchronous
+                    + " expectedReturnCode=" + _returnCode);
+        }
+    }
+
+    /** What happened during this attempt, published to the Mover for the failed attempts. */
+    private volatile DeliveryTrace deliveryTrace;
+
+    private void traceLine(final String text) {
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.line(text);
+        }
+    }
+
+    /**
+     * Reads what the finished script wrote on its error output (at most 400 characters, only what is already available
+     * so it never blocks).
+     *
+     * @param process
+     *            the finished process
+     *
+     * @return the text
+     */
+    private Process start(final List<String> command) throws IOException {
+        try {
+            return new ProcessBuilder(command).start();
+        } catch (final IOException e) {
+            traceLine("cannot start the script: " + DeliveryTrace.describe(e));
+            throw e;
+        }
+    }
+
+    private static String errorOutput(final Process process) {
+        try {
+            final var in = process.getErrorStream();
+            final var bytes = in.readNBytes(Math.min(in.available(), 400));
+            return new String(bytes, java.nio.charset.StandardCharsets.UTF_8).replaceAll("\\s+", " ").trim();
+        } catch (final IOException | RuntimeException e) {
+            return "";
+        }
     }
 
     /**
@@ -153,9 +202,11 @@ public final class ExecModule extends TransferModule {
         if (_temp != null && _file != null) {
             // Rename the file using its original name.
             if (!_temp.renameTo(_file)) {
+                traceLine("rename failed: " + _temp.getName() + " -> " + _file.getName());
                 throw new IOException(
                         "Rename operation unsuccessful for " + _temp.getPath() + " (" + _file.getPath() + ")");
             }
+            traceLine("renamed " + _temp.getName() + " -> " + _file.getName() + " (" + _file.length() + " bytes)");
             // Process parameters
             final var args = _args.length() > 0 ? _processParameters() : _file.getAbsolutePath();
             // Start script with the file name in first parameter.
@@ -171,7 +222,7 @@ public final class ExecModule extends TransferModule {
                         pipeCmd.add(token);
                     }
                 }
-                process = new ProcessBuilder(pipeCmd).start();
+                process = start(pipeCmd);
                 final var out = process.getOutputStream();
                 final var dis = new BufferedReader(new StringReader(_args));
                 String line;
@@ -197,16 +248,23 @@ public final class ExecModule extends TransferModule {
                 if (getDebug()) {
                     _log.debug("Exec: " + cmd);
                 }
-                process = new ProcessBuilder(cmd).start();
+                process = start(cmd);
             }
             final int returnCode;
+            final var started = System.nanoTime();
+            traceLine("started pid=" + process.pid() + (_synchronous ? ", waiting for it" : ", not waiting for it"));
             if (_synchronous) {
                 try {
                     returnCode = process.waitFor();
+                    final var stderr = errorOutput(process);
+                    traceLine("exit code " + returnCode + " in " + (System.nanoTime() - started) / 1_000_000 + "ms"
+                            + (returnCode != _returnCode ? " (expected " + _returnCode + ")" : "")
+                            + (returnCode != _returnCode && !stderr.isEmpty() ? ", stderr: " + stderr : ""));
                     if (getDebug()) {
                         _log.debug("ReturnCode: " + returnCode);
                     }
                 } catch (final InterruptedException e) {
+                    traceLine("interrupted while waiting for the script");
                     throw new IOException("Interrupted while waiting");
                 } finally {
                     StreamPlugThread.closeQuietly(process);
