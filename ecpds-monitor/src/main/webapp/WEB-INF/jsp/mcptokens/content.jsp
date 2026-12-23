@@ -22,10 +22,17 @@
         Send the token in the HTTP header <code>Authorization: Bearer &lt;token&gt;</code>.</p>
     </div>
   </c:if>
+  <c:if test="${tokenBlocked}">
+    <div class="alert alert-warning" role="alert">
+      Access tokens are disabled for your account: your existing tokens no longer work and no new token can be
+      created. You can still revoke the tokens below. Contact an administrator if you need access.
+    </div>
+  </c:if>
+  <c:if test="${not tokenBlocked}">
   <div class="card shadow-sm mb-3">
     <div class="card-header fw-semibold">Create a token</div>
     <div class="card-body">
-      <p class="small">Maximum <c:out value="${tokenMaxActive}"/> active tokens, valid for up to <c:out value="${tokenMaxDays}"/> days. Choose the shortest lifetime that suits the use; an unattended script needs a longer one and must be given a new token before the old one expires.</p>
+      <p class="small">Maximum <c:out value="${tokenMaxActive}"/> active tokens, valid for up to <c:out value="${tokenMaxDays}"/> days<c:if test="${tokenMaxConcurrent > 0}">, and at most <c:out value="${tokenMaxConcurrent}"/> calls at the same time with all of them together</c:if>. Choose the shortest lifetime that suits the use; an unattended script needs a longer one and must be given a new token before the old one expires.</p>
       <form id="create-token-form" method="post" action="<c:out value='${pageContext.request.contextPath}'/>/do/mcptokens">
         <input type="hidden" name="operation" value="create">
         <input type="hidden" name="csrf" value="<c:out value='${tokenCsrf}'/>">
@@ -44,6 +51,7 @@
       </form>
     </div>
   </div>
+  </c:if>
   <div class="card shadow-sm">
     <div class="card-header fw-semibold">Your tokens</div>
     <div class="card-body">

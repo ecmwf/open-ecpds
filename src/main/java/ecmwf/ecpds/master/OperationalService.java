@@ -29,13 +29,16 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 
 import org.apache.logging.log4j.LogManager;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import ecmwf.common.technical.Cnf;
 import ecmwf.ecpds.api.OperationalApi;
 import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
@@ -47,6 +50,11 @@ public final class OperationalService implements OperationalApi {
         boolean active(String subject) throws Exception;
 
         boolean permitted(String subject, String path) throws Exception;
+
+        /** The properties of the web user, where its access token limits are set. */
+        default String properties(final String subject) throws Exception {
+            return "";
+        }
 
         DestinationStatus status(String destination, Instant observedAt) throws Exception;
 
@@ -73,15 +81,71 @@ public final class OperationalService implements OperationalApi {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final org.apache.logging.log4j.Logger AUDIT = LogManager.getLogger("ecmwf.ecpds.operations.audit");
-    private final Semaphore slots = new Semaphore(4);
+    /** Calls running at the same time on the whole Master, for all users and Monitors ({@code [OperationalApi]}). */
+    private final Semaphore slots;
+    /** How long a call may wait for a free place before it is refused. */
+    private final long maxWaitNanos;
     private final Backend backend;
     private final Verifier verifier;
     private final Clock clock;
+    private final ConcurrentHashMap<String, Gate> gates = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, KnownLimits> limits = new ConcurrentHashMap<>();
+
+    /** The limits of a web user, kept for a few seconds so that a change of its properties is taken into account. */
+    private record KnownLimits(WebUserApiLimits value, long until) {
+    }
+
+    /** The calls of one user that are running; they are counted here whichever Monitor they come through. */
+    private static final class Gate {
+        private int running;
+
+        synchronized boolean enter(final int max, final long waitNanos) throws InterruptedException {
+            final var deadline = System.nanoTime() + waitNanos;
+            while (running >= max) {
+                final var left = deadline - System.nanoTime();
+                if (left <= 0)
+                    return false;
+                TimeUnit.NANOSECONDS.timedWait(this, left);
+            }
+            running++;
+            return true;
+        }
+
+        synchronized void leave() {
+            running--;
+            notifyAll();
+        }
+    }
 
     public OperationalService(final Backend backend, final Verifier verifier, final Clock clock) {
+        this(backend, verifier, clock, Math.clamp(Cnf.at("OperationalApi", "maxConcurrent", 32), 1, 1024),
+                Math.clamp(Cnf.at("OperationalApi", "maxWaitSeconds", 3), 0, 8));
+    }
+
+    public OperationalService(final Backend backend, final Verifier verifier, final Clock clock,
+            final int maxConcurrent, final int maxWaitSeconds) {
         this.backend = backend;
         this.verifier = verifier;
         this.clock = clock;
+        this.slots = new Semaphore(maxConcurrent, true);
+        this.maxWaitNanos = TimeUnit.SECONDS.toNanos(maxWaitSeconds);
+    }
+
+    private WebUserApiLimits limitsOf(final String subject) {
+        final var now = System.nanoTime();
+        final var known = limits.get(subject);
+        if (known != null && now < known.until())
+            return known.value();
+        WebUserApiLimits value;
+        try {
+            value = WebUserApiLimits.of(backend.properties(subject));
+        } catch (final Exception e) {
+            value = WebUserApiLimits.DEFAULT;
+        }
+        if (limits.size() > 10_000)
+            limits.clear();
+        limits.put(subject, new KnownLimits(value, now + 10_000_000_000L));
+        return value;
     }
 
     @Override
@@ -1138,6 +1202,7 @@ public final class OperationalService implements OperationalApi {
         Caller caller = null;
         var outcome = "UNAVAILABLE";
         var acquired = false;
+        Gate gate = null;
         try {
             caller = verifier.verify(bearer, correlation);
             if (!all && (destination == null || !destination.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")))
@@ -1146,7 +1211,17 @@ public final class OperationalService implements OperationalApi {
                     || all && !caller.destinations().contains("*")
                     || !all && !caller.destinations().contains("*") && !caller.destinations().contains(destination))
                 throw new ApiException(Error.FORBIDDEN);
-            if (!(acquired = slots.tryAcquire()))
+            final var userLimits = limitsOf(caller.subject());
+            if (!userLimits.enabled())
+                throw new ApiException(Error.FORBIDDEN);
+            // Each user has its own number of places, so that one user cannot take them all; then the shared places.
+            final var wait = Math.max(0, maxWaitNanos - (System.nanoTime() - start));
+            final var own = gates.computeIfAbsent(caller.subject(), k -> new Gate());
+            if (!own.enter(userLimits.concurrent(), wait))
+                throw new ApiException(Error.RATE_LIMITED);
+            gate = own;
+            if (!(acquired = slots.tryAcquire(Math.max(0, maxWaitNanos - (System.nanoTime() - start)),
+                    TimeUnit.NANOSECONDS)))
                 throw new ApiException(Error.UNAVAILABLE);
             if (!backend.active(caller.subject()) || !all
                     && (!backend.permitted(caller.subject(), "/do/transfer/destination/" + destination) || FAILURE_SCOPE
@@ -1163,11 +1238,17 @@ public final class OperationalService implements OperationalApi {
         } catch (final ApiException e) {
             outcome = e.error().name();
             throw e;
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            outcome = "TIMEOUT";
+            throw new ApiException(Error.TIMEOUT);
         } catch (final Exception e) {
             throw new ApiException(Error.UNAVAILABLE);
         } finally {
             if (acquired)
                 slots.release();
+            if (gate != null)
+                gate.leave();
             try {
                 final var elapsed = (System.nanoTime() - start) / 1_000_000.0;
                 AUDIT.info(JSON.writeValueAsString(Map.of("operation", operationName, "subject",

@@ -33,7 +33,7 @@ final class Settings {
 
     final String publicUrl, resource, authority;
     final boolean knowledgeEnabled, assistantEnabled;
-    final int maxSessions, maxConcurrent, maxQueue, maxConcurrentPerToken, authCacheSeconds, timeout, maxBytes, idle,
+    final int maxSessions, maxConcurrent, maxQueue, authCacheSeconds, timeout, maxBytes, idle,
             assistantSeconds;
     final McpHost host;
     final AssistantSessions assistantSessions = new AssistantSessions();
@@ -59,7 +59,6 @@ final class Settings {
         maxSessions = number(properties, "maxSessions", 128, 1, 10000);
         maxConcurrent = number(properties, "maxConcurrent", 32, 1, 256);
         maxQueue = number(properties, "maxQueue", 64, 0, 10000);
-        maxConcurrentPerToken = number(properties, "maxConcurrentPerToken", 8, 1, 256);
         authCacheSeconds = number(properties, "authCacheSeconds", 5, 0, 60);
         timeout = number(properties, "requestTimeoutSeconds", 10, 1, 300);
         maxBytes = number(properties, "maxRequestBytes", 65536, 1024, 1048576);

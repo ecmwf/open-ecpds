@@ -103,11 +103,12 @@ For configuration details, see the [TOTP Authentication](../administration/totp.
 
 ## Web User Options
 
-Web Users support a small set of `monitor.*` properties that customise their experience in the Monitoring UI. These are set in the user's **Properties** field.
+Web Users support a small set of `monitor.*` properties that customise their experience in the Monitoring UI and set the limits of their access tokens. These are set in the user's **Properties** field.
 
 | Option | Default | Description |
 |---|---|---|
 | `monitor.shareFeedback` | `true` | Show or hide the **Share Feedback** button in the portal header for this user |
+| `monitor.apiEnabled`, `monitor.apiMaxConcurrent`, `monitor.apiMaxActiveTokens`, `monitor.apiMaxTokenDays` | see reference | Allow access tokens (AI CLI and REST API) for this user and set its limits |
 
 See [Web User Options](../concepts/web-user-options.md) for the full reference.
 

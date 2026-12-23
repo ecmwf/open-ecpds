@@ -106,7 +106,7 @@ public interface OperationalApi {
     }
 
     enum Error {
-        INVALID_ARGUMENT, FORBIDDEN, NOT_FOUND, UNAVAILABLE, TIMEOUT
+        INVALID_ARGUMENT, FORBIDDEN, NOT_FOUND, UNAVAILABLE, TIMEOUT, RATE_LIMITED
     }
 
     final class ApiException extends RuntimeException {
@@ -119,6 +119,7 @@ public interface OperationalApi {
             case NOT_FOUND -> "Destination not found";
             case UNAVAILABLE -> "Operational service unavailable";
             case TIMEOUT -> "Operational request timed out";
+            case RATE_LIMITED -> "Too many operational requests";
             });
             this.error = error;
         }

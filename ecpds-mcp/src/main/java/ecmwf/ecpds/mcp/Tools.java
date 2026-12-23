@@ -14,7 +14,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
@@ -63,7 +62,6 @@ final class Tools implements AutoCloseable {
     Tools(OperationalApi operations, Settings settings) {
         this.operations = operations;
         timeout = settings.timeout;
-        perToken = settings.maxConcurrentPerToken;
         BlockingQueue<Runnable> waiting = settings.maxQueue == 0 ? new SynchronousQueue<>()
                 : new ArrayBlockingQueue<>(settings.maxQueue);
         executor = new ThreadPoolExecutor(settings.maxConcurrent, settings.maxConcurrent, 60, TimeUnit.SECONDS, waiting,
@@ -76,31 +74,19 @@ final class Tools implements AutoCloseable {
     }
 
     private static final Logger LOG = LogManager.getLogger(Tools.class);
-    private final int perToken;
-    private final ConcurrentHashMap<String, Integer> active = new ConcurrentHashMap<>();
-    private final AtomicLong poolFull = new AtomicLong(), tokenBusy = new AtomicLong();
+    private final AtomicLong poolFull = new AtomicLong();
     private volatile long lastReport = System.nanoTime();
 
     /** Counts a refused call and, at most once a minute, says how many were refused and why. */
-    private void refused(AtomicLong reason) {
-        LOG.debug("MCP/REST call refused: {}", reason == poolFull ? "all slots and the waiting queue are full"
-                : "the token already has " + perToken + " calls in progress");
-        reason.incrementAndGet();
+    private void refused() {
+        LOG.debug("MCP/REST call refused: all slots and the waiting queue are full");
+        poolFull.incrementAndGet();
         var now = System.nanoTime();
         if (now - lastReport < 60_000_000_000L)
             return;
         lastReport = now;
-        LOG.warn("MCP/REST calls refused since the last report: {} because the {} slots and the waiting queue are full "
-                + "(maxConcurrent, maxQueue), {} because one token already had {} calls in progress "
-                + "(maxConcurrentPerToken)", poolFull.getAndSet(0), executor.getMaximumPoolSize(), tokenBusy.getAndSet(0),
-                perToken);
-    }
-
-    /** The identifier of the token (not its secret), used to share the slots fairly. */
-    private static String key(Access access) {
-        var bearer = access.bearer();
-        var dot = bearer.indexOf('.');
-        return dot > 0 ? bearer.substring(0, dot) : bearer;
+        LOG.warn("MCP/REST calls refused since the last report: {} because the {} slots and the waiting queue of this "
+                + "Monitor are full (maxConcurrent, maxQueue)", poolFull.getAndSet(0), executor.getMaximumPoolSize());
     }
 
     List<SyncToolSpecification> specifications() {
@@ -613,29 +599,6 @@ final class Tools implements AutoCloseable {
     record Outcome(Map<String, Object> data, String error) {
     }
 
-    /** Runs a call for a token: at most {@code maxConcurrentPerToken} at once, the others are refused. */
-    Outcome execute(Access access, Supplier<Map<String, Object>> operation) {
-        if (access == null)
-            return execute(operation);
-        var key = key(access);
-        var admitted = new boolean[1];
-        active.compute(key, (k, n) -> {
-            if (n != null && n >= perToken)
-                return n;
-            admitted[0] = true;
-            return n == null ? 1 : n + 1;
-        });
-        if (!admitted[0]) {
-            refused(tokenBusy);
-            return new Outcome(null, "UNAVAILABLE");
-        }
-        try {
-            return execute(operation);
-        } finally {
-            active.compute(key, (k, n) -> n == null || n <= 1 ? null : n - 1);
-        }
-    }
-
     /** Gives up a call: stops it and, when it was still waiting for a slot, takes it out of the queue. */
     private void abandon(Future<?> future) {
         future.cancel(true);
@@ -649,7 +612,7 @@ final class Tools implements AutoCloseable {
             try {
                 future = executor.submit(operation::get);
             } catch (RejectedExecutionException full) {
-                refused(poolFull);
+                refused();
                 return new Outcome(null, "UNAVAILABLE");
             }
             try {
@@ -683,7 +646,7 @@ final class Tools implements AutoCloseable {
                 throw new IllegalArgumentException();
             if (!access.scopes().containsAll(scopes))
                 return error("FORBIDDEN");
-            var result = execute(access, operation);
+            var result = execute(operation);
             if (result.error() != null)
                 return error(result.error());
             return McpSchema.CallToolResult.builder().addTextContent(JSON.writeValueAsString(result.data()))

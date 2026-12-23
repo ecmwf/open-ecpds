@@ -118,7 +118,15 @@ public final class PersonalTokensController {
                 response.setStatus(403);
                 return null;
             }
-            final var allowed = backend.policy(user);
+            var allowed = backend.policy(user);
+            // monitor.apiEnabled="no" in the properties of the user: the page stays available to list and revoke
+            // tokens, but no new token can be created.
+            final var blocked = allowed != null && !allowed.enabled();
+            if (blocked) {
+                allowed = new PersonalTokens.Policy(true, allowed.defaultDays(), allowed.maxDays(),
+                        allowed.maxActive(), allowed.resource(), allowed.resources(), allowed.maxConcurrent());
+                request.setAttribute("tokenBlocked", Boolean.TRUE);
+            }
             if (!validPolicy(allowed)) {
                 response.setStatus(404);
                 return null;
@@ -138,6 +146,10 @@ public final class PersonalTokensController {
                 }
                 final var operation = single(request, "operation");
                 if ("create".equals(operation)) {
+                    if (blocked) {
+                        response.setStatus(403);
+                        return null;
+                    }
                     if (!request.getParameterMap().keySet()
                             .equals(Set.of("operation", "csrf", "nonce", "name", "days"))) {
                         response.setStatus(400);
@@ -246,6 +258,16 @@ public final class PersonalTokensController {
         return choices;
     }
 
+    /**
+     * The name under which an AI client registers this Monitor: its nickname in lowercase, reduced to letters, digits
+     * and dashes so that it is safe in a shell command, or {@code ecpds} when there is no usable nickname.
+     */
+    static String serverName(final String nickname) {
+        final var name = nickname == null ? ""
+                : nickname.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        return name.isEmpty() ? "ecpds" : name.length() > 32 ? name.substring(0, 32).replaceAll("-+$", "") : name;
+    }
+
     private ModelAndView render(final HttpServletRequest request, final User user, final PersonalTokens.Policy policy,
             final PersonalTokens.Issued issued, final String notice) {
         final var view = new ModelAndView("mcptokens/index");
@@ -254,7 +276,10 @@ public final class PersonalTokensController {
         view.addObject("tokenMaxDays", policy.maxDays());
         view.addObject("tokenDayChoices", dayChoices(policy.defaultDays(), policy.maxDays()));
         view.addObject("tokenMaxActive", policy.maxActive());
+        view.addObject("tokenMaxConcurrent", policy.maxConcurrent());
         view.addObject("tokenResource", policy.resource());
+        view.addObject("tokenServerName", serverName(System.getProperty("monitor.nickName")));
+        view.addObject("tokenBlocked", request.getAttribute("tokenBlocked") != null);
         view.addObject("tokenIssued", issued);
         view.addObject("tokenNotice", notice);
         final var rows = new ArrayList<java.util.Map<String, String>>();
