@@ -41,6 +41,7 @@ import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_QUICK_ACK;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_TIME_STAMP;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_USER_TIMEOUT;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_WINDOW_CLAMP;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TRACE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_FTP_COMM_TIME_OUT;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_FTP_CWD;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_FTP_DATA_ALIVE;
@@ -109,6 +110,7 @@ import org.apache.logging.log4j.Logger;
 
 import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.ectrans.TransferModule;
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ftp.FtpClient;
 import ecmwf.common.rmi.ClientSocketStatistics;
 import ecmwf.common.security.RandomString;
@@ -246,6 +248,9 @@ public final class FtpModule extends TransferModule {
     /** The closed. */
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
+    /** What happened during this attempt, published to the Mover for the failed attempts. */
+    private volatile DeliveryTrace deliveryTrace;
+
     /** The ignoreMkdirsCmdError. */
     private boolean ignoreMkdirsCmdError = false;
 
@@ -346,6 +351,12 @@ public final class FtpModule extends TransferModule {
         var fromCache = false;
         final var client = new FtpClient();
         client.setDebug(getDebug());
+        final var trace = new DeliveryTrace("ftp", DeliveryTrace.Mode.of(setup.getString(HOST_ECTRANS_TRACE)));
+        deliveryTrace = trace;
+        if (trace.getMode() != DeliveryTrace.Mode.OFF) {
+            setAttribute(trace);
+            trace.line("connect " + host + ":" + port + " user=" + user);
+        }
         if (keepAlive == 0 && setup.getBoolean(HOST_ECTRANS_SOCKET_STATISTICS)
                 && getAttribute("connectOptions") != null) {
             _log.debug("Activating Socket Statistics");
@@ -372,6 +383,7 @@ public final class FtpModule extends TransferModule {
             }
             if (ftp == null || !ftp.commandIsOpen()) {
                 ftp = client;
+                ftp.setDeliveryTrace(trace);
                 try {
                     ftp.connect(host, port);
                 } catch (final SocketTimeoutException e) {
@@ -385,6 +397,9 @@ public final class FtpModule extends TransferModule {
             } else {
                 _log.debug("Found cached ftp connection ({})", key);
                 fromCache = true;
+                // The cached connection reports to the trace of this attempt.
+                ftp.setDeliveryTrace(trace);
+                trace.line("cached control connection reused");
             }
             if (!fromCache) {
                 ftpBinary();
@@ -412,12 +427,15 @@ public final class FtpModule extends TransferModule {
             }
             connected = true;
         } catch (final UnknownHostException e) {
+            trace.line("connect failed: unknown host " + host);
             _log.error("{} is an unknown host", e.getMessage());
             throw new IOException("unknown host " + host);
         } catch (final ConnectException e) {
+            trace.line("connect failed: " + DeliveryTrace.describe(e));
             _log.error("Connection refused to host {}:{}", host, port, e);
             throw new IOException("connection refused to host " + host + ":" + port);
         } catch (final Exception e) {
+            trace.line("connect failed: " + DeliveryTrace.describe(e));
             _log.error("Connection failed to ftp host {}:{}", host, port, e);
             final var message = e.getMessage();
             throw new IOException(isNotEmpty(message) ? message : "connection failed to host " + host + ":" + port, e);
@@ -1389,6 +1407,10 @@ public final class FtpModule extends TransferModule {
      */
     private void setStatus(final String status) throws IOException {
         _log.debug("Status set to: {}", status);
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.step(status);
+        }
         if (closed.get()) {
             throw new IOException("Module closed");
         }

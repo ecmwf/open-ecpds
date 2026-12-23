@@ -63,6 +63,7 @@ import org.apache.logging.log4j.LogManager;
 
 import org.apache.logging.log4j.Logger;
 
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.rmi.ClientSocketStatistics;
 import ecmwf.common.rmi.SocketConfig;
 import ecmwf.common.technical.ByteSize;
@@ -154,6 +155,9 @@ public final class FtpClient {
 
     /** The _debug. */
     private boolean _debug = false;
+
+    /** What happened during the attempt (control commands and replies, never a secret), or null. */
+    private volatile DeliveryTrace _trace;
 
     /** The _data socket. */
     private DataSocket _dataSocket = null;
@@ -718,6 +722,23 @@ public final class FtpClient {
     }
 
     /**
+     * Sets the trace of the attempt: the control commands (without any secret) and the replies are recorded in it.
+     *
+     * @param trace
+     *            the trace, or null
+     */
+    public void setDeliveryTrace(final DeliveryTrace trace) {
+        _trace = trace;
+    }
+
+    private void _traceLine(final String line) {
+        final var trace = _trace;
+        if (trace != null) {
+            trace.line(line);
+        }
+    }
+
+    /**
      * Sets the debug.
      *
      * @param debug
@@ -843,6 +864,7 @@ public final class FtpClient {
      */
     private int _readServerResponse() throws IOException {
         final var replyBuf = new StringBuilder(32);
+        var replyLines = 0;
         var c = 10;
         var continuingCode = -1;
         var code = -1;
@@ -869,6 +891,11 @@ public final class FtpClient {
                         message = message.substring(0, message.length() - 1);
                     }
                     _log.debug("< {}", message);
+                }
+                final var trace = _trace;
+                if (trace != null && replyLines++ < 3) {
+                    // The first lines of a reply (the banner and the feature list can be long).
+                    trace.line("< " + response);
                 }
                 if (response.length() < 3) {
                     continue;
@@ -998,6 +1025,10 @@ public final class FtpClient {
         if (_debug) {
             _log.debug("> {}", redactCommand(cmd));
         }
+        final var trace = _trace;
+        if (trace != null) {
+            trace.line("> " + redactCommand(cmd));
+        }
         if (_replyPending) {
             if (_debug) {
                 _log.debug("Reply pending");
@@ -1014,6 +1045,10 @@ public final class FtpClient {
             _serverOutput.print(cmd + "\r\n");
             _serverOutput.flush();
             reply = _readReply();
+            if (trace != null) {
+                trace.line("reply " + _lastReplyCode + " after " + (System.nanoTime() - started) / 1_000_000 + "ms ("
+                        + (cmd == null ? "" : cmd.split(" ", 2)[0]) + ")");
+            }
             if (_debug) {
                 _log.debug("FTP command {} reply={} elapsed={}ms control={} -> {}",
                         cmd == null ? "" : cmd.split(" ", 2)[0], _lastReplyCode,
@@ -1244,6 +1279,8 @@ public final class FtpClient {
                 _log.warn("Invalid PortNumber for {}: {}", passiveCmd, port);
                 throw new FtpProtocolException(passiveCmd);
             }
+            _traceLine("passive negotiated in " + (System.nanoTime() - started) / 1_000_000 + "ms: data target "
+                    + ipaddress + ":" + port + " from local " + localAddress.getHostAddress());
             if (_debug) {
                 _log.debug("FTP passive negotiation elapsed={}ms local={} target={}:{}",
                         (System.nanoTime() - started) / 1_000_000, localAddress.getHostAddress(), ipaddress, port);
@@ -1275,6 +1312,8 @@ public final class FtpClient {
                 dataSocket = socketConfig.getSocket(ipaddress, port);
             }
             diagnosticDataSocket = dataSocket;
+            _traceLine("passive data connected in " + (System.nanoTime() - started) / 1_000_000 + "ms: "
+                    + dataSocket.getLocalSocketAddress() + " -> " + dataSocket.getRemoteSocketAddress());
             if (_debug) {
                 _log.debug("FTP passive data connected elapsed={}ms data={} -> {}",
                         (System.nanoTime() - started) / 1_000_000, dataSocket.getLocalSocketAddress(),
@@ -1299,6 +1338,7 @@ public final class FtpClient {
                 _log.debug("FTP falling back to active mode elapsed={}ms: {}",
                         (System.nanoTime() - started) / 1_000_000, fpe.getMessage());
             }
+            _traceLine("passive mode refused (" + fpe.getMessage() + "), falling back to active mode");
             // PASV/EPSV was not supported. Resort to PORT/EPRT!
             if (ptcp) {
                 if (_debug) {
@@ -1339,9 +1379,13 @@ public final class FtpClient {
                     issueCommandCheck(_getPortCommand(localAddress, portSocket.getLocalPort()), true);
                     issueCommandCheck(cmd, true);
                     portSocket.setSoTimeout(_portTimeOut);
+                    _traceLine("active mode: waiting for the server to connect to local port "
+                            + portSocket.getLocalPort() + " (timeout " + _portTimeOut + "ms)");
                     // The data socket is closed in the close method of the
                     // DataSocket object!
                     dataSocket = socketConfig.getSocket(portSocket);
+                    _traceLine("active mode: data connection accepted in " + (System.nanoTime() - started) / 1_000_000
+                            + "ms from " + dataSocket.getRemoteSocketAddress());
                 } finally {
                     if (portSocket != null) {
                         try {
@@ -1416,6 +1460,7 @@ public final class FtpClient {
         if (_listenAddress != null) {
             socketConfig.setListenAddress(_listenAddress);
         }
+        _traceLine("control connect " + host + ":" + port);
         _openServer(socketConfig.getSocket(host, port));
         _host = host;
         _port = port;
@@ -1945,6 +1990,7 @@ public final class FtpClient {
             close(false);
         }
         _serverSocket = socket;
+        _traceLine("control connected: " + socket.getLocalSocketAddress() + " -> " + socket.getRemoteSocketAddress());
         _serverSocket.setSoTimeout(_commTimeOut);
         _serverOutput = new PrintWriter(new BufferedOutputStream(_serverSocket.getOutputStream()), true);
         _serverInput = new BufferedInputStream(_serverSocket.getInputStream());

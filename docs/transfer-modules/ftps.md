@@ -26,6 +26,18 @@
 
 ## TLS / Security
 
+### Delivery trace
+
+Each failed attempt records a bounded **delivery trace** (host option
+`ectrans.trace`: `failures` by default, `all`, `off`): the control commands in
+order (`PASS` and `ACCT` masked), each reply with its time, the data mode and the
+control connection, the **TLS protocol, cipher suite and server certificate**
+(subject, issuer, validity) once the secure channel is up, the steps, how the
+attempt ended and the socket statistics. A failed handshake keeps its cause, for
+example `PKIX path building failed` for a certificate the Mover does not trust.
+It is stored for 14 days, shown on the Monitor data transfer page and read with
+the MCP tool `ecpds_get_delivery_trace`.
+
 ### TLS settings
 
 Only relevant when `ftps.connectionType` is `FTPS` or `FTPES`.

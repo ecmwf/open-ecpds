@@ -28,6 +28,7 @@ import javax.management.timer.Timer;
 import ecmwf.common.database.ECpdsBase;
 import ecmwf.common.database.TransferHistory;
 import ecmwf.common.database.TransferTrace;
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ecaccess.StorageRepository;
 import ecmwf.common.technical.Cnf;
 import ecmwf.common.technical.Synchronized;
@@ -183,7 +184,7 @@ final class HistoryRepository extends StorageRepository<TransferHistory> {
                 trace.setDestinationName(transfer.getDestinationName());
                 trace.setTransferServerName(transfer.getTransferServerName());
                 trace.setTime(System.currentTimeMillis());
-                trace.setProtocol(text.startsWith("sftp") ? "sftp" : null);
+                trace.setProtocol(DeliveryTrace.protocolOf(text));
                 trace.setError(!completed);
                 trace.setText(text);
                 base.insert(trace, true);
