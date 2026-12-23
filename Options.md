@@ -185,11 +185,17 @@ This option filters files designated to be aliased to the target destination. Mu
 
 These options help fine-tune the azure transfer module and are accessible via the host editor.
 
+### azure.authorityHost
+Allow specifying the Microsoft Entra ID login endpoint to use with a service principal (see "azure.tenantId"), for example "https://login.microsoftonline.us" for a sovereign cloud. When empty, the public cloud endpoint is used.
+
 ### azure.blockSize
 Allow specifying the maximum size of data chunks to be transferred in parallel
 
 ### azure.chunkSize
 Size of each block read from the input stream during upload. Controls memory usage and upload speed: larger values increase throughput but use more memory, while smaller values reduce memory usage but may slow down transfers. A value of zero forces a full download of the file into memory (default).
+
+### azure.clientCertificate
+Allow specifying the path, on the data mover, of a PEM (private key and certificate) or PFX/PKCS12 (".pfx", ".p12") file used instead of a client secret to authenticate the service principal (see "azure.tenantId"). The Host login is the application (client) ID. The Host password, if any, is the password of the PFX file.
 
 ### azure.containerName
 Allow specifying the container name for the Azure account. These containers act as a way to group blobs together, somewhat similar to folders in a file system, but without the hierarchical structure.
@@ -221,6 +227,9 @@ Enable the option to force overwrite of existing files when pushing data.
 ### azure.port
 Allow specifying the port number of the remote Azure endpoint to connect to.
 
+### azure.region
+Allow specifying an optional Azure region used to place the host approximately on maps. It does not change the storage endpoint.
+
 ### azure.sasSubscriptionKey
 This is the key to include in the HTTP requests to access the APIs.
 
@@ -229,6 +238,9 @@ This is a secure URL that grants limited access to resources in an Azure storage
 
 ### azure.scheme
 Allow specifying the scheme when connecting to the endpoint.
+
+### azure.tenantId
+Allow specifying the directory (tenant) ID of a Microsoft Entra ID application. When set, the module authenticates as this service principal and ignores the Shared Key, SAS token and Managed Identity settings. The Host login is the application (client) ID and the Host password is its client secret (or use "azure.clientCertificate").
 
 ### azure.url
 Allow specifying an alternative URL to connect to the endpoint. By default, the URL is constructed using the "azure.scheme", "azure.port" options and hostname field (scheme://hostname:port).
@@ -243,8 +255,116 @@ This is the client ID of the user-assigned managed identity.
 
 These options help fine-tune the ecauth transfer module and are accessible via the host editor.
 
+### ecauth.chmodOnCopy
+Allow specifying the octal permission mode (default "640") applied to a file after a copy done on the remote system. Not used when "ecauth.copyCmd" is set.
+
+### ecauth.cipher
+Allow specifying the SSH cipher algorithm(s) to negotiate (e.g. "aes128-ctr"). By default the SSH library chooses.
+
+### ecauth.compression
+Allow specifying the SSH compression algorithm (e.g. "zlib"). By default no compression is used.
+
+### ecauth.connectTimeOut
+Allow specifying the maximum time to open the SSH connection. The default is 30 seconds.
+
+### ecauth.copyCmd
+Allow specifying the shell command run on the remote system to copy a file on the remote system itself (used with "ectrans.putHandler"). The placeholders $uid (the login), $source, $temp (temporary file) and $target are replaced, e.g. "sudo ecpds-cp $uid $source $temp $target 600". When not set, the "ecauth" copy, move and chmod commands are used.
+
+### ecauth.cwd
+Allow specifying the remote directory prepended to every file name. When not set, the Host directory is used.
+
+### ecauth.execCmd
+Allow specifying a shell command executed on the remote host after each transfer.
+
+### ecauth.execCode
+Allow specifying the exit code expected from "ecauth.execCmd" (default 0). Any other exit code is treated as an error.
+
+### ecauth.fingerPrint
+Allow specifying the expected fingerprint of the SSH host key. The connection is refused if the key of the server does not match. When not set, any host key is accepted.
+
+### ecauth.hostList
+Allow specifying the target host names to use instead of the Host name. Either a comma-separated list (a range such as "node-[001-004].example.com" is expanded) or one or more rules per line in the form "(== key) host1,host2" (operators "==", "!=", ".=" and "=."). One host of the list is chosen at random for each session. When nothing matches, the Host name is used.
+
+### ecauth.ignoreCheck
+When set to true (default), the size of the uploaded file is not verified. When set to false, the size on the remote system is compared with the number of bytes sent.
+
+### ecauth.ignoreMkdirsCmdErrors
+When enabled, a non-zero exit code returned by "ecauth.preMkdirsCmd" or "ecauth.postMkdirsCmd" is ignored. Disabled by default.
+
+### ecauth.keepAlive
+Allow specifying how long an idle session is kept in a cache for reuse by the next transfer (e.g. "30s"). 0 (default) disables the cache.
+
+### ecauth.listenAddress
+Allow specifying the local IP address of the data mover to bind the SSH connection to. When not set, the operating system chooses it.
+
 ### ecauth.listOptions
 defines how directory listings are displayed. Options a, L, t, and r can be combined to include hidden files, follow links, sort by modification time, or reverse the order. If no options are set, a standard listing is used.
+
+### ecauth.mkdirs
+When enabled, the remote directories that do not exist yet are created. Disabled by default.
+
+### ecauth.mkdirsCmdIndex
+Allow selecting the path components for which "ecauth.preMkdirsCmd" and "ecauth.postMkdirsCmd" are run. A positive value N selects the first N components, a negative value -N the last N components and 0 (default) none.
+
+### ecauth.mksuffix
+When enabled, a temporary suffix made of a dot and three random characters is used instead of "ecauth.suffix". Disabled by default.
+
+### ecauth.pass
+Allow specifying the password of the ECauth service account. It is required for Telnet.
+
+### ecauth.passPhrase
+Allow specifying the passphrase of the private key when it is encrypted.
+
+### ecauth.port
+Allow specifying the port of the remote system. The default is 22 for SSH and 23 for Telnet.
+
+### ecauth.postMkdirsCmd
+Allow specifying the shell command(s) executed after creating directories.
+
+### ecauth.prefix
+Allow specifying the text added before the file name to build the temporary name used when "ecauth.usetmp" is enabled.
+
+### ecauth.preMkdirsCmd
+Allow specifying the shell command(s) executed before creating directories.
+
+### ecauth.privateKey
+Allow specifying an inline PEM private key for public-key authentication (alternative to "ecauth.privateKeyFile").
+
+### ecauth.privateKeyFile
+Allow specifying the path, on the data mover, of a PEM private key file for public-key authentication.
+
+### ecauth.protocol
+Allow selecting the transport protocol: "ssh" (default, port 22) or "telnet" (port 23).
+
+### ecauth.proxyList
+Allow specifying the address "hostname:port" that the remote system must use to reach the data channel of the data mover (for example a proxy in front of the data mover). Same list and rule format as "ecauth.hostList".
+
+### ecauth.resolveIP
+When enabled (default), the host name is resolved to an address and back to its main DNS name before connecting, so that an alias is replaced by the main name.
+
+### ecauth.serverAliveCountMax
+Allow specifying the number of unanswered keep-alive messages after which the SSH session is considered dead. Used with "ecauth.serverAliveInterval".
+
+### ecauth.serverAliveInterval
+Allow specifying the interval at which an SSH keep-alive message is sent on an idle connection (e.g. "60s"). When not set, none is sent.
+
+### ecauth.sessionTimeOut
+Allow specifying the maximum time to wait for data from the remote system on the session (socket read timeout). When not set, no timeout is applied.
+
+### ecauth.suffix
+Allow specifying the text added after the file name to build the temporary name used when "ecauth.usetmp" is enabled. When both "ecauth.prefix" and "ecauth.suffix" are empty, ".tmp" is used.
+
+### ecauth.usemget
+When enabled, the files of an index are retrieved with one "mget" command instead of one "get" per file. Disabled by default.
+
+### ecauth.useNoop
+Allow specifying the interval at which NOOP commands are sent on a cached idle session to keep it open (e.g. "30s"). 0 (default) disables it. Only useful with "ecauth.keepAlive".
+
+### ecauth.user
+Allow specifying the user name of the ECauth service account used to open the session. The default comes from the configuration ("ecauth" when it has no value).
+
+### ecauth.usetmp
+When enabled, the file is uploaded to a temporary name (file name with "ecauth.prefix" and "ecauth.suffix") and renamed when the upload is complete. Disabled by default.
 
 ## Ecpds Options
 
@@ -296,6 +416,9 @@ Allow requesting debug messages in the data mover logs related to the transfer m
 ### ectrans.delTimeOut
 Allow specifying a timeout duration for processing the removal of a file on the remote site by the underlying transfer module.
 
+### ectrans.filterInputStream
+Allow specifying one or more filters (separated by commas or semicolons) used to decompress the input retrieved from the source: "lzma", "zip", "gzip", "lbzip2", "lz4", "snappy" or "zstd". "lbzip2" and "zstd" use external commands defined in the configuration.
+
 ### ectrans.filterMinimumSize
 When compression is enabled, this option allows for the provision of a minimum size to filter which files should undergo compression.
 
@@ -337,6 +460,12 @@ When processing data retrieval via index files and "ectrans.usemget" is disabled
 
 ### ectrans.notifyAuth
 Allow authenticating with an external notification service before publishing a notification (e.g. via "ectrans.notifyPublish"). This option requires three parameters: "url" (the notification service address, e.g. "mqtt://host:1883"), "name" (the user name) and "password" (the password). All three parameters are mandatory; if any is missing the notification is not sent. For example "url=mqtt://localhost:1883;name=ecpds;password=secret".
+
+### ectrans.notifyPost
+Allow specifying a JavaScript snippet executed after the transfer has completed successfully. The connect-option placeholders are resolved before execution.
+
+### ectrans.notifyPre
+Allow specifying a JavaScript snippet executed before the transfer starts, once the connection is established. The connect-option placeholders are resolved before execution.
 
 ### ectrans.notifyPublish
 When "ectrans.notifyAuth" is configured, this option allows publishing a notification once the data transmission is complete. The parameters are "url" (or its alias "payload"), "key" (or its alias "topic"), "value" (or its alias "metadata") and "lifetime" (in milliseconds, for how long the notification remains valid). The notification is only sent if "url"/"payload", "key"/"topic" and "value"/"metadata" are all provided. For example "topic=ecpds/gts/0000;payload=https://ecpds.ecmwf.int/data/gts/FGTER.bin;metadata=filename=FGTER.bin,metatime=0000;lifetime=4505".
@@ -383,11 +512,11 @@ For Acquisition and Dissemination Hosts, share Max Connections across all Destin
 ### ectrans.sizeTimeOut
 Allow specifying a timeout duration for getting the size of a file from the remote site by the underlying transfer module.
 
-### ectrans.soMaxPacingRate
-Maximum transmit rate in bytes per second for the socket. TCP pacing is good for flows having idle times, as the congestion window permits TCP stack to queue a possibly large number of packets.
-
 ### ectrans.socketStatistics
 When enabled, it allows gathering socket statistics for each individual data transfer pushed (dissemination), such as the number of TCP packets retransmitted. When a connection spool is configured (e.g. in the FTP module), this option is automatically disabled.
+
+### ectrans.soMaxPacingRate
+Maximum transmit rate in bytes per second for the socket. TCP pacing is good for flows having idle times, as the congestion window permits TCP stack to queue a possibly large number of packets.
 
 ### ectrans.streamTimeout
 Allow specifying a timeout duration for streaming a file to the remote site by the underlying transfer module. This is different from the "ectrans.putTimeOut" which is taking into account the protocol overhead on top of the streaming.
@@ -805,9 +934,6 @@ Allows specifying the unique identifier for the project in which your Google Clo
 
 ### gcs.protocol
 Allows the selection of the SSL/TLS (Secure Sockets Layer/Transport Layer Security) protocol to use.
-
-### gcs.region
-Sets the region where the GCS service client will operate. Setting the region is crucial because it determines the geographical location of the GCS bucket and the Google servers that will handle the requests.
 
 ### gcs.scheme
 Allow specifying the scheme when connecting to the endpoint.
@@ -1246,7 +1372,7 @@ Allow the configuration of a regular expression (regex) to control whether the "
 Files served through the data portal can have specific headers based on their file extension. For example, MIME types defined through the Content-Type header are standard, but in some situations, one might want to define a custom MIME type for a specific extension. This option allows overwriting a default MIME type or creating a new one for a file extension. Accepts a value spanning multiple lines, with each line following this format: ({operator} {value}) {header-name1=value1;header-name2=value2 ...}. The {operator} can be '==', '!=', '.=', or '=.'. For example, a line might be: (== {*.grib}) Content-Type=application/grib. Please note the headers Accept-Ranges, Content-Disposition, ETag and Last-Modified cannot be modified.
 
 ### portal.idleTimeout
-Close this user's SFTP/SCP SSH session after this long without any traffic (minimum 10 seconds). Client keepalives count as traffic. Lowering it frees the connection slots (see "portal.maxConnections") of clients that leave their SSH sessions open. Accepts a duration with a unit (e.g. "90s", "5m"; a bare number means hours). If not set, the "idleTimeout" value of the [SshPlugin] group of the Mover configuration is used (10 minutes by default).
+Close this user's SFTP/SCP SSH session, or FTP/FTPS control connection, after this long without any traffic (minimum 10 seconds). Client keepalives count as traffic. Lowering it frees the connection slots (see "portal.maxConnections") of clients that leave their sessions open. Accepts a duration with a unit (e.g. "90s", "5m"; a bare number means hours). If not set, the "idleTimeout" value of the [SshPlugin] group (SFTP/SCP) or the "soTimeOut" value of the [FtpPlugin] group (FTP/FTPS) of the Mover configuration is used (10 minutes by default). An invalid value is ignored for FTP/FTPS.
 
 ### portal.inspectionMaxDuration
 Maximum inspection duration. Empty means no time limit.
@@ -1566,6 +1692,9 @@ When a new data file is retrieved via the retrieval scheduler, this option allow
 
 ### scheduler.standby
 This option allows for changing the "standby" flag of any data transfer request submitted to this destination.
+
+### scheduler.storagePolicy
+Allow specifying the name of the Storage Lifecycle Policy to apply to this destination. It takes precedence over the policy order.
 
 ### scheduler.transfergroup
 This option allows for changing the "transfergroup" of any data transfer request submitted to this destination.

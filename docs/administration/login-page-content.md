@@ -1,6 +1,6 @@
 # Login Page Content
 
-Use **Administration → Login Page Content** to manage the short phrases and
+Use **System Configuration → Login Page Content** to manage the short phrases and
 documentation links shown beneath the **Monitor** and **Data Portal** login forms.
 This feature is separate from [System Messages](system-messages.md); it does not
 display maintenance notices.

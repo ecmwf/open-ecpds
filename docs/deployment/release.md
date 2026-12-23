@@ -41,6 +41,12 @@ These targets assume the images have already been built with `make build`, `make
 or `make build-cli`. They do not run a Maven build. They tag and push the
 existing local images to the registry.
 
+The build options decide what the images contain. By default the Monitor and
+standalone images include the [read-only MCP service](../mcp.md#optional-build);
+build with `MCP=false` to leave it out. The optional
+[chat assistant](../assistant.md) is included in the standalone image only when
+you build with `ASSISTANT=true` (for example `make build-sa ASSISTANT=true`).
+
 The source images are `open-ecpds/<service>:<tag>`. Published names are determined
 by `CR_URL`, for example `ghcr.io/ecmwf/open-ecpds/master:<tag>`.
 

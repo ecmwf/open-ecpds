@@ -3,7 +3,7 @@
 !!! danger "Irreversible destructive operation"
     **Purge All Data** permanently deletes every transfer record, data file, and transfer history entry across all destinations and all Data Movers. There is no undo. Use only when performing a complete system reset.
 
-The **Purge All Data** action is available under **Administration → Purge All Data** (`/do/admin/purge`) in the Monitoring UI.
+The **Purge All Data** action is available under **Administrative Tools → Purge All Data** (`/do/admin/purge`) in the Monitoring UI.
 
 ---
 

@@ -241,7 +241,8 @@ The OpenECPDS software is modular, supporting new protocols through extensions. 
 interacts with a variety of environments and supports multiple standard protocols:
 
 - **Outgoing connections** (Data Acquisition & Dissemination): FTP, SFTP, FTPS, HTTP/S, WebDAV,
-  Amazon S3, Azure and Google Cloud Storage.
+  Amazon S3, Azure and Google Cloud Storage, plus FDB, ECauth and the optional ECaccess
+  extension (see the [Transfer Modules](../transfer-modules/index.md) list).
 - **Incoming connections** (Data Portal): FTP/FTPS, SFTP, SCP, HTTPS, WebDAV, S3.
 
 See [Protocols & Connections](../concepts/protocols.md) and the

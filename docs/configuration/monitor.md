@@ -130,6 +130,8 @@ The Monitor uses both `[MonitorPlugin]` and selected `[HttpPlugin]` settings:
 the latter controls shared Jetty sizing and HTTP/2 settings. TLS stores can
 also be overridden by `[HttpPluginSSL]`.
 
+The template entry `[MonitorPlugin] destinationsPerColumn=25` has no reader in the current code; use `destinationsPerPageOrColumn` to change how many destinations are shown per page or column.
+
 `[Server] eventRepository` and `[StorageRepository] eventSize/eventDelay` are
 template entries shared with the other services, not controls for the Master's event journal.
 Configure operational-event export and journaling on the
@@ -153,6 +155,8 @@ requirements; their complete Monitor settings and setup are documented in the
 |---------|---------|--------------------|
 | `[Mcp]` | MCP starts automatically when its runtime is installed and `MONITOR_PUBLIC_URL` is set; `enabled=false` (or `MCP_ENABLED=false`) switches it off. `configurationFile` is the optional properties file (`MCP_CONFIG`). | [Optional build](../mcp.md#optional-build) |
 | `[AssistantEmbed]` | Enables the optional assistant iframe (`enabled`, `monitorOrigin`, `assistantOrigin`: exact HTTPS origins on sibling hosts). | [Optional Monitor assistant widget](../mcp.md#optional-monitor-assistant-widget) |
+| `mcp.properties` (file named by `MCP_CONFIG` or `[Mcp] configurationFile`) | Optional limits of the MCP service: `idleTimeoutSeconds`, `maxSessions`, `maxConcurrent`, `maxQueue`, `authCacheSeconds`, `requestTimeoutSeconds`, `maxRequestBytes`, `assistantSessionSeconds`, `assistant.enabled` and `knowledge.enabled`, plus `publicUrl`. These are not `ecmwf.properties` options; defaults and ranges are listed in the MCP guide. | [Optional settings of `mcp.properties`](../mcp.md#quick-start-personal-tokens-only) |
+| `[HostPasswordRotation]` | `monitorEnabled` (shipped `true`) and `allowPlaintextCallbacks` (shipped `yes`): same options as in the Master's file, used by the credential-rotation feature. Restart the Monitor after changing them. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
 
 <!-- BEGIN PROPERTY CATALOGUE -->
 

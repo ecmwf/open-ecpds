@@ -1,6 +1,6 @@
 # TLS Certificate Management
 
-OpenECPDS exposes all its HTTPS endpoints — the Monitoring UI and the Data Portal on each Data Mover — over TLS. Certificates are managed centrally from the **Administration → TLS Certificates** page in the Monitoring UI, so administrators never need to touch individual servers or restart daemons.
+OpenECPDS exposes all its HTTPS endpoints — the Monitoring UI and the Data Portal on each Data Mover — over TLS. Certificates are managed centrally from the **System Configuration → TLS Certificates** page in the Monitoring UI, so administrators never need to touch individual servers or restart daemons.
 
 ---
 
@@ -40,7 +40,7 @@ When you log in as an administrator on a server using a self-signed certificate,
 
 ## Certificate Management Page
 
-Navigate to **Administration → TLS Certificates** (`/do/admin/certificates`) to manage certificates.
+Navigate to **System Configuration → TLS Certificates** (`/do/admin/certificates`) to manage certificates.
 
 The page is divided into three sections:
 
@@ -190,7 +190,7 @@ Pushes the current Monitor certificate to every other connected Monitor over RMI
 
 To replace the auto-generated self-signed certificate with one from a trusted CA:
 
-1. Navigate to **Administration → TLS Certificates**.
+1. Navigate to **System Configuration → TLS Certificates**.
 2. Click **Generate CSR** to download a CSR for the current private key.
 3. Submit the CSR to your CA and obtain a signed certificate (PEM or PKCS#12).
 4. Click **Import Certificate**, upload the signed certificate, and click **Import & Activate**.

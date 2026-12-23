@@ -208,7 +208,7 @@ duplicated here:
 
 | Section | Purpose | Detailed reference |
 |---------|---------|--------------------|
-| `[OperationalApi]` | Read-only API used by the MCP service; `enabled` defaults to `yes` and `audience` defaults to `<MONITOR_PUBLIC_URL>/mcp/` (`MONITOR_PUBLIC_URL` may list several Monitors, separated by commas). | [Quick start: personal tokens only](../mcp.md#quick-start-personal-tokens-only) (keys `enabled`, `audience`, `personalTokensEnabled`, `personalTokenDefaultDays`, `personalTokenMaxDays`, `personalTokenMaxActive`) |
+| `[OperationalApi]` | Read-only API used by the MCP service; `enabled` defaults to `yes` and `audience` defaults to `<MONITOR_PUBLIC_URL>/mcp/` (`MONITOR_PUBLIC_URL` may list several Monitors, separated by commas). | [Quick start: personal tokens only](../mcp.md#quick-start-personal-tokens-only) (keys `enabled`, `audience`, `personalTokensEnabled`, `personalTokenDefaultDays` (shipped `7`), `personalTokenMaxDays` (shipped `365`), `personalTokenMaxActive` (shipped `10`), `maxConcurrent` (`32`, calls at the same time on this Master), `maxWaitSeconds` (`3`, how long a call waits for a free place, 0 to 8) and `userMaxConcurrent` (`8`, calls at the same time for one web user)). If a key is removed from the file, the code falls back to `30` days for `personalTokenMaxDays` and `10` for `personalTokenMaxActive`. |
 | `[HostPasswordRotation]` | Stopped-destination credential rotation settings. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
 | `[NotificationHistory]` | Native notification history, retention, replay and MQTT CloudEvents. | [Notification history and replay](../notifications/history.md#enable-history) |
 
@@ -437,6 +437,8 @@ Opt-in virtual-thread execution for the shared executor. This is not a general s
 The native FTP/FTPS listener reads `listenAddress` here for outgoing active
 data connections. Configure their timeout and port through `[FtpPlugin]`.
 
+The shipped file also sets the named-socket options `soTimeOut=7200000` (milliseconds) and `reuseAddress=yes` in this section (see [Named socket sections](#named-socket-sections)).
+
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `listenAddress` | `[FtpPlugin] listenAddress` | - | [FtpPlugin:450](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L450) |
@@ -447,6 +449,8 @@ data connections. Configure their timeout and port through `[FtpPlugin]`.
 `[FtpPlugin] passiveExternalAddress` is absent. Passive binding and port allocation
 are controlled by `[FtpPlugin] passiveAddress` and `passivePorts`; named-socket
 privileged-port ranges do not configure this listener.
+
+The shipped file also sets the named-socket options `privilegedLocalPort=yes`, `minPrivilegedPort=50000`, `maxPrivilegedPort=60000` and `soTimeOut=300000` (milliseconds) in this section (see [Named socket sections](#named-socket-sections)).
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|

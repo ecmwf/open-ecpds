@@ -7,7 +7,7 @@ These events are available through both structured file logging and native
 troubleshooting at different stages of the workflow.
 
 At ECMWF, different platforms use **Splunk** and **Fluent Bit** pipelines.
-The structured file output supports existing Splunk collection and analysis,
+The structured file output supports Splunk collection and analysis,
 while native OpenTelemetry exports events over OTLP to compatible collectors,
 including Fluent Bit with an OTLP input configured. Both outputs can be enabled
 independently or used together. OpenTelemetry also supports correlation with
@@ -43,14 +43,14 @@ File logs can be found in the directories mounted to the containers — see
     standard. Structure, encoding, schema and standardisation are related but
     separate properties.
 
-    The practical trade-off is interoperability: existing Splunk pipelines can
-    continue using their established file parser, whereas other consumers must
+    The practical trade-off is interoperability: Splunk pipelines can
+    use their established file parser, whereas other consumers must
     implement that parser or use native OpenTelemetry. A Splunk forwarder can
     collect other file encodings too; the current format is an integration choice,
     not a requirement imposed by Splunk.
 
     Delimiter validation protects the file representation without modifying
-    values or changing its established encoding. A rejected file record is absent
+    values or changing the encoding. A rejected file record is absent
     from `splunk.log`; its native OpenTelemetry event can still be emitted when
     that output is enabled. This is an encoding safeguard, not a guarantee of
     delivery or a substitute for monitoring collection failures.

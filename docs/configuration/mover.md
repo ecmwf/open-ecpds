@@ -307,6 +307,8 @@ The native FTP/FTPS listener reads `listenAddress` here for its outgoing active
 data connections. Configure their timeout and port in `[FtpPlugin]`, not through
 the named-socket port-range settings.
 
+The shipped file also sets the named-socket options `soTimeOut=300000` (milliseconds) and `reuseAddress=yes` in this section (see [Named socket sections](#named-socket-sections)).
+
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
 | `listenAddress` | `[FtpPlugin] listenAddress` | - | [FtpPlugin:450](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/common/ftpd/FtpPlugin.java#L450) |
@@ -316,6 +318,8 @@ the named-socket port-range settings.
 `boundAddress` supplies a fallback PASV advertised address when
 `[FtpPlugin] passiveExternalAddress` is absent. Passive binding and port allocation
 are controlled by `[FtpPlugin] passiveAddress` and `passivePorts`.
+
+The shipped file also sets the named-socket option `soTimeOut=300000` (milliseconds) in this section (see [Named socket sections](#named-socket-sections)).
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -908,7 +912,7 @@ Defaults for sockets. Buffers are bytes (`-1` leaves OS defaults), timeouts are 
 
 ### [SshPlugin]
 
-SSH/SFTP listener and server identity. `keyPairsDir` stores host keys, `banner` is a file path and `softwareVersion` is the advertised server string. `maxConcurrentSessions=0` means unlimited. `hidden` controls virtual-domain visibility. `windowSize` (bytes a client can send before waiting for an acknowledgement; larger is better on long-distance links), `maxPacketSize` and `socketBuffer` (send and receive buffers) tune the transfers; the last two default to the values of the previous SFTP server.
+SSH/SFTP listener and server identity. `keyPairsDir` stores host keys, `banner` is a file path and `softwareVersion` is the advertised server string. `maxConcurrentSessions=0` means unlimited. `hidden` controls virtual-domain visibility. `windowSize` (bytes a client can send before waiting for an acknowledgement; larger is better on long-distance links), `maxPacketSize` and `socketBuffer` (send and receive buffers) tune the transfers.
 
 RPMs do not include SSH host keys. Provision unique keys or ensure `keyPairsDir`
 is writable by the Mover so it can generate them on startup. Restrict access to

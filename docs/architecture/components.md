@@ -55,6 +55,9 @@ The **Monitor Server** provides the web-based monitoring and management interfac
 - Manage destinations — request data transfers, change priorities, and start or stop
   transmissions.
 - Inspect hosts, transfer methods, and data transfers.
+- Create personal [access tokens](../mcp.md#personal-access-tokens) (page **Access tokens (AI & API)**) that let
+  an AI command-line client or a script read operational data through the
+  [read-only MCP service](../mcp.md), which runs inside the Monitor.
 
 ## Data Portal
 
@@ -70,7 +73,7 @@ The database persists the system's metadata: [destinations and aliases](../conce
 [hosts](../concepts/entities.md#dissemination-and-acquisition-hosts),
 [data files and data transfers](../concepts/entities.md#data-files-and-data-transfers),
 schedules, and history. In the default development setup it runs as a MariaDB container
-(`make mariadb` opens a session).
+(running `make mariadb` in `run/bin/ecpds` opens a session).
 
 In ECMWF's production infrastructure, databases use three-node MariaDB Galera
 clusters distributed across two data halls and a separate DHS zone. See

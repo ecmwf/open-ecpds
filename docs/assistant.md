@@ -321,6 +321,10 @@ and no bearer-token access to this API; it is for the embedded page only.
 The browser's **Cancel** aborts the stream. Heartbeat writes detect disconnects
 and cancel pending model work; deadlines provide a second bound. Cancellation
 does not guarantee that the provider stops billing work it has already accepted.
+The tool calls made for the assistant count in the user's parallel-call limit on the Master
+(`userMaxConcurrent`, or `monitor.apiMaxConcurrent` in the user's properties, see
+[Limits of a web user](mcp.md#limits-of-a-web-user)); a call over the limit fails with
+`RATE_LIMITED` (HTTP `429`).
 MCP sessions expire by idle timeout, so size the Monitor's `maxSessions` and
 `idleTimeoutSeconds` for this workload.
 

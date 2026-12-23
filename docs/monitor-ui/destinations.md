@@ -38,6 +38,14 @@ stopped and the requests are in **StandBy**, awaiting manual queueing; no
 external delivery is implied. The header shows the destination state, and the
 table shows each target, scheduled time and status.
 
+!!! note "What a restricted user sees"
+    A user who cannot open the [Data Transfers](data-transfers.md) page
+    (`/do/transfer/data`) sees in the transfer list, and in the status counters
+    above it, only the transfers whose scheduled time has already passed or that
+    are flagged **ASAP** (as soon as possible). A transfer scheduled for a later
+    time is hidden until that time is reached, and is shown as **Planned** on its
+    detail page. Users who can open Data Transfers see every transfer.
+
 Transfer lists and basket selections are restricted to destinations the user can
 view. Before a bulk action starts, every selected transfer is checked. If any
 selected transfer is missing or belongs to another destination, the action is
@@ -218,6 +226,7 @@ Only successful delivery reports populate this field.
 The delivered name is stored with the transfer record. The text field is
 not indexed. Searching or sorting it can cost more on large result
 sets; destination and time/status filters still constrain the existing queries.
+
 ### Searching on the metadata of the files
 
 The producer can attach `key=value` metadata to each file (for example `stream`,

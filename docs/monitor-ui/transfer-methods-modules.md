@@ -33,7 +33,7 @@ The list shows one row for each method.
 |---|---|
 | **Name** | The name of the method. Click it to open the detail page. |
 | **Comment** | A free-text description. |
-| **Restrict** | Yes or No. The setting that is stored with the method (see the note below). |
+| **Restrict** | Yes or No. A flag stored with the method. It does not change how files are delivered; a method with **Restrict** set is not eligible for Host password rotation (see [Rotation Grants](users.md#rotation-grants)). |
 | **Resolve** | Yes or No. When it is No, a path that contains `..` is refused. |
 | **Enabled** | Yes or No. Whether the method can be used. |
 | **Actions** | **Module Guide** (opens the reference of the options of the linked module; greyed out when there is no guide), **Edit** and **Delete**. |
@@ -52,7 +52,7 @@ The detail page shows the **Name**, **Value**, **Transfer Module** (a link to th
 | **Value** | A free-text value stored with the method. Directory scripts of hosts can read it with the variable `$transferMethod[value]` (see [Acquisition Directory](../host-directory/acquisition.md)). |
 | **Transfer Module** | The module that implements the method. The list contains the modules defined on the **Transfer Modules** page. |
 | **Comment** | A free-text description. |
-| **Restrict** | A switch stored with the method. |
+| **Restrict** | A flag stored with the method (see the list above). Leave it off unless you want to exclude the method from Host password rotation. |
 | **Resolve** | When switched off, a delivery whose path contains `..` as a path element is refused. |
 | **Enabled** | When switched off, the method is not active. |
 

@@ -198,6 +198,11 @@ geographically distributed dissemination.
   files with the CLI, and integrate transfer workflows using scripts and handlers.
   See [REST API](rest-api.md), [ECPDS CLI](getting-started/ecpds-cli.md)
   and [Transfer Reliability & Automation](concepts/additional-features.md#transfer-reliability-automation).
+- **Read-only access for AI clients and scripts** — a Web User creates a personal access
+  token in the Monitor and an AI command-line client or a script uses it to read
+  destination status, queues, transfers and the documentation, with the permissions of
+  that user and never with write access. Administrators can limit tokens per user.
+  See [Read-only MCP](mcp.md) and [Web User Options](concepts/web-user-options.md).
 - **Optional Model and Chat Assistant** — a separate service, used inside the Monitor and linked to the web
   user's session, uses read-only observations to provide operator-facing chat without placing model
   execution inside the Monitor. It is not included in ordinary builds.

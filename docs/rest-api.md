@@ -1141,6 +1141,7 @@ patterns it needs.
 
 ## Related
 
+- [MCP and operational REST API](mcp.md): read-only monitoring with personal access tokens (a different API, under `/api/operations/v1/`)
 - [OpenECPDS Entities](concepts/entities.md)
 - [Product Descriptions](administration/product-descriptions.md)
 - [Data Ownership & Catalogue](architecture/data-ownership-and-catalogue.md)
