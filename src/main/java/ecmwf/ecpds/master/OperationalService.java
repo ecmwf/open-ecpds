@@ -1895,7 +1895,7 @@ public final class OperationalService implements OperationalApi {
                             + "milliseconds since the start, how it ended and the socket statistics. Only the first "
                             + "and the last lines are kept when it is long.",
                     "Traces are recorded for the failed attempts (host option ectrans.trace: off, failures, all) "
-                            + "and kept 14 days. Only the SFTP, FTP, FTPS, S3, HTTP and WebDAV modules record one yet.",
+                            + "and kept 14 days. Only the SFTP, FTP, FTPS, S3, HTTP, WebDAV and GCS modules record one yet.",
                     "It never holds a password or a key. Compare it with ecpds_get_host_properties to see which "
                             + "option explains it."));
             if (traces.isEmpty())

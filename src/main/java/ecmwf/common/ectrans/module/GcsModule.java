@@ -40,6 +40,7 @@ import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_QUICK_ACK;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_TIME_STAMP;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_USER_TIMEOUT;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_WINDOW_CLAMP;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TRACE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_GCS_ALLOW_EMPTY_BUCKET_NAME;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_GCS_BUCKET_LOCATION;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_GCS_BUCKET_NAME;
@@ -88,9 +89,13 @@ import org.apache.commons.io.filefilter.WildcardFileFilter;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.google.api.client.http.HttpRequest;
+import com.google.api.client.http.HttpRequestInitializer;
+import com.google.api.client.http.HttpResponse;
 import com.google.api.client.http.HttpTransport;
 import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.auth.oauth2.ServiceAccountCredentials;
+import com.google.cloud.ServiceOptions;
 import com.google.cloud.WriteChannel;
 import com.google.cloud.http.HttpTransportOptions;
 import com.google.cloud.storage.Blob;
@@ -106,6 +111,7 @@ import com.google.cloud.storage.Storage.BlobListOption;
 import com.google.cloud.storage.StorageException;
 import com.google.cloud.storage.StorageOptions;
 
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.ectrans.TransferModule;
 import ecmwf.common.rmi.ClientSocketStatistics;
@@ -344,6 +350,7 @@ public final class GcsModule extends TransferModule {
         // bucketName: optional
         currentSetup = setup;
         setStatus("CONNECT");
+        deliveryTrace = null;
         int pos;
         if ((pos = location.lastIndexOf("@")) == -1) {
             throw new IOException("Malformed URL ('@' not found)");
@@ -403,6 +410,16 @@ public final class GcsModule extends TransferModule {
 
         var connected = false;
 
+        // Record what happens during this attempt (not for the credential rotation, which has its own session).
+        final var trace = new DeliveryTrace("gcs", hasTransferSession() ? DeliveryTrace.Mode.OFF
+                : DeliveryTrace.Mode.of(setup.getString(HOST_ECTRANS_TRACE)));
+        if (trace.getMode() != DeliveryTrace.Mode.OFF) {
+            deliveryTrace = trace;
+            setAttribute(trace);
+            trace.line("connect " + url + " bucket=" + (isNotEmpty(bucketName) ? bucketName : "-") + " project="
+                    + setup.getString(HOST_GCS_PROJECT_ID));
+        }
+
         ServiceAccountCredentials credentials = null;
 
         projectId = setup.getString(HOST_GCS_PROJECT_ID);
@@ -429,9 +446,11 @@ public final class GcsModule extends TransferModule {
             final HttpTransport httpTransport = rotationApiTransport != null ? rotationApiTransport
                     : new NetHttpTransport.Builder().setSslSocketFactory(socketFactory).build();
 
+            final var transportOptions = HttpTransportOptions.newBuilder().setHttpTransportFactory(() -> httpTransport)
+                    .build();
             gcs = StorageOptions.newBuilder().setProjectId(projectId).setCredentials(credentials)
-                    .setTransportOptions(
-                            HttpTransportOptions.newBuilder().setHttpTransportFactory(() -> httpTransport).build())
+                    .setTransportOptions(deliveryTrace == null ? transportOptions
+                            : new TracingTransportOptions(transportOptions.toBuilder(), deliveryTrace))
                     .setBlobWriteSessionConfig(getBlobWriteSessionConfig(setup)).build().getService();
 
             final var applyToExistingBucket = setup.getBoolean(HOST_GCS_PARALLEL_UPLOAD_PART_CLEANUP_EXISTING_BUCKET);
@@ -449,6 +468,7 @@ public final class GcsModule extends TransferModule {
 
             connected = true;
         } catch (final Throwable t) {
+            trace.line("connect failed: " + describe(t));
             _log.error("Connection failed to {}", url, t);
             throw new IOException("Connection failed to " + url + ": " + Format.getMessage(t, "", 0));
         } finally {
@@ -1317,9 +1337,89 @@ public final class GcsModule extends TransferModule {
      */
     private void setStatus(final String status) throws IOException {
         _log.debug("Status set to: {}", status);
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.step(status);
+        }
         if (closed.get()) {
             throw new IOException("Module closed");
         }
         currentStatus = status;
+    }
+
+    /** What happened during this attempt, published to the Mover for the failed attempts. */
+    private volatile DeliveryTrace deliveryTrace;
+
+    private static String describe(final Throwable t) {
+        final var text = new StringBuilder(DeliveryTrace.describe(t));
+        for (Throwable c = t; c != null; c = c.getCause() == c ? null : c.getCause()) {
+            if (c instanceof final StorageException e) {
+                text.append(" [code=").append(e.getCode());
+                if (e.getReason() != null) {
+                    text.append(" reason=").append(e.getReason());
+                }
+                return text.append(']').toString();
+            }
+        }
+        return text.toString();
+    }
+
+    /**
+     * Transport options adding a request initializer which records every HTTP request of the Storage client (including
+     * the retries and the token requests): method, target without the query, status, time and a few response headers.
+     * Request headers (the bearer token) are never recorded.
+     */
+    private static final class TracingTransportOptions extends HttpTransportOptions {
+        private static final long serialVersionUID = 1L;
+
+        private static final java.util.List<String> HEADERS = java.util.List.of("server", "retry-after", "location",
+                "x-guploader-uploadid", "x-goog-request-id");
+
+        private final transient DeliveryTrace trace;
+
+        TracingTransportOptions(final HttpTransportOptions.Builder builder, final DeliveryTrace trace) {
+            super(builder);
+            this.trace = trace;
+        }
+
+        @Override
+        public HttpRequestInitializer getHttpRequestInitializer(final ServiceOptions<?, ?> options) {
+            final var delegate = super.getHttpRequestInitializer(options);
+            final var started = new ThreadLocal<Long>();
+            return (final HttpRequest request) -> {
+                delegate.initialize(request);
+                final var execute = request.getInterceptor();
+                request.setInterceptor(r -> {
+                    if (execute != null) {
+                        execute.intercept(r);
+                    }
+                    started.set(System.nanoTime());
+                    final var url = r.getUrl();
+                    trace.line("> " + r.getRequestMethod() + " " + url.getHost() + url.getRawPath()
+                            + (url.getFirst("uploadType") != null ? " (" + url.getFirst("uploadType") + ")" : ""));
+                });
+                final var response = request.getResponseInterceptor();
+                request.setResponseInterceptor((final HttpResponse r) -> {
+                    if (response != null) {
+                        response.interceptResponse(r);
+                    }
+                    final var begin = started.get();
+                    final var line = new StringBuilder("< ").append(r.getStatusCode());
+                    if (r.getStatusMessage() != null) {
+                        line.append(' ').append(r.getStatusMessage());
+                    }
+                    if (begin != null) {
+                        line.append(" in ").append((System.nanoTime() - begin) / 1_000_000).append("ms");
+                    }
+                    for (final var name : HEADERS) {
+                        final var value = r.getHeaders().getFirstHeaderStringValue(name);
+                        if (value != null) {
+                            line.append(' ').append(name).append('=').append(value);
+                        }
+                    }
+                    trace.line(line.toString());
+                });
+            };
+        }
     }
 }
