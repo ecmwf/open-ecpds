@@ -176,6 +176,8 @@ public interface OperationalApi {
     String DATA_EVENT_RANKING = "dataEventRanking";
     String API_EVENTS = "apiEvents";
     String API_EVENT_RANKING = "apiEventRanking";
+    String PRODUCT_STEPS = "productSteps";
+    String PRODUCT_SUMMARY = "productSummary";
 
     default PersonalTokens.Identity authenticatePersonalToken(String bearerToken) {
         throw new ApiException(Error.FORBIDDEN);

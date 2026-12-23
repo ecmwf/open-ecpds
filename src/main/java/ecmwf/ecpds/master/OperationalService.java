@@ -329,6 +329,10 @@ public final class OperationalService implements OperationalApi {
         case API_EVENTS -> executeAll(bearer, correlation, "api.events.read", caller -> apiEvents(caller, args));
         case API_EVENT_RANKING -> executeAll(bearer, correlation, "api.events.ranking.read",
                 caller -> apiEventRanking(caller, args));
+        case PRODUCT_STEPS -> executeAll(bearer, correlation, "product.steps.read",
+                caller -> productSteps(caller, args));
+        case PRODUCT_SUMMARY -> executeAll(bearer, correlation, "product.summary.read",
+                caller -> productSummary(caller, args));
         default -> throw new ApiException(Error.INVALID_ARGUMENT);
         };
     }
@@ -883,11 +887,20 @@ public final class OperationalService implements OperationalApi {
             final Map<String, Object> filters, final Map<String, Object> args, final boolean local,
             final java.util.function.Function<Map<String, Object>, Map<String, Object>> item,
             final java.util.function.Function<Map<String, Object>, String> time, final String id, final String note) {
+        return eventLog(kind, query, window, filters, Map.of(), args, local, item, time, id, note);
+    }
+
+    /** Like the other one, with values the query needs but that do not belong to the position (the current time). */
+    private Map<String, Object> eventLog(final String kind, final String query, final EventWindow window,
+            final Map<String, Object> filters, final Map<String, Object> extra, final Map<String, Object> args,
+            final boolean local, final java.util.function.Function<Map<String, Object>, Map<String, Object>> item,
+            final java.util.function.Function<Map<String, Object>, String> time, final String id, final String note) {
         final var limit = number(args, "limit", 50, 1, 100);
         final var key = String.join("|", filters.values().stream().map(String::valueOf).toList());
         final var after = eventPosition(args.get("cursor"), kind, window, key, local);
         return unavailable(() -> {
             final var values = new HashMap<>(filters);
+            values.putAll(extra);
             values.put("since", local ? localTime(window.from()) : window.from().toEpochMilli());
             values.put("upTo", local ? localTime(window.until()) : window.until().toEpochMilli());
             values.put("beforeTime", local ? after[0] : Long.parseLong(after[0]));
@@ -1060,6 +1073,112 @@ public final class OperationalService implements OperationalApi {
                 row -> fields("name", text(row.get("NAME"), 255), "events", count(row, "EVENTS"), "refused",
                         count(row, "REFUSED"), "lastAt", instant(row, "LAST_AT")),
                 by, "The API clients, services or outcomes with the most calls in the window, most first.");
+    }
+
+    private static final Map<String, String> PRODUCT_STATUS_NAMES = Map.of("expected", "INIT", "started", "EXEC",
+            "completed", "DONE");
+
+    /** The Monitor page of the products a caller must be allowed to open for what it asks. */
+    private static String productPath(final Map<String, Object> filters, final boolean withStep) {
+        final var path = new StringBuilder("/do/monitoring/summary");
+        final var product = (String) filters.get("product");
+        if (!product.isEmpty()) {
+            path.append('/').append(product);
+            final var time = (String) filters.get("time");
+            if (!time.isEmpty()) {
+                path.append('/').append(time);
+                final var type = (String) filters.get("type");
+                if (withStep && (long) filters.get("step") >= 0 && !type.isEmpty())
+                    path.append('/').append(filters.get("step")).append('/').append(type);
+            }
+        }
+        return path.toString();
+    }
+
+    private Map<String, Object> productFilters(final Map<String, Object> args) {
+        final var filters = new LinkedHashMap<String, Object>();
+        filters.put("product", code(args, "product", "[A-Za-z0-9_][A-Za-z0-9_.+=-]{0,63}"));
+        filters.put("time", code(args, "time", "[A-Za-z0-9_.:-]{1,16}"));
+        filters.put("type", code(args, "type", "[A-Za-z0-9_.-]{1,32}"));
+        return filters;
+    }
+
+    /** The colour of the Monitor for a step: the minutes ahead of the schedule, and whether it was received. */
+    private static String productBand(final String status, final long minutesAhead) {
+        if (minutesAhead >= 30)
+            return "moreThan30MinutesAhead";
+        if (minutesAhead >= 15)
+            return "30to15MinutesAhead";
+        if (minutesAhead >= 0)
+            return "15to0MinutesAhead";
+        return minutesAhead < -15 && "INIT".equals(status) ? "notReceived" : "late";
+    }
+
+    private Map<String, Object> productSteps(final Caller caller, final Map<String, Object> args) {
+        final var filters = productFilters(args);
+        final var step = number(args, "step", -1, 0, 1_000_000);
+        filters.put("step", (long) step);
+        final var status = args.get("status") == null ? ""
+                : choice(args, "status", List.copyOf(PRODUCT_STATUS_NAMES.keySet()));
+        filters.put("status", status.isEmpty() ? "" : PRODUCT_STATUS_NAMES.get(status));
+        filters.put("late", triState(args, "late"));
+        requirePath(caller, productPath(filters, true));
+        final var window = eventWindow(args, MAX_EVENT_WINDOW);
+        final var now = clock.instant().toEpochMilli();
+        return eventLog("product", "getOperationalProductSteps", window, filters, Map.of("now", now), args, false,
+                row -> {
+                    final var code = String.valueOf(row.get("STA_CODE"));
+                    final var done = "DONE".equals(code);
+                    final var ahead = number(row, "MINUTES_AHEAD");
+                    return fields("product", text(row.get("PRS_STREAM"), 64), "time", text(row.get("PRS_TIME"), 16),
+                            "step", number(row, "PRS_STEP"), "type", text(row.get("PRS_TYPE"), 32), "status",
+                            switch (code) {
+                            case "INIT" -> "expected";
+                            case "EXEC" -> "started";
+                            case "DONE" -> "completed";
+                            default -> code;
+                            }, "scheduledAt", instant(row, "PRS_SCHEDULE_TIME"), "arrivedAt",
+                            done ? instant(row, "PRS_LAST_UPDATE") : null, "lastUpdateAt",
+                            instant(row, "PRS_LAST_UPDATE"), "productTime", instant(row, "PRS_TIME_BASE"),
+                            "minutesAheadOfSchedule", ahead, "band", productBand(code, ahead), "bufferMinutes",
+                            number(row, "PRS_BUFFER") / 60000, "comment",
+                            OperationalMasking.scrub(row.get("PRS_COMMENT"), 200), "userStatus",
+                            text(row.get("PRS_USER_STATUS"), 32));
+                }, row -> String.valueOf(number(row, "PRS_SCHEDULE_TIME")), "PRS_ID", PRODUCT_NOTE);
+    }
+
+    private static final String PRODUCT_NOTE = "The steps of the products as the Monitor's product pages see them, "
+            + "the latest scheduled first. minutesAheadOfSchedule is how many minutes before its scheduled time a step "
+            + "arrived (or, for one that has not arrived, is still expected), counting its buffer: negative means late. "
+            + "band is the colour of the Monitor: moreThan30MinutesAhead (green), 30to15MinutesAhead (yellow), "
+            + "15to0MinutesAhead (orange), late (purple) and notReceived (red: still expected more than 15 minutes "
+            + "after its time). The window is on the scheduled time.";
+
+    private Map<String, Object> productSummary(final Caller caller, final Map<String, Object> args) {
+        final var filters = productFilters(args);
+        requirePath(caller, productPath(filters, false));
+        final var window = eventWindow(args, MAX_RANKING_WINDOW);
+        filters.put("since", window.from().toEpochMilli());
+        filters.put("upTo", window.until().toEpochMilli());
+        filters.put("now", clock.instant().toEpochMilli());
+        final var body = new LinkedHashMap<String, Object>(page(args, "getOperationalProductSummary", filters, row -> {
+            final var steps = number(row, "STEPS");
+            final var completed = number(row, "COMPLETED");
+            return fields("product", text(row.get("PRS_STREAM"), 64), "time", text(row.get("PRS_TIME"), 16),
+                    "productTime", instant(row, "TIME_BASE"), "steps", steps, "completed", completed, "started",
+                    number(row, "STARTED"), "expected", number(row, "EXPECTED"), "late", number(row, "LATE"),
+                    "notReceived", number(row, "NOT_RECEIVED"), "complete", steps == completed,
+                    "worstMinutesAheadOfSchedule", count(row, "WORST_MINUTES_AHEAD"), "firstScheduledAt",
+                    instant(row, "FIRST_SCHEDULED"), "lastScheduledAt", instant(row, "LAST_SCHEDULED"),
+                    "firstArrivalAt", instant(row, "FIRST_ARRIVAL"), "lastArrivalAt", instant(row, "LAST_ARRIVAL"));
+        }));
+        body.put("from", window.from().toString());
+        body.put("until", window.until().toString());
+        body.put("note", "One row per run of a product (a product at a cycle time, for a product time), the latest "
+                + "first, over the steps scheduled in the window. late counts the steps that arrived after their time "
+                + "or are overdue; notReceived the steps still expected more than 15 minutes after their time; "
+                + "worstMinutesAheadOfSchedule is the most negative one. Use the steps tool to see which.");
+        return body;
     }
 
     private static String user(final Map<String, Object> args) {

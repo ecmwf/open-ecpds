@@ -7,8 +7,9 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **Product monitoring in MCP and REST**: `ecpds_get_product_summary` and `ecpds_get_product_steps` (and `/products` routes) show the runs and steps of the products with scheduled and arrival times, delay and the Monitor's colour band.
 - **Event logs and rankings in MCP and REST**: six tools and routes list the web user events, data user history and API events (3-day windows, paged, addresses partly hidden) and rank users, destinations, clients or services over up to 7 days.
-- **Index on API events**: the event tools need `apiEventDate` on `API_EVENT`; add it to an existing database, with no downtime, using `ALTER TABLE API_EVENT ADD INDEX IF NOT EXISTS apiEventDate (APE_DATE), ALGORITHM=INPLACE, LOCK=NONE`.
+- **Indexes for the event and product tools**: `apiEventDate` on `API_EVENT` and `productStatusSchedule` on `PRODUCT_STATUS`. Add them to an existing database, online, by running `docker/ecpds/database/update.sql`.
 - **Data users, web users and API clients in MCP and REST**: six read-only tools and routes list and show the accounts (state, last login, categories, pages, permissions) and the options of a data or web user, secrets masked.
 - **Access token limits per web user, on the whole system**: the Master had a fixed limit of 4 operational calls for everybody; it is now configurable (`[OperationalApi] maxConcurrent` 32, `maxWaitSeconds` 3) with a share per user (`userMaxConcurrent` 8). The web user properties `monitor.apiEnabled`, `monitor.apiMaxConcurrent`, `monitor.apiMaxActiveTokens` and `monitor.apiMaxTokenDays` override them. Over the limit: `RATE_LIMITED` (HTTP 429).
 - **Access Token Guide names the server after the Monitor**: the Claude Code command and the JSON example register the Monitor under its nickname in lowercase (letters, digits and dashes, `ecpds` when there is none) instead of `ecpds`, so several Monitors can be added to the same client side by side.
