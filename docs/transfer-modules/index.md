@@ -47,7 +47,9 @@ Two further classes exist in the code. They are not registered by default and ar
 
 - `SftpModule` is a variant of the SFTP module used by ECaccess gateways. It accepts the same `sftp.*`
   options as the [SFTP module](sftp.md).
-- `ExecModule` stores the received file in a directory and then runs a local script on it. It is used
+- `ExecModule` stores the received file in a directory and then runs a local script on it (its delivery
+  trace shows the script name, the exit code against the expected one and, for a failure, the end of the
+  script's error output; never the arguments, which can hold a password). It is used
   by ECaccess gateways. Its defaults are set in the `[ExecModule]` section of the
   [Mover configuration](../configuration/mover.md), and the Host option `exec.returnCode` (default `0`)
   sets the exit code that counts as success.

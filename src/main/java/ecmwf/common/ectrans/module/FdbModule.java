@@ -6,6 +6,7 @@
 package ecmwf.common.ectrans.module;
 
 import static ecmwf.common.ectrans.ECtransOptions.HOST_FDB_CONNECTIONS;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TRACE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_FDB_EXPECTED_KEYS;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_FDB_MAX_STAGING_SIZE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_FDB_MAX_FIELDS;
@@ -55,6 +56,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.ectrans.ECtransOptions;
 import ecmwf.common.ectrans.TransferModule;
@@ -143,7 +145,12 @@ public final class FdbModule extends TransferModule {
         if (setup == null) {
             throw failure("FDB setup is required");
         }
-        status = "CONNECT";
+        final var trace = new DeliveryTrace("fdb", DeliveryTrace.Mode.of(setup.getString(HOST_ECTRANS_TRACE)));
+        if (trace.getMode() != DeliveryTrace.Mode.OFF) {
+            deliveryTrace = trace;
+            setAttribute(trace);
+        }
+        setStatus("CONNECT");
         try {
             final var endpoint = endpoint(location, getPort(setup));
             final int connections = Integer
@@ -161,11 +168,15 @@ public final class FdbModule extends TransferModule {
             if (retrievalThreads < 1 || retrievalThreads > 8)
                 throw new IllegalArgumentException("fdb.retrievalThreads must be between 1 and 8");
             maxStagingSize = stagingLimit(setup);
+            trace.line("connect " + endpoint.host() + ":" + endpoint.port() + " connections=" + connections
+                    + " timeout=" + timeout.toSeconds() + "s retrievalThreads=" + retrievalThreads + " maxStagingSize="
+                    + maxStagingSize + " maxFields=" + setup.getInteger(HOST_FDB_MAX_FIELDS));
             client = new FdbClient(endpoint, connections, timeout, setup.getInteger(HOST_FDB_MAX_FIELDS),
                     socketLifecycle(setup));
             setAttribute("remote.hostName", endpoint.host());
         } catch (final IOException | IllegalArgumentException ex) {
-            status = "ERROR";
+            trace.line("connect failed: " + DeliveryTrace.describe(ex));
+            setStatus("ERROR");
             throw new IOException("FDB connect failed: " + ex.getMessage(), ex);
         }
     }
@@ -249,8 +260,34 @@ public final class FdbModule extends TransferModule {
         }
     }
 
+    /** What happened during this attempt, published to the Mover for the failed attempts. */
+    private volatile DeliveryTrace deliveryTrace;
+
+    private void setStatus(final String value) {
+        status = value;
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.step(value);
+        }
+    }
+
+    private void traceLine(final String text) {
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.line(text);
+        }
+    }
+
+    private void traceFailure(final String operation, final Throwable error) {
+        traceLine(operation + " failed: " + DeliveryTrace.describe(error));
+    }
+
+    private static long millis(final long started) {
+        return (System.nanoTime() - started) / 1_000_000;
+    }
+
     private IOException failure(final String message) {
-        status = "ERROR";
+        setStatus("ERROR");
         return new IOException(message);
     }
 
@@ -280,7 +317,7 @@ public final class FdbModule extends TransferModule {
             }
             return Request.parse(text);
         } catch (final IllegalArgumentException | NullPointerException ex) {
-            status = "ERROR";
+            setStatus("ERROR");
             throw new IOException("Invalid FDB selection: " + ex.getMessage(), ex);
         }
     }
@@ -703,16 +740,19 @@ public final class FdbModule extends TransferModule {
     @Override
     public synchronized String[] listAsStringArray(final String directory, final String pattern) throws IOException {
         final var current = connected();
-        status = "LIST";
+        setStatus("LIST");
         try {
             final var selection = request(directory);
             final var source = directory.startsWith("@") ? namedSource(directory, requests.get(directory.substring(1)))
                     : acquisitionSource(directory);
+            final var started = System.nanoTime();
             final var fields = current.inspect(selection);
+            traceLine("inspect: " + fields.size() + " fields in " + millis(started) + "ms");
             checkExpectedKeys(expectedFor(directory), fields);
             return acquisitionListing(source, pattern, fields);
         } catch (final IOException ex) {
-            status = "ERROR";
+            traceFailure("list", ex);
+            setStatus("ERROR");
             throw ex;
         }
     }
@@ -753,11 +793,11 @@ public final class FdbModule extends TransferModule {
         try {
             checkStagingSize(size);
         } catch (final IOException ex) {
-            status = "ERROR";
+            setStatus("ERROR");
             throw ex;
         }
         connected();
-        status = "PUT";
+        setStatus("PUT");
         remoteName(name);
         try {
             final Staging staging = new Staging("ecpds-fdb-put-");
@@ -766,20 +806,32 @@ public final class FdbModule extends TransferModule {
                 activePut = archiveStream(output, size, () -> staging.channel.size(), staging::close, () -> {
                     synchronized (FdbModule.this) {
                         final var current = connected();
-                        try (InputStream input = staging.input()) {
-                            if (current.validateArchive(input) == 0) {
-                                throw new IOException("FDB archive requires at least one GRIB field");
+                        try {
+                            final var started = System.nanoTime();
+                            try (InputStream input = staging.input()) {
+                                final var fields = current.validateArchive(input);
+                                traceLine("validate archive: " + fields + " fields in " + millis(started) + "ms");
+                                if (fields == 0) {
+                                    throw new IOException("FDB archive requires at least one GRIB field");
+                                }
                             }
+                            final var archiveStarted = System.nanoTime();
+                            try (InputStream input = staging.input()) {
+                                current.archive(input);
+                            }
+                            traceLine("archive done in " + millis(archiveStarted) + "ms");
+                            setStatus("FLUSH");
+                            final var flushStarted = System.nanoTime();
+                            current.flush();
+                            traceLine("flush done in " + millis(flushStarted) + "ms");
+                        } catch (final IOException | RuntimeException ex) {
+                            traceFailure("archive", ex);
+                            throw ex;
                         }
-                        try (InputStream input = staging.input()) {
-                            current.archive(input);
-                        }
-                        status = "FLUSH";
-                        current.flush();
                     }
                 }, () -> {
                     synchronized (FdbModule.this) {
-                        status = "ERROR";
+                        setStatus("ERROR");
                     }
                 }, () -> {
                     synchronized (FdbModule.this) {
@@ -799,7 +851,8 @@ public final class FdbModule extends TransferModule {
                 throw ex;
             }
         } catch (final IOException ex) {
-            status = "ERROR";
+            traceFailure("put", ex);
+            setStatus("ERROR");
             throw ex;
         }
     }
@@ -956,7 +1009,7 @@ public final class FdbModule extends TransferModule {
     public synchronized InputStream get(final String name, final long posn) throws IOException {
         position(posn);
         final var current = connected();
-        status = "GET";
+        setStatus("GET");
         remoteName(name);
         final var selection = request(name);
         Staging staging = null;
@@ -966,7 +1019,9 @@ public final class FdbModule extends TransferModule {
                 current.cancel();
                 throw new IOException("FDB module is closing");
             }
+            final var inspectStarted = System.nanoTime();
             final List<Field> fields = current.inspect(selection);
+            traceLine("inspect: " + fields.size() + " fields in " + millis(inspectStarted) + "ms");
             checkExpectedKeys(expectedFor(name), fields);
             long total = 0;
             try {
@@ -976,6 +1031,8 @@ public final class FdbModule extends TransferModule {
                 throw new IOException("FDB selection exceeds the supported staging size", ex);
             }
             checkStagingSize(total);
+            traceLine("selection: " + total + " bytes, retrieving with " + retrievalThreads + " thread(s)");
+            final var retrieveStarted = System.nanoTime();
             staging = new Staging("ecpds-fdb-get-");
             if (retrievalThreads == 1) {
                 try (OutputStream output = boundedOutput(staging.output(), maxStagingSize)) {
@@ -986,6 +1043,7 @@ public final class FdbModule extends TransferModule {
                     throw new IOException("Parallel FDB retrieval requires a file channel");
                 current.retrieve(selection, fields, fileChannel, retrievalThreads);
             }
+            traceLine("retrieve done in " + millis(retrieveStarted) + "ms");
             final Staging owned = staging;
             return new FilterInputStream(owned.input()) {
                 @Override
@@ -994,7 +1052,8 @@ public final class FdbModule extends TransferModule {
                 }
             };
         } catch (final IOException | RuntimeException ex) {
-            status = "ERROR";
+            traceFailure("get", ex);
+            setStatus("ERROR");
             if (staging != null) {
                 try {
                     staging.close();
@@ -1025,33 +1084,36 @@ public final class FdbModule extends TransferModule {
     @Override
     public synchronized long size(final String name) throws IOException {
         final var current = connected();
-        status = "SIZE";
+        setStatus("SIZE");
         remoteName(name);
         try {
             long total = 0;
+            final var started = System.nanoTime();
             final var fields = current.inspect(request(name));
+            traceLine("inspect: " + fields.size() + " fields in " + millis(started) + "ms");
             checkExpectedKeys(expectedFor(name), fields);
             for (final Field field : fields) {
                 total = Math.addExact(total, field.length());
             }
             return total;
         } catch (final ArithmeticException ex) {
-            status = "ERROR";
+            setStatus("ERROR");
             throw new IOException("FDB selection length overflow", ex);
         } catch (final IOException ex) {
-            status = "ERROR";
+            traceFailure("size", ex);
+            setStatus("ERROR");
             throw ex;
         }
     }
 
     private IOException unsupported(final String operation) {
-        status = "ERROR";
+        setStatus("ERROR");
         return new IOException("FDB " + operation + " is unsupported");
     }
 
     @Override
     public void del(final String name) throws IOException {
-        status = "DEL";
+        setStatus("DEL");
         throw unsupported("delete");
     }
 
@@ -1103,7 +1165,7 @@ public final class FdbModule extends TransferModule {
             }
         }
         closed = true;
-        status = "CLOSE";
+        setStatus("CLOSE");
         try {
             if (client != null) {
                 client.close();
@@ -1115,7 +1177,7 @@ public final class FdbModule extends TransferModule {
                 error.addSuppressed(ex);
         }
         if (error != null) {
-            status = "ERROR";
+            setStatus("ERROR");
             throw new IOException("FDB close did not confirm archive outcome: " + error.getMessage(), error);
         }
     }

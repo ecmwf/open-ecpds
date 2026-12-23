@@ -48,6 +48,20 @@ orderly shutdown; aborted connections retain any previously collected values
 without delaying cancellation. FDB protocol deadlines remain controlled by
 `fdb.timeout`, alongside the generic ECtrans operation timeouts.
 
+## Delivery trace
+
+Each failed attempt records a bounded **delivery trace** (host option
+`ectrans.trace`: `failures` by default, `all`, `off`): the connection settings
+(endpoint, connections, timeout, retrieval threads, staging and field limits),
+then each step of the attempt with its timing and counts (the selection
+inspection with the number of fields, the staged size, the retrieval, and for an
+archive the validation with its number of GRIB fields, the archive and the
+flush) and, for a failure, the cause chain with the step that failed (for
+example a refused connection, a selection that does not match the expected keys
+or exceeds the staging size). The selection itself is not recorded. It is stored
+for 14 days, shown on the Monitor data transfer page and read with the MCP tool
+`ecpds_get_delivery_trace`.
+
 ## Option reference
 
 All options use the `fdb.` prefix and are written one `key=value` pair per line in the Host's option editor. The module
