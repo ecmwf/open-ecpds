@@ -170,6 +170,12 @@ public interface OperationalApi {
     String WEB_USER = "webUser";
     String API_CLIENTS = "apiClients";
     String API_CLIENT = "apiClient";
+    String WEB_USER_EVENTS = "webUserEvents";
+    String WEB_USER_EVENT_RANKING = "webUserEventRanking";
+    String DATA_EVENTS = "dataEvents";
+    String DATA_EVENT_RANKING = "dataEventRanking";
+    String API_EVENTS = "apiEvents";
+    String API_EVENT_RANKING = "apiEventRanking";
 
     default PersonalTokens.Identity authenticatePersonalToken(String bearerToken) {
         throw new ApiException(Error.FORBIDDEN);

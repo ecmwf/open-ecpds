@@ -105,6 +105,14 @@ final class Tools implements AutoCloseable {
                 "Rows per page, default 50");
         var offset = Map.<String, Object> of("type", "integer", "minimum", 0, "maximum", 100000, "description",
                 "Rows to skip, default 0");
+        var cursor = Map.<String, Object> of("type", "string", "maxLength", 512, "pattern", "^[A-Za-z0-9_-]+$",
+                "description", "nextCursor of the previous page");
+        var upload = Map.<String, Object> of("type", "boolean", "description",
+                "true for uploads only, false for downloads only");
+        var top = Map.<String, Object> of("type", "integer", "minimum", 1, "maximum", 50, "description",
+                "Rows of the ranking, default 10");
+        java.util.function.Function<String, Map<String, Object>> by = values -> Map.<String, Object> of("type",
+                "string", "maxLength", 16, "pattern", "^[a-z]+$", "description", "One of: " + values);
         var webUser = Map.<String, Object> of("type", "string", "minLength", 1, "maxLength", 128, "pattern",
                 "^[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}$", "description", "Identifier");
         var annotations = McpSchema.ToolAnnotations.builder().readOnlyHint(true).destructiveHint(false)
@@ -277,6 +285,73 @@ final class Tools implements AutoCloseable {
                                 + "permission patterns of the operations it may call. The secret is never shown. "
                                 + "Needs the permission to open the API client's page.",
                         Map.of("client", webUser), List.of("client"), annotations, this::apiClient),
+                tool("ecpds_list_web_user_events",
+                        "List what the web users did in the Monitor (the Web User Events page), newest first, a "
+                                + "page at a time: time, user, action, comment and whether it failed. Logins and "
+                                + "logouts are not listed. The window is the last 24 hours unless from and until are "
+                                + "given, and at most 3 days. Filter by user, by text in the action or comment and by "
+                                + "failed. When truncated is true, call again with nextCursor (the same window "
+                                + "continues). Addresses are partly hidden and texts shortened. Needs the permission "
+                                + "to open the web user events page.",
+                        Map.of("user", webUser, "search", search, "failed", Map.<String, Object> of("type", "boolean",
+                                "description", "true for failed actions only, false for successful ones only"), "from",
+                                timestamp, "until", timestamp, "limit", page, "cursor", cursor),
+                        List.of(), annotations, this::webUserEvents),
+                tool("ecpds_rank_web_user_events",
+                        "Rank the web users, or the actions, with the most events in a window (the last 24 hours "
+                                + "unless from and until are given, at most 7 days), with the number of failed ones "
+                                + "and the last time. Logins and logouts are not counted. by is user (default) or "
+                                + "action. Needs the permission to open the web user events page.",
+                        Map.of("by", by.apply("user, action"), "user", webUser, "from", timestamp, "until", timestamp,
+                                "limit", top),
+                        List.of(), annotations, this::webUserEventRanking),
+                tool("ecpds_list_data_events",
+                        "List the files data users uploaded or downloaded (the Data User History page), newest "
+                                + "first, a page at a time: time, user, direction, destination, file, size, bytes sent, "
+                                + "duration, protocol, transfer server and partly hidden address. The window is the "
+                                + "last 24 hours unless from and until are given, and at most 3 days. Filter by user, "
+                                + "destination, protocol, upload (true for uploads, false for downloads) and part of "
+                                + "the file name. When truncated is true, call again with nextCursor. Needs the "
+                                + "permission to open the data user history page.",
+                        Map.of("user", user, "destination", destination, "protocol", Map.<String, Object> of("type",
+                                "string", "maxLength", 16, "pattern", "^[A-Za-z0-9_-]{1,16}$", "description",
+                                "ftp, sftp, http, s3 ..."), "upload", upload, "search", search, "from", timestamp,
+                                "until", timestamp, "limit", page, "cursor", cursor),
+                        List.of(), annotations, this::dataEvents),
+                tool("ecpds_rank_data_events",
+                        "Rank the data users, destinations, protocols, transfer servers or directions with the "
+                                + "most files, or the most bytes, in a window (the last 24 hours unless from and "
+                                + "until are given, at most 3 days): files, bytes sent, transfer time, average rate "
+                                + "and last time. by is user (default), destination, protocol, server or direction; "
+                                + "metric is files (default) or bytes. The same filters as ecpds_list_data_events. "
+                                + "Needs the permission to open the data user history page.",
+                        Map.of("by", by.apply("user, destination, protocol, server, direction"), "metric", by.apply("files, bytes"),
+                                "user", user, "destination", destination, "protocol", Map.<String, Object> of("type",
+                                        "string", "maxLength", 16, "pattern", "^[A-Za-z0-9_-]{1,16}$"), "upload",
+                                upload, "from", timestamp, "until", timestamp, "limit", top),
+                        List.of(), annotations, this::dataEventRanking),
+                tool("ecpds_list_api_events",
+                        "List the calls of the command-line and REST API clients (the API Events page), newest "
+                                + "first, a page at a time: time, client, service, partly hidden address, whether it "
+                                + "succeeded and the message. The window is the last 24 hours unless from and until "
+                                + "are given, and at most 3 days. Filter by client, success (false for refused calls), "
+                                + "part of the service name and part of the message. When truncated is true, call "
+                                + "again with nextCursor. Needs the permission to open the API events page.",
+                        Map.of("client", webUser, "success", Map.<String, Object> of("type", "boolean", "description",
+                                "true for successful calls only, false for refused ones only"), "service", search,
+                                "search", search, "from", timestamp, "until", timestamp, "limit", page, "cursor",
+                                cursor),
+                        List.of(), annotations, this::apiEvents),
+                tool("ecpds_rank_api_events",
+                        "Rank the API clients, services or outcomes with the most calls in a window (the last 24 "
+                                + "hours unless from and until are given, at most 7 days), with the number of refused "
+                                + "calls and the last time. by is client (default), service or outcome. Needs the "
+                                + "permission to open the API events page.",
+                        Map.of("by", by.apply("client, service, outcome"), "client", webUser, "success", Map.<String, Object> of(
+                                "type", "boolean", "description", "true for successful calls only, false for refused "
+                                        + "ones only"), "service", search, "from", timestamp, "until", timestamp,
+                                "limit", top),
+                        List.of(), annotations, this::apiEventRanking),
                 tool("ecpds_get_hosts",
                         "Show the hosts of a destination in order of priority: type, whether enabled, the last "
                                 + "connection check, the history entries and errors of the last 24 hours and the last error "
@@ -372,6 +447,33 @@ final class Tools implements AutoCloseable {
                 () -> portalTrafficData(token(exchange), request.arguments()));
     }
 
+    private McpSchema.CallToolResult webUserEvents(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return list(exchange, request, WEB_EVENT_KEYS, OperationalApi.WEB_USER_EVENTS);
+    }
+
+    private McpSchema.CallToolResult webUserEventRanking(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return list(exchange, request, WEB_RANK_KEYS, OperationalApi.WEB_USER_EVENT_RANKING);
+    }
+
+    private McpSchema.CallToolResult dataEvents(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return list(exchange, request, DATA_EVENT_KEYS, OperationalApi.DATA_EVENTS);
+    }
+
+    private McpSchema.CallToolResult dataEventRanking(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return list(exchange, request, DATA_RANK_KEYS, OperationalApi.DATA_EVENT_RANKING);
+    }
+
+    private McpSchema.CallToolResult apiEvents(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return list(exchange, request, API_EVENT_KEYS, OperationalApi.API_EVENTS);
+    }
+
+    private McpSchema.CallToolResult apiEventRanking(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return list(exchange, request, API_RANK_KEYS, OperationalApi.API_EVENT_RANKING);
+    }
+
     private McpSchema.CallToolResult dataUsers(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
         return list(exchange, request, DATA_USER_KEYS, OperationalApi.DATA_USERS);
     }
@@ -401,6 +503,15 @@ final class Tools implements AutoCloseable {
     static final Set<String> DATA_USER_KEYS = Set.of("search", "country", "destination", "enabled", "limit", "offset");
     static final Set<String> WEB_USER_KEYS = Set.of("search", "category", "enabled", "limit", "offset");
     static final Set<String> API_CLIENT_KEYS = Set.of("search", "enabled", "limit", "offset");
+    static final Set<String> WEB_EVENT_KEYS = Set.of("user", "search", "failed", "from", "until", "limit", "cursor");
+    static final Set<String> WEB_RANK_KEYS = Set.of("by", "user", "from", "until", "limit");
+    static final Set<String> DATA_EVENT_KEYS = Set.of("user", "destination", "protocol", "upload", "search", "from",
+            "until", "limit", "cursor");
+    static final Set<String> DATA_RANK_KEYS = Set.of("by", "metric", "user", "destination", "protocol", "upload",
+            "from", "until", "limit");
+    static final Set<String> API_EVENT_KEYS = Set.of("client", "success", "service", "search", "from", "until", "limit",
+            "cursor");
+    static final Set<String> API_RANK_KEYS = Set.of("by", "client", "success", "service", "from", "until", "limit");
 
     Map<String, Object> dataUserPropertiesData(String token, Map<String, Object> args) {
         return operations.query(token, OperationalApi.DATA_USER_PROPERTIES, Map.of("user", user(args)), correlation());
@@ -421,9 +532,30 @@ final class Tools implements AutoCloseable {
             if (!args.containsKey(key))
                 continue;
             switch (key) {
-            case "enabled" -> query.put(key, bool(args, key));
+            case "enabled", "failed", "upload", "success" -> query.put(key, bool(args, key));
             case "limit" -> query.put(key, bounded(args, key, 1, 100));
             case "offset" -> query.put(key, bounded(args, key, 0, 100_000));
+            case "from", "until" -> {
+                var text = optionalString(args, key, 40);
+                try {
+                    java.time.Instant.parse(text);
+                } catch (java.time.format.DateTimeParseException invalid) {
+                    throw new IllegalArgumentException();
+                }
+                query.put(key, text);
+            }
+            case "cursor" -> {
+                var text = optionalString(args, key, 512);
+                if (!text.matches("[A-Za-z0-9_-]+"))
+                    throw new IllegalArgumentException();
+                query.put(key, text);
+            }
+            case "by", "metric" -> {
+                var text = optionalString(args, key, 16);
+                if (!text.matches("[a-z]+"))
+                    throw new IllegalArgumentException();
+                query.put(key, text);
+            }
             default -> query.put(key, optionalString(args, key, 64));
             }
         }
