@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **ECauth delivery trace**: the host selected, the session (cached or new, server version), each ecauth command with its OK/KO reply and time, the data channel address; never the command arguments (ticket, exec text) nor the service login.
 - **FDB and Exec delivery trace**: FDB records the connection settings, each step with timing and counts and the failing step; Exec the script name, exit code and the end of its error output (never the arguments).
 - **Azure delivery trace**: each request of the Azure Blob client (method, target without the SAS query, status, time, `x-ms-error-code`, `x-ms-request-id`, retries) and the authentication method; no key, token or login recorded.
 - **GCS delivery trace**: each request of the Google Storage client (method, target without query, status, time, upload id, retries) and the Google error code and reason of a failure; no token or key recorded.

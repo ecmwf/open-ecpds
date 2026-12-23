@@ -54,6 +54,7 @@ import static ecmwf.common.ectrans.ECtransOptions.HOST_ECAUTH_USEMGET;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECAUTH_USER;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECAUTH_USETMP;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECAUTH_USE_NOOP;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TRACE;
 import static ecmwf.common.text.Util.isNotEmpty;
 
 import java.io.BufferedReader;
@@ -85,6 +86,7 @@ import ecmwf.common.ecaccess.StarterServer;
 import ecmwf.common.ecauth.InteractiveSession;
 import ecmwf.common.ecauth.SSHSession;
 import ecmwf.common.ecauth.TelnetSession;
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.ectrans.RemoteProvider;
 import ecmwf.common.rmi.SocketConfig;
@@ -213,6 +215,8 @@ public final class ECauthModule extends ProxyModule {
             _log.debug("Sending to {}: {}", hostname, command);
         }
         var isSuccess = false;
+        final var started = System.nanoTime();
+        traceLine("> " + describeCommand(command));
         try {
             session.send(command);
             final var res = session.waitfor(OK_TOKEN, KO_TOKEN);
@@ -222,20 +226,26 @@ public final class ECauthModule extends ProxyModule {
             final boolean ok;
             if (res == null || !(ok = res.endsWith(OK_TOKEN)) && !res.endsWith(KO_TOKEN)) {
                 _log.warn("Received from {}: {}", hostname, res != null ? res : "(empty)");
+                traceLine("< no OK/KO after " + millis(started) + "ms: "
+                        + (res == null || res.isBlank() ? "(empty)" : abbreviate(res)));
                 throw new IOException("Failed to process " + command + " on " + hostname);
             }
             final var message = res.substring(0, res.length() - (ok ? OK_TOKEN.length() : KO_TOKEN.length()));
             if (!ok) {
+                traceLine("< KO in " + millis(started) + "ms: " + abbreviate(message));
                 throw new IOException("failed on " + hostname + " - " + message.replaceAll("[\n\r]", " ").trim());
             }
+            traceLine("< OK in " + millis(started) + "ms");
             isSuccess = true;
             return message;
         } catch (final java.net.SocketTimeoutException e) {
+            traceLine("< timed out after " + millis(started) + "ms waiting for OK/KO");
             final var failure = new java.net.SocketTimeoutException(
                     "ECauth reply timed out on " + hostname + " before receiving OK/KO");
             failure.initCause(e);
             throw failure;
         } catch (final java.io.InterruptedIOException e) {
+            traceLine("< interrupted after " + millis(started) + "ms waiting for OK/KO");
             final var failure = new java.io.InterruptedIOException("ECauth reply wait interrupted on " + hostname
                     + " before receiving OK/KO; check preceding data-channel timeout or cancellation");
             failure.initCause(e);
@@ -285,6 +295,11 @@ public final class ECauthModule extends ProxyModule {
     public void connect(final String location, final ECtransSetup setup)
             throws IOException, ConnectionException, JSchException {
         currentSetup = setup;
+        final var trace = new DeliveryTrace("ecauth", DeliveryTrace.Mode.of(setup.getString(HOST_ECTRANS_TRACE)));
+        if (trace.getMode() != DeliveryTrace.Mode.OFF) {
+            deliveryTrace = trace;
+            setAttribute(trace);
+        }
         setStatus("CONNECT");
         final var msuser = getMSUser();
         execCmd = currentSetup.getString(HOST_ECAUTH_EXEC_CMD);
@@ -353,29 +368,45 @@ public final class ECauthModule extends ProxyModule {
         }
         final var port = getPort(currentSetup);
         if (hostname == null) {
+            trace.line("connect failed: no host selected (host=" + originalHost + ", hostList="
+                    + (isNotEmpty(currentSetup.getString(HOST_ECAUTH_HOST_LIST)) ? "yes" : "no") + ")");
             throw new IOException("No host selected");
         }
         setAttribute("remote.hostName", hostname);
         _log.debug("Host selected: {}", hostname);
         final var sessionTimeOut = setup.getOptionalDuration(HOST_ECAUTH_SESSION_TIMEOUT).orElse(Duration.ZERO);
         key = SessionCache.getKey(hostname, port, username, ecauthProtocol, sessionTimeOut);
+        // Never the ECauth service login, password or token
+        trace.line("connect " + ecauthProtocol + " " + hostname + ":" + port + " (host " + originalHost + ", hostList="
+                + (isNotEmpty(currentSetup.getString(HOST_ECAUTH_HOST_LIST)) ? "yes" : "no") + ") sessionTimeout="
+                + sessionTimeOut.toSeconds() + "s keepAlive=" + keepAlive / 1000 + "s");
         if (keepAlive <= 0 || (session = sessionCache.remove(key)) == null || !_isConnected(session)) {
-            if (telnet) {
-                // This is a telnet session!
-                final var socket = new SocketConfig("ECauthModule").getSocket(hostname, port);
-                if (sessionTimeOut.isPositive()) {
-                    _log.debug("SoTimeOut: {}", sessionTimeOut);
-                    socket.setSoTimeout((int) sessionTimeOut.toMillis());
+            final var started = System.nanoTime();
+            try {
+                if (telnet) {
+                    // This is a telnet session!
+                    final var socket = new SocketConfig("ECauthModule").getSocket(hostname, port);
+                    if (sessionTimeOut.isPositive()) {
+                        _log.debug("SoTimeOut: {}", sessionTimeOut);
+                        socket.setSoTimeout((int) sessionTimeOut.toMillis());
+                    }
+                    session = new TelnetSession(socket, ecauthUser, ecauthPass,
+                            mover.getECauthToken(username).getToken(), getDebug());
+                } else {
+                    // This is a ssh session!
+                    session = new SSHSession(currentSetup, hostname, port, (int) sessionTimeOut.toMillis(), ecauthUser,
+                            ecauthPass, mover.getECauthToken(username).getToken(), getDebug());
                 }
-                session = new TelnetSession(socket, ecauthUser, ecauthPass, mover.getECauthToken(username).getToken(),
-                        getDebug());
-            } else {
-                // This is a ssh session!
-                session = new SSHSession(currentSetup, hostname, port, (int) sessionTimeOut.toMillis(), ecauthUser,
-                        ecauthPass, mover.getECauthToken(username).getToken(), getDebug());
+                trace.line("new session opened in " + (System.nanoTime() - started) / 1_000_000 + "ms, server version "
+                        + session.getServerVersion());
+            } catch (final Exception e) {
+                trace.line("connect failed after " + (System.nanoTime() - started) / 1_000_000 + "ms: "
+                        + DeliveryTrace.describe(e));
+                throw e;
             }
             _log.debug("Connected to {}:{} using {} (user: {})", hostname, port, ecauthProtocol, ecauthUser);
         } else {
+            trace.line("cached session reused, server version " + session.getServerVersion());
             _log.debug("Found cached {} connection ({})", ecauthProtocol, key);
         }
     }
@@ -503,8 +534,11 @@ public final class ECauthModule extends ProxyModule {
                 socket.getDataHost() + ":" + socket.getDataPort(), currentSetup.getString(HOST_ECAUTH_PROXY_LIST));
         final var hostAndPort = dataHost.split(":");
         if (hostAndPort.length != 2) {
+            traceLine("bad data channel address: " + dataHost);
             throw new IOException("Bad format for proxy host (hostname:port): " + dataHost);
         }
+        // The address only, never the ticket
+        traceLine("data channel " + dataHost);
         return socket.getTicket() + "|" + hostAndPort[0] + "|" + hostAndPort[1];
     }
 
@@ -1038,6 +1072,10 @@ public final class ECauthModule extends ProxyModule {
      */
     private void setStatus(final String status) throws IOException {
         _log.debug("Status set to: {}", status);
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.step(status);
+        }
         if (currentSetup == null) {
             throw new IOException("Module closed");
         }
@@ -1697,5 +1735,42 @@ public final class ECauthModule extends ProxyModule {
             }
         }
         return sb.toString();
+    }
+
+    /** What happened during this attempt, published to the Mover for the failed attempts. */
+    private volatile DeliveryTrace deliveryTrace;
+
+    private void traceLine(final String text) {
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.line(text);
+        }
+    }
+
+    private static long millis(final long started) {
+        return (System.nanoTime() - started) / 1_000_000;
+    }
+
+    private static String abbreviate(final String text) {
+        final var flat = text.replaceAll("\\s+", " ").trim();
+        return flat.length() > 160 ? flat.substring(0, 160) + "..." : flat;
+    }
+
+    /**
+     * Describes a command without its arguments: the command is a list of fields separated by a vertical bar ending
+     * with the verb, and the arguments can hold the data channel ticket or the text of an exec command.
+     *
+     * @param command
+     *            the command
+     *
+     * @return the verb and, except for exec, the file name
+     */
+    private static String describeCommand(final String command) {
+        final var fields = command.split("\\|");
+        final var verb = fields[fields.length - 1].trim();
+        if ("exec".equals(verb) || fields.length == 1) {
+            return "exec".equals(verb) ? "exec" : "command";
+        }
+        return verb + " " + fields[0].trim() + " (" + fields.length + " fields)";
     }
 }
