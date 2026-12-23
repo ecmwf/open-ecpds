@@ -101,6 +101,20 @@ ecauth.serverAliveCountMax = "3"
 ecauth.chmodOnCopy = "644"
 ```
 
+## Delivery trace
+
+Each failed attempt records a bounded **delivery trace** (host option
+`ectrans.trace`: `failures` by default, `all`, `off`): the protocol, the remote
+host selected (and whether it came from `ecauth.hostList`), whether a cached
+session was reused or a new one opened (with the time it took and the ecauth
+server version), then each command sent to the ecauth server with its verb
+(`put`, `get`, `mkdir`, `move`, `size`...) and file name, the reply (`OK` or `KO`
+with the remote message), the time it took, the data channel address, and a
+timeout or a missing `OK`/`KO`. The arguments of a command are never recorded
+(they hold the data channel ticket, and for `exec` the command text), nor is the
+ECauth service login, password or token. It is stored for 14 days, shown on the
+Monitor data transfer page and read with the MCP tool `ecpds_get_delivery_trace`.
+
 ## Related
 
 - [Transfer Modules overview](index.md)
