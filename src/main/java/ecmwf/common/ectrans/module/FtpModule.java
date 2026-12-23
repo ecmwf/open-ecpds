@@ -355,7 +355,7 @@ public final class FtpModule extends TransferModule {
         deliveryTrace = trace;
         if (trace.getMode() != DeliveryTrace.Mode.OFF) {
             setAttribute(trace);
-            trace.line("connect " + host + ":" + port + " user=" + user);
+            trace.line("connect " + host + ":" + port);
         }
         if (keepAlive == 0 && setup.getBoolean(HOST_ECTRANS_SOCKET_STATISTICS)
                 && getAttribute("connectOptions") != null) {

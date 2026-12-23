@@ -408,7 +408,7 @@ public final class FtpsModule extends TransferModule {
         deliveryTrace = trace;
         if (trace.getMode() != DeliveryTrace.Mode.OFF) {
             setAttribute(trace);
-            trace.line("connect " + host + ":" + port + " user=" + user + " type=" + connectionType);
+            trace.line("connect " + host + ":" + port + " type=" + connectionType);
         }
         try {
             key = SessionCache.getKey(host, port, user, dir, connectionType, closeTimeout, connectionTimeout,
