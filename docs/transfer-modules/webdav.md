@@ -2,6 +2,22 @@
 
 The `webdav` module transfers files to and from remote WebDAV servers (RFC 4918). It supports HTTPS and HTTP, optional write locking, automatic parent-directory creation, and configurable TLS versions. All options use the `webdav.` prefix and are written one `key=value` pair per line in the Host's option editor (see [Option syntax](index.md#option-syntax) for the notation of durations and booleans).
 
+## Delivery trace
+
+Each failed attempt records a bounded **delivery trace** (host option
+`ectrans.trace`: `failures` by default, `all`, `off`): every request the module
+sends, (PUT, MKCOL, PROPFIND, LOCK...), including each redirect and authentication round, with the method,
+the target (the query string is replaced by `?...` because it can carry a token),
+the status, the time it took and the response headers that help to diagnose
+(`server`, the redirect `location` without its query, `retry-after`,
+`content-length`, request identifiers such as `x-request-id`, and only the
+**scheme** of a `www-authenticate` challenge). It also records the connection
+endpoints and, for HTTPS, the TLS protocol, cipher suite and server certificate
+subject, and the cause of a request that failed before an answer (connection
+refused, timeout, handshake failure). No request header, credential or cookie is
+recorded. It is stored for 14 days, shown on the Monitor data transfer page and
+read with the MCP tool `ecpds_get_delivery_trace`.
+
 ## Connection
 
 ```properties

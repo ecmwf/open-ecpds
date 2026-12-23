@@ -41,6 +41,7 @@ import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_QUICK_ACK;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_TIME_STAMP;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_USER_TIMEOUT;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_WINDOW_CLAMP;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TRACE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_HTTP_ALLOW_CIRCULAR_REDIRECTS;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_HTTP_ALLOW_CROSS_AUTHORITY_AUTH_REDIRECT;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_HTTP_ATTRIBUTE;
@@ -220,7 +221,9 @@ import org.jsoup.select.NodeTraversor;
 import org.jsoup.select.NodeVisitor;
 
 import ecmwf.common.ectrans.ECtransOptions;
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ectrans.ECtransSetup;
+import ecmwf.common.ectrans.HttpTraceHandler;
 import ecmwf.common.ectrans.RangeNotSupportedException;
 import ecmwf.common.ectrans.TransferModule;
 import ecmwf.common.ectrans.notification.AcquisitionListing;
@@ -323,6 +326,9 @@ public final class HttpModule extends TransferModule {
 
     /** The httpClient. */
     private CloseableHttpClient httpClient = null;
+
+    /** What happened during this attempt, published to the Mover for the failed attempts. */
+    private volatile DeliveryTrace deliveryTrace;
 
     /** The currentSetup. */
     private ECtransSetup currentSetup = null;
@@ -484,6 +490,14 @@ public final class HttpModule extends TransferModule {
             _log.debug("Target host URI: {}", targetHttpHost.toURI());
         }
         final var builder = HttpClients.custom();
+        final var trace = new DeliveryTrace("http", rotatingCredential ? DeliveryTrace.Mode.OFF
+                : DeliveryTrace.Mode.of(setup.getString(HOST_ECTRANS_TRACE)));
+        deliveryTrace = trace;
+        if (trace.getMode() != DeliveryTrace.Mode.OFF) {
+            setAttribute(trace);
+            trace.line("connect " + scheme + "://" + host + ":" + port);
+            HttpTraceHandler.install(builder, trace);
+        }
         // ----- Redirects (built-in) -----
         final var requestConfig = RequestConfig.custom().setRedirectsEnabled(!rotatingCredential)
                 .setCircularRedirectsAllowed(getSetup().getBoolean(HOST_HTTP_ALLOW_CIRCULAR_REDIRECTS))
@@ -594,6 +608,7 @@ public final class HttpModule extends TransferModule {
             httpClient = builder.build();
             connected = true;
         } catch (final Exception e) {
+            trace.line("connect failed: " + DeliveryTrace.describe(e));
             _log.error("Connection failed to host {}:{}", host, port, e);
             final var message = e.getMessage();
             throw new IOException(isNotEmpty(message) ? message : "connection failed to host " + host + ":" + port);
@@ -3352,6 +3367,10 @@ public final class HttpModule extends TransferModule {
      */
     private void setStatus(final String status) throws IOException {
         _log.debug("Status set to: {}", status);
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.step(status);
+        }
         if (closed.get()) {
             throw new IOException("Module closed");
         }

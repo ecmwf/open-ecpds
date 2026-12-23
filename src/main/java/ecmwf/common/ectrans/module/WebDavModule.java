@@ -41,6 +41,7 @@ import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_QUICK_ACK;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_TIME_STAMP;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_USER_TIMEOUT;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_WINDOW_CLAMP;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TRACE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_WEBDAV_CONNECT_TIMEOUT;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_WEBDAV_LOCK_OWNER;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_WEBDAV_LOCK_TIMEOUT;
@@ -117,7 +118,9 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ectrans.ECtransSetup;
+import ecmwf.common.ectrans.HttpTraceHandler;
 import ecmwf.common.ectrans.TransferModule;
 import ecmwf.common.rmi.ClientSocketFactory;
 import ecmwf.common.rmi.ClientSocketStatistics;
@@ -185,6 +188,9 @@ public final class WebDavModule extends TransferModule {
             + "</D:prop></D:propfind>";
 
     private CloseableHttpClient httpClient;
+
+    /** What happened during this attempt, published to the Mover for the failed attempts. */
+    private volatile DeliveryTrace deliveryTrace;
     private ClientSocketFactory socketFactory = null;
     private SSLClientSocketFactory sslSocketFactory = null;
 
@@ -276,6 +282,14 @@ public final class WebDavModule extends TransferModule {
                 .setResponseTimeout(Timeout.ofMilliseconds(setup.getDuration(HOST_WEBDAV_SOCKET_TIMEOUT).toMillis()))
                 .build();
         final var builder = HttpClients.custom().setConnectionManager(cm).setDefaultRequestConfig(requestConfig);
+        final var trace = new DeliveryTrace("webdav",
+                rotation ? DeliveryTrace.Mode.OFF : DeliveryTrace.Mode.of(setup.getString(HOST_ECTRANS_TRACE)));
+        deliveryTrace = trace;
+        if (trace.getMode() != DeliveryTrace.Mode.OFF) {
+            setAttribute(trace);
+            trace.line("connect " + scheme + "://" + host + ":" + port + basePath);
+            HttpTraceHandler.install(builder, trace);
+        }
         if (rotatingCredential) {
             builder.disableRedirectHandling();
         }

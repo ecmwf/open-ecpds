@@ -177,7 +177,7 @@ ectrans.notifyPublish = "topic=ecpds/dissemination/$filename;payload=https://dat
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `ectrans.trace` | String | `failures` | What the transfer module records about each delivery attempt for diagnosis (protocol versions, negotiated algorithms, authentication methods, steps with timing, how it ended, socket statistics): `off`, `failures` (failed attempts only) or `all` (every attempt, for a host under investigation). SFTP, FTP, FTPS and S3 for now; read with `ecpds_get_delivery_trace`, kept 14 days |
+| `ectrans.trace` | String | `failures` | What the transfer module records about each delivery attempt for diagnosis (protocol versions, negotiated algorithms, authentication methods, steps with timing, how it ended, socket statistics): `off`, `failures` (failed attempts only) or `all` (every attempt, for a host under investigation). SFTP, FTP, FTPS, S3, HTTP and WebDAV for now; read with `ecpds_get_delivery_trace`, kept 14 days |
 | `ectrans.socketStatistics` | Boolean | `true` | Collect per-transfer socket statistics (e.g. TCP retransmits) after each dissemination PUT. Automatically disabled when a connection spool is in use |
 | `ectrans.soMaxPacingRate` | ByteSize | *none* | Maximum transmit rate for the socket (bytes/s). TCP pacing smooths bursts; beneficial for flows with idle periods |
 | `ectrans.tcpCongestionControl` | String | *none* | Congestion control algorithm (e.g. `bbr`, `cubic`, `reno`). Must be available on the data mover host's kernel |
