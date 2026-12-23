@@ -2310,8 +2310,8 @@ public final class MasterServer extends ECaccessProvider
         // statistics)!
         base.purgeDataBase(milliseconds);
         // Remove all the expired DataTransfers from the DataBase (delete
-        // TransferHistory, DataTransfer elements and remove the links to the
-        // UploadHistory). If there are more than the specified number of
+        // TransferHistory and DataTransfer elements and remove the links to the
+        // IncomingHistory). If there are more than the specified number of
         // DataTransfer with the same Identity then the rest of the
         // DataTransfers are deleted. If the life time after expiration is more
         // than the one specified then the rest of the DataTransfers are deleted
