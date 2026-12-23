@@ -330,8 +330,10 @@ public final class ECpdsBase extends DataBase {
             "getOperationalHostProperties", "getOperationalDestinationTraffic", "getOperationalGlobalTraffic",
             "getOperationalPortalTraffic", "getOperationalGlobalPortalTraffic", "getOperationalChangeLog",
             "getOperationalAcquisition", "getOperationalAcquisitionFiles", "getOperationalDataUser",
-            "getOperationalDataUserDestinations", "getOperationalDataUserPolicies",
-            "getOperationalDataUserPermissions");
+            "getOperationalDataUserDestinations", "getOperationalDataUserPolicies", "getOperationalDataUserPermissions",
+            "getOperationalDataUsers", "getOperationalDataUserProperties", "getOperationalWebUsers",
+            "getOperationalWebUser", "getOperationalWebUserCategories", "getOperationalWebUserResources",
+            "getOperationalApiClients", "getOperationalApiClient", "getOperationalApiPermissions");
 
     /**
      * Runs one of the fixed operational queries and returns its rows as column name to value (strings, numbers or
