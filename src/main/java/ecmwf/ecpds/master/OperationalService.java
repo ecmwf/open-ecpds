@@ -299,6 +299,8 @@ public final class OperationalService implements OperationalApi {
                 caller -> hosts(destination(args)));
         case FAILURE_ANALYSIS -> execute(bearer, destination(args), correlation, FAILURE_SCOPE,
                 "destination.failure-analysis.read", caller -> failureAnalysis(destination(args), args));
+        case DELIVERY_TRACE -> execute(bearer, destination(args), correlation, FAILURE_SCOPE,
+                "destination.delivery-trace.read", caller -> deliveryTrace(destination(args), args));
         case PROPERTIES -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE,
                 "destination.properties.read", caller -> destinationProperties(destination(args)));
         case HOST_PROPERTIES -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE,
@@ -1845,6 +1847,63 @@ public final class OperationalService implements OperationalApi {
      * are, when they started, what the error texts are and whether one transfer server stands out. It states what the
      * history shows and never a cause.
      */
+    private Map<String, Object> deliveryTrace(final String destination, final Map<String, Object> args) {
+        requireDestination(destination);
+        final var window = eventWindow(args, MAX_ANALYSIS_WINDOW);
+        final var hostName = args.get("host") instanceof String host ? host.trim() : null;
+        if (args.get("host") != null && (hostName == null || !hostName.matches("[\\p{L}\\p{N}_.:@=+ -]{1,64}")))
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        final long transferId;
+        final int limit;
+        try {
+            transferId = args.get("transfer") == null ? 0 : Long.parseLong(String.valueOf(args.get("transfer")));
+            limit = args.get("limit") == null ? 3 : Integer.parseInt(String.valueOf(args.get("limit")));
+        } catch (final NumberFormatException e) {
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        }
+        if (transferId < 0 || limit < 1 || limit > 10)
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        return unavailable(() -> {
+            final var values = new HashMap<String, Object>();
+            values.put("destination", destination);
+            values.put("from", window.from().toEpochMilli());
+            values.put("until", window.until().toEpochMilli());
+            values.put("transferId", transferId);
+            values.put("host", hostName == null ? "" : hostName);
+            final var traces = new ArrayList<Map<String, Object>>();
+            for (final var row : backend.rows("getOperationalDeliveryTraces", values)) {
+                if (traces.size() >= limit)
+                    break;
+                final var item = new LinkedHashMap<String, Object>();
+                item.put("at", instant(row, "TRT_TIME"));
+                item.put("transfer", number(row, "DAT_ID"));
+                item.put("host", text(row.get("HOS_NICKNAME"), 64));
+                item.put("server", text(row.get("TRS_NAME"), 64));
+                item.put("protocol", text(row.get("TRT_PROTOCOL"), 16));
+                item.put("failed", number(row, "TRT_ERROR") != 0);
+                item.put("trace", block(row.get("TRT_TEXT"), 6000));
+                traces.add(item);
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destination", destination);
+            body.put("from", window.from().toString());
+            body.put("until", window.until().toString());
+            body.put("traces", traces);
+            body.put("limitations", List.of(
+                    "A trace is what the transfer module reported during one attempt: the lines of the protocol "
+                            + "library (versions, algorithms, authentication methods), the steps with the time in "
+                            + "milliseconds since the start, how it ended and the socket statistics. Only the first "
+                            + "and the last lines are kept when it is long.",
+                    "Traces are recorded for the failed attempts (host option ectrans.trace: off, failures, all) "
+                            + "and kept 14 days. Only the SFTP module records one yet.",
+                    "It never holds a password or a key. Compare it with ecpds_get_host_properties to see which "
+                            + "option explains it."));
+            if (traces.isEmpty())
+                body.put("observation", "NO_TRACE_RECORDED");
+            return body;
+        });
+    }
+
     private Map<String, Object> failureAnalysis(final String destination, final Map<String, Object> args) {
         requireDestination(destination);
         final var window = eventWindow(args, MAX_ANALYSIS_WINDOW);
@@ -2087,6 +2146,8 @@ public final class OperationalService implements OperationalApi {
                     "ecpds_get_host_properties and ecpds_get_destination_properties show how the host is set up "
                             + "(protocol, options, limits); ecpds_search_source finds in the code what produces an error "
                             + "text.",
+                    "ecpds_get_delivery_trace shows what the transfer module reported about the recent failed attempts "
+                            + "of a host (SFTP: versions, algorithms, authentication, step timing, socket statistics).",
                     "ecpds_get_change_log shows what was changed recently; ecpds_get_transfer shows the history of one "
                             + "transfer; ecpds_get_hosts shows the last connection check."));
             body.put("limitations", List.of(

@@ -5363,6 +5363,7 @@ public final class MasterServer extends ECaccessProvider
                             local.setCompressed(transfer.getCompressed());
                             local.setCompressedOnTheFly(transfer.getCompressedOnTheFly());
                             local.setStatistics(transfer.getStatistics());
+                            local.setDeliveryTrace(transfer.getDeliveryTrace());
                             local.setWeatherExecutionId(transfer.getWeatherExecutionId());
                             TransferTracing.copy(transfer, local);
                             local.setProxyName(transfer.getProxyHostName());

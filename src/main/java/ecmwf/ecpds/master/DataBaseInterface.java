@@ -78,6 +78,7 @@ import ecmwf.common.database.TransferHistory;
 import ecmwf.common.database.TransferMethod;
 import ecmwf.common.database.TransferServer;
 import ecmwf.common.database.TransferStatistics;
+import ecmwf.common.database.TransferTrace;
 import ecmwf.common.database.Url;
 import ecmwf.common.database.WebUser;
 import ecmwf.common.database.WeuCat;
@@ -2856,6 +2857,22 @@ public interface DataBaseInterface extends Remote {
      */
     List<TransferStatistics> getTransferStatisticsByDataTransferId(long dataTransferId)
             throws DataBaseException, RemoteException;
+
+    /**
+     * Gets the delivery traces of a data transfer (what the transfer module reported about the attempts), the most
+     * recent first.
+     *
+     * @param dataTransferId
+     *            the data transfer id
+     *
+     * @return the traces
+     *
+     * @throws DataBaseException
+     *             the data base exception
+     * @throws java.rmi.RemoteException
+     *             the remote exception
+     */
+    List<TransferTrace> getTransferTraceByDataTransferId(long dataTransferId) throws DataBaseException, RemoteException;
 
     /**
      * Marks all non-deleted DATA_TRANSFER rows as deleted and expiry-eligible for the purgeDataBase scheduler. Intended

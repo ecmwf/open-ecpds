@@ -410,6 +410,23 @@ final class Tools implements AutoCloseable {
                                 Map.of("type", "string", "minLength", 1, "maxLength", 64, "description",
                                         "Name of one host of the destination, to focus on it")),
                         List.of("destination"), annotations, this::analyzeFailures),
+                tool("ecpds_get_delivery_trace",
+                        "Show what the transfer module reported about the most recent failed delivery attempts of a "
+                                + "destination (the last 24 hours unless from and until are given, at most 3 days): "
+                                + "the lines of the protocol library (versions, negotiated algorithms, authentication "
+                                + "methods offered and tried), the steps with their time in milliseconds, the failure "
+                                + "with its causes and the socket statistics (round trip time, congestion window). "
+                                + "Give host (its name as ecpds_get_hosts shows it) and/or transfer (the id) to focus, "
+                                + "and limit (1 to 10, 3 by default). SFTP only for now; kept 14 days. Needs the "
+                                + "permission to open the unsuccessful-transfers page. Use it after "
+                                + "ecpds_analyze_failures points at a host, then compare it with "
+                                + "ecpds_get_host_properties and the code (ecpds_search_source).",
+                        Map.of("destination", destination, "from", timestamp, "until", timestamp, "host",
+                                Map.of("type", "string", "minLength", 1, "maxLength", 64, "description",
+                                        "Name of one host of the destination"),
+                                "transfer", Map.of("type", "integer", "minimum", 1, "description", "A transfer id"),
+                                "limit", Map.of("type", "integer", "minimum", 1, "maximum", 10)),
+                        List.of("destination"), annotations, this::deliveryTrace),
                 tool("ecpds_get_destination_status", "Get the current status of an authorized destination.",
                         Map.of("destination", destination), List.of("destination"), annotations, this::status),
                 tool("ecpds_get_recent_failures",
@@ -668,6 +685,11 @@ final class Tools implements AutoCloseable {
                 Set.of(OperationalApi.FAILURE_SCOPE), () -> failureAnalysisData(token(exchange), request.arguments()));
     }
 
+    private McpSchema.CallToolResult deliveryTrace(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("destination", "from", "until", "host", "transfer", "limit"),
+                Set.of(OperationalApi.FAILURE_SCOPE), () -> deliveryTraceData(token(exchange), request.arguments()));
+    }
+
     private McpSchema.CallToolResult hosts(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
         return call(exchange, request, Set.of("destination"), Set.of(OperationalApi.FAILURE_SCOPE),
                 () -> hostsData(token(exchange), request.arguments()));
@@ -760,6 +782,28 @@ final class Tools implements AutoCloseable {
         if (args.containsKey("host"))
             query.put("host", string(args, "host", 64));
         return operations.query(token, OperationalApi.FAILURE_ANALYSIS, query, correlation());
+    }
+
+    Map<String, Object> deliveryTraceData(String token, Map<String, Object> args) {
+        if (args.containsKey("from") != args.containsKey("until"))
+            throw new IllegalArgumentException();
+        var query = new java.util.HashMap<String, Object>();
+        query.put("destination", destination(args));
+        if (args.containsKey("from")) {
+            query.put("from", string(args, "from", 64));
+            query.put("until", string(args, "until", 64));
+        }
+        if (args.containsKey("host"))
+            query.put("host", string(args, "host", 64));
+        if (args.get("transfer") instanceof Number number)
+            query.put("transfer", number.longValue());
+        else if (args.containsKey("transfer"))
+            throw new IllegalArgumentException();
+        if (args.get("limit") instanceof Number number)
+            query.put("limit", number.intValue());
+        else if (args.containsKey("limit"))
+            throw new IllegalArgumentException();
+        return operations.query(token, OperationalApi.DELIVERY_TRACE, query, correlation());
     }
 
     Map<String, Object> hostsData(String token, Map<String, Object> args) {

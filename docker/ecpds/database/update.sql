@@ -15,6 +15,11 @@
 --     now records it, so the operational API (MCP and REST) can say which server a failure happened on
 --     instead of the one the transfer was last given to. The older entries keep an empty value. The
 --     column is added instantly (ALGORITHM=INSTANT): the table is not rebuilt.
+--   * TRANSFER_TRACE: new table. The transfer module (SFTP first) reports what happened during a
+--     delivery attempt (protocol versions, negotiated algorithms, authentication methods, the steps
+--     with their timing, how it ended, the socket statistics). It is stored for the failed attempts
+--     (host option ectrans.trace: off, failures, all) and purged after 14 days. It is read by the
+--     operational API (MCP and REST) to diagnose a host. No foreign key: nothing else changes.
 --
 --   * UPLOAD_HISTORY is retired: the table is no longer written or read (the deliveries are read
 --     from DATA_TRANSFER, which already holds the host and the times). It can be dropped once the
@@ -30,6 +35,7 @@
 -- Roll back: ALTER TABLE API_EVENT DROP INDEX apiEventDate;
 --            ALTER TABLE PRODUCT_STATUS DROP INDEX productStatusSchedule;
 --            ALTER TABLE TRANSFER_HISTORY DROP COLUMN TRS_NAME;
+--            DROP TABLE IF EXISTS TRANSFER_TRACE;
 
 DELIMITER //
 BEGIN NOT ATOMIC
@@ -43,12 +49,28 @@ BEGIN NOT ATOMIC
   ALTER TABLE API_EVENT ADD INDEX IF NOT EXISTS apiEventDate (APE_DATE), ALGORITHM=INPLACE, LOCK=NONE;
   ALTER TABLE PRODUCT_STATUS ADD INDEX IF NOT EXISTS productStatusSchedule (PRS_SCHEDULE_TIME), ALGORITHM=INPLACE, LOCK=NONE;
   ALTER TABLE TRANSFER_HISTORY ADD COLUMN IF NOT EXISTS TRS_NAME varchar(32) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL, ALGORITHM=INSTANT;
+  CREATE TABLE IF NOT EXISTS TRANSFER_TRACE (
+    `TRT_ID` bigint(20) NOT NULL DEFAULT 0,
+    `DAT_ID` decimal(10,0) NOT NULL DEFAULT 0,
+    `HOS_NAME` decimal(10,0) DEFAULT NULL,
+    `DES_NAME` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL,
+    `TRS_NAME` varchar(32) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL,
+    `TRT_TIME` decimal(20,0) NOT NULL DEFAULT 0,
+    `TRT_PROTOCOL` varchar(16) CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL,
+    `TRT_ERROR` smallint(6) NOT NULL DEFAULT 0,
+    `TRT_TEXT` text CHARACTER SET latin1 COLLATE latin1_bin DEFAULT NULL,
+    PRIMARY KEY (`TRT_ID`),
+    KEY `TRANSFER_TRACE_DES_NAME_TRT_TIME` (`DES_NAME`,`TRT_TIME`),
+    KEY `TRANSFER_TRACE_DAT_ID` (`DAT_ID`),
+    KEY `TRANSFER_TRACE_TRT_TIME` (`TRT_TIME`)
+  ) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
 END//
 DELIMITER ;
 
 SHOW INDEX FROM API_EVENT WHERE Key_name = 'apiEventDate';
 SHOW INDEX FROM PRODUCT_STATUS WHERE Key_name = 'productStatusSchedule';
 SHOW COLUMNS FROM TRANSFER_HISTORY LIKE 'TRS_NAME';
+SHOW CREATE TABLE TRANSFER_TRACE;
 
 -- Retired table UPLOAD_HISTORY: run this ONLY after every Master and Monitor runs this release
 -- (an older Master still writes to it). Take a backup first; the table is not used anymore.

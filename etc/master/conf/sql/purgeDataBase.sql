@@ -128,6 +128,11 @@ LOOP 1000 DELETE FROM API_EVENT
 WHERE APE_DATE < :currentTimeMillis - 14*24*60*60*1000
 LIMIT 1000;
 
+## Remove the delivery traces (what the transfer modules reported about the attempts) older than 14 days.
+LOOP 1000 DELETE FROM TRANSFER_TRACE
+WHERE TRT_TIME < :currentTimeMillis - 14*24*60*60*1000
+LIMIT 1000;
+
 ## Remove MQTT activity at its configured expiry, including inactive Masters' history.
 LOOP 1000 DELETE FROM MQTT_ACTIVITY
 WHERE MQA_EXPIRES_AT < :currentTimeMillis

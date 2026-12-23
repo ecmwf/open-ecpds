@@ -27,6 +27,7 @@ import java.time.Instant;
 import javax.management.timer.Timer;
 import ecmwf.common.database.ECpdsBase;
 import ecmwf.common.database.TransferHistory;
+import ecmwf.common.database.TransferTrace;
 import ecmwf.common.ecaccess.StorageRepository;
 import ecmwf.common.technical.Cnf;
 import ecmwf.common.technical.Synchronized;
@@ -170,6 +171,25 @@ final class HistoryRepository extends StorageRepository<TransferHistory> {
             } catch (final Throwable t) {
                 MasterServer._log.error("Recording the upload of the DataTransfer", t);
             }
+        }
+        // What the transfer module reported about the attempt, stored once (nothing is kept when the host is not
+        // traced)!
+        try {
+            final var text = transfer.takeDeliveryTrace();
+            if (text != null && !text.isBlank()) {
+                final var trace = new TransferTrace();
+                trace.setDataTransferId(transfer.getId());
+                trace.setHostName(host != null ? host.getName() : null);
+                trace.setDestinationName(transfer.getDestinationName());
+                trace.setTransferServerName(transfer.getTransferServerName());
+                trace.setTime(System.currentTimeMillis());
+                trace.setProtocol(text.startsWith("sftp") ? "sftp" : null);
+                trace.setError(!completed);
+                trace.setText(text);
+                base.insert(trace, true);
+            }
+        } catch (final Throwable t) {
+            MasterServer._log.warn("Delivery trace of DataTransfer {} NOT recorded", transfer.getId(), t);
         }
         // Let's insert a new transfer history!
         try {

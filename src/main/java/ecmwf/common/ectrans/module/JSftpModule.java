@@ -41,6 +41,7 @@ import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_QUICK_ACK;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_TIME_STAMP;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_USER_TIMEOUT;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TCP_WINDOW_CLAMP;
+import static ecmwf.common.ectrans.ECtransOptions.HOST_ECTRANS_TRACE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_SFTP_ALLOCATE;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_SFTP_BULK_REQUEST_NUMBER;
 import static ecmwf.common.ectrans.ECtransOptions.HOST_SFTP_CHMOD;
@@ -138,6 +139,7 @@ import ecmwf.common.ectrans.CredentialProbe;
 import ecmwf.common.ectrans.PasswordRotation;
 import ecmwf.common.ectrans.CredentialProbe.Result;
 import ecmwf.common.ectrans.ECtransConstants;
+import ecmwf.common.ectrans.DeliveryTrace;
 import ecmwf.common.ectrans.ECtransSetup;
 import ecmwf.common.ectrans.TransferModule;
 import ecmwf.common.rmi.ClientSocketFactory;
@@ -165,7 +167,10 @@ public class JSftpModule extends TransferModule {
     private Session session = null;
 
     /** What the SSH library tried to authenticate, for the error message. */
-    private AuthTrace authTrace = new AuthTrace(null);
+    private AuthTrace authTrace = new AuthTrace(null, null);
+
+    /** What happened during this attempt, published to the Mover for the failed attempts. */
+    private volatile DeliveryTrace deliveryTrace;
 
     private boolean pinnedConnection;
 
@@ -752,7 +757,13 @@ public class JSftpModule extends TransferModule {
             }
             session = jsch.getSession(user, host, port);
             // Keeps which authentication methods were tried, for the error message
-            authTrace = new AuthTrace(getDebug() ? new JSftpLogger() : null);
+            deliveryTrace = new DeliveryTrace("sftp", pinned != null ? DeliveryTrace.Mode.OFF
+                    : DeliveryTrace.Mode.of(setup.getString(HOST_ECTRANS_TRACE)));
+            if (deliveryTrace.getMode() != DeliveryTrace.Mode.OFF) {
+                setAttribute(deliveryTrace);
+                deliveryTrace.line("connect " + host + ":" + port + " user=" + user);
+            }
+            authTrace = new AuthTrace(getDebug() ? new JSftpLogger() : null, deliveryTrace);
             session.setLogger(authTrace);
             if (!ECtransConstants.DEFAULT.equals(clientVersion)) {
                 session.setClientVersion(clientVersion);
@@ -845,6 +856,9 @@ public class JSftpModule extends TransferModule {
                 throw new IOException("Vault-backed password connection failed");
             }
             _log.error("Can't connect to {}:{} (user={})", host, port, user, t);
+            if (deliveryTrace != null) {
+                deliveryTrace.line("connect failed: " + DeliveryTrace.describe(t));
+            }
             throwIOException(t, "connect to " + host + ":" + port,
                     authTrace.describe(t, user,
                             isNotEmpty(privateKeyFile) ? "file" : isNotEmpty(privateKey) ? "inline" : "none",
@@ -1244,11 +1258,13 @@ public class JSftpModule extends TransferModule {
         private static final String OFFERED = "Authentications that can continue: ";
         private static final String SUCCEEDED = "Authentication succeeded (";
         private final com.jcraft.jsch.Logger delegate;
+        private final DeliveryTrace trace;
         private final java.util.LinkedHashSet<String> tried = new java.util.LinkedHashSet<>();
         private volatile String offered = "";
 
-        AuthTrace(final com.jcraft.jsch.Logger delegate) {
+        AuthTrace(final com.jcraft.jsch.Logger delegate, final DeliveryTrace trace) {
             this.delegate = delegate;
+            this.trace = trace;
         }
 
         @Override
@@ -1259,6 +1275,9 @@ public class JSftpModule extends TransferModule {
         @Override
         public void log(final int level, final String message) {
             if (level == INFO && message != null) {
+                if (trace != null) {
+                    trace.line(message);
+                }
                 if (message.startsWith(NEXT)) {
                     synchronized (tried) {
                         tried.add(message.substring(NEXT.length()).trim());
@@ -1894,6 +1913,10 @@ public class JSftpModule extends TransferModule {
      */
     private void setStatus(final String status) throws IOException {
         _log.debug("Status set to: {}", status);
+        final var trace = deliveryTrace;
+        if (trace != null) {
+            trace.step(status);
+        }
         if (closed.get()) {
             throw new IOException("Module closed");
         }

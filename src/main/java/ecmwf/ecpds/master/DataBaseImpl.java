@@ -111,6 +111,7 @@ import ecmwf.common.database.TransferHistory;
 import ecmwf.common.database.TransferMethod;
 import ecmwf.common.database.TransferServer;
 import ecmwf.common.database.TransferStatistics;
+import ecmwf.common.database.TransferTrace;
 import ecmwf.common.database.Url;
 import ecmwf.common.database.WebUser;
 import ecmwf.common.database.WeuCat;
@@ -5085,6 +5086,16 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
             statistics.forEach(row -> row.setWeatherProvenanceUnavailable(true));
         }
         return monitor.done(statistics);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<TransferTrace> getTransferTraceByDataTransferId(final long dataTransferId)
+            throws DataBaseException, RemoteException {
+        final var monitor = new MonitorCall("getTransferTraceByDataTransferId(" + dataTransferId + ")");
+        return monitor.done(ecpds.getTransferTraceByDataTransferId(dataTransferId));
     }
 
     /**

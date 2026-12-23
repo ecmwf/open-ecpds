@@ -8,6 +8,7 @@
 <jsp:include page="/WEB-INF/jsp/transfer/data/timing.jsp"/>
 <jsp:include page="/WEB-INF/jsp/transfer/data/statistics.jsp"/>
 <jsp:include page="/WEB-INF/jsp/transfer/data/history.jsp"/>
+<jsp:include page="/WEB-INF/jsp/transfer/data/trace.jsp"/>
 <jsp:include page="/WEB-INF/jsp/transfer/data/identity-history.jsp"/>
 <jsp:include page="/WEB-INF/jsp/datafile/datafile-lifecycle.jsp"/>
 <jsp:include page="/WEB-INF/jsp/transfer/data/progress.jsp"/>
