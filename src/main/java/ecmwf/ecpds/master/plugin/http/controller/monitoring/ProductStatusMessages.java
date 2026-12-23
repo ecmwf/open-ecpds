@@ -407,9 +407,9 @@ public final class ProductStatusMessages {
 
     /**
      * Encodes a plain-text message for embedding as the {@code body} parameter of the Outlook Web deeplink URL used to
-     * pre-fill the "Products Delay"/"Products Resumed" emails. Only the characters that are unsafe or meaningful in
-     * that URL are percent-encoded (comma, angle brackets, double quote, colon, slash, and newlines); everything else
-     * (including spaces) is left as-is, matching the encoding historically used for these two messages.
+     * pre-fill the "Products Delay"/"Products Resumed" emails. Every character other than letters, digits and
+     * {@code - _ . ~} is percent-encoded (UTF-8), spaces and newlines included, so that characters with a meaning in a
+     * URL ({@code & # + % = ?}) cannot cut the message or drop the parameters that follow it (From, To and Bcc).
      *
      * @param text
      *            the plain-text message
@@ -420,7 +420,7 @@ public final class ProductStatusMessages {
         if (text == null) {
             return "";
         }
-        return text.replace("\r\n", "\n").replace(",", "%2C").replace("<", "%3C").replace(">", "%3E")
-                .replace("\"", "%22").replace(":", "%3A").replace("/", "%2F").replace("\n", "%0A");
+        return java.net.URLEncoder.encode(text.replace("\r\n", "\n"), java.nio.charset.StandardCharsets.UTF_8)
+                .replace("+", "%20").replace("*", "%2A");
     }
 }

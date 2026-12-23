@@ -50,13 +50,37 @@ th {
 	var _forceSingle = ${allProducts ? 'true' : 'false'};
 	var _pLayout = _forceSingle ? 'single' : (localStorage.getItem('productLayout') || 'split');
 
-	function setHrefForSendingEmail(anchor, bcc, subject, body) {
+	// Same limit as the Delay Notification page for the length of an Outlook link.
+	var MAX_MAIL_URL = 6000;
+	function setHrefForSendingEmail(anchor, aliasBcc, subject, body) {
 		try {
-			anchor.href = 'https://outlook.office365.com/mail/deeplink/compose'
-					+ '?subject=' + escape(subject) + '&body=' + body
-					+ '&from=' + encodeURIComponent(document.getElementById('summaryMailData').dataset.to) + '&to='
-					+ encodeURIComponent(document.getElementById('summaryMailData').dataset.to) + '&bcc=' + encodeURIComponent(bcc);
-
+			const data = document.getElementById('summaryMailData').dataset;
+			// The body is already percent-encoded by the server. Empty addresses are dropped so that a list
+			// never starts with, or contains, a stray comma.
+			const clean = (list) => (list || '').split(/[,;]/).map((address) => address.trim()).filter(Boolean)
+					.filter((address, index, all) => all.findIndex((other) => other.toLowerCase() === address.toLowerCase()) === index)
+					.join(',');
+			const to = encodeURIComponent(clean(data.to));
+			// The server sends the body partly or fully percent-encoded. Decode it, then encode it completely: a
+			// '#', '&' or '+' left as is in the text would cut the link and lose the Bcc.
+			let text;
+			try {
+				text = decodeURIComponent(body);
+			} catch (e) {
+				text = body.replace(/%(2C|3C|3E|22|3A|2F|0A)/gi, (m, hex) => String.fromCharCode(parseInt(hex, 16)));
+			}
+			const encodedBody = encodeURIComponent(text);
+			const link = (bcc) => 'https://outlook.office365.com/mail/deeplink/compose'
+					+ '?subject=' + encodeURIComponent(subject) + '&body=' + encodedBody
+					+ '&from=' + to + '&to=' + to + '&bcc=' + encodeURIComponent(clean(bcc));
+			// BCC: the contacts of the product (what "Copy BCC Emails" copies) and the address always in Bcc. When
+			// that makes the link too long, the product distribution list is used instead.
+			let href = clean(data.emails) ? link((data.always || '') + ',' + data.emails) : link(aliasBcc);
+			if (href.length > MAX_MAIL_URL) {
+				href = link(aliasBcc);
+				anchor.title += ' (too many contacts for the link: the product distribution list is used, use Copy BCC Emails for the explicit list)';
+			}
+			anchor.href = href;
 		} catch (e) {
 			showToast("Error: " + e, "danger");
 		}
@@ -475,7 +499,7 @@ th {
     </div>
 </div>
 
-    <div id="summaryMailData" hidden data-to="<c:out value='${noticeToAddress}'/>" data-bcc="<c:out value='${emailBcc}'/>" data-label="<c:out value='${productNameAndTime}'/>" data-delay="<c:out value='${ECMWFProductsDelay}'/>" data-resumed="<c:out value='${ECMWFProducts}'/>"></div>
+    <div id="summaryMailData" hidden data-to="<c:out value='${noticeToAddress}'/>" data-bcc="<c:out value='${emailBcc}'/>" data-always="<c:out value='${noticeBccAddress}'/>" data-emails="<c:out value='${emails}'/>" data-label="<c:out value='${productNameAndTime}'/>" data-delay="<c:out value='${ECMWFProductsDelay}'/>" data-resumed="<c:out value='${ECMWFProducts}'/>"></div>
     <script>
         function copyToClipboard(text) {
             if (!text || text.trim() === 'undefined') {

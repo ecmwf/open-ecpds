@@ -81,8 +81,10 @@ Notification** disabled are never listed.
    as a fallback. If the BCC list is too long for an Outlook link, the product distribution lists are used and
    **Copy BCC emails** gives the explicit list.
 
-The product summary's **Products Delay** and **Products Resumed** buttons open Outlook only. Direct sending through the Master mail service
-is available on the Delay Notification page.
+The product summary's **Products Delay** and **Products Resumed** buttons open Outlook only. They put the address always
+in Bcc and the contacts of the product (the list **Copy BCC Emails** copies) in Bcc. If that list makes the link too
+long, the product distribution list is used instead. Direct sending through the Master mail service is available on
+the Delay Notification page.
 
 The selected timing categories, layout, **Uniform cells**, and **Compact empty lines** settings are remembered in the
 browser for the signed-in user. Default Cc and additional Bcc recipient addresses, and the flags allowing these fields, are
