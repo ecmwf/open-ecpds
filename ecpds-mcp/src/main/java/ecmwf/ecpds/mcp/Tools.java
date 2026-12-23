@@ -417,7 +417,7 @@ final class Tools implements AutoCloseable {
                                 + "methods offered and tried), the steps with their time in milliseconds, the failure "
                                 + "with its causes and the socket statistics (round trip time, congestion window). "
                                 + "Give host (its name as ecpds_get_hosts shows it) and/or transfer (the id) to focus, "
-                                + "and limit (1 to 10, 3 by default). SFTP, FTP, FTPS, S3, HTTP and WebDAV for now; kept 14 days. Needs the "
+                                + "and limit (1 to 10, 3 by default). SFTP, FTP, FTPS, S3, HTTP, WebDAV and GCS for now; kept 14 days. Needs the "
                                 + "permission to open the unsuccessful-transfers page. Use it after "
                                 + "ecpds_analyze_failures points at a host, then compare it with "
                                 + "ecpds_get_host_properties and the code (ecpds_search_source).",

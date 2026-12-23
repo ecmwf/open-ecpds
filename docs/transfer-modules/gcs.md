@@ -160,6 +160,19 @@ gcs.parallelUploadPartMaxAge = "2d"
 
 GCS object names are derived from the remote file path. If `gcs.bucketName` is set, the object name is `{prefix}{filename}`. Otherwise, the first path component is used as the bucket name and the remainder as the object key.
 
+## Delivery trace
+
+Each failed attempt records a bounded **delivery trace** (host option
+`ectrans.trace`: `failures` by default, `all`, `off`): the connection settings
+(endpoint, bucket, project), every HTTP request of the Google client with its
+method, the target (host and path, without the query), the status, the time it
+took and the response headers that help to diagnose (`server`, `retry-after`,
+`location`, `x-guploader-uploadid`, `x-goog-request-id`), the retries, and for a
+failure the cause with the Google error code and reason. The bearer token, the
+private key and the key identifier are never recorded, and the service account
+login is not shown. It is stored for 14 days, shown on the Monitor data transfer
+page and read with the MCP tool `ecpds_get_delivery_trace`.
+
 ## Related
 
 - [Transfer Modules overview](index.md)

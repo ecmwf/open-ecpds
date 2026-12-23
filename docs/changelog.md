@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **GCS delivery trace**: each request of the Google Storage client (method, target without query, status, time, upload id, retries) and the Google error code and reason of a failure; no token or key recorded.
 - **HTTP and WebDAV delivery trace**: every request (redirects, retries, authentication rounds) with method, target without query, status, time, selected response headers, connection and TLS session; same option, table and tools.
 - **S3 delivery trace**: each request (operation, target, status, request ids, time, retries) and the AWS error code of a failure are recorded in the trace. The login is no longer part of the trace's connect line.
 - **FTP and FTPS delivery trace**: the modules record the control commands (password masked) and replies with their timing, the connections and, for FTPS, the TLS protocol, cipher and server certificate; same option, table and tools as SFTP.
