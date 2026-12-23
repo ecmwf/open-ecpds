@@ -95,12 +95,10 @@ public final class PersonalTokensController {
         response.setHeader("Referrer-Policy", "same-origin");
         response.setHeader("X-Content-Type-Options", "nosniff");
         if (!Boolean.TRUE.equals(request.getServletContext().getAttribute(FEATURE))) {
-            response.setStatus(404);
-            return null;
+            return refuse(request, response, 404);
         }
         if (!request.isSecure() || request.getQueryString() != null) {
-            response.setStatus(403);
-            return null;
+            return refuse(request, response, 403);
         }
         final var session = request.getSession(false);
         final var candidate = session == null ? null : session.getAttribute(User.SESSION_KEY);
@@ -109,14 +107,12 @@ public final class PersonalTokensController {
             return MonitorAuthorization.signIn(request, response, "/mcptokens");
         }
         if (!(candidate instanceof WebUser user) || !user.getActive()) {
-            response.setStatus(401);
-            return null;
+            return refuse(request, response, 401);
         }
         try {
             if (MonitorAuthorization.check(request, response, "/mcptokens",
                     (actor, path) -> actor == user) != MonitorAuthorization.Result.ALLOWED) {
-                response.setStatus(403);
-                return null;
+                return refuse(request, response, 403);
             }
             var allowed = backend.policy(user);
             // monitor.apiEnabled="no" in the properties of the user: the page stays available to list and revoke
@@ -128,8 +124,7 @@ public final class PersonalTokensController {
                 request.setAttribute("tokenBlocked", Boolean.TRUE);
             }
             if (!validPolicy(allowed)) {
-                response.setStatus(404);
-                return null;
+                return refuse(request, response, 404);
             }
             // The Master accepts several Monitor public addresses: tokens are issued for the one the user is on.
             final var policy = sameOrigin(request, allowed, post);
@@ -141,19 +136,16 @@ public final class PersonalTokensController {
             String notice = null;
             if (post) {
                 if (!validCsrf(request, session)) {
-                    response.setStatus(403);
-                    return null;
+                    return refuse(request, response, 403);
                 }
                 final var operation = single(request, "operation");
                 if ("create".equals(operation)) {
                     if (blocked) {
-                        response.setStatus(403);
-                        return null;
+                        return refuse(request, response, 403);
                     }
                     if (!request.getParameterMap().keySet()
                             .equals(Set.of("operation", "csrf", "nonce", "name", "days"))) {
-                        response.setStatus(400);
-                        return null;
+                        return refuse(request, response, 400);
                     }
                     final var name = single(request, "name");
                     final var daysValue = single(request, "days");
@@ -172,31 +164,26 @@ public final class PersonalTokensController {
                     }
                     synchronized (session) {
                         if (!equal(nonce, session.getAttribute(NONCE))) {
-                            response.setStatus(409);
-                            return null;
+                            return refuse(request, response, 409);
                         }
                         session.removeAttribute(NONCE);
                     }
                     issued = backend.create(user, name, days, policy.resource());
                     if (issued == null || issued.secret() == null || issued.secret().isBlank()) {
-                        response.setStatus(503);
-                        return null;
+                        return refuse(request, response, 503);
                     }
                 } else if ("revoke".equals(operation)) {
                     if (!request.getParameterMap().keySet().equals(Set.of("operation", "csrf", "id"))) {
-                        response.setStatus(400);
-                        return null;
+                        return refuse(request, response, 400);
                     }
                     final var id = single(request, "id");
                     if (id == null || id.isBlank() || id.length() > 256) {
-                        response.setStatus(400);
-                        return null;
+                        return refuse(request, response, 400);
                     }
                     notice = backend.revoke(user, id) ? "Token revoked."
                             : "Token was not found or was already revoked.";
                 } else {
-                    response.setStatus(400);
-                    return null;
+                    return refuse(request, response, 400);
                 }
             }
             if (post && issued == null) {
@@ -218,8 +205,8 @@ public final class PersonalTokensController {
             }
             return render(request, user, policy, issued, post ? notice : flash);
         } catch (final Exception e) {
-            response.setStatus(503);
-            return null;
+            LOG.warn("Access tokens page failed for {}", user.getUid(), e);
+            return refuse(request, response, 503);
         }
     }
 
@@ -366,6 +353,20 @@ public final class PersonalTokensController {
         } catch (final Exception ignored) {
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
         }
+    }
+
+    /**
+     * Answers with the Monitor error page. A bare status without a body has no content type and, with the nosniff
+     * header, some mobile browsers then offer to download an empty file instead of showing a message.
+     */
+    private static ModelAndView refuse(final HttpServletRequest request, final HttpServletResponse response,
+            final int status) {
+        try {
+            response.sendError(status);
+        } catch (final Exception e) {
+            response.setStatus(status);
+        }
+        return null;
     }
 
     private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager
