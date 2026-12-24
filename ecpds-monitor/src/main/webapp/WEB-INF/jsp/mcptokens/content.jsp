@@ -32,7 +32,14 @@
   <div class="card shadow-sm mb-3">
     <div class="card-header fw-semibold">Create a token</div>
     <div class="card-body">
-      <p class="small">Maximum <c:out value="${tokenMaxActive}"/> active tokens, valid for up to <c:out value="${tokenMaxDays}"/> days<c:if test="${tokenMaxConcurrent > 0}">, and at most <c:out value="${tokenMaxConcurrent}"/> calls at the same time with all of them together</c:if>. Choose the shortest lifetime that suits the use; an unattended script needs a longer one and must be given a new token before the old one expires.</p>
+      <p class="small mb-2">You have <strong><c:out value="${tokenActiveCount}"/> of <c:out value="${tokenMaxActive}"/></strong> active tokens<span class="text-muted"> (<c:out value="${tokenOwnActive ? 'set on your account' : 'system default'}"/>)</span>.
+        A token is valid for up to <strong><c:out value="${tokenMaxDays}"/> days</strong><span class="text-muted"> (<c:out value="${tokenOwnDays ? 'set on your account' : 'system default'}"/>)</span><c:if test="${tokenMaxConcurrent > 0}">, and all of your tokens together may run at most <strong><c:out value="${tokenMaxConcurrent}"/> calls at the same time</strong><span class="text-muted"> (<c:out value="${tokenOwnConcurrent ? 'set on your account' : 'system default'}"/>)</span></c:if>.
+        A call over your own limit waits briefly, then fails with <code>RATE_LIMITED</code> (HTTP 429). When the system as a whole is busy, a call can also fail with <code>UNAVAILABLE</code> (HTTP 503) even if you are within your limits: wait a moment and try again.</p>
+      <c:if test="${not empty tokenActivitySince}">
+      <p class="small mb-2">Last 24 hours<span class="text-muted"> (counted since <c:out value="${tokenActivitySince}"/>; the count restarts when the Master restarts)</span>:
+        <strong><c:out value="${tokenActivityCalls}"/></strong> calls, <strong><c:out value="${tokenActivityErrors}"/></strong> not successful, <strong><c:out value="${tokenActivityLimited}"/></strong> over your limit (<code>RATE_LIMITED</code>).</p>
+      </c:if>
+      <p class="small">Choose the shortest lifetime that suits the use; an unattended script needs a longer one and must be given a new token before the old one expires.</p>
       <form id="create-token-form" method="post" action="<c:out value='${pageContext.request.contextPath}'/>/do/mcptokens">
         <input type="hidden" name="operation" value="create">
         <input type="hidden" name="csrf" value="<c:out value='${tokenCsrf}'/>">

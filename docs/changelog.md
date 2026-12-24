@@ -7,6 +7,9 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **Delivery trace card fixed**: the Monitor query did not select every column of the trace entity, so the Master refused it and the card stayed empty. It now selects them all.
+- **Delivery trace card: errors no longer hidden**: when the Master cannot read the traces of a transfer the page now says so (the error is in the Master log), and a transfer without trace shows a note explaining when traces are kept.
+- **Access tokens page shows your limits and recent use**: active tokens out of the maximum, lifetime and simultaneous calls (set on your account or system default), the meaning of `RATE_LIMITED`/`UNAVAILABLE`, and the calls of the last 24 hours. Deploy Master and Monitors together.
 - **Delivery trace card explains why it is missing**: when the user may not open the unsuccessful transfers of the destination, or the traces could not be loaded, the data transfer page now says so instead of showing nothing.
 - **Access tokens page errors on mobile**: a failure of the page (Master not answering, session or address problems) answered with an empty page that some phones offered to download. It now shows the standard error page, and the cause of a failure is logged.
 - **ECauth delivery trace**: the host selected, the session (cached or new, server version), each ecauth command with its OK/KO reply and time, the data channel address; never the command arguments (ticket, exec text) nor the service login.

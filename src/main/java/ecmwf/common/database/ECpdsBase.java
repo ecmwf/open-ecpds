@@ -6907,7 +6907,9 @@ public final class ECpdsBase extends DataBase {
                 list.add(it.next());
             }
         } catch (SQLException | IOException e) {
-            _log.warn("getTransferTraceByDataTransferId", e);
+            // Not hidden as an empty list: the Monitor then tells the user that the traces could not be loaded.
+            _log.warn("getTransferTraceByDataTransferId({}) failed", dataTransferId, e);
+            throw new IllegalStateException("Unable to read the delivery traces: " + e.getMessage(), e);
         }
         logSqlRequest("getTransferTraceByDataTransferId", list.size());
         return list;

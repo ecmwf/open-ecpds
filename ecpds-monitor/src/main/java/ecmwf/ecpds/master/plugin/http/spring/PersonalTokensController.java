@@ -44,6 +44,11 @@ public final class PersonalTokensController {
 
         List<PersonalTokens.Token> list(User actor) throws Exception;
 
+        /** The recent activity of the user, or null when it is not available. */
+        default PersonalTokens.Activity activity(final User actor) throws Exception {
+            return null;
+        }
+
         PersonalTokens.Issued create(User actor, String name, int days, String resource) throws Exception;
 
         boolean revoke(User actor, String id) throws Exception;
@@ -56,6 +61,10 @@ public final class PersonalTokensController {
         this(new Backend() {
             public PersonalTokens.Policy policy(final User actor) throws Exception {
                 return MasterManager.getMI().getPersonalTokenPolicy(Util.getECpdsSessionFromObject(actor));
+            }
+
+            public PersonalTokens.Activity activity(final User actor) throws Exception {
+                return MasterManager.getMI().getPersonalTokenActivity(Util.getECpdsSessionFromObject(actor));
             }
 
             public List<PersonalTokens.Token> list(final User actor) throws Exception {
@@ -120,7 +129,7 @@ public final class PersonalTokensController {
             final var blocked = allowed != null && !allowed.enabled();
             if (blocked) {
                 allowed = new PersonalTokens.Policy(true, allowed.defaultDays(), allowed.maxDays(),
-                        allowed.maxActive(), allowed.resource(), allowed.resources(), allowed.maxConcurrent());
+                        allowed.maxActive(), allowed.resource(), allowed.resources(), allowed.maxConcurrent(), allowed.own());
                 request.setAttribute("tokenBlocked", Boolean.TRUE);
             }
             if (!validPolicy(allowed)) {
@@ -264,6 +273,9 @@ public final class PersonalTokensController {
         view.addObject("tokenDayChoices", dayChoices(policy.defaultDays(), policy.maxDays()));
         view.addObject("tokenMaxActive", policy.maxActive());
         view.addObject("tokenMaxConcurrent", policy.maxConcurrent());
+        view.addObject("tokenOwnActive", (policy.own() & PersonalTokens.Policy.OWN_ACTIVE) != 0);
+        view.addObject("tokenOwnDays", (policy.own() & PersonalTokens.Policy.OWN_DAYS) != 0);
+        view.addObject("tokenOwnConcurrent", (policy.own() & PersonalTokens.Policy.OWN_CONCURRENT) != 0);
         view.addObject("tokenResource", policy.resource());
         view.addObject("tokenServerName", serverName(System.getProperty("monitor.nickName")));
         view.addObject("tokenBlocked", request.getAttribute("tokenBlocked") != null);
@@ -288,6 +300,18 @@ public final class PersonalTokensController {
             view.addObject("tokenListError", "Token list is temporarily unavailable.");
         }
         view.addObject("tokenRows", rows);
+        view.addObject("tokenActiveCount", rows.stream().filter(row -> "Active".equals(row.get("status"))).count());
+        try {
+            final var activity = backend.activity(user);
+            if (activity != null) {
+                view.addObject("tokenActivityCalls", activity.calls());
+                view.addObject("tokenActivityErrors", activity.errors());
+                view.addObject("tokenActivityLimited", activity.rateLimited());
+                view.addObject("tokenActivitySince", text(Instant.ofEpochMilli(activity.since())));
+            }
+        } catch (final Exception e) {
+            LOG.debug("Access token activity not available for {}", user.getUid(), e);
+        }
         final var session = request.getSession(false);
         synchronized (session) {
             if (!(session.getAttribute(CSRF) instanceof String))

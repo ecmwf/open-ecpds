@@ -203,7 +203,13 @@ public class TransferDetailController {
         // unsuccessful-transfers page of the destination (as the history comments are).
         if (user.hasAccess("/do/monitoring/unsuccessful/" + transfer.getDestinationName())) {
             try {
-                view.addObject("deliveryTraces", backend.traces(recordId));
+                final var traces = backend.traces(recordId);
+                view.addObject("deliveryTraces", traces);
+                if (traces == null || traces.isEmpty()) {
+                    view.addObject("deliveryTraceNote", "No delivery trace is stored for this transfer (a trace is "
+                            + "kept for failed attempts, and for every attempt when the host option ectrans.trace is "
+                            + "\"all\"; it is kept 14 days).");
+                }
             } catch (final Exception e) {
                 LOG.warn("Unable to load the delivery traces for {}", id, e);
                 view.addObject("deliveryTraceNote",
