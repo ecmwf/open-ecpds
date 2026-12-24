@@ -108,6 +108,12 @@ final class ManagementImpl extends CallBackObject implements ManagementInterface
     }
 
     @Override
+    public ecmwf.ecpds.api.PersonalTokens.Activity getPersonalTokenActivity(final ECpdsSession session)
+            throws Exception {
+        return ApiUsage.of(master.personalTokenActor(session, interactiveOrigin()));
+    }
+
+    @Override
     public List<ecmwf.ecpds.api.PersonalTokens.Token> listPersonalTokens(final ECpdsSession session) throws Exception {
         return master.personalTokens().list(master.personalTokenActor(session, interactiveOrigin()));
     }

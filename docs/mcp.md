@@ -539,7 +539,10 @@ A call over the limit of its user waits up to `maxWaitSeconds`, then fails with
 `RATE_LIMITED` (HTTP `429` with `Retry-After`). When the Master itself is full the
 answer is `UNAVAILABLE` (HTTP `503`). A change of the properties applies within
 a few seconds for `monitor.apiEnabled` and about ten seconds for the other limits, and at once for new tokens. The user sees its own
-limits on the **Access tokens** page.
+limits on the **Access tokens** page: the active tokens used out of the maximum,
+the lifetime and the simultaneous calls, each marked *set on your account* or *system
+default*, and the calls of the last 24 hours (total, not successful, and `RATE_LIMITED`).
+The 24-hour count is kept in the memory of the Master, so it restarts with the Master.
 
 Use the **same reachable HTTPS origin** on the Monitor and the Master
 (`MONITOR_PUBLIC_URL`). Configure a matching Monitor certificate and client trust;

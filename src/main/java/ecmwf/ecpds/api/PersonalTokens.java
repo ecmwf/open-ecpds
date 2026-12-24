@@ -24,7 +24,11 @@ public final class PersonalTokens {
      * to the Monitor the user is on.
      */
     public record Policy(boolean enabled, int defaultDays, int maxDays, int maxActive, String resource,
-            java.util.List<String> resources, int maxConcurrent) implements Serializable {
+            java.util.List<String> resources, int maxConcurrent, int own) implements Serializable {
+
+        /** Bits of {@code own}: the limit comes from the properties of the user, not from the Master default. */
+        public static final int OWN_CONCURRENT = 1, OWN_ACTIVE = 2, OWN_DAYS = 4;
+
         public Policy {
             resources = resources == null || resources.isEmpty()
                     ? (resource == null || resource.isEmpty() ? java.util.List.of() : java.util.List.of(resource))
@@ -32,20 +36,40 @@ public final class PersonalTokens {
         }
 
         public Policy(final boolean enabled, final int defaultDays, final int maxDays, final int maxActive,
+                final String resource, final java.util.List<String> resources, final int maxConcurrent) {
+            this(enabled, defaultDays, maxDays, maxActive, resource, resources, maxConcurrent, 0);
+        }
+
+        public Policy(final boolean enabled, final int defaultDays, final int maxDays, final int maxActive,
                 final String resource, final java.util.List<String> resources) {
-            this(enabled, defaultDays, maxDays, maxActive, resource, resources, 0);
+            this(enabled, defaultDays, maxDays, maxActive, resource, resources, 0, 0);
         }
 
         public Policy(final boolean enabled, final int defaultDays, final int maxDays, final int maxActive,
                 final String resource) {
-            this(enabled, defaultDays, maxDays, maxActive, resource, null, 0);
+            this(enabled, defaultDays, maxDays, maxActive, resource, null, 0, 0);
         }
 
         /** The same policy, narrowed to one of its resources. */
         public Policy forResource(final String selected) {
             return new Policy(enabled, defaultDays, maxDays, maxActive, selected, java.util.List.of(selected),
-                    maxConcurrent);
+                    maxConcurrent, own);
         }
+    }
+
+    /**
+     * What the user did with its tokens during the last 24 hours, as counted by the Master since it started.
+     *
+     * @param calls
+     *            the calls made
+     * @param errors
+     *            the calls that did not succeed (the refused ones included)
+     * @param rateLimited
+     *            the calls refused because the user or the system was too busy
+     * @param since
+     *            the start of the counting, in milliseconds since the epoch
+     */
+    public record Activity(int calls, int errors, int rateLimited, long since) implements Serializable {
     }
 
     public record Token(String id, String name, Instant createdAt, Instant expiresAt, Instant lastUsedAt,

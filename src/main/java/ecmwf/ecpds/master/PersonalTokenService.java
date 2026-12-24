@@ -191,10 +191,13 @@ final class PersonalTokenService {
         }
         final var max = WebUserApiLimits.effective(limits.maxTokenDays(), base.maxDays(),
                 WebUserApiLimits.MAX_TOKEN_DAYS);
-        return new PersonalTokens.Policy(
-                base.enabled() && limits.enabled(), Math.min(base.defaultDays(), max), max, WebUserApiLimits
+        return new PersonalTokens.Policy(base.enabled() && limits.enabled(), Math.min(base.defaultDays(), max), max,
+                WebUserApiLimits
                         .effective(limits.maxActiveTokens(), base.maxActive(), WebUserApiLimits.MAX_ACTIVE_TOKENS),
-                base.resource(), base.resources(), limits.concurrent());
+                base.resource(), base.resources(), limits.concurrent(),
+                (limits.maxConcurrent() > 0 ? PersonalTokens.Policy.OWN_CONCURRENT : 0)
+                        | (limits.maxActiveTokens() > 0 ? PersonalTokens.Policy.OWN_ACTIVE : 0)
+                        | (limits.maxTokenDays() > 0 ? PersonalTokens.Policy.OWN_DAYS : 0));
     }
 
     private void checkSchema() {

@@ -74,6 +74,12 @@ final class ManagementProxy implements ManagementInterface {
     }
 
     @Override
+    public ecmwf.ecpds.api.PersonalTokens.Activity getPersonalTokenActivity(final ECpdsSession session)
+            throws Exception {
+        return managementInterface.getPersonalTokenActivity(session);
+    }
+
+    @Override
     public List<ecmwf.ecpds.api.PersonalTokens.Token> listPersonalTokens(final ECpdsSession session) throws Exception {
         return managementInterface.listPersonalTokens(session);
     }
