@@ -206,7 +206,13 @@ public class TransferDetailController {
                 view.addObject("deliveryTraces", backend.traces(recordId));
             } catch (final Exception e) {
                 LOG.warn("Unable to load the delivery traces for {}", id, e);
+                view.addObject("deliveryTraceNote",
+                        "The delivery traces could not be loaded just now (see the Monitor log).");
             }
+        } else {
+            view.addObject("deliveryTraceNote", "The delivery traces of this destination are shown to the users who may "
+                    + "open its unsuccessful transfers (resource /do/monitoring/unsuccessful/"
+                    + transfer.getDestinationName() + ").");
         }
         try {
             final var older = new ArrayList<DataTransfer>();

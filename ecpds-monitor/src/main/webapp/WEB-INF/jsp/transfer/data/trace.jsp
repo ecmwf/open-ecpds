@@ -4,6 +4,9 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 
 <%-- Card: Delivery trace (what the transfer module reported about the attempts, failed ones by default) --%>
+<c:if test="${empty deliveryTraces and not empty deliveryTraceNote}">
+<div class="alert alert-secondary small mb-3" id="delivery-trace-note"><i class="bi bi-activity me-1"></i><c:out value="${deliveryTraceNote}"/></div>
+</c:if>
 <c:if test="${not empty deliveryTraces}">
 <div class="card border-0 shadow-sm mb-3" id="delivery-trace">
 <div class="card-header d-flex flex-wrap align-items-center gap-2" style="background:var(--bs-secondary-bg)">
