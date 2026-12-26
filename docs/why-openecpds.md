@@ -257,7 +257,28 @@ destination (by Host, by error text, by Data Mover and hour by hour) and read th
 traces, with the permissions of the Web User who created the access token. Administrators
 can limit the number, lifetime and parallel calls of each user's tokens.
 See [Data Transfers](monitor-ui/data-transfers.md#sections-of-the-page),
-[ECtrans common options](transfer-modules/ectrans.md) and [Read-only MCP](mcp.md).
+[ECtrans common options](transfer-modules/ectrans.md) and [Operate with an AI client](mcp.md).
+
+### Ask your operations questions in plain language
+
+OpenECPDS includes a read-only service that lets an operator connect an AI
+command-line client, such as Claude Code, to the running system. Instead of
+opening several Monitor pages, an operator asks "Which destinations have bad
+transfers?", "Why is this destination late?" or "Was this file delivered?", and
+the client reads the answer from the same records the Monitor shows: status and
+queues, transfers and their history, failure analysis by host, error text, Data
+Mover and hour, delivery traces, configuration changes, product arrivals,
+traffic and the event logs.
+
+The service is designed to be safe to hand out. It never changes anything, it
+needs no model provider (the model is the one of the client), and a personal
+access token gives exactly the view its owner has in the Monitor, never more.
+Every call that reads operational data is audited, and administrators limit the number, lifetime and parallel
+calls of each user's tokens. Seven ready-made prompts cover the daily routines,
+and the same client can search the documentation of the running version.
+See [Operate with an AI client](mcp.md) for what you can ask and how to start in
+five minutes, and [Daily operations with an AI client](use-cases/ai-operations.md)
+for the routines.
 
 ### Storage efficiency with explicit retention safeguards
 

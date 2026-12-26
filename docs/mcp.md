@@ -1,23 +1,128 @@
 ---
-title: Read-only MCP
+title: Operate with an AI Client (MCP)
 ---
 
-# Read-only MCP
+# Operate with an AI Client (MCP)
 
-The Model Context Protocol (MCP) service gives web users read-only
-access to operational observations, and to the OpenECPDS documentation, from an
-MCP client such as Claude Code. It
-runs inside the Monitor on its existing HTTPS listener, at
-`https://<monitor-origin>/mcp/`. It does not start another server, run a
-language model, or permit changes to destinations and transfers. No model
-provider is required.
+OpenECPDS includes a **read-only service for AI clients**. An operator connects
+an AI command-line client, such as Claude Code, and asks in plain language what
+the system is doing: which destinations need attention, why a destination is
+late, whether a file was delivered, what changed and who did what. The client
+asks the service for the facts and the person decides what to do. The service is
+built on the Model Context Protocol (MCP), the standard way for an AI client to
+call tools.
 
-A client authenticates with a **personal access token** that a web user
-generates in the Monitor. The token can read exactly the destinations that its
-owner can already access in the Monitor; no list of destinations is configured,
-and `ecpds_list_destinations` shows which ones they are.
-For the optional chat widget in the Monitor, see
-[Model and chat assistant](assistant.md).
+It is part of the Monitor. It starts as soon as the Monitor's public address is
+set (`MONITOR_PUBLIC_URL`; the standalone container sets it), runs on the
+Monitor's existing HTTPS listener at `https://<monitor-origin>/mcp/`, starts no
+other server and needs no model provider: the model is the one of the client you
+choose. Terms such as destination, host, Data Mover and delivery trace are
+explained in the [glossary](glossary.md).
+
+## What you can ask
+
+| You want to know | Example question | What the service reads |
+|---|---|---|
+| What needs attention today | "Give me an overview and the destinations with bad transfers or stuck transfers." | Status, queues and bad transfers of all your destinations |
+| Why a destination is late | "Why is destination X late?" | Status, queue, hosts, properties and recent failures; on request also the failures by host, error text, Data Mover and hour |
+| Why a delivery failed | "Show the delivery trace of the failed attempts to X." | What the transfer module reported: protocol steps, algorithms, authentication, timings |
+| Whether a file arrived | "Was the file named ... delivered to X?" | The transfer and its history, status change by status change |
+| What changed | "What changed on X in the last 30 days, and did the volume change?" | Who changed which field and when, with the traffic before and after |
+| How a source is behaving | "Is X still acquiring files from its source?" | The source host, the files acquired and their rate |
+| How products are arriving | "Which products are late for today's cycle?" | Steps of each product run, with delays and the Monitor colour band |
+| How busy the system is | "Summarise the traffic of the last weeks." | Daily traffic and Data Portal traffic, with trends |
+| Who did what | "Which data users downloaded the most in the last 3 days?" | Events of web users, data users and API clients |
+| How something works | "What does the `ectrans.trace` option do?" | The documentation of the running version |
+
+[Daily operations with an AI client](use-cases/ai-operations.md) walks through
+the common routines, from the morning check to an investigation, with the
+questions to ask and how to read the answers.
+
+## What you get
+
+The service offers 37 read-only tools, grouped here by the question they
+answer. The [tool reference](#tools) lists them one by one.
+
+| Theme | What it covers |
+|---|---|
+| Status and queues | Destinations with filters and sorting, the overview, queues, recent failures and a deterministic diagnosis |
+| Transfers and delivery evidence | Search of transfers, one transfer with its history, delivery traces and the analysis of failures |
+| Configuration as the Monitor shows it | Destination and host properties, the hosts of a destination, the change log; credentials are never returned |
+| Traffic | Destination traffic, Data Portal traffic and system-wide traffic, with trends |
+| Products and acquisition | Product runs and steps against the schedule, the source host and the files acquired |
+| Accounts | Data users, web users and API clients: state, permissions, options and last use |
+| Event logs | What web users did in the Monitor, what data users uploaded or downloaded, and the calls of API clients, with rankings |
+| Documentation and source | Search and reading of this documentation and of the packaged transfer, scheduling and protocol sources |
+
+## Prompts
+
+Besides tools, the service offers seven prompts that a client can show as
+ready-made requests (often as slash commands). A prompt only tells the
+assistant which tools to call and in which order; it grants nothing.
+
+| Prompt | Arguments | What it asks |
+|---|---|---|
+| `daily_check` | none | An overview, then the destinations with bad transfers and the stuck ones. |
+| `problem_destinations` | none | All destinations with bad transfers, worst first. |
+| `why_is_it_late` | `destination` | Status, queue, hosts, destination and host properties and failures of one destination, then a summary. |
+| `what_changed` | `destination` | The change log of the last 30 days and whether the volume changed after the latest change. |
+| `acquisition_check` | `destination` | The source host, the latest files acquired, their rate and the host's recent changes. |
+| `weekly_report` | none | System traffic of the last weeks, the worst destinations and what changed on them. |
+| `was_it_delivered` | `destination`, `file` | A search for a file name over the last 24 hours, widened step by step up to 7 days. |
+
+The arguments are checked before they are put in the text: a destination is up
+to 128 letters, digits, `.`, `_` and `-`, and does not start with `.` or `-`; a
+file name is up to 128 characters of letters, digits, space and
+`. _ - / @ = + , : ~`. Every prompt ends with the same rule: report what the tools
+return and do not guess causes.
+
+
+## What it will not do
+
+- **It never changes anything.** It cannot start, stop or retry a transfer, nor
+  change a destination, a host or an account. Changes are made in the Monitor or
+  with the [command-line tool](use-cases/ecpds-cli.md).
+- **It never shows more than the Monitor shows.** A token has the permissions of
+  its owner: the destinations and pages the owner can open in the Monitor are the
+  ones the client can read. Removing a permission, disabling the account or
+  revoking the token takes effect within a few seconds.
+- **It does not return credentials.** Passwords, keys and tokens are left out, and
+  options whose names say they hold a credential are masked. [What is never
+  returned or is hidden](#what-is-never-returned) is listed below.
+- **It reports records, not causes.** The tools return what the system recorded,
+  within bounded periods. Diagnosis tools state their limits, and an empty answer
+  does not prove that nothing happened. The reasoning on top of the facts is done
+  by the model of the client, so check a suggested cause against the evidence the
+  client quotes.
+- **It is accountable.** Every call that reads operational data is audited, and administrators can limit the
+  number, lifetime and parallel calls of each user's tokens.
+
+## Start in five minutes
+
+1. **The administrator** checks that the Monitor's public address is set
+   (`MONITOR_PUBLIC_URL`; the [standalone container](getting-started/standalone.md#try-mcp)
+   sets it by default). See [Quick start](#quick-start-personal-tokens-only).
+2. **You** sign in to the Monitor, open the user menu beside **Sign Out**, choose
+   **Access tokens (AI & API)**, give the token a name and an expiry, and copy it.
+   It is shown only once.
+3. **Add the server to your client.** With Claude Code:
+
+    ```bash
+    claude mcp add --transport http ecpds https://monitor.example/mcp/ \
+      --header "Authorization: Bearer <personal-access-token>"
+    ```
+
+    Other clients are described in [Connect a client](#connect-a-client).
+4. **Ask a question**, for example the `daily_check` prompt, or "Which
+   destinations have bad transfers?".
+
+Two conditions apply. Open the Monitor at exactly its configured public address,
+or the token page refuses access. The client must support remote MCP servers over
+HTTP with a custom `Authorization` header. The administrator can limit the number
+and lifetime of each user's tokens ([Limits of a web user](#limits-of-a-web-user)),
+and the [troubleshooting table](#troubleshooting) lists the usual errors.
+
+## Tools
 
 The service offers a fixed set of read-only tools, plus [ready-made prompts](#prompts). The tools marked "Personal tokens" are for MCP clients; the Monitor's chat widget has its own, shorter list. What each tool needs is in [Permissions](#permissions-of-each-tool).
 
@@ -240,6 +345,8 @@ host the user may not open is listed with `propertiesReadable=false` and
 nothing else. This is what to read when a destination fails to connect, log in
 or find its directory, or when a module option looks wrong.
 
+<a id="what-is-never-returned"></a>
+
 What is never returned or is hidden:
 
 - **Passwords** are never returned.
@@ -424,8 +531,9 @@ denial of either produces an error, not partial diagnostic evidence.
 A web user signs in to the Monitor, generates a personal token from the user
 menu and puts it in the MCP client. Two small settings enable the service.
 Because the Master checks the owner's account and Monitor permissions on every
-call, removing a permission, disabling the account or revoking the token takes
-effect immediately.
+call (a verified token is trusted for 5 seconds by default, see
+`authCacheSeconds`), removing a permission, disabling the account or revoking the
+token takes effect within a few seconds.
 
 A token gives read access to destination status, recent failures and
 destination diagnosis, plus the [documentation tools](#documentation-tools). It
@@ -925,26 +1033,6 @@ Keep the Monitor's CSRF and cookie protections enabled. If cookies or the
 assistant are unavailable, the
 Monitor remains usable and the widget displays recovery guidance. Do not
 change cookies to `SameSite=None` or weaken origin checks as a workaround.
-
-## Prompts
-
-Besides tools, the service offers seven prompts that a client can show as
-ready-made requests (often as slash commands). A prompt only tells the
-assistant which tools to call and in which order; it grants nothing.
-
-| Prompt | Arguments | What it asks |
-|---|---|---|
-| `daily_check` | none | An overview, then the destinations with bad transfers and the stuck ones. |
-| `problem_destinations` | none | All destinations with bad transfers, worst first. |
-| `why_is_it_late` | `destination` | Status, queue, hosts, destination and host properties and failures of one destination, then a summary. |
-| `what_changed` | `destination` | The change log of the last 30 days and whether the volume changed after the latest change. |
-| `acquisition_check` | `destination` | The source host, the latest files acquired, their rate and the host's recent changes. |
-| `weekly_report` | none | System traffic of the last weeks, the worst destinations and what changed on them. |
-| `was_it_delivered` | `destination`, `file` | A search for a file name over the last 24 hours, widened step by step up to 7 days. |
-
-The arguments are checked (letters, digits and `. _ - /` only) before they are
-put in the text. Every prompt ends with the same rule: report what the tools
-return and do not guess causes.
 
 ## Usage report
 

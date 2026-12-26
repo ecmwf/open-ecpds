@@ -137,4 +137,5 @@ make clean
 - Explore the [Architecture Overview](../architecture/overview.md).
 - Learn the [Key Concepts](../concepts/entities.md).
 - Try a [Use Case workflow](../use-cases/ecpds-cli.md).
+- [Operate with an AI client](../mcp.md): ask in plain language about destinations, queues and failures. It needs the Monitor's public address (`MONITOR_PUBLIC_URL`); the [standalone container](standalone.md#try-mcp) sets it.
 - Publish images with the [Release guide](../deployment/release.md).

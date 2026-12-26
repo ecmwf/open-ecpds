@@ -71,6 +71,13 @@ custom MQTT notifications, S3 access and the Monitor UI.
     An embedded MQTT broker and client enable instant notifications and integration
     with the WMO WIS2 infrastructure.
 
+- :material-robot: **Operate with an AI client**
+
+    Connect an AI command-line client and ask in plain language which destinations need
+    attention, why a transfer is late or whether a file was delivered. The access is
+    read-only and limited to what the user can already see in the Monitor.
+    See [Operate with an AI client](mcp.md).
+
 - :material-docker: **Container-native**
 
     The [standalone image](getting-started/standalone.md) runs the full stack on a
@@ -90,6 +97,8 @@ custom MQTT notifications, S3 access and the Monitor UI.
 
 ## Quick links
 
+- **Operate with an AI client:** [what you can ask and how to start in five minutes](mcp.md),
+  then the [daily routines](use-cases/ai-operations.md).
 - **Looking for a topic?** Use the [Documentation guide](documentation-guide.md) to find the right section or jump to a common task.
 - **New here?** Try the [Standalone container](getting-started/standalone.md) — no build needed, up and running in minutes.
 - **Full setup:** [System Requirements](getting-started/requirements.md) → [Installation](getting-started/installation.md) → [First Run](getting-started/first-run.md).
@@ -214,7 +223,7 @@ geographically distributed dissemination.
   status, Data Users, Web Users, API clients, event logs and the documentation. The token
   has the permissions of its owner and never gives write access. Administrators can limit
   the number, lifetime and parallel calls of the tokens of each user. See
-  [Read-only MCP](mcp.md) and [Web User Options](concepts/web-user-options.md).
+  [Operate with an AI client](mcp.md) and [Web User Options](concepts/web-user-options.md).
 - **Optional Model and Chat Assistant** — a separate service, used inside the Monitor and linked to the web
   user's session, uses read-only observations to provide operator-facing chat without placing model
   execution inside the Monitor. It is not included in ordinary builds.

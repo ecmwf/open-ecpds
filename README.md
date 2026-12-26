@@ -13,12 +13,14 @@ partners, and offer self-service access across on-premises and cloud environment
 | **Data Acquisition** | Discovers and retrieves data from remote providers |
 | **Data Dissemination** | Distributes data products to remote sites |
 | **Data Portal** | Provides client-initiated upload and download access |
+| **AI-assisted operations** | Lets operators ask an AI client about destinations, queues and failures, read-only |
 
 OpenECPDS scales from a laptop to large deployments and supports protocols including
 FTP/FTPS, SFTP, HTTPS, WebDAV, S3, cloud object storage and MQTT.
 
 [Watch the introduction](https://www.youtube.com/watch?v=GQj0Q0Nd9to) ·
 [Why OpenECPDS?](https://ecmwf.github.io/open-ecpds/why-openecpds/) ·
+[Operate with an AI client](https://ecmwf.github.io/open-ecpds/mcp/) ·
 [Documentation](https://ecmwf.github.io/open-ecpds/)
 
 ### OpenECPDS in ten minutes
@@ -27,6 +29,26 @@ A narrated introduction to the standalone environment, transfer controls, MQTT
 notifications, S3 access and the Monitor UI.
 
 https://github.com/user-attachments/assets/951b8fcf-59a8-4de8-b876-d73c2c99aec6
+
+---
+
+### Operate it by asking questions
+
+Connect an AI command-line client, such as Claude Code, to the read-only
+[MCP service](https://ecmwf.github.io/open-ecpds/mcp/) and ask in plain language:
+
+- *Which destinations have bad transfers or stuck transfers today?*
+- *Why is destination X late?* The client reads the status, the queue, the hosts
+  and the recent failures, and on request the failures by host, error text and
+  hour and the delivery trace of the failed attempts.
+- *Was this file delivered to X? What changed on X in the last 30 days?*
+- *Which data users downloaded the most in the last 3 days?* The event logs are included, for the users who may open them in the Monitor.
+
+The service never changes anything and needs no model provider. A personal access
+token gives exactly the view its owner has in the Monitor, and every call that reads
+operational data is audited.
+[What you can ask and how to start in five minutes](https://ecmwf.github.io/open-ecpds/mcp/) ·
+[Daily operations with an AI client](https://ecmwf.github.io/open-ecpds/use-cases/ai-operations/)
 
 ---
 
@@ -246,13 +268,13 @@ are only examples, you do not need to know these formats.
 
 See the [full walkthrough and the list of supported formats](https://ecmwf.github.io/open-ecpds/getting-started/standalone/#open-data-demo-destinations).
 
-### Try the MCP service with a personal token
+### Try the AI client access with a personal token
 
-The Monitor includes a read-only [MCP service](https://ecmwf.github.io/open-ecpds/mcp/)
-that lets an AI assistant read destinations (status, queues, transfers, hosts,
+The standalone Monitor includes the read-only [MCP service](https://ecmwf.github.io/open-ecpds/mcp/)
+that lets an AI client read destinations (status, queues, transfers, hosts,
 traffic, changes) and search the documentation of the running version. Sign in to the Monitor
 ([`https://localhost:8443`](https://localhost:8443)), open the user menu →
-**MCP access tokens**, create a token, then:
+**Access tokens (AI & API)**, create a token, then:
 
 ```bash
 read -rs -p 'MCP token: ' TOKEN; echo
@@ -285,7 +307,7 @@ or jump to a common task:
 | Set up data exchange | [Acquisition](https://ecmwf.github.io/open-ecpds/use-cases/acquisition/) · [Dissemination](https://ecmwf.github.io/open-ecpds/use-cases/dissemination/) · [Data Portal](https://ecmwf.github.io/open-ecpds/use-cases/data-portal/) · [Transfer modules](https://ecmwf.github.io/open-ecpds/transfer-modules/) |
 | Inspect files or use the optional operator assistant | [File Inspector](https://ecmwf.github.io/open-ecpds/monitor-ui/data-files/#file-inspector) · [Model and Chat Assistant](https://ecmwf.github.io/open-ecpds/assistant/) |
 | Notify consumers or replicate a destination | [MQTT](https://ecmwf.github.io/open-ecpds/notifications/mqtt-overview/) · [Notification history and Aviso](https://ecmwf.github.io/open-ecpds/notifications/history/) · [Aviso replication](https://ecmwf.github.io/open-ecpds/notifications/aviso-acquisition/) |
-| Operate or troubleshoot the service | [Monitor UI](https://ecmwf.github.io/open-ecpds/monitor-ui/overview/) · [TLS certificates](https://ecmwf.github.io/open-ecpds/administration/certificates/) · [Monitoring](https://ecmwf.github.io/open-ecpds/monitoring/jmx-export/) · [Event logging](https://ecmwf.github.io/open-ecpds/event-logging/overview/) |
+| Operate or troubleshoot the service | [Operate with an AI client](https://ecmwf.github.io/open-ecpds/mcp/) · [Monitor UI](https://ecmwf.github.io/open-ecpds/monitor-ui/overview/) · [TLS certificates](https://ecmwf.github.io/open-ecpds/administration/certificates/) · [Monitoring](https://ecmwf.github.io/open-ecpds/monitoring/jmx-export/) · [Event logging](https://ecmwf.github.io/open-ecpds/event-logging/overview/) |
 | Automate, integrate or contribute | [CLI](https://ecmwf.github.io/open-ecpds/getting-started/ecpds-cli/) · [REST API](https://ecmwf.github.io/open-ecpds/rest-api/) · [Java API](https://ecmwf.github.io/open-ecpds/api-reference/) · [Contributing](https://ecmwf.github.io/open-ecpds/contributing/) |
 
 [Changelog](https://ecmwf.github.io/open-ecpds/changelog/) ·
