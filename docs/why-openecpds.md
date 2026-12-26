@@ -240,6 +240,25 @@ Collection and probes are opt-in; missing measurements are shown as unavailable
 coverage, not as a healthy network.
 See [Network Weather](monitor-ui/admin.md#network-weather)
 and [Transfer Network Statistics](monitoring/transfer-statistics.md).
+### Delivery traces that explain a failed transfer
+
+When a delivery fails, the error message alone often does not say why. For SFTP, FTP,
+FTPS, S3, HTTP, WebDAV, Google Cloud Storage, Azure, FDB, Exec and ECauth, the transfer
+module records a **Delivery trace** of each attempt: protocol versions, negotiated
+algorithms, authentication methods that were tried, timed steps and how the attempt ended.
+By default only failed attempts are recorded; the Host option `ectrans.trace` can switch
+recording off or extend it to every attempt, and traces are kept for 14 days. The trace
+appears on the Data Transfer page of the Monitor, and the Transfer History shows the Data
+Mover that carried each status change.
+
+The same evidence is available to AI command-line clients and scripts through the
+read-only MCP service and the operations REST API. They can analyse the failures of a
+destination (by Host, by error text, by Data Mover and hour by hour) and read the delivery
+traces, with the permissions of the Web User who created the access token. Administrators
+can limit the number, lifetime and parallel calls of each user's tokens.
+See [Data Transfers](monitor-ui/data-transfers.md#sections-of-the-page),
+[ECtrans common options](transfer-modules/ectrans.md) and [Read-only MCP](mcp.md).
+
 ### Storage efficiency with explicit retention safeguards
 
 Distributed delivery needs redundancy, but keeping every replica until file expiry
@@ -310,8 +329,13 @@ quota management,
 and storage policy can remain consistent.
 You do not have to maintain one product for scheduled delivery and another for partner-facing
 portal exchange if your use case spans both.
-See [Data Portal](use-cases/data-portal.md)
-and [Data User Options](use-cases/data-portal-user-options.md).
+Users can also look inside files before downloading them: the server-side
+**File Inspector** reads about 25 formats (for example GRIB, NetCDF, Zarr, Parquet and
+GeoTIFF) and shows geospatial extents on a map, without sending the whole file to the
+browser.
+See [Data Portal](use-cases/data-portal.md),
+[Data User Options](use-cases/data-portal-user-options.md)
+and [Inspecting files](use-cases/data-portal.md#inspecting-files).
 ### Container-native deployment and fast evaluation path
 
 OpenECPDS is designed to run in containers,
@@ -464,7 +488,7 @@ Common reasons include:
   scheduling,
   monitoring,
   and lifecycle policy
-- investigating delivery problems with linked logs and traces, transfer statistics,
+- investigating delivery problems with delivery traces, linked logs and traces, transfer statistics,
   and network-path evidence
 - managing redundant storage with dry-run estimates, retention safeguards and holds
 - keeping contacts, runbooks and delay communications connected to the affected data flows

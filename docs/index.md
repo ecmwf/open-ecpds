@@ -53,7 +53,7 @@ custom MQTT notifications, S3 access and the Monitor UI.
 - :material-cloud-sync: **Acquire from anywhere**
 
     Automatically discover and retrieve data from providers over FTP, SFTP, FTPS,
-    HTTP/S, WebDAV, Amazon S3, Azure and Google Cloud Storage.
+    HTTP/S, WebDAV, Amazon S3, Azure Blob Storage and Google Cloud Storage.
 
 - :material-share-variant: **Deliver everywhere**
 
@@ -136,13 +136,16 @@ geographically distributed dissemination.
   callbacks must be configured; callback TLS does not encrypt the separate payload
   connection. See the [Data Portal guide](use-cases/data-portal.md#direct-upload-data-path)
   and [Mover configuration](configuration/mover.md#moverprovider).
-- **Server-side file inspection** — inspect supported metadata and bounded CSV
-  previews without downloading ordinary files to the browser. Results identify
-  unsupported and incomplete scans. See [Data Files & Infrastructure](monitor-ui/data-files.md#file-inspector)
-  for the Monitor and the [Data Portal guide](use-cases/data-portal.md#inspecting-files)
-  for format coverage.
+- **Server-side file inspection** — look inside files without downloading them to the
+  browser. The File Inspector reads the structure and metadata of about 25 formats:
+  scientific data (GRIB, BUFR, NetCDF/HDF5, ODIM radar, Zarr), tables (CSV, Parquet, ORC,
+  Avro, Arrow, SQLite), structured text, geospatial files (with a map viewer), images,
+  video, archives and PDF. Results identify unsupported formats and incomplete scans. See
+  [Data Files & Infrastructure](monitor-ui/data-files.md#file-inspector) for the Monitor and
+  the [Data Portal guide](use-cases/data-portal.md#inspecting-files) for format coverage.
 - **Automated acquisition and notifications** — discover and filter provider files,
-  parse listings and catalogues, and control deduplication. An embedded MQTT broker
+  parse listings and catalogues, control deduplication, and retrieve very large files in
+  parallel chunks, where a failed chunk is retried on its own. An embedded MQTT broker
   and client support delivery notifications and event-driven acquisition; WMO WIS2
   integration is optional. See [Acquisition](use-cases/acquisition.md) and
   [MQTT Overview](notifications/mqtt-overview.md).
@@ -182,6 +185,13 @@ geographically distributed dissemination.
   See [Transfer Network Statistics](monitoring/transfer-statistics.md),
   [TCP & Network Tuning](concepts/additional-features.md#tcp-network-tuning) and
   [Network Weather](monitor-ui/admin.md#network-weather).
+- **Delivery diagnosis** — a Delivery trace records what the transfer module did during a
+  delivery attempt (protocol versions, negotiated algorithms, authentication methods tried,
+  timed steps, how the attempt ended). It is available for SFTP, FTP, FTPS, S3, HTTP,
+  WebDAV, Google Cloud Storage, Azure, FDB, Exec and ECauth, is shown on the Data Transfer
+  page, and is kept for 14 days. The Transfer History records which Data Mover carried each
+  status change. See [Data Transfers](monitor-ui/data-transfers.md#sections-of-the-page) and
+  [ECtrans common options](transfer-modules/ectrans.md).
 
 ### Security and access control
 
@@ -199,10 +209,12 @@ geographically distributed dissemination.
   See [REST API](rest-api.md), [ECPDS CLI](getting-started/ecpds-cli.md)
   and [Transfer Reliability & Automation](concepts/additional-features.md#transfer-reliability-automation).
 - **Read-only access for AI clients and scripts** — a Web User creates a personal access
-  token in the Monitor and an AI command-line client or a script uses it to read
-  destination status, queues, transfers and the documentation, with the permissions of
-  that user and never with write access. Administrators can limit tokens per user.
-  See [Read-only MCP](mcp.md) and [Web User Options](concepts/web-user-options.md).
+  token in the Monitor, and an AI command-line client or a script uses it to read
+  destination status, queues, transfers, failure analysis, delivery traces, product
+  status, Data Users, Web Users, API clients, event logs and the documentation. The token
+  has the permissions of its owner and never gives write access. Administrators can limit
+  the number, lifetime and parallel calls of the tokens of each user. See
+  [Read-only MCP](mcp.md) and [Web User Options](concepts/web-user-options.md).
 - **Optional Model and Chat Assistant** — a separate service, used inside the Monitor and linked to the web
   user's session, uses read-only observations to provide operator-facing chat without placing model
   execution inside the Monitor. It is not included in ordinary builds.

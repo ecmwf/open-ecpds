@@ -6,6 +6,20 @@
     Options are written one `key=value` pair per line in the Host's option editor (see [Option syntax](index.md#option-syntax) for the notation of durations, byte sizes and booleans).
     The module also accepts the [ECtrans common options](ectrans.md) (`ectrans.*`).
 
+## Delivery trace
+
+Each failed attempt records a bounded **delivery trace** (host option
+`ectrans.trace`: `failures` by default, `all`, `off`): the host and port the
+module connected to, the messages the SSH library reports during the handshake
+(the SSH version strings of both sides, the algorithms that were negotiated, the
+authentication methods the server offered, the ones the module tried and the one
+that succeeded), the steps of the module with their timing, the cause of a failed
+connection, how the attempt ended and the socket statistics. Passwords,
+passphrases, tokens and private keys are never recorded. It is stored for 14 days,
+shown on the Monitor data transfer page and read with the MCP tool
+`ecpds_get_delivery_trace`. Connections used for password rotation checks are
+never traced.
+
 ## Connection
 
 ### Basic connection

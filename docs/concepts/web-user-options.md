@@ -22,7 +22,7 @@ are written between quotes, like the other options.
 | `monitor.apiEnabled` | Boolean | `true` | Set to `no` to refuse access tokens, the AI CLI and the REST API to this Web User: new tokens are refused and its existing tokens stop working (they are kept, and work again when set back to `yes`); the user can still revoke them on the Access tokens page |
 | `monitor.apiMaxConcurrent` | Integer | `[OperationalApi] userMaxConcurrent` (`8`) | Calls of this user that run at the same time on the whole system, whichever Monitor and token they use. Over the limit a call waits a few seconds, then fails with `RATE_LIMITED` (HTTP `429`). At most `256` |
 | `monitor.apiMaxActiveTokens` | Integer | `[OperationalApi] personalTokenMaxActive` (`10`) | Maximum active tokens of this user. At most `100` |
-| `monitor.apiMaxTokenDays` | Integer | `[OperationalApi] personalTokenMaxDays` | Longest lifetime of a token of this user, in days. At most `365` |
+| `monitor.apiMaxTokenDays` | Integer | `[OperationalApi] personalTokenMaxDays` (`365`) | Longest lifetime of a token of this user, in days. At most `365` |
 
 ### Quick-start example
 

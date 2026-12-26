@@ -9,7 +9,7 @@ The Notification System involves several key components:
 
 - The **Product Data Store**.
 - The **Dissemination and Acquisition Systems**.
-- The **MQTT and Message Brokers**.
+- The **MQTT brokers** of the Data Movers.
 
 Below the Data Store, **OpenECPDS Destinations** serve to organise and manage products for
 each customer. These [destinations](../concepts/entities.md#destinations-and-aliases)
@@ -26,19 +26,21 @@ notification will extract the product's location from the message:
 
 ## Number of notifications
 
-The number of notifications triggered when a new product is added depends on the
-**destination's configuration**:
+The number of MQTT publications triggered when a transfer completes depends on the
+**destination's configuration**. Both kinds require the transfer event trigger
+(`incoming.event=yes` on the destination for Data Portal uploads, or `acquisition.event=yes` on
+the acquisition host):
 
-- **No notification** is sent if the destination is not configured to report updates.
-- **One or two notifications** are sent if the destination is configured to notify one or
-  both Brokers.
+- **No publication** is made if neither `mqtt.publish` nor `mqtt.cloudEvents` is enabled on the
+  destination.
+- **One publication** is made for each enabled option: an ordinary publication built from the
+  destination's `mqtt.payload` (option `mqtt.publish`), and a durable publication of the
+  captured CloudEvent (option `mqtt.cloudEvents`). With both enabled, a subscriber that
+  listens to both topics receives two notifications for the same transfer.
 
-If the **MQTT Broker** is notified, it checks whether any MQTT clients have subscribed to
-the destination's topic. If a matching subscription exists, the client receives the
-notification along with the associated payload.
-
-For the **Message Broker**, the process is simpler: upon receiving a notification, it
-directly forwards it to the configured clients.
+Each Data Mover runs its own MQTT broker. The Mover checks whether any MQTT clients are
+subscribed to the topic. A client with a matching subscription receives the message with its
+payload; without a subscriber, an ordinary publication that is not retained is not stored.
 
 ## Typical interaction in the OpenECPDS Notification System
 
@@ -154,8 +156,8 @@ without a browser request. Mover names, internal addresses and upload connection
 do not reliably identify a public endpoint behind NAT, proxies or load balancers.
 Use the same public values as the portal's `[DataPortal]`
 `httpsPublicBaseUrl`, `s3PublicEndpointUrl`, `sftpPublicHost` and `sftpPublicPort`
-hints. These Mover-local hints are not currently exposed to MQTT scripts
-automatically. In multi-Mover deployments advertise a stable public service
+hints. These Mover-local hints are not exposed to MQTT scripts
+automatically: copy the same values into the script's settings. In multi-Mover deployments advertise a stable public service
 that can retrieve the file, rather than assuming any broker's address is a download URL.
 
 The demo reads **`mqttEventJson`**, a JSON string supplied as a script binding
@@ -252,7 +254,7 @@ asynchronous publish operation completes:
 Broker acceptance does **not** confirm subscriber receipt, application processing or
 data download, regardless of QoS. The Mover waits up to ten seconds for broker
 completion; a timeout does not cancel the underlying publication or cause an automatic
-retry. Payload-script errors retain the existing publication scheduler's retry behavior.
+retry. A payload-script error is handled by the publication scheduler's normal retry behaviour.
 An interrupted publication is marked unconfirmed after a Master restart, until the
 scheduler processes it again.
 

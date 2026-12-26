@@ -18,9 +18,9 @@ instance:
 
 ## Scale
 
-The current infrastructure comprises **80 bare-metal systems** with a total storage
-capacity of **2 petabytes**. Storage capacity is regularly reassessed, especially when
-new processing cycles are introduced.
+The example infrastructure at ECMWF comprises **80 bare-metal systems** with a total storage
+capacity of **2 petabytes**. Storage capacity is reviewed regularly, especially when
+new processing cycles are added.
 
 ## Data flows
 

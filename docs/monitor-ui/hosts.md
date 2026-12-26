@@ -234,3 +234,7 @@ problem starts without leaving the Monitor.
 5. Open the destination from **Destination(s) using this Host**, and look at the host status there
    (see [Destinations](destinations.md#host-activity-and-discovery)).
 6. For an Acquisition host, open the **Acquisition Console** to read the error of the last run.
+7. To see what happened during each delivery attempt (protocol messages, authentication methods tried, time of each
+   step), open a failed transfer and read its **Delivery trace** card (see [Data Transfers](data-transfers.md#sections-of-the-page)).
+   By default only failed attempts are recorded. Set `ectrans.trace=all` in the **Properties** of the host to record successful
+   attempts too, or `ectrans.trace=off` to record nothing.

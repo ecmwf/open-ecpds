@@ -74,14 +74,15 @@ Create and manage API clients on the **API Client Server Permissions** page
 database. Permissions can be changed per service, and secrets reset without a
 server restart.
 
-Configured `[API]` properties are imported on startup.
-After verifying that clients and permissions have been imported successfully,
-remove those entries from the deployed properties file: they contain plaintext
-secrets and can be used as a fallback if a database lookup fails. Rotate the
-imported secrets through the Monitor UI.
+API clients can also be defined in the `[API]` section of the Master's
+configuration file. These entries are imported into the database at startup.
+Once you have checked on `/do/user/api` that the clients and permissions were
+imported, remove the entries from the file: they hold plaintext secrets and are
+used as a fallback if a database lookup fails. Change the imported secrets
+through the Monitor UI.
 
-Existing broad regular-expression permissions can match new service names;
-review them when restricting access.
+A permission written as a regular expression, such as `.*`, matches every service
+name that fits it. Review such patterns when you restrict access.
 
 **Service names** are the internal method names listed in each endpoint's description below.
 
@@ -167,12 +168,12 @@ Creates a new incoming user with a password.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `id` | ✅ | Username for the new incoming user |
-| `pass` | ✅ | Password |
-| `email` | ✅ | Email address |
-| `iso` | ✅ | ISO country code (2-letter) |
-| `portalService` | ❌ | Data Portal access mode: `standard-login`, `open-access`, or `self-service`. Defaults to `standard-login` on creation; on update, an omitted/empty value leaves the existing mode unchanged. See [Data Users — Portal Service modes](use-cases/data-users.md#portal-service-modes) |
-| `active` | ❌ | `true`/`false`. Whether the user is active (allowed to authenticate/be associated with destinations). Defaults to `false` on creation; on update, an omitted/empty value leaves the existing flag unchanged. Equivalent to (and overridden by) the `incoming/category/add` "ECPDS" marker convention described below |
+| `id` | Yes | Username for the new incoming user |
+| `pass` | Yes | Password |
+| `email` | Yes | Email address |
+| `iso` | Yes | ISO country code (2-letter) |
+| `portalService` | No | Data Portal access mode: `standard-login`, `open-access`, or `self-service`. Defaults to `standard-login` on creation; on update, an omitted/empty value leaves the existing mode unchanged. See [Data Users — Portal Service modes](use-cases/data-users.md#portal-service-modes) |
+| `active` | No | `true`/`false`. Whether the user is active (allowed to authenticate/be associated with destinations). Defaults to `false` on creation; on update, an omitted/empty value leaves the existing flag unchanged. Equivalent to (and overridden by) the `incoming/category/add` "ECPDS" marker convention described below |
 
 **Service name:** `incomingUserAdd`
 
@@ -192,11 +193,11 @@ rejected; this endpoint does not update users.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `id` | ✅ | Username |
-| `email` | ✅ | Email address |
-| `iso` | ✅ | ISO country code |
-| `portalService` | ❌ | Data Portal access mode: `standard-login`, `open-access`, or `self-service`. Defaults to `standard-login` if omitted |
-| `active` | ❌ | `true`/`false`. Whether the user is active. Defaults to `true` if omitted |
+| `id` | Yes | Username |
+| `email` | Yes | Email address |
+| `iso` | Yes | ISO country code |
+| `portalService` | No | Data Portal access mode: `standard-login`, `open-access`, or `self-service`. Defaults to `standard-login` if omitted |
+| `active` | No | `true`/`false`. Whether the user is active. Defaults to `true` if omitted |
 
 **Service name:** `incomingUserAdd2`
 
@@ -217,7 +218,7 @@ Lists all incoming users, optionally filtered by destination.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `destination` | ❌ | Filter users associated with this destination name |
+| `destination` | No | Filter users associated with this destination name |
 
 **Service name:** `incomingUserList`
 
@@ -261,7 +262,7 @@ Assigns one or more categories to an incoming user. The request body is a JSON a
 
 | Parameter | Required | Description |
 |---|---|---|
-| `id` | ✅ | Username of the incoming user |
+| `id` | Yes | Username of the incoming user |
 
 **Request body:** `Content-Type: application/json`
 
@@ -300,8 +301,8 @@ Associates an incoming user with a destination.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `id` | ✅ | Incoming username |
-| `destination` | ✅ | Destination name |
+| `id` | Yes | Incoming username |
+| `destination` | Yes | Destination name |
 
 **Service name:** `incomingAssociationAdd`
 
@@ -320,8 +321,8 @@ Removes the association between an incoming user and a destination.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `id` | ✅ | Incoming username |
-| `destination` | ✅ | Destination name |
+| `id` | Yes | Incoming username |
+| `destination` | Yes | Destination name |
 
 **Service name:** `incomingAssociationDel`
 
@@ -340,7 +341,7 @@ Lists all destination associations for an incoming user.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `id` | ✅ | Incoming username |
+| `id` | Yes | Incoming username |
 
 **Service name:** `incomingAssociationList`
 
@@ -371,10 +372,10 @@ Creates a new web user with a password, or updates an existing one.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `id` | ✅ | Username for the web user |
-| `pass` | ✅ on creation, ❌ on update | Password. Required when creating a new user; on update, an omitted/empty value leaves the existing password unchanged |
-| `name` | ❌ | Common (display) name. On update, an omitted/empty value leaves it unchanged |
-| `active` | ❌ | `true`/`false`. Whether the user can authenticate. Defaults to `false` on creation; on update, an omitted/empty value leaves the existing flag unchanged |
+| `id` | Yes | Username for the web user |
+| `pass` | Yes on creation, no on update | Password. Required when creating a new user; on update, an omitted/empty value leaves the existing password unchanged |
+| `name` | No | Common (display) name. On update, an omitted/empty value leaves it unchanged |
+| `active` | No | `true`/`false`. Whether the user can authenticate. Defaults to `false` on creation; on update, an omitted/empty value leaves the existing flag unchanged |
 
 **Service name:** `webUserAdd`
 
@@ -393,9 +394,9 @@ Creates a new web user with a generated password. Fails if the id already exists
 
 | Parameter | Required | Description |
 |---|---|---|
-| `id` | ✅ | Username |
-| `name` | ❌ | Common (display) name |
-| `active` | ❌ | `true`/`false`. Whether the user can authenticate. Defaults to `false` if omitted |
+| `id` | Yes | Username |
+| `name` | No | Common (display) name |
+| `active` | No | `true`/`false`. Whether the user can authenticate. Defaults to `false` if omitted |
 
 **Service name:** `webUserAdd2`
 
@@ -414,7 +415,7 @@ Lists all active web users, optionally filtered by ACL category.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `category` | ❌ | Filter to users granted this ACL category id |
+| `category` | No | Filter to users granted this ACL category id |
 
 **Service name:** `webUserList`
 
@@ -460,9 +461,9 @@ Returns a list of destinations, optionally filtered.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `iso` | ❌ | ISO country code filter |
-| `id` | ❌ | Incoming username — returns only destinations associated with this user |
-| `type` | ❌ | Destination type filter (integer) |
+| `iso` | No | ISO country code filter |
+| `id` | No | Incoming username — returns only destinations associated with this user |
+| `type` | No | Destination type filter (integer) |
 
 **Service name:** `destinationList`
 
@@ -769,9 +770,9 @@ Returns backup data for a set of destinations, optionally filtered.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `iso` | ❌ | ISO country code filter |
-| `id` | ❌ | Incoming username filter |
-| `type` | ❌ | Destination type filter (integer) |
+| `iso` | No | ISO country code filter |
+| `id` | No | Incoming username filter |
+| `type` | No | Destination type filter (integer) |
 
 **Service name:** `destinationBackupList`
 
@@ -804,7 +805,7 @@ Restores one or more destinations from a backup JSON structure.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `copySharedHost` | ❌ | If `true`, also copies shared hosts referenced by the destinations |
+| `copySharedHost` | No | If `true`, also copies shared hosts referenced by the destinations |
 
 **Request body:** `Content-Type: application/json`
 
@@ -836,14 +837,14 @@ Sets a configuration option on a host. The `name` parameter uses dot-notation `<
 
 | Parameter | Required | Description |
 |---|---|---|
-| `hostid` | ✅ | The host ID |
-| `name` | ✅ | Option name in `<module>.<key>` format (e.g. `FTP.passive`) |
+| `hostid` | Yes | The host ID |
+| `name` | Yes | Option name in `<module>.<key>` format (e.g. `FTP.passive`) |
 
 **Form body:** `Content-Type: application/x-www-form-urlencoded`
 
 | Field | Required | Description |
 |---|---|---|
-| `value` | ✅ | The new option value |
+| `value` | Yes | The new option value |
 
 **Service name:** `updateHostOption`
 
@@ -912,11 +913,11 @@ query filters below.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `product` | ❌ | Product name filter (exact match, case-insensitive) |
-| `time` | ❌ | Cycle/reference time filter (exact match, case-insensitive, e.g. `00`, `12`) |
-| `step` | ❌ | Step filter (integer, as string) |
-| `type` | ❌ | Step type filter (e.g. `FC`), case-insensitive |
-| `status` | ❌ | Raw generation status code filter (e.g. `DONE`, `INIT`), case-insensitive |
+| `product` | No | Product name filter (exact match, case-insensitive) |
+| `time` | No | Cycle/reference time filter (exact match, case-insensitive, e.g. `00`, `12`) |
+| `step` | No | Step filter (integer, as string) |
+| `type` | No | Step type filter (e.g. `FC`), case-insensitive |
+| `status` | No | Raw generation status code filter (e.g. `DONE`, `INIT`), case-insensitive |
 
 **Service name:** `monitoringSummaryList`
 
@@ -954,10 +955,10 @@ query filters below.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `time` | ❌ | Cycle/reference time filter (exact match, case-insensitive) |
-| `step` | ❌ | Step filter (integer, as string) |
-| `type` | ❌ | Step type filter, case-insensitive |
-| `status` | ❌ | Raw generation status code filter, case-insensitive |
+| `time` | No | Cycle/reference time filter (exact match, case-insensitive) |
+| `step` | No | Step filter (integer, as string) |
+| `type` | No | Step type filter, case-insensitive |
+| `status` | No | Raw generation status code filter, case-insensitive |
 
 **Service name:** `monitoringSummaryList`
 
@@ -981,9 +982,9 @@ down with the query filters below.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `step` | ❌ | Step filter (integer, as string) |
-| `type` | ❌ | Step type filter, case-insensitive |
-| `status` | ❌ | Raw generation status code filter, case-insensitive |
+| `step` | No | Step filter (integer, as string) |
+| `type` | No | Step type filter, case-insensitive |
+| `status` | No | Raw generation status code filter, case-insensitive |
 
 **Service name:** `monitoringSummaryList`
 
@@ -1035,16 +1036,16 @@ Registers a new data file for dissemination to a destination. The file must alre
 
 | Parameter | Required | Description |
 |---|---|---|
-| `destination` | ✅ | Destination name to disseminate to |
-| `source` | ✅ | Source URL or path of the file |
-| `uniquename` | ❌ | Version string. A transfer is a duplicate when destination, target, version and standby flag are all the same |
-| `target` | ❌ | Target filename at the destination. Defaults to the last path element of `source` |
-| `metadata` | ❌ | Optional metadata string attached to the transfer |
-| `priority` | ❌ | Transfer priority, an integer. Defaults to `99` |
-| `lifetime` | ❌ | Time after which the transfer expires, for example `7d` or `24h`. Defaults to `2d`. A `scheduler.lifetime` option on the destination overrides it |
-| `at` | ❌ | Scheduled start time in the format `yyyyMMddHHmmss`, for example `20250213080000`. By default the transfer is scheduled immediately |
-| `standby` | ❌ | If `true`, the file is spooled but its dispatch is not started |
-| `force` | ❌ | If `true`, the transfer is queued again when a duplicate is found |
+| `destination` | Yes | Destination name to disseminate to |
+| `source` | Yes | Source URL or path of the file |
+| `uniquename` | No | Version string. A transfer is a duplicate when destination, target, version and standby flag are all the same |
+| `target` | No | Target filename at the destination. Defaults to the last path element of `source` |
+| `metadata` | No | Optional metadata string attached to the transfer |
+| `priority` | No | Transfer priority, an integer. Defaults to `99` |
+| `lifetime` | No | Time after which the transfer expires, for example `7d` or `24h`. Defaults to `2d`. A `scheduler.lifetime` option on the destination overrides it |
+| `at` | No | Scheduled start time in the format `yyyyMMddHHmmss`, for example `20250213080000`. By default the transfer is scheduled immediately |
+| `standby` | No | If `true`, the file is spooled but its dispatch is not started |
+| `force` | No | If `true`, the transfer is queued again when a duplicate is found |
 
 **Service name:** `datafilePut`
 
@@ -1068,7 +1069,7 @@ Returns the size (in bytes) of a data file by its internal ID.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `id` | ✅ | Internal data file ID (long) |
+| `id` | Yes | Internal data file ID (long) |
 
 **Service name:** `datafileSize`
 
@@ -1090,7 +1091,7 @@ Deletes a data file from the system by its internal ID.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `id` | ✅ | Internal data file ID (long) |
+| `id` | Yes | Internal data file ID (long) |
 
 **Service name:** `datafileDel`
 
@@ -1108,9 +1109,11 @@ Web User and requires `hostPasswordGrantList`. `POST` to the same path with
 `user` and `destination` parameters grants access and requires
 `hostPasswordGrantAdd`. `DELETE` with both parameters revokes access and
 requires `hostPasswordGrantDelete`. Repeating an eligible grant or a revoke is harmless.
-Both the Web User and destination must exist, and a new grant requires the user
-to see the destination and the destination to have at least one eligible,
-dedicated SFTP Host. Shared Hosts cannot be rotated. These permissions apply to all
+The list response is `{"success": "yes", "destinations": [...]}`; grant and
+revoke return `{"success": "yes"}`. Responses are sent with
+`Cache-Control: no-store`. Both the Web User and destination must exist, and a new
+grant requires the user to see the destination and the destination to have at
+least one eligible, dedicated SFTP Host. Shared Hosts cannot be rotated. These permissions apply to all
 destinations and require an enabled database-managed API client; they do not
 grant Destination Operations access or bypass rotation safeguards.
 
@@ -1119,10 +1122,10 @@ grant Destination Operations access or bypass rotation safeguards.
 | HTTP Status | Meaning |
 |---|---|
 | `200 OK` | Check `success`: the application reports either success or an error in the JSON body |
-| `400 Bad Request` | Malformed request |
-| `401 Unauthorized` | Missing or malformed `Authorization` header |
+| `400 Bad Request` | A parameter has an invalid value, for example `monitoredOnly` other than `true` or `false` |
+| `401 Unauthorized` | Missing or malformed `Authorization` header, or `GET /v1/destination/{name}` called with credentials that are not a registered API client |
 | `403 Forbidden` | Request made over plain HTTP (HTTPS required) |
-| `412 Precondition Failed` | A required parameter is missing or null |
+| `412 Precondition Failed` | A required parameter is missing or null, or `step` is not a number |
 | `500 Internal Server Error` | An HTTP-level server error; the response may not use the API JSON envelope |
 
 ---

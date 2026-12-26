@@ -1,10 +1,14 @@
 # One-way destination replication with Aviso
 
 An HTTP acquisition Host can replicate files from a remote OpenECPDS destination
-without an MQTT broker or a Python process. The receiving Master owns the durable
-progress; Movers perform bounded inventory/replay discovery and ordinary HTTPS
-retrieval. This is additive, one-way replication, not bidirectional synchronization
-or deletion propagation. Do not configure replication cycles.
+without an MQTT broker or a Python process. It uses Aviso, a notification protocol
+that lets a client list the files of a destination and then follow new file events
+(see [notification history](history.md#aviso-client-api)). The receiving Master owns the
+durable progress; Movers perform bounded inventory/replay discovery and ordinary HTTPS
+retrieval. This is one-way replication that only adds files: it is not bidirectional
+synchronization and it does not delete files at the receiver when they are deleted at
+the source. Do not configure two installations to replicate from each other, because
+each file would be copied back and forth.
 
 The receiving Master durably saves acquisition progress so discovery can resume
 after a restart.
@@ -92,7 +96,7 @@ These diagnostics do not prevent saving the Host.
 
 Keep the normal acquisition schedule enabled. Each discovery is a finite replay,
 not a permanently open watch: subsequent cycles consume remaining/new events.
-The existing retrieval queue performs the downloads independently of discovery.
+The retrieval queue performs the downloads independently of discovery.
 Aviso processing on the Master is serial even if parallel listing processing is
 configured. Nested names and spaces within names are supported; unsafe paths,
 control characters, leading/trailing whitespace and ambiguous ` -> ` names fail

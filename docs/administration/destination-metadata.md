@@ -59,7 +59,7 @@ This is the right choice for information that's *mostly* the same everywhere but
 
 ### Not editable — a single, centrally-managed value
 
-With **Editable** turned off, the field becomes **locked**: every Destination's Metadata tab shows it read-only (with a 🔒 icon next to its label), and it always reflects the field definition's *current* Default Value, live — not a snapshot taken when the Destination was created. If an administrator updates the central Default Value tomorrow, every Destination picks up the change immediately, with nothing to re-save per Destination.
+With **Editable** turned off, the field becomes **locked**: every Destination's Metadata tab shows it read-only (with a lock icon next to its label), and it always reflects the field definition's *current* Default Value, live — not a snapshot taken when the Destination was created. If an administrator updates the central Default Value tomorrow, every Destination picks up the change immediately, with nothing to re-save per Destination.
 
 This is the right choice for genuinely static, organisation-wide information that must stay identical and in sync everywhere — a legal/compliance disclaimer, a standard on-call paging procedure, a link to the incident-response wiki. Change it once, centrally, and it's correct everywhere instantly; no risk of 200 destinations silently drifting out of sync because 199 of them never got the memo.
 

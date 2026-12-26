@@ -11,9 +11,8 @@ Weather Forecasts (ECMWF)**. The project is hosted on GitHub:
 
 - Repository: [github.com/ecmwf/open-ecpds](https://github.com/ecmwf/open-ecpds)
 
-OpenECPDS was launched to encourage collaboration with other organisations, strengthen
-integration efforts, and enhance data service capabilities through community
-contributions.
+The project welcomes collaboration with other organisations, to strengthen integration
+and to improve data services through community contributions.
 
 ## Setting up a development environment
 
@@ -189,7 +188,7 @@ type, and use an **unquoted** `:name` placeholder:
 SELECT :host
 ```
 
-`#prompt` remains available to existing request-discovery and prompting tools.
+`#prompt` stays available to request-discovery and prompting tools.
 `#bind` opts the request into JDBC value binding. Names can repeat in SQL and
 are matched by name, not Java argument order. Placeholders inside SQL quoted
 strings, identifiers and ordinary comments are left alone.
@@ -201,7 +200,7 @@ SQL `NULL`; the string `"null"` is not a null marker.
 
 Database-layer methods can use the normal `executeSelect`, `executeQuery` and
 `executeUpdate` APIs with a map of raw values, for example
-`Map.of("host", hostId)`. Existing `String[]` arguments such as
+`Map.of("host", hostId)`. `String[]` arguments such as
 `new String[] { "host=" + hostId }` also work. Do not SQL-escape bound values.
 Pass collections through `STRING_LIST` or `LONG_LIST` bindings for `IN` predicates;
 elements become individual placeholders, not a comma-joined SQL expression.

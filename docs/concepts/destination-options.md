@@ -222,6 +222,7 @@ complete.
 | `mqtt.qos` | Integer | `1` | MQTT Quality of Service level: `0` (at most once), `1` (at least once), or `2` (exactly once) |
 | `mqtt.expiryInterval` | Duration | Transfer expiry time | How long the broker should retain an undelivered message when subscribers are unavailable |
 | `mqtt.contentType` | MIME type | `text/plain` | Content type describing the MQTT payload format, for example `application/json` |
+| `mqtt.payload` | String | *none* | Body of the published message, as a static string in Properties or returned by the JavaScript. There is no default: a missing, empty or blank payload means that nothing is published. File content is not included, unless `mqtt.inlineMaxBytes` is set |
 | `mqtt.clientId` | String | *none* | Publish messages to a specific MQTT client connected to the HiveMQ broker |
 | `mqtt.retain` | Boolean | *disabled* | Set the MQTT retain flag so the broker stores the latest message on the topic and delivers it to new subscribers until it expires or is replaced |
 | `mqtt.inlineMaxBytes` | Integer | `0` (disabled) | Opt in to exposing complete file content as Base64 in `mqttEventJson.contentBase64`; capped at 16384 original bytes. Set in Properties, before JavaScript executes; unavailable or larger files omit this field |
@@ -239,7 +240,7 @@ mqtt.retain = "yes"
 
 ### Building the payload with JavaScript
 
-When a static `mqtt.payload` property is not enough, place a JavaScript snippet in the
+When the static `mqtt.payload` property is not enough, place a JavaScript snippet in the
 destination's **JavaScript** field (after the `###### END-OF-PROPERTIES ######` separator).
 The script is executed once per completed transfer and must return a plain object whose
 keys mirror the `mqtt.*` option names. Only the keys you return are used; everything else
@@ -371,10 +372,10 @@ and requires a signed request. No credentials or presigned access tokens are emb
 
 !!! tip "Access control"
     To allow a data user to subscribe to these notifications, set the
-    [`portal.mqttPermission`](../concepts/web-user-options.md) property on their account.
+    [`portal.mqttPermission`](../use-cases/data-portal-user-options.md) property on their account.
     For example, to allow subscribing to all topics: `portal.mqttPermission = "#"`.
 
-
+## Related
 
 - [Data Portal use case](../use-cases/data-portal.md)
 - [Notifications (MQTT)](../notifications/mqtt-overview.md)

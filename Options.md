@@ -443,6 +443,18 @@ Allow specifying a timeout duration for processing the retrieval of a file from 
 ### ectrans.hostSelector
 Allow selecting an alternative host-name or IP to use when connecting to the remote site. This option accepts a value spanning multiple lines. Each line follows this format: "({key} {operator} {value}) {host-name or IP}". The {operator} can be "==", "!=", ".=", or "=.". For example, a line might be: "($host == 127.0.0.1) localhost". Placeholders such as "$mover", "$host", "$network" and "$group" can be used within the provided string. If no match is found a default value can be provided in the first line (e.g. if the first line is "$host" and no match is found then the default host-name is used).
 
+### ectrans.initialInputFilter
+Set by the Data Mover, do not set it. The input filter in effect for the file being transferred; a filtered input is never retrieved in chunks.
+
+### ectrans.initialInputMd5
+Reserved. It is not set at present; do not set it.
+
+### ectrans.initialInputSize
+Set by the Data Mover, do not set it. The size in bytes of the file before filtering.
+
+### ectrans.lastupdate
+Set by the Master, do not set it. The time, in milliseconds since the epoch, of the last change of the Host data; it is used to detect that two people edited the same Host at the same time.
+
 ### ectrans.listTimeOut
 Allow specifying a timeout duration for processing the listing of files on the remote site by the underlying transfer module.
 
@@ -562,6 +574,9 @@ Maximum amount of time, in milliseconds, that transmitted data may remain unackn
 
 ### ectrans.tcpWindowClamp
 Bound the size of the advertised window to this value
+
+### ectrans.trace
+Set what the transfer module records about each delivery attempt, for diagnosis: protocol versions, negotiated algorithms, authentication methods tried, the steps with their timing, how the attempt ended and the socket statistics. "off" records nothing, "failures" (the default) records the failed attempts only and "all" records every attempt (use it for a host under investigation). It applies to the SFTP, FTP, FTPS, S3, HTTP, WebDAV, GCS, Azure, FDB, Exec and ECauth modules. The trace never holds a password or a key. It is shown on the Data Transfer page of the Monitor, returned by the "ecpds_get_delivery_trace" MCP and REST tool, and kept for 14 days.
 
 ### ectrans.usednsname
 Enabling this option allows bypassing DNS resolution at the application level and instead passing the hostname verbatim to the transfer module. By default, the system resolves the hostname to an IP address before initiating the transfer, and the resulting IP is passed to the module. However, in some scenarios, it may be necessary to provide the DNS name directly. For example, when the target system uses dynamic DNS (DDNS), the hostname always points to the current IP, which may change over time. Additionally, some transfer modules perform their own DNS resolution or rely on the original hostname for certificate validation, virtual hosting, or routing decisions. In such cases, using the DNS name rather than a resolved IP address ensures compatibility and flexibility.
@@ -963,8 +978,14 @@ Allow handling Basic authentication by creating a cache and associating it with 
 ### http.authheader
 Allow creating a Basic Authentication header. This header is commonly used for HTTP Basic Authentication, where the user-name and password are Base64-encoded and sent in the HTTP request headers to authenticate the client.
 
+### http.avisoCursor
+Set by the Master, do not set it. The progress marker of the Aviso acquisition.
+
 ### http.avisoDestination
 Remote ECPDS destination to replicate. The source must enable notification.aviso and transfer events. Required in Aviso mode.
+
+### http.avisoInventoryAt
+Set by the Master, do not set it. The time of the last complete inventory of the Aviso acquisition.
 
 ### http.avisoMaxEvents
 Maximum replayed events accepted in one acquisition cycle. Remaining events are replayed in subsequent scheduled cycles. This does not truncate inventory; listMaxFiles and listMaxDirs are hard inventory limits whose violation fails discovery without advancing the checkpoint.
@@ -1161,6 +1182,9 @@ Enforce TLS hostname verification. Defaults to enabled for Aviso acquisition whe
 ### http.supportedProtocols
 This parameter defines which protocols can be used during the SSL handshake process to establish a secure connection with the HTTPS server.
 
+### http.tokenExpiry
+Written by the module, do not set it. The expiry time of the current access token, in milliseconds since the epoch.
+
 ### http.tokenFunction
 Specify the name of the JavaScript function defined in the script editor that will be called to obtain a bearer token when none is cached or the current token is about to expire. The function receives two script-global objects: "setup" (read-only view of the current host options, accessible via setup.get("http.optionName")) and "http" (a helper providing get(url, headers) and post(url, headers, body) methods for making HTTP/S requests). In addition to regular option keys, "setup" exposes three virtual keys: "http.login" (username from the host location), "http.password" (password from the host location), and "http.basicAuth" (pre-computed "Basic &lt;base64(login:password)&gt;" value ready to use as an Authorization header). The function must return a nested JavaScript object using the module name as the top-level key, e.g. { http: { tokenValue: "Bearer eyJ...", tokenExpiry: 1234567890000 } }, where "tokenValue" is the full token string and "tokenExpiry" is the optional expiry time as a Unix timestamp in milliseconds. If "tokenExpiry" is omitted or zero, the token is treated as single-use and will be refreshed on every transfer. Defaults to "getAuthToken".
 
@@ -1169,6 +1193,9 @@ Specify the HTTP request header name into which the cached bearer token value (o
 
 ### http.tokenLookahead
 Specify the number of seconds before the token expiry time (stored in "http.tokenExpiry") at which the token should be proactively refreshed. For example, a value of 60 means the token will be renewed one minute before it expires, avoiding failed requests caused by using a token that expires mid-transfer. Defaults to 60 seconds.
+
+### http.tokenValue
+Written by the module, do not set it. The current access token.
 
 ### http.uploadEndPoint
 In the context of a file upload (PUT or POST), this option allow specifying the URL or route on the remote server that expects incoming data using the PUT or POST method for uploading purposes. This endpoint is designed to handle and process the incoming data according to the server logic or application requirements. By default the name of the target file is used.
@@ -1358,6 +1385,9 @@ Allow setting a default domain to prevent displaying the DATA directory within t
 
 ### portal.downloadPeriod
 Define the rolling time window for the download byte quota set by "portal.maxDownloadBytes". Accepts a duration. If not set, the quota is disabled.
+
+### portal.excludeProtocols
+Reject the sessions of this user that use one of the listed protocols. Accepts a comma-separated list of protocol names that must match exactly, for example "ftp,sftp". Excluding "ftp" also rejects "ftps". The check is made by the Data Mover when the session is opened and is separate from "portal.disabledProtocols", which turns the protocols off at the login stage. Empty by default: no protocol is excluded.
 
 ### portal.footer
 Allow specifying the title to be displayed at the bottom of the page (e.g. "Copyright ECMWF").

@@ -1804,6 +1804,9 @@ public enum ECtransOptions implements ECtransOptionDefinition {
     /** The user portal disabled protocols. */
     USER_PORTAL_DISABLED_PROTOCOLS("disabledProtocols", String.class, STRING_NONE),
 
+    /** The user portal excluded protocols (sessions of these protocols are rejected by the Data Mover). */
+    USER_PORTAL_EXCLUDE_PROTOCOLS("excludeProtocols", String.class, STRING_NONE),
+
     /** The user portal login button. */
     USER_PORTAL_LOGIN_BUTTON("loginButton", Boolean.class, true),
 

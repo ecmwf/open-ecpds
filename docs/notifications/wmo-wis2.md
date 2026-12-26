@@ -50,7 +50,7 @@ The WIS2 profile:
   bytes before a scheduled retrieval is marked complete. Algorithm and digest
   validation rejects unsupported algorithms and malformed digests.
   A mismatch fails the retrieval and removes the failed local file through the
-  existing retrieval cleanup. Internal OpenECPDS checksums remain independent.
+  retrieval cleanup. Internal OpenECPDS checksums remain independent.
 - Uses shared MQTT inline-content ingestion to interpret WIS2
   `properties.content` directly through its built-in decoder. The profile
   accepts Base64 content up to 16 KiB **decoded**, including empty files, and
@@ -59,7 +59,7 @@ The WIS2 profile:
   `canonical` or `update` link; inline content is submitted directly as file bytes.
   The acquisition card displays the availability and value of the advertised
   digest. Inline-content validation applies the WIS2 profile's limits.
-- Preserves notification attribution in the existing file metadata store, including
+- Preserves notification attribution in the file metadata store, including
   identities longer than one metadata value column. **Data Files → file details**
   shows an **Acquisition Notification** card alongside normal acquisition state
   and transfer history. Rejected messages are reported in acquisition listing
@@ -68,7 +68,7 @@ The WIS2 profile:
 The WIS2 notification payload is bounded to 1 MiB. Stored notification metadata is
 bounded to 16 KiB and each identity/topic field to 4,096 characters.
 Reserved `notify.chunks` and `notify.<number>` attributes encode that
-metadata in existing bounded value columns.
+metadata in bounded value columns.
 Invalid or incomplete stored attribution blocks retrieval.
 
 Advertised-digest checks follow the notification metadata attached to each file,

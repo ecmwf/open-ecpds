@@ -122,6 +122,10 @@ maxRelatedTransfers=10000
 maxUsageAge=2m
 ```
 
+Two further options are available. `jammedTimeout` (default `10m`) is how long a scan may run
+before it is considered stuck. `timeRanges` (default: empty) restricts the scheduler to given
+time ranges. `batchSize` is limited to 1 through 5000. The default of `maxUsageAge` is 2 minutes.
+
 `batchSize` controls how many files are assessed at a time, and `stepBudget`
 limits when further files can be started; an operation in progress can finish. Tune the
 batch size and interval for the installation and watch `LastCompleteScan`; estimates

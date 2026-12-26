@@ -10,8 +10,8 @@ The **TLS Certificates** entry in the System Configuration card, the left-hand n
 
 | Colour | Meaning |
 |---|---|
-| 🔴 **Red** — *Expired* badge | At least one certificate has already passed its expiry date. |
-| 🟡 **Yellow** — *Attention* badge | At least one certificate is self-signed or expires within 30 days. |
+| **Red** — *Expired* badge | At least one certificate has already passed its expiry date. |
+| **Yellow** — *Attention* badge | At least one certificate is self-signed or expires within 30 days. |
 | Default grey | All certificates are CA-signed and not close to expiry. |
 
 Certificate status is shared across Monitor instances and refreshed after a

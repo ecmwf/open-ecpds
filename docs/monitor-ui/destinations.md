@@ -246,6 +246,6 @@ meta.stream=oper meta.type=fc meta.step>=24 meta.step<=48
 
 The Data Portal offers the same search in each destination (**Metadata search**) and the Client REST API
 as `GET /ecpds/data/search/<destination>?q=<rules>&from=<date>&to=<date>&limit=<n>` (see [Data Portal REST Routes](../use-cases/data-portal-rest-api.md#search-by-metadata)). The search covers
-the most recent days only, seven by default and at most `[DataFileAccess] searchMaxDays` (31) days, and returns
-at most `[DataFileAccess] searchMaxResults` (1000) files.
+the most recent days only, seven by default and at most `[DataFileAccess] searchMaxDays` days (default 31, upper
+limit 366), and returns at most `[DataFileAccess] searchMaxResults` files (default 1000, upper limit 10000).
 

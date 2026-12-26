@@ -174,7 +174,7 @@ otherwise noted.
 | `usageUpdaterFreqInSec` | `2` | How often (in seconds) volume usage measurements are refreshed from the DataMovers. |
 | `startUsageUpdater` | `true` | Whether to refresh volume usage measurements. Leave enabled for allocation to adapt to changing disk usage. |
 | `debug` | `false` | When `true` (and log level is DEBUG), emits detailed allocation diagnostics. Produces significant output at scale; leave disabled in production. |
-| `Server.defaultTransferGroup` | _(required)_ | Name of the Transfer Group to use when no explicit group or destination resolves one. Must reference a valid Transfer Group in the database. |
+| `defaultTransferGroup` (section `[Server]`) | _(required)_ | Name of the Transfer Group to use when no explicit group or destination resolves one. Must reference a valid Transfer Group in the database. |
 
 ---
 

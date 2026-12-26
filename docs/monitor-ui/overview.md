@@ -84,3 +84,20 @@ reloads the current page through the normal login flow, returning to that page
 after authentication. This covers both Fetch and XMLHttpRequest (including jQuery
 AJAX). Permission denials and genuine network/server errors do not trigger this
 reload. Unsaved edits are not preserved.
+
+## Slow database queries
+
+Each list page asks the database for its rows, and a query may run for 10 seconds by default
+(`defaultQueryTimeout` in the `[DataBase]` section of the Master configuration; see
+[Master configuration](../configuration/master.md)). When the database stops a query because it
+took longer, the page shows a message such as "The database took too long to answer, so the data could
+not be loaded. Nothing is missing: please narrow the filters or the dates, or try again in a moment."
+On the search pages of Data Transfers and Destinations, the message title is **Query stopped**
+instead of **Error in your query**.
+
+An empty list with this message does not mean that there is no data. To fix it:
+
+1. Choose a shorter period, or a single status or destination.
+2. Add a more precise search term (see [Data Transfers](data-transfers.md#search-and-filter)).
+3. Try again after a minute, when the database is less busy.
+4. If the message appears on every attempt, ask the administrator to check the load of the database.

@@ -29,6 +29,8 @@ Capabilities in this area include:
 - automatic garbage collection for expired content
 - configurable file lifetime at both acquisition and scheduling stages
 - backup mapping to existing archival systems
+- [Storage Lifecycle Policies](../administration/storage-lifecycle-policies.md) that remove
+  redundant Data Mover copies while keeping downloads and requeue possible
 
 See [Host Options](host-options.md),
 [Destination Options](destination-options.md),
@@ -130,6 +132,9 @@ Capabilities in this area include:
 - deduplication by target only, by target name, or by name and time
 - requeue-on-update, requeue-on-same-size, and requeue-on-condition behaviour
 - interruption control and requeue-on-failure handling
+- retrieval of very large files in parallel chunks, where a failed chunk is resumed instead
+  of restarting the whole file (`retrieval.chunkSize` on the host; SFTP, HTTP and ECauth
+  modules; see [Retrieval by Chunks](../use-cases/acquisition-options.md#retrieval-by-chunks))
 - post-retrieval size-check bypass rules for exceptional cases
 
 See [Host Options](host-options.md),
@@ -274,12 +279,14 @@ and [MQTT Overview](../notifications/mqtt-overview.md).
 OpenECPDS separates end-user portal behaviour from monitoring-user behaviour.
 That means operators can customise the monitoring interface experience independently,
 while still using the same platform to manage destinations, hosts, transfers, and users.
-Although the monitoring-side option set is intentionally small,
-it reflects the broader goal of making operational workflows configurable per audience.
+The monitoring-side option set is small and makes operational workflows configurable per audience.
 
 Capabilities in this area include:
 
 - per-web-user control of the **Share Feedback** action in the monitoring portal
+- per-web-user limits for access tokens (AI command-line client and REST API): whether they
+  are allowed, the number of parallel calls, the number of active tokens and the longest token
+  lifetime
 - separate treatment of operational users and data consumers
 - alignment between portal-facing user controls and monitor-facing web-user controls
 
@@ -389,6 +396,10 @@ Capabilities in this area include:
 
 - **Live Earth**, a globe of active and recent transfers, and a **System Topology** view of the components
 - per-connection **TCP socket statistics** on each transfer
+- a **delivery trace** of each delivery attempt (protocol versions, negotiated algorithms,
+  authentication methods, steps with timing and how the attempt ended), recorded for failed
+  attempts by default and selected with the host option `ectrans.trace`, shown on the data
+  transfer page of the Monitor
 - **JMX** export for Hawtio and Prometheus, and OpenTelemetry export of logs and events
 - **Delay Notification**, one notice for all products and cycles affected by a delay and one when it is resolved
 - **Destination Metadata** and system messages, so contacts and instructions appear next to the affected destination
@@ -417,7 +428,8 @@ Capabilities in this area include:
 - durable **notification history and replay**, so a consumer that was offline
   can catch up on file-availability events
 - an authenticated **REST API** for external clients
-- a **read-only MCP** endpoint (destination status, recent failures and the
+- a **read-only MCP** endpoint (destinations, queues, transfers, hosts, failure analysis and
+  delivery traces, data users, web users, API clients, event logs, product status and the
   built-in documentation search) and an optional **model and chat assistant**
   for operational questions
 

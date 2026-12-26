@@ -219,7 +219,7 @@ When the transfer module returns a raw FTP-style listing, the following options 
 
 | Option | Default | Description |
 |---|---|---|
-| `acquisition.action` | `queue` | `queue` — register the file in the database for retrieval by the AcqDownloadScheduler. `delete` — delete the matched file from the remote server (no scheduling). |
+| `acquisition.action` | `queue` | `queue` — register the file in the database for retrieval by the Data Retrieval Scheduler. `delete` — delete the matched file from the remote server (no scheduling). |
 
 ### Uniqueness & deduplication
 

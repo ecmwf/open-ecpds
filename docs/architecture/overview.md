@@ -144,7 +144,7 @@ all on physical machines, distributed as follows:
 |----------|--------------------|
 | First data hall | One Galera node |
 | Second data hall | One Galera node |
-| Separate DHS zone | A third Galera node |
+| Separate third zone (the ECMWF Data Handling System, DHS, zone) | A third Galera node |
 
 The third location is not simply another copy in one of the two halls. It provides
 an additional failure domain and allows the two surviving nodes to retain a
@@ -191,7 +191,7 @@ Bare metal and high availability solve different problems:
 | ADC distribution across available Data Movers | Sharing incoming workloads and scaling portal capacity |
 | Transfer-group replication | Keeping file content available when a mover fails |
 | Cross-hall placement of mover pairs | Avoiding a shared hall-level failure for both replicas |
-| Three-node Galera clusters across two halls and the DHS zone | Database redundancy and majority quorum across locations |
+| Three-node Galera clusters across two halls and the third zone | Database redundancy and majority quorum across locations |
 | Separate external monitoring VMs | Separating external access from the internal infrastructure |
 
 **Performance comes from how individual components are provisioned and how work

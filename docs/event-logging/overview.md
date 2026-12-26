@@ -274,8 +274,8 @@ URLs, set `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and
 Service names default to `open-ecpds-master` and `open-ecpds-mover`; Mover spans
 retain their originating service and instance identity.
 
-Movers send completed spans asynchronously in batches through their existing
-Master connection. Continental Movers use the existing REST relay path.
+Movers send completed spans asynchronously in batches through their
+Master connection. Continental Movers use the REST relay path.
 Forwarding queues are bounded and held in memory; connection failures are
 retried while the process is running, but full queues and shutdown can discard
 spans. Check Mover, relay and Master service logs for forwarding/export errors.
@@ -331,7 +331,7 @@ metricsExportTimeoutMillis=30000
 ```
 
 They use the same OTLP connection settings as logs and traces, but a separate
-SDK/provider. Metrics do not replace the existing Prometheus/JMX JVM and MBean
+SDK/provider. Metrics do not replace the Prometheus/JMX JVM and MBean
 export. The application instruments cover transfer dispatch/completion,
 retrieval attempts/completion, and actual portal transfers, with counters and
 duration/byte histograms. Transfer outcomes and portal direction use bounded
@@ -400,7 +400,7 @@ metric names** when all are populated: five counters, six histograms with
 three names each, and seven gauges. Labels and histogram buckets create
 additional time series, not additional instrument names. JVM/process metrics
 are not registered by this component; configure separate instrumentation or
-the existing Prometheus/JMX export for those.
+the Prometheus/JMX export for those.
 
 #### Live sampling and missing metrics
 
@@ -432,7 +432,7 @@ Transfer completion counts, durations and bytes are recorded together in the
 Master's completion handler. If fresh `ecpds_transfer_bytes_*` data arrives
 but completion counts and non-negative durations remain absent, check the
 deployed software version, Collector metric filters/transforms and exporter
-name translation. Existing historical series alone do not prove that the
+name translation. Historical series alone do not prove that the
 current Master is still exporting that instrument.
 
 ### Per-signal resource attributes

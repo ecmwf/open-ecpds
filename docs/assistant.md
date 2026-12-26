@@ -53,7 +53,7 @@ to the web session of the Monitor user who opens it:
 2. The assistant redeems the challenge with `POST /assistant/session` on the
    Monitor. The Monitor returns a short-lived, read-only assistant-session
    token owned by that user and bound to that web session. It is valid for
-   `assistantSessionSeconds` (default 900) at most.
+   `assistantSessionSeconds` (a setting of `mcp.properties`; default 900, from 60 to 3600) at most.
 3. The assistant checks liveness with `GET /assistant/session` before every
    request, and calls MCP with that token. Browser tokens stay on the server;
    the page receives only a Secure, HttpOnly, SameSite cookie and a CSRF value.

@@ -849,7 +849,7 @@ public final class MoverProvider extends NativeAuthenticationProvider {
             _host = host;
             _closeable = closeable;
             _setup = USER_PORTAL.getECtransSetup(_profile.getIncomingUser().getData());
-            final var excluded = Arrays.asList(_setup.getList("excludeProtocols"));
+            final var excluded = Arrays.asList(_setup.getList(ECtransOptions.USER_PORTAL_EXCLUDE_PROTOCOLS.getName()));
             if (excluded.contains(protocol) || "ftps".equals(protocol) && excluded.contains("ftp")) {
                 throw new EccmdException("Protocol " + protocol + " not allowed for " + getUser());
             }
