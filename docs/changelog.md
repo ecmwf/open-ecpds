@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **Documentation videos play again**: the three silent recordings (Live Earth, MQTT activity, destination filter) pointed to a path that does not exist on the published site; the links now resolve.
 - **Options reference complete again**: 44 options (azure.authorityHost, tenantId, region, clientCertificate, the ecauth.* group, ectrans.filterInputStream/notifyPre/notifyPost, scheduler.storagePolicy) were only in the generated Options.md and vanished at the next build. Their descriptions are now in the options source.
 - **Delivery trace card fixed**: the Monitor query did not select every column of the trace entity, so the Master refused it and the card stayed empty. It now selects them all.
 - **Delivery trace card: errors no longer hidden**: when the Master cannot read the traces of a transfer the page now says so (the error is in the Master log), and a transfer without trace shows a note explaining when traces are kept.

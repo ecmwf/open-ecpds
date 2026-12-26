@@ -93,7 +93,7 @@ The map button switches between the 3D Earth and the flat map without leaving
 the page. This silent recording shows the two views while transfer rates update:
 
 <video controls preload="metadata" width="100%" aria-label="Live Earth transfer routes and flat-map view">
-  <source src="img/live-earth.webm" type="video/webm">
+  <source src="../img/live-earth.webm" type="video/webm">
   Your browser cannot play this video; use the screenshots and instructions above.
 </video>
 
@@ -256,7 +256,7 @@ show metadata and processing outcomes, not the notification's payload or credent
 The following silent recording opens and closes one publication's details:
 
 <video controls preload="metadata" width="100%" aria-label="Inspecting MQTT publication and broker details">
-  <source src="img/mqtt-activity.webm" type="video/webm">
+  <source src="../img/mqtt-activity.webm" type="video/webm">
   Your browser cannot play this video; follow the written steps above.
 </video>
 
