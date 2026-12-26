@@ -22,6 +22,9 @@ Used by the **Data Acquisition** and **Data Dissemination** services:
 
 Two further modules do not contact a remote system: **Portal** (stages files locally for
 retrieval through the Data Portal) and **Test** (simulates transfers for benchmarking).
+Two module classes are not registered by default and are used by ECaccess gateways: `SftpModule`
+(a variant of the SFTP module) and `ExecModule` (stores the file in a directory, then runs a local
+script on it). See [Transfer Modules](../transfer-modules/index.md#other-module-classes).
 
 ## Incoming connections
 

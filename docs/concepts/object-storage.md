@@ -35,7 +35,8 @@ OpenECPDS supports major cloud object storage platforms both for outgoing transf
 ## Data integrity & lifecycle
 
 - **Data Checksumming** — MD5 for data integrity checks on remote sites, and ADLER32 for
-  data integrity checks in the Data Store.
+  data integrity checks in the Data Store. For acquired files of a destination with
+  `scheduler.gribIndex` enabled, a SHA-256 checksum is stored instead of ADLER32.
 - **Data Compression** — supports lzma, zip, gzip, bzip2, lbzip2, lz4, snappy and zstd.
 - **Garbage Collection** — automatically removes expired data, with no limit on expiry
   dates.

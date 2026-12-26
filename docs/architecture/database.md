@@ -3,7 +3,8 @@
 OpenECPDS uses a relational database to persist its operational records, configuration,
 access control and monitoring history. This page is a logical catalog of the tables in
 the base schema. It describes their purpose without listing columns or prescribing
-database maintenance procedures.
+database maintenance procedures. [Automatic cleanup](#automatic-cleanup) states how long
+the operational records are kept.
 
 The database image and the embedded standalone database use **MariaDB 11.4**.
 The standalone installs signed upstream 11.4 packages and verifies the server version.
@@ -24,7 +25,7 @@ includes the operational event, storage lifecycle and credential rotation tables
 | `DATA_TRANSFER` | Transfer requests and their current scheduling, delivery, retry and expiry state. |
 | `TRANSFER_HISTORY` | Timestamped transfer status and event history, including host, the transfer server that ran the attempt, comments and errors. |
 | `INCOMING_HISTORY` | History of incoming-user and Data Portal file operations. |
-| `TRANSFER_TRACE` | What the transfer module reported about a delivery attempt (SFTP, FTP, FTPS, S3, HTTP, WebDAV, GCS, Azure, FDB, Exec and ECauth), for the failed attempts; purged after 14 days. |
+| `TRANSFER_TRACE` | What the transfer module reported about a delivery attempt: protocol steps, timing and how the attempt ended. See [Data Transfers](../monitor-ui/data-transfers.md). |
 | `TRANSFER_STATISTICS` | Per-connection network statistics captured during a transfer. |
 | `WEATHER_SENDING` | Network Weather sending outcomes, including failures without socket measurements. |
 | `WEATHER_CONNECTION` | Connection records associated with Network Weather measurements. |
@@ -176,6 +177,34 @@ and durable MQTT CloudEvents delivery.
 | `PORTAL_BYTES_SNAPSHOT` | Minute-level portal upload and download byte snapshots per user. |
 | `DESTINATION_BYTES_SNAPSHOT` | Minute-level upload and download byte snapshots per destination. |
 | `MOVER_AVAILABILITY_SNAPSHOT` | Minute-level availability history for Data Movers. |
+
+## Automatic cleanup
+
+The Master removes old rows from the tables below once a day. It runs the SQL script
+`purgeDataBase` (in `conf/sql/` of the Master) at the time set by `[Scheduler] purgeDataBase`
+(every `24` hours) and `purgeDataBaseTime` (`00:15:00`). A table that is not listed here is
+not cleaned by this script: it holds configuration, users or other records that stay until an
+administrator removes them.
+
+| Tables | Rows are removed |
+|---|---|
+| `EVENT` and `ACTIVITY` | Web user events: 14 days after the event. An `ACTIVITY` row goes when no event refers to it any more. |
+| `API_EVENT` | 14 days after the event. |
+| `INCOMING_HISTORY` | 14 days after the scheduled time of the operation. |
+| `TRANSFER_TRACE` | 14 days after the delivery attempt. |
+| `PRODUCT_STATUS` | 14 days after its last update. |
+| `PORTAL_TRAFFIC` | 7 days after the traffic was recorded. The daily totals stay in `PORTAL_TRAFFIC_DAILY`, and `BANDWIDTH` keeps the per-destination figures. |
+| `TRANSFER_HISTORY`, `TRANSFER_STATISTICS`, `DATA_TRANSFER` | A transfer whose lifetime has ended (or whose data file was deleted) is first marked as deleted. Its rows are then removed when it was queued more than 7 days ago, or when its lifetime was one hour or less. The history rows are removed first, and the transfer row stays while history rows refer to it. |
+| `PUBLICATION` | With the transfer it belongs to, as above. A publication that has been processed is removed at the next cleanup. |
+| `DATA_FILE`, `METADATA_VALUE` | A data file is marked as deleted when none of its transfers is active. Its rows are removed once its files are removed from the Data Movers and no transfer or metadata value refers to it. |
+| `MONITORING_VALUE` | Rows that no transfer or data file refers to, except the 1000 most recent. |
+| `MQTT_ACTIVITY` | When the expiry time of the entry has passed. |
+| `SCHEDULER_VALUE`, `HOST_OUTPUT`, `HOST_STATS`, `HOST_LOCATION`, `BANDWIDTH` | When the destination or host they belong to no longer exists. |
+
+The notification history has its own retention settings, described in
+[Notification History](../notifications/history.md). The administrator action
+[Purge All Data](../administration/purge.md) removes the transfer records of every destination
+at once.
 
 ## How to read this catalog
 

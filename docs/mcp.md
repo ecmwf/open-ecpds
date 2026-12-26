@@ -140,8 +140,8 @@ destination's unsuccessful-transfers page.
 
 `ecpds_get_transfer` takes a `destination` and a `transfer` identifier (from a
 search or from `ecpds_get_recent_failures`) and returns the transfer with up to
-50 history entries, newest first. The host name, the transfer server that ran the
-attempt (empty for the entries recorded before the release that added it) and the
+50 history entries, newest first. The host name, the transfer server (Data Mover) that ran
+the attempt (empty when the entry has no recorded server) and the
 comments are included under the same condition as above. A transfer of another destination is
 reported as not found.
 
@@ -172,8 +172,9 @@ returns:
   the errors are covered;
 - `transferServers`: the history entries, errors and deliveries per transfer
   server that ran the attempt, as each history entry records it;
-  `transferServersRecorded` says for how many entries that is known (the older
-  ones are attributed to the server their transfer was last given to);
+  `transferServersRecorded` says for how many entries that is known (an entry
+  without a recorded server is attributed to the server its transfer was last
+  given to, which can differ from the one that ran an earlier attempt);
 - `timeline`: the entries, errors and deliveries hour by hour;
 - `observations`: plain statements such as errors concentrated on one host or
   one transfer server, every host affected, one error text dominating, a host
@@ -206,8 +207,7 @@ with `ecpds_search_source` for what produces a message.
 
 Traces are written by the Data Mover for the failed attempts only, unless the
 host sets `ectrans.trace` to `all` (every attempt, for a host under
-investigation) or `off`, and kept 14 days. The SFTP, FTP, FTPS, S3, HTTP, WebDAV, GCS, Azure, FDB, Exec and ECauth modules record one at
-present (FTP and FTPS: the control commands with the password masked, each reply
+investigation) or `off`, and kept 14 days. The SFTP, FTP, FTPS, S3, HTTP, WebDAV, GCS, Azure, FDB, Exec and ECauth modules record one (FTP and FTPS: the control commands with the password masked, each reply
 with its time, the connections and, for FTPS, the TLS protocol, cipher suite and
 the server certificate; SFTP: the library lines, algorithms and authentication
 methods; S3: each request with its operation, target, status, the request
@@ -218,7 +218,7 @@ identifier and, for a failure, the Google error code; Azure: each request with i
 and `x-ms-request-id`; FDB: the connection settings, each step with its timing and
 counts and the failing step; Exec: the script, its exit code and the end of its error
 output; ECauth: the host selected, the session, each command with its OK/KO reply and
-time); the other modules (Portal, Test) do not yet.
+time); the other modules (Portal, Test) record none.
 
 `ecpds_get_destination_properties` takes a `destination` and shows what the
 Monitor's Parameters page of that destination shows: data user, country,
@@ -369,10 +369,11 @@ The event tools read the three logs of the Monitor and rank them:
   message is replaced by `********`. Times of web user events are those of the
   Master's clock.
 
-Every query reads only the window and stops after 5 seconds with `TIMEOUT`; a very
-busy system may need a shorter window. The API events query needs the index
-`apiEventDate` of `API_EVENT` to stay fast on a large table: see the
-[changelog](changelog.md) for the database update.
+Every query reads only its window. A call that takes too long ends with `TIMEOUT`;
+a very busy system may need a shorter window. The event queries need the index
+`apiEventDate` of the `API_EVENT` table (and the product tools the index
+`productStatusSchedule` of `PRODUCT_STATUS`) to stay fast on a large table. Both
+indexes are defined in `docker/ecpds/database/ecpds.sql`.
 
 The product tools show the monitoring of the products, the data of the Monitor's
 Monitoring Overview and Product Summary pages:
@@ -401,8 +402,7 @@ Monitoring Overview and Product Summary pages:
 - Comments of a step are shortened and anything that looks like a credential is
   hidden. The data is the same the Monitor shows, read from the database
   with the same arithmetic; the tools do not need the Monitor's own calculated grid.
-  The queries need the index `productStatusSchedule` of `PRODUCT_STATUS` (see the
-  changelog for the database update).
+  The queries need the index `productStatusSchedule` of `PRODUCT_STATUS`.
 
 `ecpds_diagnose_destination` requires `destination`, `from`, `until` and
 `limit`, with the same window and page-size bounds as recent failures. It
@@ -513,12 +513,12 @@ The Master's `[OperationalApi]` section has these settings:
 | `enabled` | `yes` | Enables the operational API used by the MCP service. It is active only when the audience is known. |
 | `audience` | `<MONITOR_PUBLIC_URL>/mcp/` | Optional. The Monitor's public origin followed by `/mcp/`. Must match exactly. A comma or space separated list accepts several Monitors ([Several Monitors](#several-monitors)). |
 | `personalTokensEnabled` | `yes` | Allows web users to generate personal tokens. |
-| `personalTokenDefaultDays` | `7` | Default token lifetime offered to users. |
-| `personalTokenMaxDays` | `365` | Longest lifetime a user can choose, in days (values above 365 are limited to 365). The page offers 7, 14, 30, 60, 90, 180, 270 and 365 days up to this limit, plus the default. Unattended pipelines need long-lived tokens; set a lower value to force regular renewal. |
-| `personalTokenMaxActive` | `10` | Maximum active tokens per user. |
-| `maxConcurrent` | `32` | Calls running at the same time on this Master, for all users and all Monitors. A call mostly waits for the database. |
+| `personalTokenDefaultDays` | `7` | Default token lifetime offered to users (never above `personalTokenMaxDays`). |
+| `personalTokenMaxDays` | `365` | Longest lifetime a user can choose, in days (values above 365 are limited to 365). The shipped configuration sets `365`; when the key is missing from the configuration, `30` applies. The page offers 7, 14, 30, 60, 90, 180, 270 and 365 days up to this limit, plus the default. Unattended pipelines need long-lived tokens: raise the value (up to 365) for them. |
+| `personalTokenMaxActive` | `10` | Maximum active tokens per user (1 to 100). |
+| `maxConcurrent` | `32` | Calls running at the same time on this Master, for all users and all Monitors (1 to 1024). A call mostly waits for the database. |
 | `maxWaitSeconds` | `3` | How long a call waits for a free place (its user's or a shared one) before it is refused (0 to 8). |
-| `userMaxConcurrent` | `8` | Calls of one web user running at the same time, on the whole system, whichever Monitor and token they use. |
+| `userMaxConcurrent` | `8` | Calls of one web user running at the same time, on the whole system, whichever Monitor and token they use (1 to 256). |
 
 ### Limits of a web user
 
@@ -641,6 +641,8 @@ GET /api/operations/v1/products/steps?product=...&time=...&type=...&step=...&sta
 Send `Authorization: Bearer <personal-access-token>`.
 This adapter and the MCP tools invoke the same authorized Master operations.
 It is separate from the Basic-authenticated `/ecpds/v1/` [REST API](rest-api.md).
+A parameter that a route does not accept, or that is given twice, is refused with
+`INVALID_ARGUMENT` (HTTP 400), as is a request that has a body.
 `from` and `until` are UTC ISO-8601 instants, at most 24
 hours apart and within the last seven days. `limit` is 1 to 100; `cursor` is
 optional. The first route lists the destinations the token's owner may read
@@ -721,7 +723,9 @@ curl --fail -H "Authorization: Bearer $TOKEN" \
 The values in the examples are illustrative. When `truncated` is `true`, the response also contains `nextCursor`; repeat the
 request with the same parameters plus `cursor=<nextCursor>`. Errors return
 `{"error": {"code": "<CODE>"}}` with HTTP status 400 (`INVALID_ARGUMENT`),
-403 (`FORBIDDEN`), 404 (`NOT_FOUND`), 504 (`TIMEOUT`) or 503 (`UNAVAILABLE`).
+403 (`FORBIDDEN`), 404 (`NOT_FOUND`), 429 (`RATE_LIMITED`, with `Retry-After`),
+504 (`TIMEOUT`) or 503 (`UNAVAILABLE`, with `Retry-After`). A missing or invalid
+token returns HTTP 401 with a `WWW-Authenticate` header.
 
 ## Permissions of each tool
 

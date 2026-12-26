@@ -102,9 +102,9 @@ local-password/subscriber-password handling.
 
 | Authentication provider | Per-user synchronization toggle | Result |
 |---|---|---|
-| Configured | Enabled ✓ | User authenticates through the configured provider |
-| Configured or not | Disabled ✗ | User authenticates against the database password |
-| Not configured | Enabled ✓ | Login fails; database-password fallback is disabled |
+| Configured | Enabled | User authenticates through the configured provider |
+| Configured or not | Disabled | User authenticates against the database password |
+| Not configured | Enabled | Login fails; database-password fallback is disabled |
 
 !!! danger "Per-user TOTP with global TOTP inactive"
     If a Data User's **External authentication** toggle is enabled but no

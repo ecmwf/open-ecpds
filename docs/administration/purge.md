@@ -1,7 +1,7 @@
 # Purge All Data
 
 !!! danger "Irreversible destructive operation"
-    **Purge All Data** permanently deletes every transfer record, data file, and transfer history entry across all destinations and all Data Movers. There is no undo. Use only when performing a complete system reset.
+    **Purge All Data** permanently deletes every transfer record, data file, transfer history entry and delivery trace across all destinations and all Data Movers. There is no undo. Use only when performing a complete system reset.
 
 The **Purge All Data** action is available under **Administrative Tools → Purge All Data** (`/do/admin/purge`) in the Monitoring UI.
 
@@ -40,7 +40,7 @@ Click **Confirm — Delete All Data** to execute.
 |---|---|
 | All transfer requests and registered data files | Marked for deletion and picked up by the expiry schedulers |
 | Physical files on Data Movers | Removed during the next (or immediate) mover purge scan |
-| Transfer history, statistics, publications | Removed during the [immediate hard-delete](#immediate-database-hard-delete) if that option is selected |
+| Transfer history, delivery traces, statistics, publications | Removed during the [immediate hard-delete](#immediate-database-hard-delete) if that option is selected |
 
 Transfers are marked for deletion first; the **ExpiredDataFileScheduler** and **PurgeScheduler** then handle physical removal of files from each Data Mover's disk.
 
@@ -49,7 +49,7 @@ Transfers are marked for deletion first; the **ExpiredDataFileScheduler** and **
 ## Immediate Database Hard-Delete
 
 When **Also hard-delete all database records immediately** is ticked, OpenECPDS
-immediately removes transfer, history, statistics, publication and file metadata records.
+immediately removes transfer, history, delivery trace, statistics, publication and file metadata records.
 
 After the database records are removed, OpenECPDS immediately triggers a **full disk scan** on every connected Data Mover via the `purgeAll()` RMI call. Because the mover scan works by comparing files on disk against entries in the database, any file no longer referenced in the database is deleted at this point — without waiting for the next scheduled scan cycle.
 
@@ -64,7 +64,7 @@ Once the purge completes:
 
 - All destination queues are empty.
 - No files remain on any Data Mover's disk (subject to mover scan completion).
-- The database contains no transfer, history, or data-file records.
+- The database contains no transfer, history, delivery trace, or data-file records.
 - Destinations, hosts, and all other configuration remain intact.
 
 The system is ready to accept new transfers immediately.

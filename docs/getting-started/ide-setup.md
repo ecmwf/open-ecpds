@@ -166,8 +166,7 @@ The Monitor launch passes `-Dmcp.enabled=true` and
 `-Dmonitor.publicUrl=https://localhost:3443`, so the [MCP service](../mcp.md) is
 always on in Eclipse and **Access tokens (AI & API)** appears in the user menu. The
 `eclipse-m2e` profile adds the `ecpds-mcp` module. If you browse the Monitor under
-another address, change the value in both launches. After pulling these changes,
-update the Maven projects (**Maven → Update Project...**).
+another address, change the value in both launches.
 Keep `src/main/resources` on the root project's Java build path: it supplies the
 Monitor message bundle and transfer-option definitions. A missing message bundle
 can break the authenticated landing page even when login itself succeeds.

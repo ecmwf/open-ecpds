@@ -1,7 +1,9 @@
 # Notification history and replay
 
 Notification history is a native OpenECPDS service enabled globally by default,
-with Aviso opt-in per destination. It records file
+with Aviso opt-in per destination. Aviso is the ECMWF notification protocol: a client
+asks the Data Mover for the file events of a destination and either replays past events
+or follows new ones as they happen. It records file
 availability events in MariaDB independently of MQTT and exposes them to Data
 Portal users through a Data Mover's HTTPS endpoint. MQTT topics, payloads and WIS2
 publications are configured independently of this service.
@@ -46,7 +48,7 @@ position of a Data User and destination is kept without being updated; older
 positions are removed. It must be greater than zero.
 Expired events are unavailable to replay even if background deletion has not
 yet removed them from disk. History operations contend over a shared database
-row; Galera can abort conflicting writes, which are retried a limited number
+row; a MariaDB Galera cluster can abort conflicting writes, which are retried a limited number
 of times. Measure throughput and database contention for your load.
 The Aviso API does not expose server-managed subscription checkpoints.
 The optional [Aviso acquisition receiver](aviso-acquisition.md) maintains its own
@@ -59,7 +61,7 @@ require MQTT publishing to be enabled.
 
 When both `notification.aviso` and `mqtt.cloudEvents` are off, the native
 notification event is not built or queued and no history/outbox write is made
-for that transfer. Existing scripted notifications and ordinary MQTT publishing
+for that transfer. Scripted notifications and ordinary MQTT publishing
 are unaffected. `mqtt.cloudEvents=yes` remains independent of Aviso opt-in and
 retains the shared history/outbox path needed for durable delivery and strict
 capture idempotency. Such history is not accessible through Aviso until the

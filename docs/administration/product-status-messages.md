@@ -1,6 +1,6 @@
 # Product Status Messages
 
-**Product Status Messages** (`/do/admin/productmessages`) lets administrators customize the two pre-filled Outlook email bodies offered on a product's monitoring page (e.g. `/do/monitoring/summary/GENFO/06`) — **Products Delay** and **Products Resumed** — used to notify recipients that a product's dissemination is delayed, or that it has resumed.
+**Product Status Messages** (menu entry **System Configuration → Product Messages**, `/do/admin/productmessages`) lets administrators customize the two pre-filled Outlook email bodies offered on a product's monitoring page (e.g. `/do/monitoring/summary/GENFO/06`) — **Products Delay** and **Products Resumed** — used to notify recipients that a product's dissemination is delayed, or that it has resumed.
 
 ---
 

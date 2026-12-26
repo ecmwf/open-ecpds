@@ -50,8 +50,8 @@ application's user to write to them before running `make storage PROFILE=local L
 Local PV names are cluster-scoped; use only one installation with those names
 per cluster.
 
-The application expects writable configuration at its original mount
-paths. Provision site configuration on the relevant claims before starting:
+The application expects writable configuration at the mount paths
+used by the container images. Provision site configuration on the relevant claims before starting:
 MariaDB configuration must listen on 3309; Monitor and Mover configuration
 must preserve their logical `[Login] hostName` and any `[Login] root` overrides.
 For example, the development configuration uses `ecpds-mover`, not its
@@ -117,8 +117,8 @@ node but can use another node if resources or volume placement require it. It
 has no NodePort or ingress. Use a cluster network plugin that enforces
 NetworkPolicy: the policy permits application traffic to port 8200 only from
 Master pods in the same namespace. The Monitor and Movers do not need access.
-Hosts that have not begun cutover can
-continue using their configured credentials without OpenBao. Disabling OpenBao
+Hosts that do not yet use a vault credential continue
+to use the password in their Host configuration, without OpenBao. Disabling OpenBao
 does not revert a fenced Host or a Host with an active vault credential.
 
 Build the image from the repository root with `make -C docker build-openbao`.

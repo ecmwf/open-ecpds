@@ -280,6 +280,7 @@ Run `ecpds -help` for the full option list. The most commonly used options are:
 | `-scheduler [-start\|-stop\|-check] [-destination <name>] [-streams <n>]` | Start, stop or check the download of preset files; `-streams` sets the maximum number of retrieval streams |
 | `-buffsize <bytes>`, `-connectTimeoutSec`, `-tryCount`, `-tryDelaySec` | Buffer size and connection timeout/retry tuning |
 | `-expected`, `-started`, `-completed`, `-reset` | Notify the monitoring module that the task identified by `-metadata` (and optionally `-at`) is expected, started or completed, or reset it. No file is sent |
+| `-opts <options>` | Send debug options to the Master Server; use it only when asked by the support team |
 | `-verbose` | Print verbose connection and transfer information |
 | `-v` | Print the version of the `ecpds` command and exit |
 | `-help` | Print the full list of options |

@@ -118,5 +118,8 @@ repair the incomplete login with that token.
 
 The vault does not itself enable Host password rotation. See the
 [credential rotation guide](kubernetes.md#credential-rotation-enablement).
-To disable the vault entirely, set `ECPDS_OPENBAO_ENABLED=false`. An
-[external OpenBao setup](standalone-openbao.md) is also available.
+To disable the vault entirely, set `ECPDS_OPENBAO_ENABLED=false`. The value
+`true` selects the [external OpenBao setup](standalone-openbao.md), which
+uses a separate OpenBao container. Any other value makes the container stop at
+start-up with an error that lists the accepted values (`manual`, `auto`,
+`embedded`, `true`, `false`).

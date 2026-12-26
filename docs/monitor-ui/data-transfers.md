@@ -198,6 +198,17 @@ they are collected under a three-dot menu.
    [Transfer Hosts](hosts.md#network-report).
 7. If the cause is fixed, click **Requeue** to try again.
 
+### Task: read the delivery trace of a failed transfer
+
+1. Open the transfer and scroll to the **Delivery trace** card. Each entry is one delivery attempt.
+2. Read the trace text of the most recent failed entry: the last lines say how the attempt ended, and the step times
+   show where the time was spent (for example a slow connection or a refused login).
+3. If the card shows "No delivery trace is stored for this transfer", the host option `ectrans.trace` is `off`, the
+   module is not one of those listed above, the transfer succeeded (only failures are recorded by default), or the
+   trace is older than 14 days. Set `ectrans.trace=all` in the **Properties** of the host and retry the transfer.
+4. If the card shows "The delivery traces of this destination are shown to the users who may open its unsuccessful
+   transfers", ask an administrator to grant your category the path `/do/monitoring/unsuccessful/<destination>`.
+
 ### Task: send a waiting transfer immediately
 
 1. Open the transfer, which must be **Queued** or **ReQueued**.
