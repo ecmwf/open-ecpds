@@ -294,11 +294,11 @@ When enabled, a non-zero exit code returned by "ecauth.preMkdirsCmd" or "ecauth.
 ### ecauth.keepAlive
 Allow specifying how long an idle session is kept in a cache for reuse by the next transfer (e.g. "30s"). 0 (default) disables the cache.
 
-### ecauth.listenAddress
-Allow specifying the local IP address of the data mover to bind the SSH connection to. When not set, the operating system chooses it.
-
 ### ecauth.listOptions
 defines how directory listings are displayed. Options a, L, t, and r can be combined to include hidden files, follow links, sort by modification time, or reverse the order. If no options are set, a standard listing is used.
+
+### ecauth.listenAddress
+Allow specifying the local IP address of the data mover to bind the SSH connection to. When not set, the operating system chooses it.
 
 ### ecauth.mkdirs
 When enabled, the remote directories that do not exist yet are created. Disabled by default.
@@ -321,11 +321,11 @@ Allow specifying the port of the remote system. The default is 22 for SSH and 23
 ### ecauth.postMkdirsCmd
 Allow specifying the shell command(s) executed after creating directories.
 
-### ecauth.prefix
-Allow specifying the text added before the file name to build the temporary name used when "ecauth.usetmp" is enabled.
-
 ### ecauth.preMkdirsCmd
 Allow specifying the shell command(s) executed before creating directories.
+
+### ecauth.prefix
+Allow specifying the text added before the file name to build the temporary name used when "ecauth.usetmp" is enabled.
 
 ### ecauth.privateKey
 Allow specifying an inline PEM private key for public-key authentication (alternative to "ecauth.privateKeyFile").
@@ -354,11 +354,11 @@ Allow specifying the maximum time to wait for data from the remote system on the
 ### ecauth.suffix
 Allow specifying the text added after the file name to build the temporary name used when "ecauth.usetmp" is enabled. When both "ecauth.prefix" and "ecauth.suffix" are empty, ".tmp" is used.
 
-### ecauth.usemget
-When enabled, the files of an index are retrieved with one "mget" command instead of one "get" per file. Disabled by default.
-
 ### ecauth.useNoop
 Allow specifying the interval at which NOOP commands are sent on a cached idle session to keep it open (e.g. "30s"). 0 (default) disables it. Only useful with "ecauth.keepAlive".
+
+### ecauth.usemget
+When enabled, the files of an index are retrieved with one "mget" command instead of one "get" per file. Disabled by default.
 
 ### ecauth.user
 Allow specifying the user name of the ECauth service account used to open the session. The default comes from the configuration ("ecauth" when it has no value).
@@ -512,11 +512,11 @@ For Acquisition and Dissemination Hosts, share Max Connections across all Destin
 ### ectrans.sizeTimeOut
 Allow specifying a timeout duration for getting the size of a file from the remote site by the underlying transfer module.
 
-### ectrans.socketStatistics
-When enabled, it allows gathering socket statistics for each individual data transfer pushed (dissemination), such as the number of TCP packets retransmitted. When a connection spool is configured (e.g. in the FTP module), this option is automatically disabled.
-
 ### ectrans.soMaxPacingRate
 Maximum transmit rate in bytes per second for the socket. TCP pacing is good for flows having idle times, as the congestion window permits TCP stack to queue a possibly large number of packets.
+
+### ectrans.socketStatistics
+When enabled, it allows gathering socket statistics for each individual data transfer pushed (dissemination), such as the number of TCP packets retransmitted. When a connection spool is configured (e.g. in the FTP module), this option is automatically disabled.
 
 ### ectrans.streamTimeout
 Allow specifying a timeout duration for streaming a file to the remote site by the underlying transfer module. This is different from the "ectrans.putTimeOut" which is taking into account the protocol overhead on top of the streaming.
@@ -1372,7 +1372,7 @@ Allow the configuration of a regular expression (regex) to control whether the "
 Files served through the data portal can have specific headers based on their file extension. For example, MIME types defined through the Content-Type header are standard, but in some situations, one might want to define a custom MIME type for a specific extension. This option allows overwriting a default MIME type or creating a new one for a file extension. Accepts a value spanning multiple lines, with each line following this format: ({operator} {value}) {header-name1=value1;header-name2=value2 ...}. The {operator} can be '==', '!=', '.=', or '=.'. For example, a line might be: (== {*.grib}) Content-Type=application/grib. Please note the headers Accept-Ranges, Content-Disposition, ETag and Last-Modified cannot be modified.
 
 ### portal.idleTimeout
-Close this user's SFTP/SCP SSH session, or FTP/FTPS control connection, after this long without any traffic (minimum 10 seconds). Client keepalives count as traffic. Lowering it frees the connection slots (see "portal.maxConnections") of clients that leave their sessions open. Accepts a duration with a unit (e.g. "90s", "5m"; a bare number means hours). If not set, the "idleTimeout" value of the [SshPlugin] group (SFTP/SCP) or the "soTimeOut" value of the [FtpPlugin] group (FTP/FTPS) of the Mover configuration is used (10 minutes by default). An invalid value is ignored for FTP/FTPS.
+Close this user's SFTP/SCP SSH session after this long without any traffic (minimum 10 seconds). Client keepalives count as traffic. Lowering it frees the connection slots (see "portal.maxConnections") of clients that leave their SSH sessions open. Accepts a duration with a unit (e.g. "90s", "5m"; a bare number means hours). If not set, the "idleTimeout" value of the [SshPlugin] group of the Mover configuration is used (10 minutes by default).
 
 ### portal.inspectionMaxDuration
 Maximum inspection duration. Empty means no time limit.
