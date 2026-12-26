@@ -5313,6 +5313,85 @@ public final class ECpdsBase extends DataBase {
         }
     }
 
+    private static AiApiTraffic aiApiTraffic(final DBResultSet rs, final String user) throws Exception {
+        final var t = new AiApiTraffic();
+        if (user != null) {
+            t.setUser(user);
+        }
+        t.setTime(rs.getTimestamp("TIME"));
+        t.setCalls(rs.getLong("CALLS"));
+        t.setErrors(rs.getLong("ERRORS"));
+        t.setLimited(rs.getLong("LIMITED"));
+        t.setDuration(rs.getLong("DURATION"));
+        return t;
+    }
+
+    /**
+     * Gets the AI and API traffic (calls made with personal access tokens) of all the web users, one entry per day.
+     *
+     * @return the traffic, newest day first
+     *
+     * @throws DataBaseException
+     *             the data base exception
+     */
+    public List<AiApiTraffic> getAllAiApiTraffic() throws DataBaseException {
+        try (var rs = ecpds.getAllAiApiTraffic()) {
+            final List<AiApiTraffic> array = new ArrayList<>();
+            while (rs.next()) {
+                array.add(aiApiTraffic(rs, null));
+            }
+            logSqlRequest("getAllAiApiTraffic", array.size());
+            return array;
+        } catch (final Exception e) {
+            _log.warn("getAllAiApiTraffic", e);
+            throw new DataBaseException("getAllAiApiTraffic", e);
+        }
+    }
+
+    /**
+     * Gets the AI and API traffic of one web user, one entry per day.
+     *
+     * @param userId
+     *            the web user name
+     *
+     * @return the traffic, newest day first
+     *
+     * @throws DataBaseException
+     *             the data base exception
+     */
+    public List<AiApiTraffic> getAiApiTrafficByUser(final String userId) throws DataBaseException {
+        try (var rs = ecpds.getAiApiTrafficByUser(userId)) {
+            final List<AiApiTraffic> array = new ArrayList<>();
+            while (rs.next()) {
+                array.add(aiApiTraffic(rs, userId));
+            }
+            logSqlRequest("getAiApiTrafficByUser", array.size());
+            return array;
+        } catch (final Exception e) {
+            _log.warn("getAiApiTrafficByUser", e);
+            throw new DataBaseException("getAiApiTrafficByUser", e);
+        }
+    }
+
+    /**
+     * Adds the given counts to the hour of the given web user.
+     *
+     * @param t
+     *            the traffic to add
+     *
+     * @throws DataBaseException
+     *             the data base exception
+     */
+    public void upsertAiApiTraffic(final AiApiTraffic t) throws DataBaseException {
+        try {
+            ecpds.upsertAiApiTraffic(t.getTime(), t.getUser(), t.getCalls(), t.getErrors(), t.getLimited(),
+                    t.getDuration());
+        } catch (final Exception e) {
+            _log.warn("upsertAiApiTraffic", e);
+            throw new DataBaseException("upsertAiApiTraffic", e);
+        }
+    }
+
     public List<PortalTraffic> getAllPortalTraffic() throws DataBaseException {
         try (var rs = ecpds.getAllPortalTraffic()) {
             final List<PortalTraffic> array = new ArrayList<>();

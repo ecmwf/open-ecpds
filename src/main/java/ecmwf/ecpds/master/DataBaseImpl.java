@@ -57,6 +57,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import ecmwf.common.callback.CallBackObject;
+import ecmwf.common.database.AiApiTraffic;
 import ecmwf.common.database.Alias;
 import ecmwf.common.database.ApiClient;
 import ecmwf.common.database.ApiEvent;
@@ -2244,6 +2245,16 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     public Collection<Traffic> getAllTraffic() throws DataBaseException, RemoteException {
         final var monitor = new MonitorCall("getAllTraffic()");
         return monitor.done(ecpds.getAllTraffic());
+    }
+
+    @Override
+    public List<AiApiTraffic> getAllAiApiTraffic() throws DataBaseException {
+        return ecpds.getAllAiApiTraffic();
+    }
+
+    @Override
+    public List<AiApiTraffic> getAiApiTrafficByUser(final String userId) throws DataBaseException {
+        return ecpds.getAiApiTrafficByUser(userId);
     }
 
     @Override

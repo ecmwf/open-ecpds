@@ -67,7 +67,7 @@ import ecmwf.ecpds.master.plugin.http.spring.monitoring.WeatherController;
         AssistantEmbedController.class, PersonalTokensController.class, MyAccessController.class, AdminController.class,
         NavigationController.class, WeatherController.class, MqttActivityController.class,
         LoginPageContentController.class, SystemTopologyController.class, SchedulerTrafficController.class,
-        GlobeController.class, OriginLocationController.class, PortalTrafficController.class, DataRatesController.class,
+        GlobeController.class, OriginLocationController.class, PortalTrafficController.class, AiApiTrafficController.class, DataRatesController.class,
         MoverDownloadsController.class, RetrievalRatesController.class, FeedbackController.class,
         DetailerController.class, OperationalEventJournalController.class, MonitoringOverviewController.class,
         BadTransfersController.class, BadTransferOperationsController.class, DestinationBadgeController.class,

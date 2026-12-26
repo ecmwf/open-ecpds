@@ -4,7 +4,12 @@
  */
 package ecmwf.ecpds.master;
 
+import java.sql.Timestamp;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
+
+import ecmwf.common.database.AiApiTraffic;
 
 import ecmwf.ecpds.api.PersonalTokens;
 
@@ -18,6 +23,9 @@ final class ApiUsage {
     private static final int MAX_USERS = 10_000;
     private static final long STARTED = System.currentTimeMillis();
     private static final ConcurrentHashMap<String, Counters> USERS = new ConcurrentHashMap<>();
+    /** The calls not yet written to the database, one entry per user and hour. */
+    private static final ConcurrentHashMap<String, AiApiTraffic> PENDING = new ConcurrentHashMap<>();
+    private static final int MAX_PENDING = 100_000;
 
     private ApiUsage() {
     }
@@ -59,13 +67,67 @@ final class ApiUsage {
     }
 
     /** Counts one call of a user; {@code result} is the outcome name ("OK" or an error name). */
-    static void record(final String user, final String result) {
+    static void record(final String user, final String result, final long durationMs) {
         if (user == null || user.isEmpty() || "unverified".equals(user))
             return;
         if (USERS.size() > MAX_USERS)
             USERS.clear();
-        USERS.computeIfAbsent(user, k -> new Counters()).add(System.currentTimeMillis(), !"OK".equals(result),
-                "RATE_LIMITED".equals(result));
+        final var now = System.currentTimeMillis();
+        final var error = !"OK".equals(result);
+        final var limited = "RATE_LIMITED".equals(result);
+        USERS.computeIfAbsent(user, k -> new Counters()).add(now, error, limited);
+        if (PENDING.size() > MAX_PENDING)
+            PENDING.clear();
+        final var hour = now / HOUR * HOUR;
+        PENDING.computeIfAbsent(user + '\n' + hour, k -> {
+            final var t = new AiApiTraffic();
+            t.setUser(user);
+            t.setTime(new Timestamp(hour));
+            return t;
+        }).accumulate(1, error ? 1 : 0, limited ? 1 : 0, Math.max(0, durationMs));
+    }
+
+    /**
+     * Takes the calls recorded since the last call, to be written to the database. The counts taken are removed from
+     * the buffer; the entries of past hours that are empty are dropped.
+     *
+     * @return one entry per user and hour that has new calls
+     */
+    static List<AiApiTraffic> drain() {
+        final var current = System.currentTimeMillis() / HOUR * HOUR;
+        final var taken = new ArrayList<AiApiTraffic>();
+        for (final var entry : PENDING.entrySet()) {
+            final var t = entry.getValue();
+            synchronized (t) {
+                if (t.getCalls() == 0) {
+                    if (t.getTime().getTime() < current)
+                        PENDING.remove(entry.getKey(), t);
+                    continue;
+                }
+                final var copy = new AiApiTraffic();
+                copy.setUser(t.getUser());
+                copy.setTime(t.getTime());
+                copy.accumulate(t.getCalls(), t.getErrors(), t.getLimited(), t.getDuration());
+                t.accumulate(-copy.getCalls(), -copy.getErrors(), -copy.getLimited(), -copy.getDuration());
+                taken.add(copy);
+            }
+        }
+        return taken;
+    }
+
+    /**
+     * Puts back calls that could not be written, so that the next flush tries again.
+     *
+     * @param failed
+     *            the entries that were not written
+     */
+    static void restore(final AiApiTraffic failed) {
+        PENDING.computeIfAbsent(failed.getUser() + '\n' + failed.getTime().getTime(), k -> {
+            final var t = new AiApiTraffic();
+            t.setUser(failed.getUser());
+            t.setTime(failed.getTime());
+            return t;
+        }).accumulate(failed.getCalls(), failed.getErrors(), failed.getLimited(), failed.getDuration());
     }
 
     static PersonalTokens.Activity of(final String user) {

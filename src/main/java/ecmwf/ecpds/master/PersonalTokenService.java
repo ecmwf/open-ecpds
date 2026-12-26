@@ -334,6 +334,31 @@ final class PersonalTokenService {
         return revoked;
     }
 
+    /**
+     * Revokes the tokens of {@code owner} on behalf of the administrator {@code actor}: the one named by {@code id}, or
+     * all the active ones when {@code id} is empty. Each revocation is audited with both names.
+     *
+     * @return the number of tokens revoked
+     */
+    int revokeFor(final String actor, final String owner, final String id) throws Exception {
+        requireEnabled();
+        var count = 0;
+        if (id == null || id.isEmpty()) {
+            final var now = System.currentTimeMillis();
+            for (final var row : store.list(owner)) {
+                if (!isSession(row) && !row.revoked() && row.expires() > now && store.revoke(owner, row.id())) {
+                    count++;
+                    AUDIT.info("Personal token revoked by an administrator: subject={} tokenId={} actor={}", owner,
+                            row.id(), actor);
+                }
+            }
+        } else if (id.matches("[A-Za-z0-9_-]{22}") && store.revoke(owner, id)) {
+            count = 1;
+            AUDIT.info("Personal token revoked by an administrator: subject={} tokenId={} actor={}", owner, id, actor);
+        }
+        return count;
+    }
+
     PersonalTokens.Identity authenticate(final String bearer) {
         try {
             return verify(bearer).identity();

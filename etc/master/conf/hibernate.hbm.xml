@@ -1720,6 +1720,29 @@
 		</property>
 	</class>
 
+	<class name="AiApiTraffic" table="AI_API_TRAFFIC">
+		<composite-id>
+			<key-property name="AAT_USER" type="java.lang.String">
+				<column name="AAT_USER" length="64" />
+			</key-property>
+			<key-property name="AAT_TIME" type="java.sql.Timestamp">
+				<column name="AAT_TIME" />
+			</key-property>
+		</composite-id>
+		<property name="AAT_CALLS" type="java.lang.Long">
+			<column name="AAT_CALLS" />
+		</property>
+		<property name="AAT_ERRORS" type="java.lang.Long">
+			<column name="AAT_ERRORS" />
+		</property>
+		<property name="AAT_LIMITED" type="java.lang.Long">
+			<column name="AAT_LIMITED" />
+		</property>
+		<property name="AAT_DURATION" type="java.lang.Long">
+			<column name="AAT_DURATION" />
+		</property>
+	</class>
+
 	<class name="DestinationMetaField" table="DESTINATION_META_FIELD">
 		<cache usage="read-write" />
 		<id name="DMF_ID" type="java.lang.Integer">

@@ -930,6 +930,8 @@ Worker cadence, concurrency and watchdogs. `*JammedTimeout`, `maximumDuration*` 
 | `acquisitionScheduler` | `1000` ms (duration fallback) | `1s` | [MasterServer:902](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L902) |
 | `acquisitionSchedulerJammedTimeout` | `600000` ms (duration fallback) | `10m` | [MasterServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java) |
 | `acquisitionSchedulerTimeRanges` | Empty list | - | [MasterServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java) |
+| `aiApiTrafficScheduler` | `60000` ms (duration fallback) | - | [AiApiTrafficScheduler:65](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/scheduler/AiApiTrafficScheduler.java#L65) |
+| `aiApiTrafficSchedulerJammedTimeout` | `300000` ms (duration fallback) | - | [AiApiTrafficScheduler:66](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/scheduler/AiApiTrafficScheduler.java#L66) |
 | `backupScheduler` | `5000` ms (duration fallback) | `1m` | [MasterServer:888](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L888) |
 | `backupSchedulerJammedTimeout` | `600000` ms (duration fallback) | `10m` | [MasterServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java) |
 | `backupSchedulerTimeRanges` | Empty list | - | [MasterServer](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java) |
@@ -1055,6 +1057,7 @@ Per-process service switches and local paths of the Master. Each `*Scheduler` an
 |--------|---------------------------|---------------|--------|
 | `acqDownloadScheduler` | `true` | - | [MasterServer:916](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L916) |
 | `acquisitionScheduler` | `true` | `yes` | [MasterServer:902](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L902) |
+| `aiApiTrafficScheduler` | `true` | - | [MasterServer:958](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L958) |
 | `allowPasswordOn` | `"(" + getRoot() + "\|" + Format.getHostAddress(getRoot()) + ")"` | - | [MasterServer:665](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L665) |
 | `anonymousPass` | `anonymous` | - | [MasterServer:8022](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L8022) |
 | `anonymousUser` | `anonymous` | - | [MasterServer:6709](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L6709); [MasterServer:7008](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L7008); [MasterServer:7008](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L7008); [MasterServer:7008](https://github.com/ecmwf/open-ecpds/blob/master/src/main/java/ecmwf/ecpds/master/MasterServer.java#L7008) |

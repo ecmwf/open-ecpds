@@ -2238,7 +2238,7 @@ public final class OperationalService implements OperationalApi {
             if (gate != null)
                 gate.leave();
             if (caller != null)
-                ApiUsage.record(caller.subject(), outcome);
+                ApiUsage.record(caller.subject(), outcome, (System.nanoTime() - start) / 1_000_000L);
             try {
                 final var elapsed = (System.nanoTime() - start) / 1_000_000.0;
                 AUDIT.info(JSON.writeValueAsString(Map.of("operation", operationName, "subject",

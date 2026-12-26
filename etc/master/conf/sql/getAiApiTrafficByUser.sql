@@ -1,0 +1,40 @@
+##
+## References
+##
+#menu "ECpdsBase"
+#name "getAiApiTrafficByUser"
+#group "select"
+
+##
+## Variable(s)
+##
+#prompt "userId;Web user name;%"
+#bind "userId;STRING"
+
+##
+## Request(s)
+##
+SELECT TIME, CALLS, ERRORS, LIMITED, DURATION FROM (
+  SELECT
+    AAD_DATE     AS TIME,
+    AAD_CALLS    AS CALLS,
+    AAD_ERRORS   AS ERRORS,
+    AAD_LIMITED  AS LIMITED,
+    AAD_DURATION AS DURATION
+  FROM AI_API_TRAFFIC_DAILY
+  WHERE AAD_USER = :userId
+  UNION ALL
+  SELECT
+    DATE(AAT_TIME)    AS TIME,
+    SUM(AAT_CALLS)    AS CALLS,
+    SUM(AAT_ERRORS)   AS ERRORS,
+    SUM(AAT_LIMITED)  AS LIMITED,
+    SUM(AAT_DURATION) AS DURATION
+  FROM AI_API_TRAFFIC
+  WHERE AAT_USER = :userId
+    AND DATE(AAT_TIME) NOT IN (
+      SELECT AAD_DATE FROM AI_API_TRAFFIC_DAILY WHERE AAD_USER = :userId
+    )
+  GROUP BY DATE(AAT_TIME)
+) combined
+ORDER BY TIME DESC

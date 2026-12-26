@@ -76,6 +76,13 @@ public final class PersonalTokens {
             boolean revoked) implements Serializable {
     }
 
+    /**
+     * What an administrator sees of the access tokens of one web user: the limits that apply to the user, its calls of
+     * the last 24 hours and the metadata of its tokens. Never a secret.
+     */
+    public record UserView(Policy policy, Activity activity, java.util.List<Token> tokens) implements Serializable {
+    }
+
     public record Issued(Token token, String secret) implements Serializable {
         @Override
         public String toString() {

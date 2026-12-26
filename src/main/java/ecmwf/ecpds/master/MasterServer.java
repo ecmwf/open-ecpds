@@ -186,6 +186,7 @@ import ecmwf.ecpds.extension.InteractiveLogins.Challenge;
 import ecmwf.ecpds.extension.InteractiveLogins.RotationActivation;
 import ecmwf.ecpds.extension.InteractiveLogins.RotationPolicy;
 import ecmwf.ecpds.extension.RemoteServices;
+import ecmwf.ecpds.master.scheduler.AiApiTrafficScheduler;
 import ecmwf.ecpds.master.scheduler.PortalTrafficScheduler;
 import ecmwf.ecpds.master.scheduler.PortalBytesScheduler;
 import ecmwf.ecpds.master.scheduler.MoverAvailabilityScheduler;
@@ -309,6 +310,9 @@ public final class MasterServer extends ECaccessProvider
 
     /** The portal traffic scheduler. */
     private final transient PortalTrafficScheduler thePortalTrafficScheduler;
+
+    /** The AI and API traffic scheduler. */
+    private final transient AiApiTrafficScheduler theAiApiTrafficScheduler;
 
     /** The portal bytes scheduler. */
     private final transient PortalBytesScheduler thePortalBytesScheduler;
@@ -950,6 +954,14 @@ public final class MasterServer extends ECaccessProvider
                 thePortalTrafficScheduler.start();
             } else {
                 thePortalTrafficScheduler = null;
+            }
+            if (Cnf.at("Server", "aiApiTrafficScheduler", true)) {
+                _log.debug("Starting AiApiTrafficScheduler");
+                theAiApiTrafficScheduler = new AiApiTrafficScheduler("AiApiTrafficScheduler", this::getECpdsBase,
+                        ApiUsage::drain, ApiUsage::restore);
+                theAiApiTrafficScheduler.start();
+            } else {
+                theAiApiTrafficScheduler = null;
             }
             if (Cnf.at("Server", "portalBytesScheduler", true)) {
                 _log.debug("Loading portal bytes snapshot from DB");
@@ -8180,6 +8192,14 @@ public final class MasterServer extends ECaccessProvider
         }
         if (thePortalTrafficScheduler != null) {
             thePortalTrafficScheduler.shutdown();
+        }
+        if (theAiApiTrafficScheduler != null) {
+            theAiApiTrafficScheduler.shutdown();
+            try {
+                theAiApiTrafficScheduler.flush();
+            } catch (final Exception e) {
+                _log.warn("AiApiTrafficScheduler: final write failed", e);
+            }
         }
         if (thePortalBytesScheduler != null) {
             thePortalBytesScheduler.shutdown();

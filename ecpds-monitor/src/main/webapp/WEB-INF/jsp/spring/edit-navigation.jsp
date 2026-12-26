@@ -18,6 +18,7 @@
   <nav:authorized basePathKey="${editBaseKey}" paths="/edit/update_form/${editId}"><c:set var="editCanUpdate" value="true"/></nav:authorized>
   <nav:authorized basePathKey="${editBaseKey}" paths="/edit/delete_form/${editId}"><c:set var="editCanDelete" value="true"/></nav:authorized>
   <c:if test="${layoutEditBean == 'incoming'}"><nav:authorized basePathKey="${editBaseKey}" paths="/portaltraffic/${editId}"><c:set var="editCanTraffic" value="true"/></nav:authorized></c:if>
+  <c:if test="${layoutEditBean == 'user'}"><nav:authorized basePathKey="${editBaseKey}" paths="/apitraffic/${editId}"><c:set var="editCanTraffic" value="true"/></nav:authorized></c:if>
 </c:if>
 <c:if test="${editCanCreate or editCanUpdate or editCanDelete or editCanTraffic}">
   <table class="editSpareBox">
@@ -29,7 +30,8 @@
       <nav:authorizedLink basePathKey="${editBaseKey}" href="/edit/delete_form/${editId}" wrappingTags="tr,td"><img src="<c:out value='${pageContext.request.contextPath}'/>/assets/icons/webapp/kde31/delete_small.gif" alt=""/> &nbsp;Delete</nav:authorizedLink>
       <c:if test="${editCanTraffic}">
         <tr><td style="padding:1px 32px 1px 22px;"><hr style="margin:1px 0;opacity:0.15;border-top:1px solid currentColor;"/></td></tr>
-        <nav:authorizedLink basePathKey="${editBaseKey}" href="/portaltraffic/${editId}" wrappingTags="tr,td"><i class="bi bi-graph-up-arrow"></i>&nbsp;&nbsp;Portal Traffic</nav:authorizedLink>
+        <c:if test="${layoutEditBean == 'incoming'}"><nav:authorizedLink basePathKey="${editBaseKey}" href="/portaltraffic/${editId}" wrappingTags="tr,td"><i class="bi bi-graph-up-arrow"></i>&nbsp;&nbsp;Portal Traffic</nav:authorizedLink></c:if>
+        <c:if test="${layoutEditBean == 'user'}"><nav:authorizedLink basePathKey="${editBaseKey}" href="/apitraffic/${editId}" wrappingTags="tr,td"><i class="bi bi-robot"></i>&nbsp;&nbsp;AI &amp; API Traffic</nav:authorizedLink></c:if>
       </c:if>
     </c:if>
   </table>

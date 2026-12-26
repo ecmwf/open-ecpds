@@ -1533,6 +1533,34 @@ public interface DataBaseInterface extends Remote {
     List<ecmwf.common.database.PortalTraffic> getAllPortalTraffic() throws DataBaseException, RemoteException;
 
     /**
+     * Gets the AI and API traffic (calls made with personal access tokens) of all the web users, one entry per day.
+     *
+     * @return the traffic, newest day first
+     *
+     * @throws DataBaseException
+     *             the data base exception
+     * @throws RemoteException
+     *             the remote exception
+     */
+    List<ecmwf.common.database.AiApiTraffic> getAllAiApiTraffic() throws DataBaseException, RemoteException;
+
+    /**
+     * Gets the AI and API traffic of one web user, one entry per day.
+     *
+     * @param userId
+     *            the web user name
+     *
+     * @return the traffic, newest day first
+     *
+     * @throws DataBaseException
+     *             the data base exception
+     * @throws RemoteException
+     *             the remote exception
+     */
+    List<ecmwf.common.database.AiApiTraffic> getAiApiTrafficByUser(String userId)
+            throws DataBaseException, RemoteException;
+
+    /**
      * Gets portal traffic statistics for a specific user (last 90 days).
      *
      * @param userId

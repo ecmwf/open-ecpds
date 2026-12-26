@@ -47,6 +47,7 @@ import javax.management.timer.Timer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import ecmwf.common.database.AiApiTraffic;
 import ecmwf.common.database.Alias;
 import ecmwf.common.database.Association;
 import ecmwf.common.database.CatUrl;
@@ -1441,6 +1442,18 @@ final class DataBaseProxy implements DataBaseInterface {
     public Collection<Traffic> getAllTraffic() throws DataBaseException, RemoteException {
         final var monitor = new MonitorCall("getAllTraffic()");
         return monitor.done(dataBaseInterface.getAllTraffic());
+    }
+
+    @Override
+    public List<AiApiTraffic> getAllAiApiTraffic() throws DataBaseException, RemoteException {
+        final var monitor = new MonitorCall("getAllAiApiTraffic()");
+        return monitor.done(dataBaseInterface.getAllAiApiTraffic());
+    }
+
+    @Override
+    public List<AiApiTraffic> getAiApiTrafficByUser(final String userId) throws DataBaseException, RemoteException {
+        final var monitor = new MonitorCall("getAiApiTrafficByUser(" + userId + ")");
+        return monitor.done(dataBaseInterface.getAiApiTrafficByUser(userId));
     }
 
     @Override

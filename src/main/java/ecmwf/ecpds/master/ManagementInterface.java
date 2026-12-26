@@ -72,6 +72,21 @@ public interface ManagementInterface extends Remote {
     boolean revokePersonalToken(ECpdsSession session, String tokenId) throws Exception;
 
     /**
+     * The access tokens of another web user, for an administrator: the limits of the user, its calls of the last 24
+     * hours and the metadata of its tokens. The caller needs the Monitor permission
+     * {@code /do/user/user/apitokens/<owner>}.
+     */
+    ecmwf.ecpds.api.PersonalTokens.UserView getUserPersonalTokens(ECpdsSession session, String owner) throws Exception;
+
+    /**
+     * Revokes one token of another web user, or all its active tokens when {@code tokenId} is empty. The caller needs
+     * the Monitor permission {@code /do/user/user/apitokens/<owner>/revoke}.
+     *
+     * @return the number of tokens revoked
+     */
+    int revokeUserPersonalTokens(ECpdsSession session, String owner, String tokenId) throws Exception;
+
+    /**
      * Queue an email notification through the Master mail service.
      *
      * @param from

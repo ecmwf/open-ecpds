@@ -95,6 +95,18 @@ final class ManagementProxy implements ManagementInterface {
         return managementInterface.revokePersonalToken(session, tokenId);
     }
 
+    @Override
+    public ecmwf.ecpds.api.PersonalTokens.UserView getUserPersonalTokens(final ECpdsSession session, final String owner)
+            throws Exception {
+        return managementInterface.getUserPersonalTokens(session, owner);
+    }
+
+    @Override
+    public int revokeUserPersonalTokens(final ECpdsSession session, final String owner, final String tokenId)
+            throws Exception {
+        return managementInterface.revokeUserPersonalTokens(session, owner, tokenId);
+    }
+
     /** The contacts ref. */
     private static final AtomicReference<Map<String, String>> contactsRef = new AtomicReference<>(
             new ConcurrentHashMap<>());

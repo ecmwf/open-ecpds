@@ -23,6 +23,7 @@
   <div class="card">
     <div class="card-header d-flex align-items-center gap-2" style="background:var(--bs-secondary-bg)"><i class="bi bi-person-badge text-primary"></i> <span class="fw-semibold"><c:choose><c:when test="${webUserInsert}">Create</c:when><c:otherwise>Edit</c:otherwise></c:choose> Web User</span>
       <button type="button" class="btn btn-link btn-sm text-muted p-0" data-bs-toggle="collapse" data-bs-target="#webUserCardInfo" aria-expanded="false" aria-controls="webUserCardInfo" title="About this section"><i class="bi bi-info-circle"></i></button>
+      <button type="button" class="btn btn-sm btn-outline-info ms-1" data-bs-toggle="offcanvas" data-bs-target="#aiApiGuideOffcanvas" title="Open AI &amp; API Guide" aria-label="Open AI &amp; API Guide"><i class="bi bi-book"></i><span class="d-none d-sm-inline ms-1">AI &amp; API Guide</span></button>
     </div>
     <div class="collapse" id="webUserCardInfo"><div class="ecpds-help-panel">
       <strong class="d-block mb-1">Web User &mdash; overview</strong>
@@ -111,6 +112,21 @@
 </c:if>
   <div class="col-12 order-3"><div class="card"><div class="card-header"><i class="bi bi-sliders"></i> Options</div>
     <div class="card-body p-0"><div class="accordion" id="webUserOptionsAccordion">
+      <div class="accordion-item"><h2 class="accordion-header">
+        <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#webUserAccApi" aria-expanded="false" aria-controls="webUserAccApi"><i class="bi bi-robot me-2"></i>AI &amp; API access</button>
+      </h2><div id="webUserAccApi" class="accordion-collapse collapse" data-bs-parent="#webUserOptionsAccordion"><div class="accordion-body p-2">
+        <p class="small text-muted mb-2">Limits of the personal access tokens of this user. Leave a field empty to follow the defaults of the Master. The fields write the <code>monitor.api*</code> lines of the Properties.</p>
+        <div class="row g-2">
+          <div class="col-md-3"><label class="form-label small mb-0" for="apiEnabled">Access</label>
+            <select class="form-select form-select-sm" id="apiEnabled" data-prop="monitor.apiEnabled"><option value="">Default (allowed)</option><option value="yes">Allowed</option><option value="no">Refused</option></select></div>
+          <div class="col-md-3"><label class="form-label small mb-0" for="apiMaxConcurrent">Calls at the same time</label>
+            <input type="number" class="form-control form-control-sm" id="apiMaxConcurrent" data-prop="monitor.apiMaxConcurrent" min="1" max="256" placeholder="default 8, at most 256"></div>
+          <div class="col-md-3"><label class="form-label small mb-0" for="apiMaxActiveTokens">Active tokens</label>
+            <input type="number" class="form-control form-control-sm" id="apiMaxActiveTokens" data-prop="monitor.apiMaxActiveTokens" min="1" max="100" placeholder="default 10, at most 100"></div>
+          <div class="col-md-3"><label class="form-label small mb-0" for="apiMaxTokenDays">Longest lifetime (days)</label>
+            <input type="number" class="form-control form-control-sm" id="apiMaxTokenDays" data-prop="monitor.apiMaxTokenDays" min="1" max="365" placeholder="default 365, at most 365"></div>
+        </div>
+      </div></div></div>
       <div class="accordion-item"><h2 class="accordion-header" style="position:relative">
         <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#webUserAccProperties" aria-expanded="false" aria-controls="webUserAccProperties">Properties</button>
         <span role="button" tabindex="0" class="acc-help-btn" onclick="openWebUserHelp()" onkeydown="if(event.key==='Enter'||event.key===' ')openWebUserHelp()" title="Open properties reference"><i class="bi bi-question-circle"></i></span>
@@ -166,6 +182,26 @@ editorProperties.completers = [{
     callback(null, matches);
   }
 }];
+// The AI & API fields read and write the monitor.api* lines of the Properties text.
+(function() {
+  var fields = Array.prototype.slice.call(document.querySelectorAll('#webUserAccApi [data-prop]'));
+  var busy = false;
+  function lineOf(name) { return new RegExp('^\\s*' + name.replace(/\./g, '\\.') + '\\s*=\\s*"?([^"\\n]*)"?\\s*$', 'm'); }
+  function load() {
+    var text = editorProperties.getSession().getValue();
+    fields.forEach(function(f) { var m = lineOf(f.dataset.prop).exec(text); f.value = m ? m[1].trim() : ''; });
+  }
+  function store(f) {
+    var name = f.dataset.prop, value = f.value.trim();
+    var lines = editorProperties.getSession().getValue().split('\n').filter(function(l) { return !lineOf(name).test(l); });
+    while (lines.length && lines[lines.length - 1].trim() === '') lines.pop();
+    if (value !== '') lines.push(name + ' = "' + value + '"');
+    busy = true; editorProperties.getSession().setValue(lines.join('\n')); busy = false;
+  }
+  fields.forEach(function(f) { f.addEventListener('change', function() { store(f); }); });
+  editorProperties.getSession().on('change', function() { if (!busy) load(); });
+  load();
+})();
 $('#webUserForm').on('submit', function() { $('textarea[name="data"]').val(editorProperties.getSession().getValue()); });
 makeResizable(editorProperties);
 document.getElementById('webUserAccProperties').addEventListener('shown.bs.collapse', function() { editorProperties.resize(); });
@@ -185,5 +221,6 @@ function generatePassword() {
   });
 }
 </script>
+<jsp:include page="/WEB-INF/jsp/user/ai-api-guide.jsp"/>
 </c:otherwise>
 </c:choose>
