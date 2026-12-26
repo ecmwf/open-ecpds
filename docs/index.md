@@ -71,6 +71,12 @@ custom MQTT notifications, S3 access and the Monitor UI.
     An embedded MQTT broker and client enable instant notifications and integration
     with the WMO WIS2 infrastructure.
 
+- :material-monitor-dashboard: **See every transfer**
+
+    The Monitor shows destinations, hosts and transfers live, with a 2D/3D Earth view
+    of data flows. Each transfer keeps its history, and a delivery trace explains why
+    an attempt failed. See [Monitor UI](monitor-ui/overview.md).
+
 - :material-robot: **Operate with an AI client**
 
     Connect an AI command-line client and ask in plain language which destinations need
