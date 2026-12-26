@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **AI client access is introduced up front**: the MCP page is now "Operate with an AI Client (MCP)", opens with what you can ask and a five-minute start, and has its own navigation section with a new daily-operations guide; the home page, Why OpenECPDS and the documentation guide present it.
 - Documentation checked statement by statement against the code: durations without a unit are hours, login failure handling, password probe approvals, GRIB inline indexing, object storage, GCS endpoint options and about thirty option descriptions corrected; the GCS, HTTP and S3 option descriptions in `Options.md` follow.
 - **Master FTP service offers EPSV and EPRT**: the shipped Master configuration now sets `[FtpPlugin] extended=yes` (it was `no`, as a duplicate entry hid the first value), so IPv6 clients can transfer data. Set `extended=no` to refuse these commands. `portal.excludeProtocols` is now a declared option with a description.
 - **Documentation videos play again**: the three silent recordings (Live Earth, MQTT activity, destination filter) pointed to a path that does not exist on the published site; the links now resolve.

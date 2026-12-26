@@ -12,7 +12,7 @@ a common task below, or browse the section summaries to see what each area cover
 | Bring data in, send data out, or let partners exchange files | [Acquisition](use-cases/acquisition.md), [Dissemination](use-cases/dissemination.md), or the [Data Portal](use-cases/data-portal.md) |
 | Find out why a transfer failed or took too long | [Data transfers](monitor-ui/data-transfers.md) (status, history and delivery trace of one transfer), [Transfer history](monitor-ui/transfer-history.md), then [transfer network statistics](monitoring/transfer-statistics.md) |
 | Look inside a file without downloading it | [Inspecting files in the Data Portal](use-cases/data-portal.md#inspecting-files) or the [File Inspector in the Monitor](monitor-ui/data-files.md#file-inspector) |
-| Let an AI client or a script read destination status and failures | [Read-only MCP](mcp.md) and its [personal access tokens](mcp.md#personal-access-tokens) |
+| Ask an AI client which destinations need attention, or why a transfer is late | [Operate with an AI client](mcp.md), [daily operations](use-cases/ai-operations.md) and the [personal access tokens](mcp.md#personal-access-tokens) |
 | Look up the meaning of a word used in the documentation | [Glossary](glossary.md) |
 | Notify consumers, replay events, or replicate a destination | [MQTT dissemination](notifications/mqtt-dissemination.md), [notification history and replay](notifications/history.md), or [one-way replication with Aviso](notifications/aviso-acquisition.md) |
 
@@ -43,7 +43,7 @@ a common task below, or browse the section summaries to see what each area cover
 
 - **[ECPDS CLI](getting-started/ecpds-cli.md):** Install the command-line client and submit files from scripts or a terminal.
 - **[REST API](rest-api.md) and [Java API Reference](api-reference.md):** Use the REST reference for HTTP integrations that manage users, destinations and data files, and the Javadocs for Java classes and methods. To list, search, download or upload files as a Data User, see the [Data Portal REST routes](use-cases/data-portal-rest-api.md).
-- **[Read-only MCP](mcp.md):** Let an AI command-line client or a script read destination status, transfers and the documentation with a personal [access token](mcp.md#personal-access-tokens). Each Web User creates tokens on the **Access tokens (AI & API)** page of the Monitor; an administrator can limit them per user with the [Web User options](concepts/web-user-options.md#access-tokens-ai-cli-and-rest-api).
+- **[Operate with an AI client (MCP)](mcp.md):** Let an AI command-line client or a script read destination status, transfers and the documentation with a personal [access token](mcp.md#personal-access-tokens). Each Web User creates tokens on the **Access tokens (AI & API)** page of the Monitor; an administrator can limit them per user with the [Web User options](concepts/web-user-options.md#access-tokens-ai-cli-and-rest-api).
 - **[Model and chat assistant](assistant.md):** Set up the optional chat widget in the Monitor that answers questions about destinations and transfers.
 - **[Support](support.md) and [Contributing](contributing.md):** Find support resources and guidance for working on the project.
 - **[Changelog](changelog.md) and [Glossary](glossary.md):** See what changed in a release or look up a term used in the documentation.

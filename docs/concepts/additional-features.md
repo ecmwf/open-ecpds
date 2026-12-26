@@ -435,7 +435,7 @@ Capabilities in this area include:
 
 See [Data Portal](../use-cases/data-portal.md),
 [Notification History](../notifications/history.md),
-[REST API](../rest-api.md), [Read-only MCP](../mcp.md)
+[REST API](../rest-api.md), [Operate with an AI client](../mcp.md)
 and [Model and chat assistant](../assistant.md).
 
 ## Related
