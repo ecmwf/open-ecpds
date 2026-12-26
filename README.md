@@ -17,13 +17,13 @@ partners, and offer self-service access across on-premises and cloud environment
 OpenECPDS scales from a laptop to large deployments and supports protocols including
 FTP/FTPS, SFTP, HTTPS, WebDAV, S3, cloud object storage and MQTT.
 
-To run these services, operators use the Monitor web interface and can also connect an
-AI client that answers questions about destinations, queues and failures, read-only
-([Operate with an AI client](https://ecmwf.github.io/open-ecpds/mcp/)).
+Operators run these services from the
+[Monitor web interface](https://ecmwf.github.io/open-ecpds/monitor-ui/overview/) and can
+ask an [AI client](https://ecmwf.github.io/open-ecpds/mcp/) questions such as *"Which
+destinations have bad transfers?"* or *"Why is this destination late?"*, read-only.
 
 [Watch the introduction](https://www.youtube.com/watch?v=GQj0Q0Nd9to) ·
 [Why OpenECPDS?](https://ecmwf.github.io/open-ecpds/why-openecpds/) ·
-[Operate with an AI client](https://ecmwf.github.io/open-ecpds/mcp/) ·
 [Documentation](https://ecmwf.github.io/open-ecpds/)
 
 ### OpenECPDS in ten minutes
