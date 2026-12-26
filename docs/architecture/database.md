@@ -174,6 +174,8 @@ and durable MQTT CloudEvents delivery.
 | `BANDWIDTH` | Aggregated transfer volume, duration and file counts by destination and date. |
 | `PORTAL_TRAFFIC` | Portal connection, denial, byte and duration totals at minute-level intervals, keyed by user. |
 | `PORTAL_TRAFFIC_DAILY` | Daily aggregates of portal connections, denials, bytes and duration per user. |
+| `AI_API_TRAFFIC` | Calls made with personal access tokens (AI clients and the REST API) per web user and hour: calls, failed calls, calls refused by a limit and time spent. |
+| `AI_API_TRAFFIC_DAILY` | Daily aggregates of the calls made with personal access tokens per web user. |
 | `PORTAL_BYTES_SNAPSHOT` | Minute-level portal upload and download byte snapshots per user. |
 | `DESTINATION_BYTES_SNAPSHOT` | Minute-level upload and download byte snapshots per destination. |
 | `MOVER_AVAILABILITY_SNAPSHOT` | Minute-level availability history for Data Movers. |
@@ -193,6 +195,7 @@ administrator removes them.
 | `INCOMING_HISTORY` | 14 days after the scheduled time of the operation. |
 | `TRANSFER_TRACE` | 14 days after the delivery attempt. |
 | `PRODUCT_STATUS` | 14 days after its last update. |
+| `AI_API_TRAFFIC` | 7 days after the calls were recorded. The daily totals stay in `AI_API_TRAFFIC_DAILY`. |
 | `PORTAL_TRAFFIC` | 7 days after the traffic was recorded. The daily totals stay in `PORTAL_TRAFFIC_DAILY`, and `BANDWIDTH` keeps the per-destination figures. |
 | `TRANSFER_HISTORY`, `TRANSFER_STATISTICS`, `DATA_TRANSFER` | A transfer whose lifetime has ended (or whose data file was deleted) is first marked as deleted. Its rows are then removed when it was queued more than 7 days ago, or when its lifetime was one hour or less. The history rows are removed first, and the transfer row stays while history rows refer to it. |
 | `PUBLICATION` | With the transfer it belongs to, as above. A publication that has been processed is removed at the next cleanup. |

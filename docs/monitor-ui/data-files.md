@@ -117,6 +117,26 @@ more transferred data. Use the same period and custom-range controls as Data Rat
 
 
 
+## AI & API Traffic
+
+Opened from **Data Storage → AI & API Traffic**. Displays, day by day, the calls that
+Web Users made with their [personal access tokens](../mcp.md#personal-access-tokens),
+from AI clients and from scripts, aggregated across all Web Users. Open the **AI & API
+Traffic** icon on a Web User's page for that user's figures.
+
+The summary cards show the total number of calls, the failed calls (with their share),
+the calls refused because the user had too many calls at the same time, the average time per
+call and the busiest day. The first chart shows the calls with the failed and refused ones; the
+second shows the average time per call in milliseconds. Use the same period and custom-range
+controls as Portal Traffic, and switch to **Table** for a sortable list of the daily figures.
+
+A call counts when it reads operational data: the calls of the documentation tools are not
+counted. Today's figures appear within a minute, past days are kept indefinitely and the
+hourly detail is kept 7 days. Many refused calls mean that a client or script sends too many
+calls at once: lower its parallelism, or raise `monitor.apiMaxConcurrent` for that user
+(see [Web Users](users.md#web-users)). Many failed calls that are not refused usually mean
+that the user asks for destinations or pages it may not read.
+
 ## Mover Downloads
 
 Opened from **Data Storage → Download Activity**. A real-time matrix of the files currently being

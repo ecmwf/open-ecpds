@@ -142,6 +142,36 @@ CREATE TABLE `PORTAL_TRAFFIC_DAILY` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_unicode_ci;
 
 --
+-- Table structure for table `AI_API_TRAFFIC`
+--
+
+CREATE TABLE `AI_API_TRAFFIC` (
+  `AAT_USER`     varchar(64) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT '',
+  `AAT_TIME`     datetime    NOT NULL,
+  `AAT_CALLS`    bigint      NOT NULL DEFAULT 0,
+  `AAT_ERRORS`   bigint      NOT NULL DEFAULT 0,
+  `AAT_LIMITED`  bigint      NOT NULL DEFAULT 0,
+  `AAT_DURATION` bigint      NOT NULL DEFAULT 0,
+  PRIMARY KEY (`AAT_USER`, `AAT_TIME`),
+  KEY `aiApiTrafficTime` (`AAT_TIME`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_unicode_ci;
+
+--
+-- Table structure for table `AI_API_TRAFFIC_DAILY`
+--
+
+CREATE TABLE `AI_API_TRAFFIC_DAILY` (
+  `AAD_USER`     varchar(64) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT '',
+  `AAD_DATE`     date        NOT NULL,
+  `AAD_CALLS`    bigint      NOT NULL DEFAULT 0,
+  `AAD_ERRORS`   bigint      NOT NULL DEFAULT 0,
+  `AAD_LIMITED`  bigint      NOT NULL DEFAULT 0,
+  `AAD_DURATION` bigint      NOT NULL DEFAULT 0,
+  PRIMARY KEY (`AAD_USER`, `AAD_DATE`),
+  KEY `aiApiTrafficDailyDate` (`AAD_DATE`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_unicode_ci;
+
+--
 -- Table structure for table `PORTAL_BYTES_SNAPSHOT`
 --
 

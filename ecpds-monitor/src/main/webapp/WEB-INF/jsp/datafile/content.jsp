@@ -120,4 +120,17 @@
     </div>
     </auth:authorizedLink>
 
+    <auth:authorizedLink basePathKey="apitraffic.basepath" href="">
+    <div class="col">
+    <div class="admin-tool h-100 p-3 d-flex align-items-start gap-3">
+        <i class="bi bi-robot text-secondary flex-shrink-0" style="font-size:1.6rem; margin-top:0.1rem;"></i>
+        <div>
+            <span class="tool-title">AI &amp; API Traffic</span>
+            <p class="tool-desc">Calls that web users made with personal access tokens, from AI clients and the REST API.
+            Shows the number of calls, the failed and refused ones, and the time per call over time.</p>
+        </div>
+    </div>
+    </div>
+    </auth:authorizedLink>
+
 </div>

@@ -12,4 +12,5 @@
    <auth:authorizedLink basePathKey="moverdownloads.basepath" href="" wrappingTags="tr,td"><i class="bi bi-grid-3x3"></i> Download Activity</auth:authorizedLink>
    <auth:authorizedLink basePathKey="datarates.basepath" href="" wrappingTags="tr,td"><i class="bi bi-bar-chart-line"></i> Data Rates</auth:authorizedLink>
    <auth:authorizedLink basePathKey="portaltraffic.basepath" href="" wrappingTags="tr,td"><i class="bi bi-graph-up-arrow"></i> Portal Traffic</auth:authorizedLink>
+   <auth:authorizedLink basePathKey="apitraffic.basepath" href="" wrappingTags="tr,td"><i class="bi bi-robot"></i> AI &amp; API Traffic</auth:authorizedLink>
 </table>

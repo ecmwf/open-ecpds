@@ -15,6 +15,9 @@
 							aria-expanded="false" title="About Web Users">
 						<i class="bi bi-info-circle"></i>
 					</button>
+					<a href="#" class="btn btn-sm btn-outline-info flex-shrink-0"
+					   onclick="var el=document.getElementById('aiApiGuideOffcanvas');if(el)bootstrap.Offcanvas.getOrCreateInstance(el).show();return false;"
+					   title="Open AI &amp; API Guide" aria-label="Open AI &amp; API Guide"><i class="bi bi-book"></i><span class="d-none d-sm-inline ms-1">AI &amp; API Guide</span></a>
 					<c:if test="${canCreateWebUser}">
 					<div class="d-flex gap-1 ms-auto flex-shrink-0 align-items-center">
 						<a href='${base}'
@@ -27,6 +30,9 @@
 						   class="btn btn-sm btn-outline-primary" title="Edit this web user"><i class="bi bi-pencil"></i></a>
 						<a href='${base}/edit/delete_form/<monitor:pathSegment value="${user.id}"/>'
 						   class="btn btn-sm btn-outline-danger" title="Delete this web user"><i class="bi bi-trash"></i></a>
+						<span class="border-start mx-1" style="height:1.4em;"></span>
+						<a href="${base}/apitraffic/<monitor:pathSegment value="${user.id}"/>"
+						   class="btn btn-sm btn-outline-secondary" title="AI &amp; API Traffic"><i class="bi bi-robot"></i></a>
 						</c:if>
 					</div>
 					</c:if>
@@ -76,6 +82,74 @@
 			  </div>
 			</div>
 		</div>
+
+		<%-- Access tokens (AI & API): metadata only, never a secret --%>
+		<c:if test="${canViewTokens}">
+		<div class="col-12">
+			<div class="card">
+				<div class="card-header d-flex align-items-center gap-2" style="background:var(--bs-secondary-bg)">
+					<i class="bi bi-key text-success"></i>
+					<span class="fw-semibold">Access Tokens (AI &amp; API)</span>
+					<c:if test="${canRevokeTokens and tokenActive > 0}">
+					<form method="post" action="${base}/apitokens/<monitor:pathSegment value="${user.id}"/>/revoke" class="ms-auto mb-0"
+					      onsubmit="return confirm('Revoke all the active tokens of this user? Their clients stop working within a few seconds.');">
+						<input type="hidden" name="csrf" value="<c:out value="${tokenCsrf}"/>"/><input type="hidden" name="token" value=""/>
+						<button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-slash-circle me-1"></i>Revoke all</button>
+					</form>
+					</c:if>
+				</div>
+				<div class="card-body p-2">
+					<c:if test="${not empty tokenNotice}"><div class="alert alert-info py-1 px-2 small"><c:out value="${tokenNotice}"/></div></c:if>
+					<c:choose>
+					<c:when test="${not empty tokenError}"><p class="text-muted small mb-0"><c:out value="${tokenError}"/></p></c:when>
+					<c:otherwise>
+					<p class="small text-muted mb-2">
+						Access: <strong><c:out value="${tokenEnabled ? 'enabled' : 'disabled'}"/></strong>
+						&middot; up to <strong><c:out value="${tokenMaxConcurrent}"/></strong> calls at once
+						&middot; <strong><c:out value="${tokenActive}"/></strong> of <strong><c:out value="${tokenMaxActive}"/></strong> active tokens
+						&middot; lifetime up to <strong><c:out value="${tokenMaxDays}"/></strong> days
+						&middot; last 24 hours: <strong><c:out value="${tokenCalls}"/></strong> calls,
+						<strong><c:out value="${tokenErrors}"/></strong> failed, <strong><c:out value="${tokenLimited}"/></strong> refused
+						(<a href="${base}/apitraffic/<monitor:pathSegment value="${user.id}"/>">AI &amp; API Traffic</a>)
+					</p>
+					<c:choose>
+					<c:when test="${empty tokenRows}"><p class="text-muted small mb-0"><em>This user has no access tokens.</em></p></c:when>
+					<c:otherwise>
+					<div class="table-responsive">
+					<table class="table table-sm table-striped align-middle mb-0">
+						<thead><tr><th>Name</th><th>Created</th><th>Expires</th><th>Last used</th><th>Status</th><c:if test="${canRevokeTokens}"><th></th></c:if></tr></thead>
+						<tbody>
+						<c:forEach var="t" items="${tokenRows}">
+						<tr>
+							<td><c:out value="${t.name}"/></td>
+							<td class="text-nowrap"><c:out value="${t.created}"/></td>
+							<td class="text-nowrap"><c:out value="${t.expires}"/></td>
+							<td class="text-nowrap"><c:out value="${t.lastUsed}"/></td>
+							<td><span class="badge rounded-pill border fw-normal ${t.status == 'Active' ? 'bg-success-subtle text-success-emphasis' : 'bg-secondary-subtle text-secondary-emphasis'}"><c:out value="${t.status}"/></span></td>
+							<c:if test="${canRevokeTokens}">
+							<td class="text-end">
+								<c:if test="${t.status == 'Active'}">
+								<form method="post" action="${base}/apitokens/<monitor:pathSegment value="${user.id}"/>/revoke" class="mb-0"
+								      onsubmit="return confirm('Revoke this token? Its client stops working within a few seconds.');">
+									<input type="hidden" name="csrf" value="<c:out value="${tokenCsrf}"/>"/><input type="hidden" name="token" value="<c:out value="${t.id}"/>"/>
+									<button type="submit" class="btn btn-sm btn-outline-danger py-0" title="Revoke this token"><i class="bi bi-slash-circle"></i></button>
+								</form>
+								</c:if>
+							</td>
+							</c:if>
+						</tr>
+						</c:forEach>
+						</tbody>
+					</table>
+					</div>
+					</c:otherwise>
+					</c:choose>
+					</c:otherwise>
+					</c:choose>
+				</div>
+			</div>
+		</div>
+		</c:if>
 
 		<%-- Options card: full-width below both columns --%>
 		<div class="col-12">
@@ -173,3 +247,6 @@
   <a href="${base}" class="btn btn-outline-primary"><i class="bi bi-arrow-left me-1"></i>All Web Users</a>
   <c:if test="${canViewUserEvents}"><a href="<c:out value="${pageContext.request.contextPath}"/>/do/user/event/<monitor:pathSegment value="${user.id}"/>" class="btn btn-outline-primary">Web Event Logs for <c:out value="${user.id}"/></a></c:if>
 </div>
+
+<%-- AI & API Guide offcanvas --%>
+<jsp:include page="/WEB-INF/jsp/user/ai-api-guide.jsp"/>

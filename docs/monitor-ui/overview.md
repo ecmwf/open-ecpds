@@ -42,7 +42,7 @@ The start page and navigation menu provide these main areas:
 |---|---|
 | **Operations** | Monitoring Overview, Dissemination, Acquisition, Live Earth, System Topology, MQTT Activity, Delay Notification and OpenTelemetry Journal |
 | **Transmission** | [Data Transfers](data-transfers.md), [Destinations](destinations.md), [Transfer Hosts](hosts.md), [Transfer History](transfer-history.md), [Transfer Methods and Transfer Modules](transfer-methods-modules.md) |
-| **Data Storage** | Data Files, Meta Data, Transfer Groups, Data Movers, Retrieval Rates, Download Activity, Data Rates and Portal Traffic |
+| **Data Storage** | Data Files, Meta Data, Transfer Groups, Data Movers, Retrieval Rates, Download Activity, Data Rates, Portal Traffic and AI & API Traffic |
 | **Access Control** | Web Users, Rotation Grants, Web Categories, Web Resources, Web Events Log, Data Users, Data Policies, Data Events Log, API Clients and API Events Log |
 | **Administrative Tools** | Outstanding Transfers, Scheduler Traffic, Network Weather, Upload Files, Compress Files, User Feedback and Purge All Data |
 | **System Configuration** | Metadata Fields, Storage Lifecycle Policies, TLS Certificates, Critical Password, Origin Location, Product Descriptions, Product Messages, Monitoring Status Colors, Operational Event Routing, System Messages and Login Page Content |

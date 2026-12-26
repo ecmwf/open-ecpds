@@ -80,6 +80,24 @@ Setting `monitor.apiEnabled = "no"` refuses new access tokens and makes the user
 existing tokens stop working. Each option, its default and its limits are described
 in [Web User Options](../concepts/web-user-options.md).
 
+The page has an **AI & API Guide** button, which explains the tokens, their limits and the
+traffic page, and an **AI & API Traffic** icon that opens the calls this user made with
+access tokens, day by day (see [AI & API Traffic](data-files.md#ai-api-traffic); the same page
+for all users is under **Data Storage**). Both are also on the edit page, next to the
+**Properties** field where the limits are set.
+
+The detail page also lists the **Access Tokens (AI & API)** of the user: the limits that apply,
+the calls of the last 24 hours and, for each token, its name, creation, expiry, last use and status.
+A token's secret is never shown: it is displayed once, to its owner, when it is created. Administrators
+can revoke one token, or all the active ones (for example when a person leaves or a token leaks); the
+clients stop working within a few seconds and the Master logs who revoked whose token. Administrators
+cannot create a token for another user, because a token acts as its owner. The section needs the Monitor
+resource `/do/user/user/apitokens/<login>` to be seen and `/do/user/user/apitokens/<login>/revoke` to revoke.
+
+On the edit page, the **AI & API access** fields set the limits of the user: whether tokens are allowed
+(**Refused** disables them), the calls at the same time, the active tokens and the longest lifetime. They write
+the `monitor.api*` lines of the **Properties** field, so both views stay in step.
+
 Each Web User manages its own tokens from the user menu entry
 **Access tokens (AI & API)** (`/do/mcptokens`, see [MCP](../mcp.md); the entry
 appears only when that feature is configured), and can check what its account may

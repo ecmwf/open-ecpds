@@ -20,6 +20,10 @@
 --     with their timing, how it ended, the socket statistics). It is stored for the failed attempts
 --     (host option ectrans.trace: off, failures, all) and purged after 14 days. It is read by the
 --     operational API (MCP and REST) to diagnose a host. No foreign key: nothing else changes.
+--   * AI_API_TRAFFIC and AI_API_TRAFFIC_DAILY: new tables. They keep, for each web user, the calls made
+--     with the personal access tokens (AI clients and the REST API): the number of calls, the failed
+--     ones, the ones refused by a limit and the time spent, per hour (kept 7 days) and per day. The
+--     Monitor shows them on the AI & API Traffic pages. No foreign key: nothing else changes.
 --
 --   * UPLOAD_HISTORY is retired: the table is no longer written or read (the deliveries are read
 --     from DATA_TRANSFER, which already holds the host and the times). It can be dropped once the
@@ -36,6 +40,8 @@
 --            ALTER TABLE PRODUCT_STATUS DROP INDEX productStatusSchedule;
 --            ALTER TABLE TRANSFER_HISTORY DROP COLUMN TRS_NAME;
 --            DROP TABLE IF EXISTS TRANSFER_TRACE;
+--            DROP TABLE IF EXISTS AI_API_TRAFFIC;
+--            DROP TABLE IF EXISTS AI_API_TRAFFIC_DAILY;
 
 DELIMITER //
 BEGIN NOT ATOMIC
@@ -64,6 +70,26 @@ BEGIN NOT ATOMIC
     KEY `TRANSFER_TRACE_DAT_ID` (`DAT_ID`),
     KEY `TRANSFER_TRACE_TRT_TIME` (`TRT_TIME`)
   ) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+  CREATE TABLE IF NOT EXISTS AI_API_TRAFFIC (
+    `AAT_USER` varchar(64) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT '',
+    `AAT_TIME` datetime NOT NULL,
+    `AAT_CALLS` bigint NOT NULL DEFAULT 0,
+    `AAT_ERRORS` bigint NOT NULL DEFAULT 0,
+    `AAT_LIMITED` bigint NOT NULL DEFAULT 0,
+    `AAT_DURATION` bigint NOT NULL DEFAULT 0,
+    PRIMARY KEY (`AAT_USER`, `AAT_TIME`),
+    KEY `aiApiTrafficTime` (`AAT_TIME`)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_unicode_ci;
+  CREATE TABLE IF NOT EXISTS AI_API_TRAFFIC_DAILY (
+    `AAD_USER` varchar(64) CHARACTER SET latin1 COLLATE latin1_bin NOT NULL DEFAULT '',
+    `AAD_DATE` date NOT NULL,
+    `AAD_CALLS` bigint NOT NULL DEFAULT 0,
+    `AAD_ERRORS` bigint NOT NULL DEFAULT 0,
+    `AAD_LIMITED` bigint NOT NULL DEFAULT 0,
+    `AAD_DURATION` bigint NOT NULL DEFAULT 0,
+    PRIMARY KEY (`AAD_USER`, `AAD_DATE`),
+    KEY `aiApiTrafficDailyDate` (`AAD_DATE`)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_unicode_ci;
 END//
 DELIMITER ;
 
@@ -71,6 +97,8 @@ SHOW INDEX FROM API_EVENT WHERE Key_name = 'apiEventDate';
 SHOW INDEX FROM PRODUCT_STATUS WHERE Key_name = 'productStatusSchedule';
 SHOW COLUMNS FROM TRANSFER_HISTORY LIKE 'TRS_NAME';
 SHOW CREATE TABLE TRANSFER_TRACE;
+SHOW CREATE TABLE AI_API_TRAFFIC;
+SHOW CREATE TABLE AI_API_TRAFFIC_DAILY;
 
 -- Retired table UPLOAD_HISTORY: run this ONLY after every Master and Monitor runs this release
 -- (an older Master still writes to it). Take a backup first; the table is not used anymore.

@@ -130,6 +130,32 @@ final class ManagementImpl extends CallBackObject implements ManagementInterface
         return master.personalTokens().revoke(master.personalTokenActor(session, interactiveOrigin()), tokenId);
     }
 
+    /** The administrator who asks, once the session and the permission of the path are checked. */
+    private String tokenAdministrator(final ECpdsSession session, final String owner, final String suffix)
+            throws Exception {
+        final var admin = master.personalTokenActor(session, interactiveOrigin());
+        if (owner == null || !owner.matches("[A-Za-z0-9_.@:-]{1,128}")
+                || !master.getECpdsBase().hasOperationalAccess(admin, "/do/user/user/apitokens/" + owner + suffix))
+            throw new ecmwf.ecpds.api.OperationalApi.ApiException(ecmwf.ecpds.api.OperationalApi.Error.FORBIDDEN);
+        return admin;
+    }
+
+    @Override
+    public ecmwf.ecpds.api.PersonalTokens.UserView getUserPersonalTokens(final ECpdsSession session, final String owner)
+            throws Exception {
+        tokenAdministrator(session, owner, "");
+        final var tokens = master.personalTokens();
+        return new ecmwf.ecpds.api.PersonalTokens.UserView(tokens.policy(owner), ApiUsage.of(owner),
+                tokens.list(owner));
+    }
+
+    @Override
+    public int revokeUserPersonalTokens(final ECpdsSession session, final String owner, final String tokenId)
+            throws Exception {
+        final var admin = tokenAdministrator(session, owner, "/revoke");
+        return master.personalTokens().revokeFor(admin, owner, tokenId);
+    }
+
     /** The Constant serialVersionUID. */
     private static final long serialVersionUID = 580759094520010493L;
 

@@ -318,6 +318,26 @@ final class ECpdsGet {
         return _database.executeSelect("ECpdsBase", "getAllTraffic", java.util.Map.of());
     }
 
+    DBResultSet getAllAiApiTraffic() throws SQLException, IOException {
+        return _database.executeSelect("ECpdsBase", "getAllAiApiTraffic", java.util.Map.of());
+    }
+
+    DBResultSet getAiApiTrafficByUser(final String userId) throws SQLException, IOException {
+        return _database.executeSelect("ECpdsBase", "getAiApiTrafficByUser", ECpdsBase.parameters("userId", userId));
+    }
+
+    void upsertAiApiTraffic(final java.sql.Timestamp time, final String user, final long calls, final long errors,
+            final long limited, final long duration) throws SQLException, IOException {
+        final var values = new java.util.HashMap<String, Object>();
+        values.put("user", user);
+        values.put("time", time);
+        values.put("calls", calls);
+        values.put("errors", errors);
+        values.put("limited", limited);
+        values.put("duration", duration);
+        _database.executeUpdate("ECpdsBase", "upsertAiApiTraffic", values);
+    }
+
     DBResultSet getAllPortalTraffic() throws SQLException, IOException {
         return _database.executeSelect("ECpdsBase", "getAllPortalTraffic", java.util.Map.of());
     }

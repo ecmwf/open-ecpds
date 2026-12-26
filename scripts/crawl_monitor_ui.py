@@ -30,6 +30,7 @@ PAGES = [
     ("transfer-servers", "/do/datafile/transferserver", "Data Movers"),
     ("datarates", "/do/datafile/datarates", "Data Rates"),
     ("portal-traffic", "/do/datafile/portaltraffic", "Data Portal Traffic"),
+    ("ai-api-traffic", "/do/datafile/apitraffic", "AI & API Traffic"),
     ("mover-downloads", "/do/datafile/moverdownloads", "Download Activity"),
     ("transfer-methods", "/do/transfer/method", "Transfer Methods"),
     ("transfer-modules", "/do/transfer/module", "Transfer Modules"),
