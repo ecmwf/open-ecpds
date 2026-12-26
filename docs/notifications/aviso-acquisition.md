@@ -35,7 +35,11 @@ be a directly connected, authenticated HTTPS Mover. Use a certificate trusted
 by the receiver and enable `http.sslValidation`.
 
 Aviso history and cursor control requests can be relayed via a delegate Mover
-when `[Security] rccSharedSecret` is configured on every hop. This relay does
+when `[Security] rccSharedSecret` is configured on every hop. This option sets a
+shared secret that signs (HMAC-SHA256) the REST control requests exchanged between
+the Master and the Movers; it must have the same value on every Data Mover, Proxy
+Host and Master Server. If it is empty, the relay request is refused with HTTP 403
+("Aviso relay requires authenticated control-channel signing"). This relay does
 not add Data Portal authentication or file access to REST-only Movers, so it
 does not replace the directly connected source endpoint requirement above.
 

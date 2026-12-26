@@ -47,7 +47,7 @@ http.listRecursive = "yes"     # follow sub-directory links
 http.listMaxThreads = "10"     # parallel listing threads (default: 10)
 http.listMaxWaiting = "100"    # max queued listing jobs (default: 100)
 http.listMaxFiles = "500000"   # stop collecting after this many files
-http.listMaxDirs = "50000"     # max sub-directories to visit
+http.listMaxDirs = "50000"     # max nesting depth of sub-directories to follow
 http.maxSize = "10MB"          # reject HTTP responses larger than this
 http.useHead = "yes"           # HEAD per entry to get size & date (faster)
 http.ftpLike = "yes"           # parse response as FTP-style lines
@@ -74,8 +74,9 @@ http.parser = "csv"
 #   sizeCol   -> size column                              (default: disabled)
 # Columns accept 0-based indexes or exact header names; -1 disables a column.
 #   sizeUnit  -> size unit                                (default: B)
-#   delimiter -> field separator                          (default: ,)
+#   delimiter -> field separator (first character only)   (default: ,)
 #   header    -> skip the first (header) row             (default: true)
+#   trim      -> remove blanks around each value         (default: true)
 http.parserOptions = "nameCol=0,urlCol=2,timeCol=1,sizeCol=3"
 
 # Example - NASA CMR granules.csv:
@@ -384,15 +385,15 @@ function getAuthToken() {
     "grant_type=client_credentials&client_id=X&client_secret=Y"
   );
   var data = JSON.parse(resp.body);
-  return {
-    token:     "Bearer " + data.access_token,
-    expiresAt: Date.now() + data.expires_in * 1000   // epoch ms
-  };
+  return { http: {
+    tokenValue:  "Bearer " + data.access_token,
+    tokenExpiry: Date.now() + data.expires_in * 1000   // epoch ms
+  }};
 }
 ```
 
 !!! info
-    The function must return `{ token: "...", expiresAt: <epoch ms> }`. The returned token replaces the matching header line in `http.headers` and is persisted automatically.
+    The function must return a nested object `{ http: { tokenValue: "...", tokenExpiry: <epoch ms> } }`. `tokenValue` is the full header value (for example `Bearer ...`). The returned token replaces the matching header line in `http.headers` and is persisted automatically. When `tokenExpiry` is missing or zero, the token is used for the current transfer only and a new one is requested at the next transfer. The function is called only when the JavaScript editor contains the function name. If the call fails, a warning is logged and the transfer continues with the headers already stored.
 
 ## Connection
 
@@ -585,12 +586,12 @@ Booleans accept `yes`/`true` and `no`/`false`. *none* means that the option has 
 | `http.listMaxThreads` | Integer | `10` | Number of listing threads and maximum number of simultaneous HTTP connections |
 | `http.listMaxWaiting` | Integer | `100` | Maximum number of directories waiting in the queue to be listed |
 | `http.listMaxFiles` | Integer | `500000` | Stop collecting entries after this many files |
-| `http.listMaxDirs` | Integer | `50000` | Maximum number of sub-directories followed during a recursive listing |
-| `http.maxSize` | ByteSize | `10MB` | Largest listing response that is accepted (also limits the GRIB index) |
-| `http.useHead` | Boolean | `false` | Use `HEAD` requests to read the size and date of each entry. When `false`, `GET` is used |
+| `http.listMaxDirs` | Integer | `50000` | Maximum nesting depth of the sub-directories followed during a recursive listing. Sub-directories deeper than this are skipped (a warning is logged) |
+| `http.maxSize` | ByteSize | `10MB` | A listing response whose declared `Content-Length` is this size or larger is rejected (also limits the GRIB index) |
+| `http.useHead` | Boolean | `false` | Use `HEAD` requests to read the size and date of each entry. When `false`, `GET` is used. When a `HEAD` request is not answered with `200`, a `GET` request is sent for that entry |
 | `http.ftpLike` | Boolean | `true` | Use the FTP-style listing mode, which processes directories with several threads (`http.listMaxThreads`, `http.listMaxWaiting`) and produces FTP-style entries. It is required for MQTT notification profiles, Aviso replication and the GRIB index mode |
-| `http.ftpuser` | String | *none* | Owner user name shown in FTP-style listing entries |
-| `http.ftpgroup` | String | *none* | Owner group name shown in FTP-style listing entries |
+| `http.ftpuser` | String | *none* | Owner user name shown in FTP-style listing entries. When unset, the Host Login is used (`nouser` when the Host has no Login) |
+| `http.ftpgroup` | String | *none* | Owner group name shown in FTP-style listing entries. When unset, the Host Login is used (`nogroup` when the Host has no Login) |
 | `http.isSymlink` | Boolean | *none* | `true` or `false` forces how entries are treated as symbolic links (the file name is then read from the `Content-Disposition` header). When unset, the module decides for each entry |
 | `http.failOnEmptySymlink` | Boolean | `false` | Fail the listing when a symbolic-link entry has no file name in its `Content-Disposition` header |
 | `http.encodeURL` | Boolean | `false` | Percent-encode special characters in the URL path |
@@ -605,8 +606,8 @@ Booleans accept `yes`/`true` and `no`/`false`. *none* means that the option has 
 |---|---|---|---|
 | `http.scheme` | String | `http` | `http` or `https` |
 | `http.port` | Integer | `80` | Server TCP port (use `443` with `https`) |
-| `http.sslValidation` | Boolean | `false` | `true` = validate the server certificate; `false` = accept any certificate |
-| `http.strict` | Boolean | `false` | `true` = check that the certificate matches the host name |
+| `http.sslValidation` | Boolean | `false` | `true` = validate the server certificate; `false` = accept any certificate. With `http.avisoMode`, an unset value counts as `true` |
+| `http.strict` | Boolean | `false` | `true` = check that the certificate matches the host name. With `http.avisoMode`, an unset value counts as `true` |
 | `http.protocol` | String | `TLS` | Java SSL context protocol name (for example `TLS`, `TLSv1.2`) |
 | `http.supportedProtocols` | List | `TLSv1,TLSv1.1,TLSv1.2,TLSv1.3` | Comma-separated TLS versions that may be negotiated |
 | `http.proxy` | String | *none* | HTTP proxy: `host=...;protocol=http;port=8080` (`host` is required) |
@@ -629,9 +630,9 @@ Booleans accept `yes`/`true` and `no`/`false`. *none* means that the option has 
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `http.minRequestInterval` | Duration | *none* | Minimum time between the starts of two requests. When unset, requests are not paced |
-| `http.honorRetryAfter` | Boolean | `true` | After a `429` or `503` answer, wait and retry, using the `Retry-After` header when present |
+| `http.honorRetryAfter` | Boolean | `true` | `true` = after a `429` or `503` answer, wait for the time given by the `Retry-After` header (seconds or HTTP date) when it is present. `false` = ignore that header and always use the backoff of `http.rateLimitBackoff`. The request is retried in both cases, up to `http.rateLimitRetryCount` times |
 | `http.maxRetryAfter` | Duration | `5m` | Longest wait for one retry |
-| `http.rateLimitRetryCount` | Integer | `5` | Maximum number of automatic retries of one request |
+| `http.rateLimitRetryCount` | Integer | `5` | Maximum number of automatic retries of one request after a `429` or `503` answer. `0` disables the retries |
 | `http.rateLimitBackoff` | Duration | `2s` | First wait when there is no `Retry-After` header; it doubles at each retry (plus up to 20% random jitter) |
 
 ### Upload (dissemination)
@@ -639,8 +640,8 @@ Booleans accept `yes`/`true` and `no`/`false`. *none* means that the option has 
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `http.uploadEndPoint` | String | *empty* | Path to send uploads to instead of the file path |
-| `http.usePost` | Boolean | `false` | Use `POST` instead of `PUT` |
-| `http.useMultipart` | Boolean | `false` | Send the file as `multipart/form-data` |
+| `http.usePost` | Boolean | `false` | Use `POST` instead of `PUT`. In both cases the upload succeeds only when the server answers `200` or `201`; an upload cannot be appended to an existing file |
+| `http.useMultipart` | Boolean | `false` | Send the file as `multipart/form-data`. The whole file is read into memory before it is sent, so avoid it for very large files |
 | `http.multipartMode` | String | `LEGACY` | `LEGACY`, `STRICT` or `EXTENDED` (see above) |
 | `http.filenameAttribute` | String | `filename` | Name of the multipart form field that carries the file |
 

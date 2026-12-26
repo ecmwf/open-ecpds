@@ -208,9 +208,9 @@ duplicated here:
 
 | Section | Purpose | Detailed reference |
 |---------|---------|--------------------|
-| `[OperationalApi]` | Read-only API used by the MCP service; `enabled` defaults to `yes` and `audience` defaults to `<MONITOR_PUBLIC_URL>/mcp/` (`MONITOR_PUBLIC_URL` may list several Monitors, separated by commas). | [Quick start: personal tokens only](../mcp.md#quick-start-personal-tokens-only) (keys `enabled`, `audience`, `personalTokensEnabled`, `personalTokenDefaultDays` (shipped `7`), `personalTokenMaxDays` (shipped `365`), `personalTokenMaxActive` (shipped `10`), `maxConcurrent` (`32`, calls at the same time on this Master), `maxWaitSeconds` (`3`, how long a call waits for a free place, 0 to 8) and `userMaxConcurrent` (`8`, calls at the same time for one web user)). If a key is removed from the file, the code falls back to `30` days for `personalTokenMaxDays` and `10` for `personalTokenMaxActive`. |
+| `[OperationalApi]` | Read-only API used by the MCP service; `enabled` defaults to `yes` and `audience` defaults to `<MONITOR_PUBLIC_URL>/mcp/` (`MONITOR_PUBLIC_URL` may list several Monitors, separated by commas). | [Quick start: personal tokens only](../mcp.md#quick-start-personal-tokens-only) (keys `enabled`, `audience`, `personalTokensEnabled`, `personalTokenDefaultDays` (shipped `7`), `personalTokenMaxDays` (shipped `365`), `personalTokenMaxActive` (shipped `10`), `maxConcurrent` (`32`, calls at the same time on this Master; values are limited to 1 to 1024), `maxWaitSeconds` (`3`, how long a call waits for a free place; values are limited to 0 to 8) and `userMaxConcurrent` (`8`, calls at the same time for one web user; values are limited to 1 to 256)). The API is active only when an audience is known, that is when `audience` or `MONITOR_PUBLIC_URL` is set. `personalTokenMaxDays` is limited to 1 to 365, `personalTokenDefaultDays` to 1 up to `personalTokenMaxDays`, and `personalTokenMaxActive` to 1 to 100. If a key is removed from the file, the code falls back to `30` days for `personalTokenMaxDays` and `10` for `personalTokenMaxActive`. |
 | `[HostPasswordRotation]` | Stopped-destination credential rotation settings. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
-| `[NotificationHistory]` | Native notification history, retention, replay and MQTT CloudEvents. | [Notification history and replay](../notifications/history.md#enable-history) |
+| `[NotificationHistory]` | Native notification history, retention, replay and MQTT CloudEvents. Keys (code fallback equals the shipped value): `enabled` (`yes`), `revisionFencing` (`yes`; it requires `enabled=yes`, otherwise the Master does not start), `retention` (`7d`), `maxPayloadBytes` and `maxOutboxBytes` (`1073741824` bytes each), `checkpointRetention` (`30d`) and `mqttTopicPrefix` (`open-ecpds/notifications`; it must not be empty, start with `$`, end with `/`, contain `+` or `#`, or exceed 300 characters). An invalid value disables the history; with `revisionFencing=yes` it stops the Master from starting. | [Notification history and replay](../notifications/history.md#enable-history) |
 
 <!-- BEGIN PROPERTY CATALOGUE -->
 
@@ -355,7 +355,7 @@ ECios helper start/kill socket timeouts, in milliseconds. Also accepts named soc
 
 ### [ECpdsBase]
 
-Database-facing cache durations. `cachePause` is the pause between cache refreshes, `cacheTimeout` is how long a cached entry stays valid and `resultCacheTimeout` is how long the result of a repeated query is reused. Values without a unit are milliseconds; units such as `30s` are accepted. Read at startup; a restart is needed.
+Database-facing cache durations. `cachePause` is the pause between cache refreshes, `cacheTimeout` is how long a cached entry stays valid and `resultCacheTimeout` is how long the result of a repeated query is reused. A bare number is read as hours, so always give a unit (`30s`, `5m`, or `z` for milliseconds). Read at startup; a restart is needed.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -586,7 +586,7 @@ Component identity, registration credential and addresses. `root` defaults to th
 
 ### [LoginManagement]
 
-Failed-login throttling and ban tracking. `active` enables enforcement; `max` is consecutive failures. `timer`, `wait` and the login-path `delay` are seconds. The cleanup thread also reads `delay` as a raw millisecond polling interval with a different fallback; both readers are shown. `whitelist` bypasses these checks for matching entries.
+Failed-login throttling and ban tracking. `active` enables enforcement. Each failed SFTP login (SSH plugin) from a client address is counted and the answer is delayed by as many seconds as the failure count (at least `delay` seconds); a successful password login clears the count. When the count of an address exceeds `max`, the SSH plugin and the FTP plugin refuse further connections from it, after waiting `wait` seconds. An address gets a new chance when `timer` seconds have passed since its last failure. `timer`, `wait` and the login-path `delay` are seconds. The cleanup thread also reads `delay` as a raw millisecond polling interval with a different fallback; both readers are shown. `whitelist` is only consulted by the passcode-format check (`LoginManagement.check(host, user, passcode)`), which no listener calls, so it has no visible effect on SFTP or FTP logins.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -1049,7 +1049,7 @@ Authentication, secret protection, socket TLS and optional HTTPS store defaults.
 
 ### [Server]
 
-Per-process service switches and local paths of the Master. Each `*Scheduler` and `*Repository` switch (`yes`/`no`) starts or stops one internal worker (for example `transferScheduler`); all are on when absent. `dontRecordActions` and `dontRecordTransferActions` suppress the recording of management actions in the database history, not native telemetry. `providerMBeanTimeout` is in milliseconds; `systemTopologyProbeTimeout` is a duration (a bare number is milliseconds). The Globe cache settings are read by the Monitor, not by the Master. Read at start-up; a restart is needed.
+Per-process service switches and local paths of the Master. Each `*Scheduler` and `*Repository` switch (`yes`/`no`) starts or stops one internal worker (for example `transferScheduler`); all are on when absent. `dontRecordActions` and `dontRecordTransferActions` suppress the recording of management actions in the database history, not native telemetry. `providerMBeanTimeout` is in milliseconds; `systemTopologyProbeTimeout` is a duration (a bare number is hours, so give a unit such as `3s`; the code fallback is 3 seconds). The Globe cache settings are read by the Monitor, not by the Master. Read at start-up; a restart is needed.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -1149,7 +1149,7 @@ SSH/SFTP listener and server identity. `keyPairsDir` stores host keys, `banner` 
 
 ### [StoragePolicy]
 
-Storage lifecycle worker. `batchSize` counts files, `maxRelatedTransfers` bounds related records and other timing settings are durations. `enabled` is opt-in; existing ENFORCE policies take effect when enabled. See the lifecycle policy guide before activation.
+Storage lifecycle worker. `batchSize` counts files, `maxRelatedTransfers` bounds related records and other timing settings are durations. `enabled` is opt-in; existing ENFORCE policies take effect when enabled. See the lifecycle policy guide before activation. `batchSize` is limited to 1 to 5000 and `maxRelatedTransfers` to at least 1. `stepBudget` is at least 1 second. `maxUsageAge` is the age after which a Mover's storage-volume usage report is no longer used. `enabled`, `batchSize`, `stepBudget` and `maxRelatedTransfers` are read at every worker step; `interval`, `jammedTimeout` and `timeRanges` are read once when the Master starts.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|

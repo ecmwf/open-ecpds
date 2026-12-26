@@ -8,36 +8,26 @@
 
 ### Endpoint & URL
 
-By default the module connects to `storage.googleapis.com`. Use `gcs.url` to point to a GCS-compatible emulator or private endpoint.
+The module always connects to the Google Cloud Storage service (`storage.googleapis.com`) through the Google client library. The three options below do not change the address that is contacted: they only build the URL that appears in the log, in the connection error message and in the delivery trace.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `gcs.url` | *scheme://host:port* | Full base URL of the storage service (for example `http://localhost:4443` for an emulator). When unset, it is built from `gcs.scheme`, the Host name and `gcs.port` (the port is omitted when it is `80`) |
-| `gcs.scheme` | `http` | URL scheme (`http` or `https`) used to build the endpoint URL when `gcs.url` is not set |
-| `gcs.port` | `443` | TCP port used to build the endpoint URL when `gcs.url` is not set |
-
-!!! warning
-    For standard GCS usage, leave `gcs.url` unset. The SDK routes to `storage.googleapis.com` automatically using the project credentials.
+| `gcs.url` | *scheme://host:port* | URL shown in the log and in the delivery trace. When unset, it is built from `gcs.scheme`, the Host name and `gcs.port` (the port is omitted when it is `80`). When set, the Host map location is not derived from `gcs.bucketLocation` |
+| `gcs.scheme` | `http` | URL scheme (`http` or `https`) used to build the displayed URL when `gcs.url` is not set. |
+| `gcs.port` | `443` | TCP port used to build the displayed URL when `gcs.url` is not set |
 
 ### TLS / SSL
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `gcs.protocol` | `TLS` | Java SSL/TLS protocol name (for example `TLS`, `TLSv1.2`, `TLSv1.3`) |
-| `gcs.sslValidation` | `false` | `true` = validate the server TLS certificate. `false` = accept any certificate. Set it to `true` for production; leave it `false` only for local emulators with self-signed certificates |
+| `gcs.sslValidation` | `false` | `true` = validate the server TLS certificate. `false` = accept any certificate. Set it to `true` for production |
 
 ### Quick-start examples
 
 ```properties
 gcs.sslValidation = "yes"
 gcs.protocol = "TLSv1.3"
-```
-
-```properties
-gcs.url = "http://localhost:4443"
-gcs.scheme = "http"
-gcs.port = "4443"
-gcs.sslValidation = "no"
 ```
 
 ## Service Account
@@ -116,7 +106,7 @@ GCS uploads use a resumable upload protocol. The `gcs.chunkSize` controls how mu
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `gcs.chunkSize` | *library default* | Upload chunk size as a byte size value (for example `8m`, `32m`). The value is rounded down to a multiple of `256k`, with a minimum of `256k`. A value above `50m` is rejected with an error. When unset, the Google client library default is used |
+| `gcs.chunkSize` | *library default* | Upload chunk size as a byte size value (for example `8m`, `32m`). The value is rounded down to a multiple of `256k`, with a minimum of `256k`. When the rounded value is above `50m`, the upload is rejected with an error. When unset, the Google client library default is used |
 
 ### Quick-start examples
 
@@ -138,7 +128,7 @@ For large files, GCS supports splitting an upload into parts that are uploaded c
 | `gcs.parallelUpload` | `false` | Enables parallel composite upload. When `false`, each file is uploaded as a single object in one stream |
 | `gcs.parallelUploadNumThreads` | `0` | Number of threads used to upload parts concurrently. `0` lets the Google client library manage its own thread pool. Only used when `gcs.parallelUpload` is enabled |
 | `gcs.parallelUploadPartSize` | *library default (16 MB)* | Size of each part uploaded concurrently, as a byte size value (e.g. `16m`, `32m`). Only used when `gcs.parallelUpload` is enabled. |
-| `gcs.parallelUploadPartMaxAge` | *not set* | When set to a positive duration (for example `2d`), OpenECPDS makes sure the bucket has an Object Lifecycle rule that deletes any object whose name ends with `.part` once it is older than this duration, as a safety net against parts left behind by an interrupted transfer. When not set, OpenECPDS does not add or change any lifecycle rule |
+| `gcs.parallelUploadPartMaxAge` | *not set* | When set (for example `2d`), OpenECPDS makes sure the bucket has an Object Lifecycle rule that deletes any object whose name ends with `.part` once it is older than this duration (GCS rules work in whole days: the duration is rounded up to the next day, with a minimum of 1 day). The rule is added when OpenECPDS creates the bucket (`gcs.mkBucket`) and, with `gcs.parallelUploadPartCleanupExistingBucket`, to an existing bucket. It is only managed when `gcs.bucketName` is set, as a safety net against parts left behind by an interrupted transfer. When not set, OpenECPDS does not add or change any lifecycle rule |
 | `gcs.parallelUploadPartCleanupExistingBucket` | `false` | Whether the `.part` cleanup lifecycle rule (see `gcs.parallelUploadPartMaxAge`) is also applied to a bucket that already exists (not created by OpenECPDS). Disabled by default so OpenECPDS never silently mutates a bucket's lifecycle configuration unless explicitly told to. |
 
 !!! note

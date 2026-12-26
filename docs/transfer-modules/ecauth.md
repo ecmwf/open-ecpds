@@ -13,7 +13,7 @@
 | `ecauth.port` | `22` / `23` | Remote port. Defaults to 22 for SSH, 23 for Telnet. Override here if non-standard. |
 | `ecauth.user` | *from config* (`ecauth` when the configuration has no value) | ECauth service username used to open the interactive session |
 | `ecauth.pass` | *from config* | ECauth service password. It is required for Telnet |
-| `ecauth.hostList` | *none* | Target host names to use instead of the Host's *Host* field. Either a comma-separated list (a range such as `node-[001-004].example.com` is expanded), or one or more rules per line in the form `(== key) host1,host2`, where `key` is the Host's host name and the operators `==`, `!=`, `.=` (starts with) and `=.` (ends with) are as in `ectrans.hostSelector`; the first matching rule is used. One host of the list is chosen at random for each session. When nothing matches, the Host's own host name is used |
+| `ecauth.hostList` | *none* | Target host names to use instead of the Host's *Host* field. Either a comma-separated list (a range such as `node-[001-004].example.com` is expanded), or one or more rules per line in the form `(== key) host1,host2`, where `key` is the Host's host name and the operators `==`, `!=`, `.=` (starts with) and `=.` (ends with) are as in `ectrans.hostSelector`; the first matching rule is used. One host of the list is chosen at random for each session. A list can also start with `[server:file]` (or `[server:file:refresh]`): the host names are then read from the file `file` on the ECauth server `server`, and the text after the closing bracket is used when that file gives no host. In that file, each line holds a host name, optionally followed by `:on` or `:off` (a host marked `off` is not used); text after `#` is a comment. When nothing matches, the Host's own host name is used |
 | `ecauth.resolveIP` | `true` | Resolve the Host's host name to an address and back to its main DNS name before connecting (so an alias is replaced by the main name) |
 | `ecauth.proxyList` | *none* | Address `hostname:port` that the remote system must use to reach the Data Mover's data channel (for example a proxy in front of the Data Mover). Same list and rule format as `ecauth.hostList` |
 | `ecauth.listenAddress` | *none* | Local IP address of the Data Mover to bind the SSH connection to. When unset, the operating system chooses it |
@@ -74,7 +74,7 @@ stop `ecauth`; the `get` or `getrange` ends with an error reply.
 
 | Option | Default | Description |
 | --- | --- | --- |
-| `ecauth.execCmd` | *none* | Shell command executed on the remote host after each transfer |
+| `ecauth.execCmd` | *none* | Shell command executed on the remote host after each successful upload. `$filepath` is replaced by the remote path of the file (with the working directory) and `$filename` by its name |
 | `ecauth.execCode` | `0` | Expected exit code of `execCmd`. Any other exit code is treated as an error. |
 
 ## Advanced

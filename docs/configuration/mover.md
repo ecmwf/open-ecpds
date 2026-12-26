@@ -129,10 +129,10 @@ administration workflows:
 | Section | Purpose | Detailed reference |
 |---------|---------|--------------------|
 | `[FdbModule]` | Defaults for Mover connections to remote FDB catalogues and stores. | [FDB transfer module](../transfer-modules/fdb.md) |
-| `[NotificationHistorySSE]` | Limits for the Mover's notification-history event stream: `maxStreams`, `pollInterval` and `maxDuration`. | [Aviso client API](../notifications/history.md#aviso-client-api) |
+| `[NotificationHistorySSE]` | Limits for the Mover's notification-history event stream: `maxStreams` (default `16`, shipped `16`; minimum 1), `pollInterval` (default `2s`, shipped `2s`; minimum 250 ms) and `maxDuration` (default `5m`, shipped `5m`; limited to 1 second to 1 hour). | [Aviso client API](../notifications/history.md#aviso-client-api) |
 | `[HostPasswordRotation]` | `allowPlaintextCallbacks` (default `yes`, shipped `yes`) lets credential-rotation callbacks use plaintext RMI when TLS is not required; set it to `no` to forbid this. Restart the Mover after changing it. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
-| `[PasswordProbe]` | `dynamicApprovals=true` (the default) accepts Master-approved, per-request SFTP endpoints. Static approvals stored on the Host are also accepted. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
-| `[PasswordDelivery]` | Optional final-Mover configuration for credential-rotation delivery. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
+| `[PasswordProbe]` | `enabled` (default `true`; shipped `true`) turns the Mover side of the password probe and delivery on or off. `dynamicApprovals=true` (the default) accepts Master-approved, per-request endpoints. Static approvals, which are the `[PasswordProbeHosts]` entries of this Mover (one per Host identifier), are also accepted. With `dynamicApprovals=false` and no `[PasswordProbeHosts]` entry, the Mover fails to start with "Invalid Mover password probe configuration". `relayEnabled` (default `false`, not in the shipped file) lets this Mover relay a probe for a Host that is reached through a proxy Host, to the origin listed for that proxy Host identifier in `[PasswordProbeRelayOrigins]`; without an entry the relay is refused. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
+| `[PasswordDelivery]` | `enabled` (default `true`; shipped `true`) allows credential-rotation delivery on this Mover. It has an effect only when `[PasswordProbe] enabled` is also `true`. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
 
 <!-- BEGIN PROPERTY CATALOGUE -->
 
@@ -396,9 +396,12 @@ Standalone applies its own TLS-required, passive-only configuration; see
 
 ### [GribIndex]
 
-Controls how long the Mover waits for inline GRIB index parsing during an
-acquisition. If the wait ends first, indexing can continue in the background;
-this does not fail the transfer. Set `PT0S` for background-only indexing.
+Controls how long the Mover waits for the GRIB index that it builds while it
+receives a file during an acquisition. The value is a duration (the code
+fallback is 50 ms). If the wait ends first, the inline index is abandoned; this
+does not fail the transfer, and the index is built later from the stored file,
+when a GRIB snapshot of the file is first requested. Set `PT0S` (or `0z`) to
+skip the inline index and always build it later.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -583,7 +586,7 @@ Component identity, registration credential and addresses. `root` defaults to th
 
 ### [LoginManagement]
 
-Failed-login throttling and ban tracking. `active` enables enforcement; `max` is consecutive failures. `timer`, `wait` and the login-path `delay` are seconds. The cleanup thread also reads `delay` as a raw millisecond polling interval with a different fallback; both readers are shown. `whitelist` bypasses these checks for matching entries.
+Failed-login throttling and ban tracking. `active` enables enforcement. Each failed SFTP login (SSH plugin) from a client address is counted and the answer is delayed by as many seconds as the failure count (at least `delay` seconds); a successful password login clears the count. When the count of an address exceeds `max`, the SSH plugin and the FTP plugin refuse further connections from it, after waiting `wait` seconds. An address gets a new chance when `timer` seconds have passed since its last failure. `timer`, `wait` and the login-path `delay` are seconds. The cleanup thread also reads `delay` as a raw millisecond polling interval with a different fallback; both readers are shown. `whitelist` is only consulted by the passcode-format check (`LoginManagement.check(host, user, passcode)`), which no listener calls, so it has no visible effect on SFTP or FTP logins.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|
@@ -920,7 +923,7 @@ the directory and preserve it across restarts. The standalone image uses a
 private directory under `/data`; see [SFTP host keys](../getting-started/sftp-host-keys.md).
 
 Each authenticated SSH session holds one connection slot (`portal.maxConnections`) until it closes. A session ends when
-the client disconnects, after `idleTimeout` without traffic (client keepalives reset it), or, if
+the client disconnects, after `idleTimeout` without traffic (client keepalives reset it; values below 10 seconds are raised to 10 seconds), or, if
 `closeAfterLastChannel` is greater than zero, that long after its last channel closed. Set the latter
 (for example `30s`), or the Data User options `portal.closeAfterLastChannel` and `portal.idleTimeout` for a single user, when clients close their SFTP channel but never disconnect the SSH session; a session reused within
 that period stays open. Each login and close is logged with the SSH session id and how long it was open.

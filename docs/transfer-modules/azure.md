@@ -54,7 +54,7 @@ Obtain a Shared Access Signature token from a REST endpoint on each connection. 
 
 **The token endpoint.** ECPDS sends `GET {azure.sasUrl}` with the header `Ocp-Apim-Subscription-Key: {azure.sasSubscriptionKey}` (15 s to connect, 30 s to answer) and expects a `200` with a JSON body such as `{"token": "sv=2024-11-04&spr=https&se=2026-12-20T10%3A00%3A00Z&sp=cw&sr=c&sig=..."}`. A leading `?` is accepted. Any other answer fails the connection with a message naming the cause.
 
-**Renewal.** ECPDS does not renew a token itself: it asks the endpoint again for each new connection. The `se` (expiry) parameter of a token is read, and a client that was built from a token which expires within 5 minutes is replaced for the next transfers, so a busy host does not keep using an expired token. Issue tokens that stay valid longer than your longest transfer.
+**Renewal.** ECPDS asks the endpoint for a token each time it creates an Azure client. The transfers that run at the same time with the same settings share one client, which is dropped when its last transfer ends. The `se` (expiry) parameter of the token is read, and a shared client whose token expires within 5 minutes is replaced for the next transfers, so a busy host does not keep using an expired token. Issue tokens that stay valid longer than your longest transfer.
 
 **Recommended token.** Issue a *user-delegation* SAS (signed with a Microsoft Entra ID key, so it can be revoked by removing the role or the delegation key) rather than an account-key SAS, limited to the one container (`sr=c`), with only the rights needed (create and write, `sp=cw`; add read and list if `azure.ignoreCheck` is `false` or listings are used), `spr=https` and a short expiry (`se`).
 
@@ -160,9 +160,9 @@ Small files (below `azure.multipartSize`) are uploaded in a single PUT. Larger f
 | Option | Default | Description |
 | --- | --- | --- |
 | `azure.overwrite` | `true` | Overwrite existing blobs. Set to `false` to fail if the blob already exists. |
-| `azure.ignoreDelete` | `true` | Ignore errors when deleting a blob before overwrite. Set to `false` to fail if the pre-delete step errors. |
-| `azure.ignoreCheck` | `true` | Skip post-transfer size/ETag verification. Set to `false` to verify blob properties after upload. |
-| `azure.useMD5` | `false` | Compute and send a Content-MD5 header on uploads for server-side integrity checking |
+| `azure.ignoreDelete` | `true` | `true` = do not delete an existing blob before the upload (the upload itself replaces it when `azure.overwrite` is `true`). `false` = delete the existing blob first, and fail the transfer if that delete fails |
+| `azure.ignoreCheck` | `true` | `true` = skip the check after the upload. `false` = read the blob properties after the upload and fail when the blob size differs from the number of bytes sent, or when the blob reports a Content-MD5 that differs from the expected checksum |
+| `azure.useMD5` | `false` | Compute the MD5 checksum of the data while it is uploaded. It is compared with the Content-MD5 reported by the blob only when `azure.ignoreCheck` is `false` and the blob reports one |
 
 ### Quick-start examples
 

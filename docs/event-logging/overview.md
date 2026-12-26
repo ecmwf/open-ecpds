@@ -398,7 +398,10 @@ Collector/exporter configuration.
 These are **18 instruments**, normally producing **30 distinct Prometheus
 metric names** when all are populated: five counters, six histograms with
 three names each, and seven gauges. Labels and histogram buckets create
-additional time series, not additional instrument names. JVM/process metrics
+additional time series, not additional instrument names. The Master also records
+two MCP/REST operational-audit instruments, `ecpds.operational.requests`
+(counter) and `ecpds.operational.duration` (histogram, ms), described in the
+[MCP page](../mcp.md). JVM/process metrics
 are not registered by this component; configure separate instrumentation or
 the Prometheus/JMX export for those.
 

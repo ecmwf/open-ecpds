@@ -129,7 +129,7 @@ their age, so a very old stopped transfer still shows.
 `ecpds_search_transfers` takes a `destination` and optionally `from` and
 `until` (UTC instants; both or neither; the default is the last 24 hours; at
 most 7 days, within the last 90 days), `target` (part of the file name or path,
-ignoring case; letters, digits and `. _ / @ = + , : ~ - space`), `status` (a
+ignoring case; up to 128 characters: letters, digits and `. _ / @ = + , : ~ - space`), `status` (a
 transfer status code such as `DONE`, `FAIL`, `RETR`, `STOP` or `WAIT`),
 `limit` (1 to 100, default 25) and the returned `nextCursor` as `cursor`. The
 period applies to the transfer's **product time**, the date the Monitor shows,
@@ -199,7 +199,7 @@ proposes and the ones negotiated, the authentication methods offered and
 tried), the steps of the module with their time in milliseconds since the
 start of the attempt, how the attempt ended (the exception and its causes) and
 the socket statistics (round trip time, congestion window, segments). The
-text is at most 6 KB (the middle is left out when it is longer) and never
+text is at most 6,000 characters (the middle is left out when it is longer) and never
 holds a password or a key. It needs the same permission as `ecpds_get_hosts`.
 It is the second step after `ecpds_analyze_failures`: compare the trace with
 `ecpds_get_host_properties` (the options the host sets) and look in the code
@@ -267,7 +267,7 @@ the Monitor pages and use the same permissions.
   bytes, files and average rate in Mbit/s, as the destination's Traffic page
   (`/do/transfer/destination/<name>?mode=traffic`). A day without transfers has
   no entry. The `trend` compares the latest complete day (today is left out)
-  with the average of the up to seven days before it and says whether it is
+  with the average of the up to seven days before it (no trend is given when fewer than three earlier days have data) and says whether it is
   *much lower* (down 50% or more), *much higher* (up 100% or more) or *within
   the usual range*. It is a hint, not a verdict. It needs only the permission to
   open the destination.
