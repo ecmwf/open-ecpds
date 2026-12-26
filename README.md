@@ -13,10 +13,13 @@ partners, and offer self-service access across on-premises and cloud environment
 | **Data Acquisition** | Discovers and retrieves data from remote providers |
 | **Data Dissemination** | Distributes data products to remote sites |
 | **Data Portal** | Provides client-initiated upload and download access |
-| **AI-assisted operations** | Lets operators ask an AI client about destinations, queues and failures, read-only |
 
 OpenECPDS scales from a laptop to large deployments and supports protocols including
 FTP/FTPS, SFTP, HTTPS, WebDAV, S3, cloud object storage and MQTT.
+
+To run these services, operators use the Monitor web interface and can also connect an
+AI client that answers questions about destinations, queues and failures, read-only
+([Operate with an AI client](https://ecmwf.github.io/open-ecpds/mcp/)).
 
 [Watch the introduction](https://www.youtube.com/watch?v=GQj0Q0Nd9to) ·
 [Why OpenECPDS?](https://ecmwf.github.io/open-ecpds/why-openecpds/) ·
