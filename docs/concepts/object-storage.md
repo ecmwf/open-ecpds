@@ -23,11 +23,13 @@ to this model.
 
 ## Cloud object storage backends
 
-OpenECPDS supports major cloud object storage platforms both for outgoing transfers
-(dissemination/acquisition) and as storage backends:
+OpenECPDS can exchange data with major cloud object storage platforms: a Data Mover
+sends files to them (dissemination) and fetches files from them (acquisition) through the
+transfer modules below. The Data Store itself, where the Data Movers keep the files they
+hold, is file-system based; no cloud platform is used as a Data Store backend.
 
-| Backend | Module |
-|---------|--------|
+| Platform | Module |
+|----------|--------|
 | Amazon S3 | [Amazon S3 Transfer Module](../transfer-modules/s3.md) |
 | Google Cloud Storage | [Google Cloud Storage Transfer Module](../transfer-modules/gcs.md) |
 | Azure Blob Storage | [Azure Blob Storage Transfer Module](../transfer-modules/azure.md) |
@@ -35,11 +37,14 @@ OpenECPDS supports major cloud object storage platforms both for outgoing transf
 ## Data integrity & lifecycle
 
 - **Data Checksumming** — MD5 for data integrity checks on remote sites, and ADLER32 for
-  data integrity checks in the Data Store. For acquired files of a destination with
-  `scheduler.gribIndex` enabled, a SHA-256 checksum is stored instead of ADLER32.
+  data integrity checks in the Data Store. When a file is acquired, its checksum is
+  SHA-256 instead of ADLER32 if at least one destination that receives the file has
+  `scheduler.gribIndex` enabled; the stored value then starts with `sha256:`.
 - **Data Compression** — supports lzma, zip, gzip, bzip2, lbzip2, lz4, snappy and zstd.
-- **Garbage Collection** — automatically removes expired data, with no limit on expiry
-  dates.
+- **Garbage Collection** — automatically removes expired data. Each Data Transfer has an
+  expiry time; once it has passed, the Data Transfer is marked as deleted, and a Data File
+  is removed when none of its Data Transfers remains. An operator can extend the expiry
+  time of a Data Transfer.
 - **Data Backup** — can be configured to map data sets in OpenECPDS to existing archiving
   systems.
 

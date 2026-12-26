@@ -295,7 +295,7 @@ Message payloads, client IDs and connection credentials are not retained; topic
 and file metadata are visible only for destinations the viewer is authorized to
 operate. These records are dashboard history, not the publication processing queue,
 the OpenTelemetry delivery queue, or a permanent audit archive.
-Long metadata fields are limited to 1,024 characters; per-publication broker details
+Text fields (destination, file name, topic, content type, Mover name and reason) are cut at 1,024 characters; per-publication broker details
 are limited to 128 Movers, with an explicit unconfirmed outcome if that limit is exceeded.
 
 ## Related

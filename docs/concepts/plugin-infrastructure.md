@@ -203,9 +203,11 @@ defines its peer-interface compatibility; deploy matching jars on both sides.
 
 Interactive login is independent of credential validation. An implementation of
 `InteractiveLoginProvider` supplies a display name, an HTTPS authorization URL
-and protocol validation returning `ExternalIdentity(issuer, subject)`.
+and protocol validation returning `ExternalIdentity(issuer, subject)`. The identity
+can also carry an optional local user ID claim (`userId`, at most 255 characters).
 
-The Master owns random state, nonce, S256 PKCE secrets, expiry, single-use
+The Master owns random state, nonce, S256 PKCE secrets, expiry (a pending login
+expires after 5 minutes; at most 1000 can be pending), single-use
 transactions and explicit local-account mapping. The Monitor keeps a random
 binding in its HTTPS browser session and uses the management connection to the Master
 to start and complete login. Neither the Monitor nor a browser may submit a
@@ -214,7 +216,9 @@ trusted username or identity in place of protocol verification.
 Enable one provider with `[InteractiveLoginExtension] class` on the Master.
 Map verified identities through `[InteractiveLoginMapping]`, with the local
 WebUser ID as key and a JSON object containing `issuer` and `subject` as value.
-Duplicate identities fail startup. Unmapped identities and missing, disabled or
+Duplicate identities fail startup. An identity that is not in the mapping can log in
+only when the provider returns a local user ID claim (the bundled OIDC provider does
+so when `userIdClaim` is set); otherwise it is refused. Missing, disabled or
 anonymous local accounts cannot log in. No account provisioning or permission
 assignment occurs.
 
@@ -421,10 +425,17 @@ To add a new incoming protocol:
    `ecmwf.common.plugin`.
 2. Implement the required abstract methods:
    - `getPort()` — the TCP port to listen on
-   - `newInstance()` — factory method called per accepted connection
+   - `newInstance(ref, params, socket)` — factory method called per accepted connection
    - `startConnection(Socket)` — handle one client session
    - `refuseConnection(Socket, int)` — called when connection limits are exceeded
-3. Register the class in `[PluginList]` in `ecmwf.properties`.
+3. Give the class a public constructor with the arguments `(String ref, Map<String, String> params)`;
+   `ref` is the key used in `[PluginList]` and `params` holds the `name=value` options
+   written after the class name.
+4. Register the class in `[PluginList]` in `ecmwf.properties`. A class in an extra
+   library is written `class@directory-or-jar`, as in the Master configuration.
+
+Plugins that manage their own listeners (FTP, SFTP/SCP, HTTPS and MQTTS on the Data
+Mover) extend `PluginThread` directly; only the ECproxy plugin uses `SimplePlugin`.
 
 The framework handles TCP accept loop, per-connection thread allocation, maximum
 connection enforcement, JMX MBean registration, and graceful shutdown automatically.

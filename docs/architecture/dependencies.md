@@ -134,6 +134,17 @@ are separate from the JDK distribution license.
 
 ---
 
+## MCP Service
+
+| Library | Version | License | Purpose |
+|---|---|---|---|
+| [MCP Java SDK](https://github.com/modelcontextprotocol/java-sdk) | 2.2.0 | MIT | Model Context Protocol server implementation for the [MCP service](../mcp.md) |
+| [Spring AI MCP WebMVC](https://spring.io/projects/spring-ai) | 2.1.0 | Apache 2.0 | Servlet transport of the MCP service |
+| [Project Reactor Core](https://projectreactor.io/) | 3.9.0 | Apache 2.0 | Reactive streams library required by the MCP SDK |
+| [Jackson Databind 3](https://github.com/FasterXML/jackson) | 3.1.x | Apache 2.0 | JSON handling of the MCP service (the rest of OpenECPDS uses Jackson 2.18.x) |
+
+---
+
 ## Logging
 
 | Library | Version | License | Purpose |

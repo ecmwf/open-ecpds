@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- Documentation checked statement by statement against the code: durations without a unit are hours, login failure handling, password probe approvals, GRIB inline indexing, object storage, GCS endpoint options and about thirty option descriptions corrected; the GCS, HTTP and S3 option descriptions in `Options.md` follow.
 - **Master FTP service offers EPSV and EPRT**: the shipped Master configuration now sets `[FtpPlugin] extended=yes` (it was `no`, as a duplicate entry hid the first value), so IPv6 clients can transfer data. Set `extended=no` to refuse these commands. `portal.excludeProtocols` is now a declared option with a description.
 - **Documentation videos play again**: the three silent recordings (Live Earth, MQTT activity, destination filter) pointed to a path that does not exist on the published site; the links now resolve.
 - **Options reference complete again**: 44 options (azure.authorityHost, tenantId, region, clientCertificate, the ecauth.* group, ectrans.filterInputStream/notifyPre/notifyPost, scheduler.storagePolicy) were only in the generated Options.md and vanished at the next build. Their descriptions are now in the options source.

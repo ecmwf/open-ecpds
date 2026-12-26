@@ -933,7 +933,7 @@ When "gcs.parallelUpload" is enabled, temporary "*.part" objects are normally de
 Size of each part uploaded concurrently when "gcs.parallelUpload" is enabled. If not specified, the underlying library's default (16MB) is used.
 
 ### gcs.port
-Allow specifying the port number of the remote GCS endpoint to connect to.
+TCP port used to build the URL shown in the log and in the delivery trace. It does not change the address that is contacted: the Google client library always connects to the Google Cloud Storage service.
 
 ### gcs.prefix
 Allow specifying a prefix, which refers to a part of an object name that comes before the object name itself and is used to organize and categorize objects within a bucket.
@@ -951,13 +951,13 @@ Allows specifying the unique identifier for the project in which your Google Clo
 Allows the selection of the SSL/TLS (Secure Sockets Layer/Transport Layer Security) protocol to use.
 
 ### gcs.scheme
-Allow specifying the scheme when connecting to the endpoint.
+URL scheme used to build the URL shown in the log and in the delivery trace when "gcs.url" is not set. It does not change the address that is contacted.
 
 ### gcs.sslValidation
 If enabled, enforce SSL certificate validation.
 
 ### gcs.url
-Allow specifying an alternative URL to connect to the endpoint. By default, the URL is constructed using the "gcs.scheme", "gcs.port" options and hostname field (scheme://hostname:port).
+URL shown in the log and in the delivery trace. By default, it is built from the "gcs.scheme" and "gcs.port" options and the hostname field (scheme://hostname:port). It does not change the address that is contacted: the Google client library always connects to the Google Cloud Storage service.
 
 ## Http Options
 
@@ -1051,7 +1051,7 @@ When a "429 Too Many Requests" or "503 Service Unavailable" response is received
 Allow forcing the symbolic link detector to always return the provided value.
 
 ### http.listMaxDirs
-Specify the depth level when listing sub-directories.
+Specify the maximum nesting depth of the sub-directories that are listed.
 
 ### http.listMaxFiles
 Allow specifying a maximum number of files which can be listed.
@@ -1636,7 +1636,7 @@ Allows the selection of the SSL/TLS (Secure Sockets Layer/Transport Layer Securi
 Maximum number of part buffers that may be queued waiting for an upload thread. Together with numUploadThreads, this bounds peak heap usage during multipart uploads to approximately (numUploadThreads + queueCapacity) x partSize MB. When all slots are occupied the write thread blocks, providing back-pressure.
 
 ### s3.recursiveLevel
-Allow specifying a depth level while recursively listing sub-directories.
+Specify the depth level while listing sub-directories. Keys are always listed flat; a value above 0 only lists again the keys that end with "/". A negative value behaves like 0.
 
 ### s3.region
 Sets the region where the AWS service client will operate. Setting the region is crucial because it determines the geographical location of the S3 bucket and the AWS servers that will handle the requests. Set to "auto" to let OpenECPDS automatically discover the correct region for the bucket at connection time (via GetBucketLocation), which avoids 301 PermanentRedirect errors caused by misconfigured regions.

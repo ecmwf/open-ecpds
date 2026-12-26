@@ -25,7 +25,9 @@ alone does not activate collection or select a path.
     Statistics are only available if the Data Mover running the transfer supports
     socket-level introspection and the module instruments its sockets. Linux `ss`
     must be available. Module-specific limitations remain; for example FTP socket
-    statistics require keep-alive to be disabled. Missing measurements indicate no
+    statistics are collected only when the Host option `ftp.keepAlive` is 0 (the
+    default). A non-zero value keeps FTP control connections in a pool and disables
+    the statistics. Missing measurements indicate no
     socket coverage, not zero RTT or a healthy connection.
 
 ---
