@@ -634,7 +634,8 @@ The limits that depend on the user are set on the Master and in the user's
 properties, not in each Monitor's `mcp.properties`: two Monitors in front of the
 same Master share them, and `mcp.properties` only protects the Monitor it is in.
 An administrator can override the defaults for a web user in its **Properties**
-field (`/do/user/user/<uid>`), see [Web User Options](concepts/web-user-options.md):
+field (`/do/user/user/<uid>`), or with the **AI & API access** fields of the edit page, which write the same properties
+(see [Web User Options](concepts/web-user-options.md)):
 
 | Property | Default from | Effect |
 |---|---|---|
@@ -650,9 +651,11 @@ a few seconds for `monitor.apiEnabled` and about ten seconds for the other limit
 limits on the **Access tokens** page: the active tokens used out of the maximum,
 the lifetime and the simultaneous calls, each marked *set on your account* or *system
 default*, and the calls of the last 24 hours (total, not successful, and `RATE_LIMITED`).
-The 24-hour count is kept in the memory of the Master, so it restarts with the Master. Administrators can see and revoke the tokens of a user from the web user page of the Monitor (see
-[Web Users](monitor-ui/users.md#web-users)). For the calls
-over the days, administrators use the **AI & API Traffic** pages of the Monitor (**Data Storage → AI & API
+The 24-hour count is kept in the memory of the Master, so it restarts with the Master.
+
+Administrators can see and revoke the tokens of a user from the web user page of the Monitor (see
+[Web Users](monitor-ui/users.md#web-users)); they cannot create a token for another user, and a token's secret is never shown again.
+For the calls over the days, administrators use the **AI & API Traffic** pages of the Monitor (**Data Storage → AI & API
 Traffic** for all users, and the icon on the page of a web user), which keep the number of calls, the failed
 and refused ones and the time per call, per day.
 

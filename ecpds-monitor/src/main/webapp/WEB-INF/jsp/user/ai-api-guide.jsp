@@ -38,7 +38,7 @@
 
       <%-- TOKENS --%>
       <div class="tab-pane fade" id="aag-tokens" role="tabpanel">
-        <p>Each web user creates their own tokens. An administrator cannot create a token for another user, and a token never gives more than its owner has.</p>
+        <p>Each web user creates their own tokens. An administrator cannot create a token for another user, and a token never gives more than its owner has. An administrator can see the tokens of a user (never their secrets) on the web user page and revoke one or all of them.</p>
         <ol class="ps-3">
           <li>The user opens the user menu beside <strong>Sign Out</strong> and chooses <strong>Access tokens (AI &amp; API)</strong>. The page opens only at the Monitor's configured public address.</li>
           <li>The user enters a name, such as <em>My laptop</em>, chooses an expiry within the limit shown, and creates the token.</li>
@@ -50,7 +50,7 @@
 
       <%-- LIMITS --%>
       <div class="tab-pane fade" id="aag-limits" role="tabpanel">
-        <p>The limits of a user come from the Master's defaults and can be set for one user in the <strong>Properties</strong> field of the web user (edit page). The properties are described in <em>Web User Options</em> of the documentation.</p>
+        <p>The limits of a user come from the Master's defaults and can be set for one user in the <strong>AI &amp; API access</strong> fields of the web user's edit page, which write the <strong>Properties</strong> field. The properties are described in <em>Web User Options</em> of the documentation.</p>
         <div class="table-responsive">
           <table class="table table-sm table-bordered align-middle" style="font-size:0.82rem;">
             <thead class="table-light"><tr><th>Property</th><th>What it limits</th><th>Default</th><th>Largest value</th></tr></thead>
