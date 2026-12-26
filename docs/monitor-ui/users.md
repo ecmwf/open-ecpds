@@ -91,8 +91,11 @@ the calls of the last 24 hours and, for each token, its name, creation, expiry, 
 A token's secret is never shown: it is displayed once, to its owner, when it is created. Administrators
 can revoke one token, or all the active ones (for example when a person leaves or a token leaks); the
 clients stop working within a few seconds and the Master logs who revoked whose token. Administrators
-cannot create a token for another user, because a token acts as its owner. The section needs the Monitor
-resource `/do/user/user/apitokens/<login>` to be seen and `/do/user/user/apitokens/<login>/revoke` to revoke.
+cannot create a token for another user, because a token acts as its owner. The section is shown, and
+the revoke buttons work, for the Web Categories that give access to the Monitor resource `/do/user/`
+(administrators in the default setup). Viewing and revoking share that permission; to open the section
+to others, add a resource such as `/do/user/user/apitokens/` to their category. The Master checks the permission
+again before it lists or revokes anything.
 
 On the edit page, the **AI & API access** fields set the limits of the user: whether tokens are allowed
 (**Refused** disables them), the calls at the same time, the active tokens and the longest lifetime. They write

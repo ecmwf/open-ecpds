@@ -125,8 +125,8 @@ from AI clients and from scripts, aggregated across all Web Users. Open the **AI
 Traffic** icon on a Web User's page for that user's figures.
 
 The summary cards show the total number of calls, the failed calls (with their share),
-the calls refused because the user had too many calls at the same time, the average time per
-call and the busiest day. The first chart shows the calls with the failed and refused ones; the
+the calls refused because the user had too many calls at the same time (these are also
+counted as failed), the average time per call and the busiest day. The first chart shows the calls with the failed and refused ones; the
 second shows the average time per call in milliseconds. Use the same period and custom-range
 controls as Portal Traffic, and switch to **Table** for a sortable list of the daily figures.
 

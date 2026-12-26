@@ -15,7 +15,8 @@
 
 These options set the limits of the user's [access tokens](../mcp.md#limits-of-a-web-user). They apply
 on the whole system, whichever Monitor the user comes through. `0` means that the Master default applies. Values
-are written between quotes, like the other options.
+are written between quotes, like the other options. On the edit page of the Web User, the **AI & API access** fields
+set the same four options and write them in the Properties for you; an empty field means the default.
 
 | Option | Type | Default | Description |
 |---|---|---|---|

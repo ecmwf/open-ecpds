@@ -103,7 +103,7 @@ For configuration details, see the [TOTP Authentication](../administration/totp.
 
 ## Web User Options
 
-Web Users support a small set of `monitor.*` properties that customise their experience in the Monitoring UI and set the limits of their access tokens. These are set in the user's **Properties** field.
+Web Users support a small set of `monitor.*` properties that customise their experience in the Monitoring UI and set the limits of their access tokens. These are set in the user's **Properties** field; the limits of the access tokens also have fields in the **AI & API access** section of the edit page.
 
 | Option | Default | Description |
 |---|---|---|
