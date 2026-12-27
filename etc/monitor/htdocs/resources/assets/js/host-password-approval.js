@@ -70,7 +70,12 @@
         const key = fingerprint.value.trim();
         const dir = directory.value;
         if (!/^SHA256:[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]$/.test(key)) {
-            status.textContent = 'Enter a SHA-256 SSH fingerprint in SHA256: format.';
+            status.textContent = key === '' ? 'Enter the SSH host-key fingerprint, for example SHA256:AbC…'
+                : /^MD5:|^([0-9a-f]{2}:){15}[0-9a-f]{2}$/i.test(key) ? 'MD5 fingerprints are not accepted: enter the SHA-256 fingerprint (SHA256:…).'
+                : /\s/.test(key) ? 'Enter only the SHA256:… value, without the key size, host name or key type.'
+                : !key.startsWith('SHA256:') ? 'The fingerprint must start with SHA256: followed by 43 characters.'
+                : key.endsWith('=') ? 'Remove the trailing = : OpenSSH prints SHA-256 fingerprints without padding.'
+                : 'The fingerprint must be SHA256: followed by exactly 43 base64 characters.';
             fingerprint.focus();
             return;
         }

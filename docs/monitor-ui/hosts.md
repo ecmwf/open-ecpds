@@ -186,6 +186,41 @@ Properties. The limit of the destination still applies.
 
 Save with the button at the bottom of the form. Changes to a host are recorded in its change log.
 
+### Rotate the credential of a Host
+
+The rotate-credential icon beside a destination of the Host opens **Rotate transfer credential**. It is for
+dedicated SFTP Hosts and needs the destination's Operations permission and a
+[rotation grant](users.md#rotation-grants). Staging and testing a replacement does not change the credential
+used by transfers. The dialog is a sequence of steps, and each step appears when the previous one is done.
+
+1. **Approve the endpoint.** When no endpoint is approved for the Host, the dialog shows **Approve Host endpoint
+   for testing** and nothing else. Enter the **SSH host-key fingerprint (SHA-256)**, an existing **probe directory**,
+   tick the checkbox that you verified the fingerprint independently, and select **Approve endpoint**.
+   - The fingerprint is `SHA256:` followed by 43 characters, in OpenSSH format and without trailing `=`. List the
+     keys of the server with `ssh-keyscan <host> | ssh-keygen -lf -`, copy only the `SHA256:...` part, then compare
+     it with the value given by the administrator of the remote server. MD5 fingerprints are not accepted.
+   - Only one fingerprint is approved, and it is compared with the key that the SFTP client negotiates, both by
+     the test and by the transfers that use the new credential. By default that is the ED25519 key of the server, else
+     its ECDSA key, else its RSA key. If the Host sets the option `sftp.serverHostKey`, it is the first key type of
+     that list that the server offers (for example `rsa-sha2-256,ssh-ed25519` selects the RSA key). Approve the
+     fingerprint of that key; a fingerprint of another key of the same server is refused.
+   - The checkbox confirms that you checked the value you typed. It does not replace it: the approved fingerprint
+     is what the Mover checks before it sends the credential, so that it is never sent to another server.
+   - The probe directory is an absolute, non-root path that must already exist on the remote server and be writable
+     by the account. Testing creates a temporary sub-directory with one file in it and removes both; if the
+     directory is missing or not writable the test reports that it could not write to it.
+2. **Stage the replacement.** Once an endpoint is approved, the dialog shows the **Replacement transfer
+   credential** (password, token or credential bundle, up to 4096 characters) and the grace period, in hours, after
+   which the previous credential is destroyed (it starts only after a confirmed delivery with the new one). Select
+   **Stage**.
+3. **Test.** **Test** connects with the replacement and writes in the probe directory. **Discard** drops a pending
+   replacement.
+4. **Activate.** The destination must be fully stopped first: wait for the shutdown to complete, because a stop
+   request alone does not close the connections already open. Select **Activate**, then **Confirm activation**.
+
+If the dialog says that self-service endpoint approval is not available, an operator has to configure the
+approved endpoint and probe directory on the Master.
+
 ### Delete a host
 
 **Delete Host** opens a confirmation page that lists the destinations that are affected. Click

@@ -12,12 +12,17 @@
         <h6 id="endpointApprovalTitle">Approve Host endpoint for testing</h6>
         <p>Currently approved fingerprint: <span class="text-break" data-approval-current></span></p>
         <label class="form-label" for="approvalFingerprint">SSH host-key fingerprint (SHA-256)</label>
-        <input id="approvalFingerprint" class="form-control" data-approval-fingerprint maxlength="128" autocomplete="off">
+        <input id="approvalFingerprint" class="form-control" data-approval-fingerprint maxlength="128" autocomplete="off" placeholder="SHA256:&hellip;" spellcheck="false">
         <div class="form-text">Manually verify this fingerprint using an independent trusted source.
-          A fingerprint presented by a network connection is not automatically trusted.</div>
+          A fingerprint presented by a network connection is not automatically trusted.<br>
+          Enter it in OpenSSH format, <code>SHA256:</code> followed by 43 characters, without trailing <code>=</code>.
+          <code>ssh-keyscan &lt;host&gt; | ssh-keygen -lf -</code> lists the fingerprint of each key of the server
+          (<code>256 SHA256:&hellip; &lt;host&gt; (ED25519)</code>): copy only the <code>SHA256:&hellip;</code> part of the key the
+          SFTP client uses, which is ED25519 if the server has one, else ECDSA, else RSA (or the first type of the Host option <code>sftp.serverHostKey</code>, when set). Compare it with the value given by the
+          administrator of the remote server.</div>
         <label class="form-label mt-2" for="approvalDirectory">Existing probe directory</label>
         <input id="approvalDirectory" class="form-control" data-approval-directory maxlength="1024" autocomplete="off">
-        <div class="form-text">Use an absolute, non-root path with letters, numbers, underscores, hyphens or dots, without dot or dot-dot segments. Testing creates and removes a probe file in this directory.</div>
+        <div class="form-text">Use an absolute, non-root path with letters, numbers, underscores, hyphens or dots, without dot or dot-dot segments. The directory must already exist and be writable by the account: testing creates a temporary sub-directory with one file in it and removes both.</div>
         <div class="form-check mt-2">
           <input type="checkbox" class="form-check-input" id="approvalVerified" data-approval-verified>
           <label class="form-check-label" for="approvalVerified">I independently verified this SSH fingerprint using a trusted source.</label>

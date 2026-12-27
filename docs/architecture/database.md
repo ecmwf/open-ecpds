@@ -119,8 +119,8 @@ and durable MQTT CloudEvents delivery.
 | `HOST_PASSWORD_PROBE_ATTEMPT` | Credential probe attempt timestamps used to enforce per-Host rate limits. |
 | `HOST_PASSWORD_ACTIVATION` | Credential activation history, including the operator, endpoint and first confirmed delivery. |
 | `HOST_PASSWORD_ACTIVE` | Active and previous vault credential references per Host. |
-| `HOST_PASSWORD_APPROVAL` | Immutable endpoint approval revisions; the self-service workflow remains disabled pending end-to-end verification. |
-| `HOST_PASSWORD_APPROVAL_CURRENT` | Current self-service approval revision per Host; mutation requires the explicit self-service flag and a currently authorized Monitor session. |
+| `HOST_PASSWORD_APPROVAL` | Immutable endpoint approval revisions recorded by the self-service approval of a Host endpoint (enabled by default, `[HostPasswordRotation] selfServiceApprovalEnabled`). |
+| `HOST_PASSWORD_APPROVAL_CURRENT` | Current self-service approval revision per Host; mutation requires `selfServiceApprovalEnabled` (the default) and a currently authorized Monitor session. |
 | `HOST_PASSWORD_APPROVAL_PROBE` | Revision bound to a passed pending-credential probe, consumed during activation. |
 | `HOST_PASSWORD_ROTATION_GRANT` | Credential rotation permissions granted to Monitor users for specific destinations. |
 | `HOST_PASSWORD_GRANT_LOCK` | Serialization and capability marker for destination visibility and rotation grants. |
