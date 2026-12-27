@@ -29,6 +29,15 @@
     <c:if test="${grantsLoaded}">
       <h2 class="h6">Destinations for <c:out value="${grantUser}"/></h2>
       <c:if test="${empty grants}"><p class="text-muted">No rotation grants.</p></c:if>
+      <c:if test="${not empty grants}">
+        <form method="post" action="${grantPath}" class="mb-3"
+              data-confirm="Revoke all the rotation grants of this Web User? A password already activated is not changed.">
+          <input type="hidden" name="csrf" value="<c:out value="${grantCsrf}"/>">
+          <input type="hidden" name="user" value="<c:out value="${grantUser}"/>">
+          <input type="hidden" name="action" value="DELETE_ALL">
+          <button type="submit" class="btn btn-outline-danger"><i class="bi bi-slash-circle me-1"></i>Revoke all</button>
+        </form>
+      </c:if>
       <c:forEach items="${grants}" var="destination">
         <form method="post" action="${grantPath}" class="d-flex align-items-center gap-2 mb-2"
               data-confirm="Revoke this rotation grant?">

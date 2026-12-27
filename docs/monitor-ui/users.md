@@ -191,7 +191,7 @@ which Web Users may rotate Host passwords for which destinations. Enter a
 **Web User login** and select **Show grants** to see that user's grants. To add a
 grant, type a destination name in the **Destination** box and select **Grant**;
 **Grant all eligible visible destinations** grants every eligible destination in one step,
-and **Revoke** removes a grant. A grant does not give access to view a destination or to
+**Revoke** removes a grant and **Revoke all** removes every grant of the user after confirmation. A grant does not give access to view a destination or to
 its Destination Operations. It requires at least one eligible dedicated SFTP Host (shared
 Hosts cannot be rotated). The **Rotation Grants Guide** button opens a longer reference.
 See also [Resources](#resources) for the permission that protects this page.

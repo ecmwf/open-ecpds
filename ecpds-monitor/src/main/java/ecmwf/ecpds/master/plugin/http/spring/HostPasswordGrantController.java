@@ -140,9 +140,11 @@ public final class HostPasswordGrantController {
         final var action = single(request, "action");
         try {
             final var operation = Operation.valueOf(action);
-            if (operation != Operation.ADD && operation != Operation.ADD_ALL && operation != Operation.DELETE)
+            if (operation != Operation.ADD && operation != Operation.ADD_ALL && operation != Operation.DELETE
+                    && operation != Operation.DELETE_ALL)
                 throw new IllegalArgumentException();
-            backend.manage(actor(request), user, operation == Operation.ADD_ALL ? null : destination, operation);
+            backend.manage(actor(request), user,
+                    operation == Operation.ADD_ALL || operation == Operation.DELETE_ALL ? null : destination, operation);
             return new ModelAndView(
                     "redirect:/do/user/rotationGrants/?user=" + URLEncoder.encode(user, StandardCharsets.UTF_8));
         } catch (final Exception e) {

@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **Revoke all rotation grants**: the Rotation Grants page has a **Revoke all** button that removes every grant of the selected Web User after confirmation.
 - **AI & API Traffic pages**: calls made with personal access tokens are counted per web user, hour and day (failed, refused, time per call) and shown under Data Storage and on each web user page, which also lists the user's tokens (administrators can revoke them) and has AI & API limit fields.
 - **AI client access is introduced up front**: the MCP page is now "Operate with an AI Client (MCP)", with a five-minute start and a daily-operations guide, and is presented on the home page and in the documentation guide.
 - Documentation checked statement by statement against the code: durations without a unit are hours, login failure handling, GRIB inline indexing, object storage, GCS options and about thirty option descriptions corrected (`Options.md` follows).

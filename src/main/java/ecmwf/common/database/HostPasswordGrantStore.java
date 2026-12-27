@@ -25,7 +25,7 @@ import java.util.regex.PatternSyntaxException;
 public final class HostPasswordGrantStore {
     public enum Operation {
         LIST("hostPasswordGrantList"), AVAILABLE("hostPasswordGrantList"), ADD("hostPasswordGrantAdd"),
-        ADD_ALL("hostPasswordGrantAdd"), DELETE("hostPasswordGrantDelete");
+        ADD_ALL("hostPasswordGrantAdd"), DELETE("hostPasswordGrantDelete"), DELETE_ALL("hostPasswordGrantDelete");
 
         private final String service;
 
@@ -142,6 +142,23 @@ public final class HostPasswordGrantStore {
                     }
                 }
                 return eligible.toArray(String[]::new);
+            }
+            if (operation == Operation.DELETE_ALL) {
+                // Revokes every grant of the user, in the same transaction that lists them.
+                final var granted = new ArrayList<String>();
+                try (final var query = transaction.prepare("listHostPasswordGrants", Map.of("user", user));
+                        final var rows = query.executeQuery()) {
+                    while (rows.next())
+                        granted.add(rows.getString(1));
+                }
+                for (final var name : granted) {
+                    try (final var update = transaction.prepare("deleteHostPasswordGrant",
+                            Map.of("user", user, "destination", name))) {
+                        if (update.executeUpdate() != 1)
+                            throw new SQLException("Grant changed concurrently");
+                    }
+                }
+                return new String[0];
             }
             if (operation != Operation.LIST) {
                 if (!exists(transaction, "lockHostPasswordGrantDestination", Map.of("destination", destination)))
