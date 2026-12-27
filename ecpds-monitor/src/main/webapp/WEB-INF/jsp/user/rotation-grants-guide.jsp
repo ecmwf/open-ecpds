@@ -22,7 +22,8 @@
       The destination must have an eligible dedicated SFTP Host.</li>
       <li>Choose <strong>Grant all eligible visible destinations</strong> to grant currently eligible
       destinations the user can view. Future destinations are not granted automatically.</li>
-      <li>Choose <strong>Revoke</strong> beside a destination and confirm to remove that user's grant.</li>
+      <li>Choose <strong>Revoke</strong> beside a destination and confirm to remove that user's grant, or
+      <strong>Revoke all</strong> to remove every grant of the user at once.</li>
     </ol>
     <p class="small text-muted">Each grant applies to one user and one destination. Revoking a grant
     does not undo a password already activated or change the remote account's password.</p>
