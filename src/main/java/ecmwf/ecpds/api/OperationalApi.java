@@ -151,6 +151,8 @@ public interface OperationalApi {
     Map<String, Object> query(String bearerToken, String operation, Map<String, Object> arguments,
             String correlationId);
 
+    /** What the caller may use; about the caller only. */
+    String CAPABILITIES = "capabilities";
     String OVERVIEW = "overview";
     String QUEUE = "queue";
     String TRANSFERS = "transfers";

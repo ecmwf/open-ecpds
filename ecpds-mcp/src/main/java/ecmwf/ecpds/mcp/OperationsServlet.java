@@ -55,6 +55,10 @@ final class OperationsServlet extends HttpServlet {
             overview(request, response);
             return;
         }
+        if (request.getServletPath().endsWith("/capabilities")) {
+            capabilities(request, response);
+            return;
+        }
         if (request.getServletPath().endsWith("/traffic")) {
             global(request, response);
             return;
@@ -356,6 +360,16 @@ final class OperationsServlet extends HttpServlet {
             write(response, 200, result.data());
         else
             write(response, status(result.error()), Map.of("error", Map.of("code", result.error())));
+    }
+
+    /** {@code GET /api/operations/v1/capabilities}: what the token's owner may use. */
+    private void capabilities(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        if (request.getContentLengthLong() > 0 || request.getHeader("Transfer-Encoding") != null
+                || request.getPathInfo() != null || !request.getParameterMap().isEmpty()) {
+            write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+            return;
+        }
+        respond(request, response, tools::capabilitiesData);
     }
 
     /** {@code GET /api/operations/v1/overview}: counts over the destinations the token's owner may read. */

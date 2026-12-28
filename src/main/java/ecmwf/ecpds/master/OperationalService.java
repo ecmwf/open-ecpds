@@ -298,6 +298,7 @@ public final class OperationalService implements OperationalApi {
         if (operation == null)
             throw new ApiException(Error.INVALID_ARGUMENT);
         return switch (operation) {
+        case CAPABILITIES -> executeAny(bearer, correlation, "capabilities.read", this::capabilities);
         case OVERVIEW -> executeAll(bearer, correlation, "destination.overview.read", this::overview);
         case QUEUE -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE, "destination.queue.read",
                 caller -> queue(destination(args)));
@@ -614,6 +615,71 @@ public final class OperationalService implements OperationalApi {
         return number.intValue();
     }
 
+    // The Monitor pages whose permission each family of operations needs (also used by the capabilities).
+    private static final String PAGE_DATA_USERS = "/do/user/incoming";
+    private static final String PAGE_WEB_USERS = "/do/user/user";
+    private static final String PAGE_API_CLIENTS = "/do/user/api";
+    private static final String PAGE_WEB_EVENTS = "/do/user/event";
+    private static final String PAGE_DATA_EVENTS = "/do/user/history";
+    private static final String PAGE_API_EVENTS = "/do/user/api/events";
+    private static final String PAGE_TOPOLOGY = "/do/monitoring/topology";
+    private static final String PAGE_MOVERS = "/do/datafile/transferserver";
+    private static final String PAGE_TRANSFER_GROUPS = "/do/datafile/transfergroup";
+    private static final String PAGE_TRANSFER_METHODS = "/do/transfer/method";
+    private static final String PAGE_TRANSFER_MODULES = "/do/transfer/module";
+    private static final String PAGE_POLICIES = "/do/user/policy";
+    private static final String PAGE_CATEGORIES = "/do/user/category";
+    private static final String PAGE_PRODUCTS = "/do/monitoring/summary";
+    private static final String PAGE_DATA_FILES = "/do/datafile/datafile/";
+    private static final String PAGE_DISK_USAGE = "/do/datafile/diskusage";
+    private static final String PAGE_DATA_RATES = "/do/datafile/datarates";
+    private static final String PAGE_PORTAL_TRAFFIC = "/do/datafile/portaltraffic";
+
+    /**
+     * The operations that are about everything the user may read, each with the Monitor page whose permission it
+     * needs. The calls themselves use the same constants, so what is reported here is what they will accept.
+     */
+    private static final Map<String, String> PAGE_FEATURES = orderedMap("dataUsers", PAGE_DATA_USERS, "webUsers",
+            PAGE_WEB_USERS, "apiClients", PAGE_API_CLIENTS, "webUserEvents", PAGE_WEB_EVENTS, "dataEvents",
+            PAGE_DATA_EVENTS, "apiEvents", PAGE_API_EVENTS, "products", PAGE_PRODUCTS, "dataMovers", PAGE_MOVERS,
+            "transferGroups", PAGE_TRANSFER_GROUPS, "topology", PAGE_TOPOLOGY, "transferMethods",
+            PAGE_TRANSFER_METHODS, "transferModules", PAGE_TRANSFER_MODULES, "policies", PAGE_POLICIES, "categories",
+            PAGE_CATEGORIES, "dataFile", PAGE_DATA_FILES + "0");
+
+    private static Map<String, String> orderedMap(final String... keysAndValues) {
+        final var map = new LinkedHashMap<String, String>();
+        for (int i = 0; i < keysAndValues.length; i += 2)
+            map.put(keysAndValues[i], keysAndValues[i + 1]);
+        return java.util.Collections.unmodifiableMap(map);
+    }
+
+    /**
+     * What the caller may use, for an application that wants to show only what will work. It grants nothing: every
+     * call checks its own permission again. A feature is {@code true} only if a call for it can succeed now.
+     */
+    private Map<String, Object> capabilities(final Caller caller) {
+        final var everything = caller.destinations().contains("*");
+        final var features = new LinkedHashMap<String, Object>();
+        // Per destination: the list only shows the destinations the user may open.
+        features.put("overview", everything);
+        features.put("destinations", everything);
+        features.put("failures", caller.scopes().contains(FAILURE_SCOPE));
+        features.put("traffic", everything
+                && (permitted(caller, PAGE_DATA_RATES) || permitted(caller, PAGE_PORTAL_TRAFFIC)));
+        for (final var entry : PAGE_FEATURES.entrySet())
+            features.put(entry.getKey(), everything && permitted(caller, entry.getValue()));
+        final var body = new LinkedHashMap<String, Object>();
+        body.put("user", caller.subject());
+        body.put("token", fields("expiresAt", caller.expiresAt().toString(), "allDestinations", everything));
+        body.put("features", features);
+        body.put("limits", fields("maxConcurrent", limitsOf(caller.subject()).maxConcurrent()));
+        body.put("actions", fields("available", false));
+        body.put("note", "A feature is true only if a call for it can succeed now. Operations on one destination "
+                + "(status, queue, transfers) are checked for each destination: the list shows only those the user "
+                + "may open. Nothing here grants access.");
+        return observed(body);
+    }
+
     /** The Monitor page the user must be allowed to open, as for the pages themselves: nothing more is shown. */
     private void requirePath(final Caller caller, final String path) {
         try {
@@ -688,7 +754,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> dataUsers(final Caller caller, final Map<String, Object> args) {
-        requirePath(caller, "/do/user/incoming");
+        requirePath(caller, PAGE_DATA_USERS);
         final var filters = new HashMap<String, Object>();
         filters.put("search", search(args, "search"));
         filters.put("country", code(args, "country", "[A-Za-z]{2}"));
@@ -727,7 +793,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> webUsers(final Caller caller, final Map<String, Object> args) {
-        requirePath(caller, "/do/user/user");
+        requirePath(caller, PAGE_WEB_USERS);
         final var filters = new HashMap<String, Object>();
         filters.put("search", search(args, "search"));
         filters.put("category", search(args, "category"));
@@ -777,7 +843,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> apiClients(final Caller caller, final Map<String, Object> args) {
-        requirePath(caller, "/do/user/api");
+        requirePath(caller, PAGE_API_CLIENTS);
         final var filters = new HashMap<String, Object>();
         filters.put("search", search(args, "search"));
         filters.put("enabled", enabled(args));
@@ -988,7 +1054,7 @@ public final class OperationalService implements OperationalApi {
             + "*.example.org) and texts are shortened with anything that looks like a credential hidden.";
 
     private Map<String, Object> webUserEvents(final Caller caller, final Map<String, Object> args) {
-        requirePath(caller, "/do/user/event");
+        requirePath(caller, PAGE_WEB_EVENTS);
         final var window = eventWindow(args, MAX_EVENT_WINDOW);
         final var filters = new LinkedHashMap<String, Object>();
         filters.put("user", code(args, "user", "[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,31}"));
@@ -1007,7 +1073,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> webUserEventRanking(final Caller caller, final Map<String, Object> args) {
-        requirePath(caller, "/do/user/event");
+        requirePath(caller, PAGE_WEB_EVENTS);
         final var window = eventWindow(args, MAX_RANKING_WINDOW);
         final var by = choice(args, "by", List.of("user", "action"));
         final var filters = new LinkedHashMap<String, Object>();
@@ -1030,7 +1096,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> dataEvents(final Caller caller, final Map<String, Object> args) {
-        requirePath(caller, "/do/user/history");
+        requirePath(caller, PAGE_DATA_EVENTS);
         final var window = eventWindow(args, MAX_EVENT_WINDOW);
         final var filters = dataEventFilters(args);
         filters.put("search", search(args, "search"));
@@ -1049,7 +1115,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> dataEventRanking(final Caller caller, final Map<String, Object> args) {
-        requirePath(caller, "/do/user/history");
+        requirePath(caller, PAGE_DATA_EVENTS);
         final var window = eventWindow(args, MAX_EVENT_WINDOW);
         final var by = choice(args, "by", List.of("user", "destination", "protocol", "server", "direction"));
         final var metric = choice(args, "metric", List.of("files", "bytes"));
@@ -1076,7 +1142,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> apiEvents(final Caller caller, final Map<String, Object> args) {
-        requirePath(caller, "/do/user/api/events");
+        requirePath(caller, PAGE_API_EVENTS);
         final var window = eventWindow(args, MAX_EVENT_WINDOW);
         final var filters = apiEventFilters(args);
         filters.put("search", search(args, "search"));
@@ -1091,7 +1157,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> apiEventRanking(final Caller caller, final Map<String, Object> args) {
-        requirePath(caller, "/do/user/api/events");
+        requirePath(caller, PAGE_API_EVENTS);
         final var window = eventWindow(args, MAX_RANKING_WINDOW);
         final var by = choice(args, "by", List.of("client", "service", "outcome"));
         final var filters = apiEventFilters(args);
@@ -1107,7 +1173,7 @@ public final class OperationalService implements OperationalApi {
 
     /** The Monitor page of the products a caller must be allowed to open for what it asks. */
     private static String productPath(final Map<String, Object> filters, final boolean withStep) {
-        final var path = new StringBuilder("/do/monitoring/summary");
+        final var path = new StringBuilder(PAGE_PRODUCTS);
         final var product = (String) filters.get("product");
         if (!product.isEmpty()) {
             path.append('/').append(product);
@@ -1222,7 +1288,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> transferMethods(final Caller caller, final Map<String, Object> args) {
-        return configurationList(caller, args, "/do/transfer/method", "getOperationalTransferMethods",
+        return configurationList(caller, args, PAGE_TRANSFER_METHODS, "getOperationalTransferMethods",
                 "The transfer methods as the Monitor's Transfer Methods page shows them: how a host is reached, "
                         + "through a transfer module. The options of a method are not shown here. hosts is the "
                         + "number of hosts that use it.",
@@ -1233,7 +1299,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> transferModules(final Caller caller, final Map<String, Object> args) {
-        return configurationList(caller, args, "/do/transfer/module", "getOperationalTransferModules",
+        return configurationList(caller, args, PAGE_TRANSFER_MODULES, "getOperationalTransferModules",
                 "The transfer modules as the Monitor's Transfer Modules page shows them: the code that a transfer "
                         + "method uses to move files. methods is the number of transfer methods that use it.",
                 row -> fields("name", text(row.get("ECM_NAME"), 128), "class", text(row.get("ECM_CLASSE"), 256),
@@ -1241,7 +1307,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> policies(final Caller caller, final Map<String, Object> args) {
-        return configurationList(caller, args, "/do/user/policy", "getOperationalPolicies",
+        return configurationList(caller, args, PAGE_POLICIES, "getOperationalPolicies",
                 "The policies of the data users as the Monitor's Policies page shows them. The rules themselves "
                         + "are not shown here. destinations and users are the numbers it is associated with.",
                 row -> fields("policy", text(row.get("INP_ID"), 32), "enabled", flag(row, "INP_ACTIVE"), "comment",
@@ -1250,7 +1316,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> categories(final Caller caller, final Map<String, Object> args) {
-        return configurationList(caller, args, "/do/user/category", "getOperationalCategories",
+        return configurationList(caller, args, PAGE_CATEGORIES, "getOperationalCategories",
                 "The categories of the web users as the Monitor's Categories page shows them: a category gives "
                         + "access to a set of Monitor pages (resources). Use the web user tool to see what a user "
                         + "may open.",
@@ -1300,7 +1366,7 @@ public final class OperationalService implements OperationalApi {
                 || number.longValue() < 1 || number.longValue() > 9_999_999_999L)
             throw new ApiException(Error.INVALID_ARGUMENT);
         final var id = number.longValue();
-        requirePath(caller, "/do/datafile/datafile/" + id);
+        requirePath(caller, PAGE_DATA_FILES + id);
         return unavailable(() -> {
             final var found = backend.rows("getOperationalDataFile", Map.of("file", id));
             if (found.isEmpty())
@@ -1407,7 +1473,7 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> topology(final Caller caller) {
-        requirePath(caller, "/do/monitoring/topology");
+        requirePath(caller, PAGE_TOPOLOGY);
         return unavailable(() -> {
             final var raw = backend.topology();
             final var body = new LinkedHashMap<String, Object>();
@@ -1436,7 +1502,7 @@ public final class OperationalService implements OperationalApi {
     private static final String MOVER_NAME = "[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}";
 
     private Map<String, Object> movers(final Caller caller, final Map<String, Object> args) {
-        requirePath(caller, "/do/datafile/transferserver");
+        requirePath(caller, PAGE_MOVERS);
         final var filters = new HashMap<String, Object>();
         filters.put("search", search(args, "search"));
         filters.put("group", code(args, "group", MOVER_NAME));
@@ -1458,11 +1524,11 @@ public final class OperationalService implements OperationalApi {
     }
 
     private Map<String, Object> transferGroups(final Caller caller, final Map<String, Object> args) {
-        requirePath(caller, "/do/datafile/transfergroup");
+        requirePath(caller, PAGE_TRANSFER_GROUPS);
         final var filters = new HashMap<String, Object>();
         filters.put("search", search(args, "search"));
         filters.put("enabled", enabled(args));
-        final var withDisk = triState(args, "disk") != 0 && permitted(caller, "/do/datafile/diskusage");
+        final var withDisk = triState(args, "disk") != 0 && permitted(caller, PAGE_DISK_USAGE);
         final var body = new LinkedHashMap<String, Object>(page(args, "getOperationalTransferGroups", filters, row -> {
             final var names = text(row.get("MOVER_NAMES"), 1000);
             final var group = text(row.get("TRG_NAME"), 32);
@@ -1643,8 +1709,8 @@ public final class OperationalService implements OperationalApi {
         final boolean rates;
         final boolean portal;
         try {
-            rates = backend.permitted(caller.subject(), "/do/datafile/datarates");
-            portal = backend.permitted(caller.subject(), "/do/datafile/portaltraffic");
+            rates = backend.permitted(caller.subject(), PAGE_DATA_RATES);
+            portal = backend.permitted(caller.subject(), PAGE_PORTAL_TRAFFIC);
         } catch (final Exception e) {
             throw new ApiException(Error.UNAVAILABLE);
         }
@@ -2497,7 +2563,13 @@ public final class OperationalService implements OperationalApi {
      */
     private <T> T executeAll(final String bearer, final String correlation, final String operationName,
             final Function<Caller, T> operation) {
-        return run(bearer, null, correlation, DESTINATION_SCOPE, operationName, true, operation);
+        return run(bearer, null, correlation, DESTINATION_SCOPE, operationName, true, false, operation);
+    }
+
+    /** Runs an operation about the caller itself: it needs the destination scope, but no destination at all. */
+    private <T> T executeAny(final String bearer, final String correlation, final String operationName,
+            final Function<Caller, T> operation) {
+        return run(bearer, null, correlation, DESTINATION_SCOPE, operationName, false, true, operation);
     }
 
     private <T> T execute(final String bearer, final String destination, final String correlation, final String scope,
@@ -2508,12 +2580,15 @@ public final class OperationalService implements OperationalApi {
 
     private <T> T execute(final String bearer, final String destination, final String correlation, final String scope,
             final String operationName, final Function<Caller, T> operation) {
-        return run(bearer, destination, correlation, scope, operationName, false, operation);
+        return run(bearer, destination, correlation, scope, operationName, false, false, operation);
     }
 
-    /** {@code all} means the operation covers every destination the owner may read (and has no destination). */
+    /**
+     * {@code all} means the operation covers every destination the owner may read (and has no destination); {@code any}
+     * means it is about the caller and needs neither.
+     */
     private <T> T run(final String bearer, final String destination, final String correlation, final String scope,
-            final String operationName, final boolean all, final Function<Caller, T> operation) {
+            final String operationName, final boolean all, final boolean any, final Function<Caller, T> operation) {
         final var start = System.nanoTime();
         Caller caller = null;
         var outcome = "UNAVAILABLE";
@@ -2521,11 +2596,12 @@ public final class OperationalService implements OperationalApi {
         Gate gate = null;
         try {
             caller = verifier.verify(bearer, correlation);
-            if (!all && (destination == null || !destination.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")))
+            if (!all && !any && (destination == null || !destination.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")))
                 throw new ApiException(Error.INVALID_ARGUMENT);
             if (!caller.expiresAt().isAfter(clock.instant()) || !caller.scopes().contains(scope)
                     || all && !caller.destinations().contains("*")
-                    || !all && !caller.destinations().contains("*") && !caller.destinations().contains(destination))
+                    || !all && !any && !caller.destinations().contains("*")
+                            && !caller.destinations().contains(destination))
                 throw new ApiException(Error.FORBIDDEN);
             final var userLimits = limitsOf(caller.subject());
             if (!userLimits.enabled())
@@ -2539,7 +2615,7 @@ public final class OperationalService implements OperationalApi {
             if (!(acquired = slots.tryAcquire(Math.max(0, maxWaitNanos - (System.nanoTime() - start)),
                     TimeUnit.NANOSECONDS)))
                 throw new ApiException(Error.UNAVAILABLE);
-            if (!backend.active(caller.subject()) || !all
+            if (!backend.active(caller.subject()) || !all && !any
                     && (!backend.permitted(caller.subject(), "/do/transfer/destination/" + destination) || FAILURE_SCOPE
                             .equals(scope)
                             && !backend.permitted(caller.subject(), "/do/monitoring/unsuccessful/" + destination)))
@@ -2573,7 +2649,7 @@ public final class OperationalService implements OperationalApi {
                         caller == null ? "unverified" : caller.subject(), "client",
                         caller == null ? "unverified" : caller.clientId(), "correlation",
                         caller == null ? "unverified" : caller.correlationId(), "destination",
-                        all ? "*"
+                        all ? "*" : any ? "-"
                                 : destination != null && destination.matches("[A-Za-z0-9_.-]{1,128}") ? destination
                                         : "invalid",
                         "result", outcome, "at", clock.instant().toString(), "issuer",
