@@ -3420,6 +3420,44 @@
           }
         }
       }
+    },
+    "/token/renew": {
+      "post": {
+        "summary": "Renew the token of a paired mobile app (the token to renew is the bearer)",
+        "tags": [
+          "pairing"
+        ],
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "description": "Allowed only for tokens made by pairing, in the last part of their life (default the last 30 percent), and within the maximum age of the pairing (default 365 days). The old token keeps working for 10 minutes so that an interrupted answer can be retried. 400 means too early; 403 means pair again.",
+        "responses": {
+          "200": {
+            "description": "The new token, returned once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenewedToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3729,6 +3767,31 @@
                 "type": "integer"
               }
             }
+          }
+        }
+      },
+      "RenewedToken": {
+        "type": "object",
+        "required": [
+          "tokenId",
+          "token",
+          "expiresAt",
+          "name"
+        ],
+        "properties": {
+          "tokenId": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "description": "The new bearer token; keep it in secure storage"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

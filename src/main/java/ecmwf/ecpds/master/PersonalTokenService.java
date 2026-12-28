@@ -52,6 +52,11 @@ final class PersonalTokenService {
 
         void purge(String owner, long now) throws Exception;
 
+        /** Brings the expiry of an active token forward (never later); false when nothing changed. */
+        default boolean shorten(String owner, String id, long expires) throws Exception {
+            return false;
+        }
+
         void touch(String id, long now, long before) throws Exception;
 
         boolean active(String owner) throws Exception;
@@ -89,6 +94,10 @@ final class PersonalTokenService {
 
             public boolean revoke(final String owner, final String id) throws Exception {
                 return base.revokePersonalToken(owner, id);
+            }
+
+            public boolean shorten(final String owner, final String id, final long expires) throws Exception {
+                return base.shortenPersonalToken(owner, id, expires);
             }
 
             public void purge(final String owner, final long now) throws Exception {
@@ -245,6 +254,17 @@ final class PersonalTokenService {
 
     PersonalTokens.Issued create(final String owner, final String label, final int days, final String requested)
             throws Exception {
+        return issue(owner, label, days, requested, null);
+    }
+
+    /** A token for a paired mobile application: the same token, marked with the start of its renewal chain. */
+    PersonalTokens.Issued createMobile(final String owner, final String label, final int days,
+            final String requested) throws Exception {
+        return issue(owner, label, days, requested, clock.millis());
+    }
+
+    private PersonalTokens.Issued issue(final String owner, final String label, final int days,
+            final String requested, final Long chain) throws Exception {
         requireEnabled();
         final var policy = policy(owner);
         if (!policy.enabled())
@@ -261,16 +281,92 @@ final class PersonalTokenService {
             store.purge(owner, now.toEpochMilli());
             if (store.list(owner).stream().filter(row -> !isSession(row)).count() >= policy.maxActive())
                 throw new OperationalApi.ApiException(OperationalApi.Error.INVALID_ARGUMENT);
-            final var id = random(16);
-            final var secret = PersonalTokens.PREFIX + id + "." + random(32);
-            final var row = new PersonalTokenRow(id, owner, name, digest(secret), client.id(),
-                    client.scopes().stream().sorted().collect(Collectors.joining(" ")),
-                    client.destinations().stream().sorted().collect(Collectors.joining(" ")),
-                    issuerSource.apply(resource), resource, now.toEpochMilli(),
-                    now.plusSeconds(days * 86400L).toEpochMilli(), 0, false);
-            store.insert(row);
-            AUDIT.info("Personal token issued: subject={} tokenId={}", owner, id);
-            return new PersonalTokens.Issued(metadata(row), secret);
+            return insert(owner, name, client, resource, now.toEpochMilli(),
+                    now.plusSeconds(days * 86400L).toEpochMilli(), chain);
+        }
+    }
+
+    private PersonalTokens.Issued insert(final String owner, final String name, final ClientPolicy client,
+            final String resource, final long created, final long expires, final Long chain) throws Exception {
+        final var id = random(16);
+        final var secret = PersonalTokens.PREFIX + id + "." + random(32);
+        final var scopes = new java.util.TreeSet<>(client.scopes());
+        if (chain != null)
+            scopes.add(MOBILE_SCOPE + chain);
+        final var row = new PersonalTokenRow(id, owner, name, digest(secret), client.id(),
+                String.join(" ", scopes), client.destinations().stream().sorted().collect(Collectors.joining(" ")),
+                issuerSource.apply(resource), resource, created, expires, 0, false);
+        store.insert(row);
+        AUDIT.info("Personal token issued: subject={} tokenId={}", owner, id);
+        return new PersonalTokens.Issued(metadata(row), secret);
+    }
+
+    /**
+     * Marks the tokens of paired mobile applications in the scope field (which no other code reads as a scope, and
+     * which only pairing and renewal can write): {@code mobile:<milliseconds at which the first pairing happened>}.
+     */
+    private static final String MOBILE_SCOPE = "mobile:";
+
+    private static Long mobileChain(final PersonalTokenRow row) {
+        for (final var scope : values(row.scopes()))
+            if (scope.startsWith(MOBILE_SCOPE) && scope.substring(MOBILE_SCOPE.length()).matches("[0-9]{1,15}"))
+                return Long.parseLong(scope.substring(MOBILE_SCOPE.length()));
+        return null;
+    }
+
+    /** The time an old token keeps working after it was renewed, so that an interrupted answer can be retried. */
+    static final long RENEWAL_GRACE_MILLIS = 10 * 60_000L;
+
+    /**
+     * Renews the token of a paired mobile application: a new token replaces the presented one, which stops working
+     * after a short grace. Only a valid token of a pairing chain can be renewed, only in the last part of its life
+     * ({@code [OperationalApi] mobileRenewPercent}, default 30), and a chain ends after {@code mobileChainDays}
+     * (default 365) in total; then the user pairs again. A refusal means "pair again" ({@code FORBIDDEN}) or "too
+     * early" ({@code INVALID_ARGUMENT}).
+     *
+     * @param bearer
+     *            the token to renew
+     * @param resource
+     *            the MCP address of the Monitor asking; the token must be bound to it
+     */
+    PersonalTokens.Issued renew(final String bearer, final String resource) throws Exception {
+        requireEnabled();
+        final var identity = verify(bearer).identity();
+        final var old = store.get(identity.tokenId());
+        final var chain = old == null ? null : mobileChain(old);
+        if (old == null || chain == null || !PERSONAL_CLIENT.equals(old.client()) || resource == null
+                || !resource.equals(old.resource()))
+            throw forbidden();
+        final var owner = old.owner();
+        final var policy = policy(owner);
+        if (!policy.enabled())
+            throw forbidden();
+        final var percent = Math.clamp(Cnf.at("OperationalApi", "mobileRenewPercent", 30), 1, 90);
+        final var chainEnd = chain + Math.clamp(Cnf.at("OperationalApi", "mobileChainDays", 365), 30, 1095) * 86_400_000L;
+        final var client = clientSource.call();
+        synchronized (LOCKS[(owner.hashCode() & Integer.MAX_VALUE) % LOCKS.length]) {
+            requireEnabled();
+            final var now = clock.millis();
+            if (chainEnd - now < 86_400_000L)
+                throw forbidden();
+            if ((old.expires() - now) * 100 > (old.expires() - old.created()) * percent)
+                throw new OperationalApi.ApiException(OperationalApi.Error.INVALID_ARGUMENT);
+            store.purge(owner, now);
+            // Answers lost in transit leave tokens of the same chain behind: the new one replaces them all.
+            for (final var other : store.list(owner))
+                if (!other.id().equals(old.id()) && !other.revoked() && other.name().equals(old.name())
+                        && chain.equals(mobileChain(other)))
+                    store.revoke(owner, other.id());
+            if (store.list(owner).stream().filter(row -> !isSession(row) && !row.id().equals(old.id())).count() >= policy
+                    .maxActive())
+                throw new OperationalApi.ApiException(OperationalApi.Error.INVALID_ARGUMENT);
+            final var days = Math.min(policy.maxDays(), PairingService.Settings.configured().days());
+            final var issued = insert(owner, old.name(), client, old.resource(), now,
+                    Math.min(now + days * 86_400_000L, chainEnd), chain);
+            store.shorten(owner, old.id(), now + RENEWAL_GRACE_MILLIS);
+            AUDIT.info("Personal token renewed: subject={} oldTokenId={} tokenId={}", owner, old.id(),
+                    issued.token().id());
+            return issued;
         }
     }
 

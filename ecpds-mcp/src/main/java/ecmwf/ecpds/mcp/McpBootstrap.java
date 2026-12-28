@@ -254,6 +254,9 @@ public final class McpBootstrap {
             var pairingServlet = new ServletHolder("ecpds-pairing", new PairingServlet(operations, settings.resource));
             web.addServlet(pairingServlet, PairingServlet.PATH);
             web.addServlet(pairingServlet, PairingServlet.PATH + "/*");
+            // Renewal of the token of a paired application: the token to renew is the bearer, the Master decides.
+            web.addServlet(new ServletHolder("ecpds-token-renew", new TokenRenewServlet(operations, settings.resource)),
+                    TokenRenewServlet.PATH);
             web.setAttribute("ecpds.mcp.personalTokens", Boolean.TRUE);
             if (settings.assistantEnabled)
                 web.addServlet(new ServletHolder("ecpds-assistant-session", new AssistantSessionServlet(settings,

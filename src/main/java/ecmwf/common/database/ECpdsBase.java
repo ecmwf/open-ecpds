@@ -230,6 +230,13 @@ public final class ECpdsBase extends DataBase {
         return executeUpdate("ECpdsBase", "revokePersonalToken", parameters("owner", owner, "id", id)) > 0;
     }
 
+    /** Brings the expiry of an active token forward (never later). */
+    public boolean shortenPersonalToken(final String owner, final String id, final long expires)
+            throws SQLException, IOException {
+        return executeUpdate("ECpdsBase", "shortenPersonalToken",
+                parameters("owner", owner, "id", id, "expires", expires)) > 0;
+    }
+
     public void purgePersonalTokens(final String owner, final long now) throws SQLException, IOException {
         executeUpdate("ECpdsBase", "purgePersonalTokens", parameters("owner", owner, "now", now));
     }

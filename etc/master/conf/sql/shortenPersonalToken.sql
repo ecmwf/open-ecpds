@@ -1,0 +1,11 @@
+#menu "ECpdsBase"
+#name "shortenPersonalToken"
+#group "update"
+#timeout "5"
+#prompt "owner;Authenticated owner;;"
+#bind "owner;STRING"
+#prompt "id;Token selector;;"
+#bind "id;STRING"
+#prompt "expires;New expiry in milliseconds;;"
+#bind "expires;LONG"
+UPDATE PERSONAL_TOKEN SET PAT_EXPIRES=:expires WHERE PAT_OWNER=:owner AND PAT_ID=:id AND PAT_REVOKED=0 AND PAT_EXPIRES>:expires

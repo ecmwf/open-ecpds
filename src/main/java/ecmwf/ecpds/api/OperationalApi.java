@@ -212,6 +212,11 @@ public interface OperationalApi {
         return false;
     }
 
+    /** Renews the token of a paired application (the Monitor only); see the design of the mobile contract. */
+    default PersonalTokens.Issued renewPersonalToken(String bearer, String resource) {
+        throw new ApiException(Error.FORBIDDEN);
+    }
+
     /** Starts the pairing of an application; see {@link Pairing}. */
     default Pairing.Started pairingStart(String address, String resource, String deviceName, String platform,
             String appVersion, String secretHash, String publicKey) {

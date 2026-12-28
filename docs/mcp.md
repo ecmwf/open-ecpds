@@ -663,6 +663,8 @@ The Master's `[OperationalApi]` section has these settings:
 | `pairingEnabled` | `no` | Lets users pair the OpenECPDS mobile application with their account ([Pairing a mobile application](#pairing-a-mobile-application)). It needs the operational API and personal tokens. |
 | `pairingSeconds` | `300` | How long a pairing request waits for the user to approve it (60 to 900). |
 | `pairingTokenDays` | `60` | Lifetime of the token given to a paired device, in days (1 to 365), never above the user's own maximum. |
+| `mobileRenewPercent` | `30` | A paired application may renew its token during the last part of its life, in percent (1 to 90). |
+| `mobileChainDays` | `365` | The longest time an application can stay paired by renewal alone, in days (30 to 1095); after that the user pairs again. |
 | `pairingMaxPending` | `200` | Pairing requests waiting at the same time on this Master (1 to 10000). |
 | `pairingPerAddressPerHour` | `10` | Pairing requests from one network address in an hour (1 to 1000). |
 | `maxConcurrent` | `32` | Calls running at the same time on this Master, for all users and all Monitors (1 to 1024). A call mostly waits for the database. |
@@ -1032,7 +1034,13 @@ it expires. Five wrong codes in ten minutes block the user's code entry for ten 
 The application uses three public routes, which need no token and are limited per address:
 `POST /api/operations/v1/pairing/requests`, `POST /api/operations/v1/pairing/requests/{requestId}/redeem` and
 `DELETE /api/operations/v1/pairing/requests/{requestId}` (or `POST …/{requestId}/cancel`). They are described in the
-[OpenAPI file](operations-api.openapi.json), The limits use the address the Monitor sees, so behind a reverse proxy that does not pass the client address all users share one allowance. `GET /api/operations/v1/server` tells an application whether pairing
+[OpenAPI file](operations-api.openapi.json), A paired application renews its own token with `POST /api/operations/v1/token/renew`, using the token to renew as the
+bearer. This works only for tokens made by pairing and only in the last part of their life (`mobileRenewPercent`); a
+renewal gives a new token of the same name and the old one stops after ten minutes, so an answer lost on the way can be
+asked for again. After `mobileChainDays` since the pairing, or when the account is disabled or the token revoked, the
+renewal is refused with HTTP 403 and the user pairs again. Each renewal is written to the audit log.
+
+The limits use the address the Monitor sees, so behind a reverse proxy that does not pass the client address all users share one allowance. `GET /api/operations/v1/server` tells an application whether pairing
 is available. Tell your users about phishing: approve a device only if you have just started the pairing on your own
 phone, and deny any request you do not recognise.
 

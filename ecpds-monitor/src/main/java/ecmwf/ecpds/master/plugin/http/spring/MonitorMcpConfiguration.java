@@ -181,6 +181,11 @@ public final class MonitorMcpConfiguration {
                 return owner.master(() -> MasterManager.getDB().issueAssistantSession(subject, ttlSeconds, resource));
             }
 
+            public ecmwf.ecpds.api.PersonalTokens.Issued renewPersonalToken(final String bearer,
+                    final String resource) {
+                return owner.master(() -> MasterManager.getDB().renewPersonalToken(bearer, resource));
+            }
+
             public boolean pairingAvailable() {
                 try {
                     return owner.master(() -> MasterManager.getDB().pairingAvailable());

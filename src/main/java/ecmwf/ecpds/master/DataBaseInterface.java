@@ -1931,6 +1931,8 @@ public interface DataBaseInterface extends Remote {
 
     boolean revokeAssistantSession(String subject, String tokenId) throws RemoteException;
 
+    ecmwf.ecpds.api.PersonalTokens.Issued renewPersonalToken(String bearer, String resource) throws RemoteException;
+
     /** Pairing of mobile applications: see {@code ecmwf.ecpds.api.Pairing}. */
     boolean pairingAvailable() throws RemoteException;
 
