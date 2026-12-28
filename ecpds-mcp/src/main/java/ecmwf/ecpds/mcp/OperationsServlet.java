@@ -76,6 +76,18 @@ final class OperationsServlet extends HttpServlet {
                     OperationalApi.API_EVENT_RANKING);
             return;
         }
+        if (request.getServletPath().endsWith("/topology")) {
+            accounts(request, response, Set.of(), OperationalApi.TOPOLOGY);
+            return;
+        }
+        if (request.getServletPath().endsWith("/movers")) {
+            accounts(request, response, Tools.MOVER_KEYS, OperationalApi.MOVERS);
+            return;
+        }
+        if (request.getServletPath().endsWith("/transfer-groups")) {
+            accounts(request, response, Tools.TRANSFER_GROUP_KEYS, OperationalApi.TRANSFER_GROUPS);
+            return;
+        }
         if (request.getServletPath().endsWith("/products")) {
             String path = request.getPathInfo();
             if (path == null || path.equals("/"))
@@ -233,7 +245,7 @@ final class OperationsServlet extends HttpServlet {
             var value = entry.getValue()[0];
             try {
                 switch (entry.getKey()) {
-                case "enabled", "failed", "upload", "success", "late" -> {
+                case "enabled", "failed", "upload", "success", "late", "disk" -> {
                     if (!value.equals("true") && !value.equals("false"))
                         throw new IllegalArgumentException();
                     args.put(entry.getKey(), Boolean.valueOf(value));

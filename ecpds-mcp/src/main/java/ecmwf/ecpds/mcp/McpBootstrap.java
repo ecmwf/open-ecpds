@@ -226,6 +226,9 @@ public final class McpBootstrap {
             web.addFilter(filter, "/api/operations/v1/data-events/*", EnumSet.of(DispatcherType.REQUEST));
             web.addFilter(filter, "/api/operations/v1/api-events/*", EnumSet.of(DispatcherType.REQUEST));
             web.addFilter(filter, "/api/operations/v1/products/*", EnumSet.of(DispatcherType.REQUEST));
+            web.addFilter(filter, "/api/operations/v1/movers/*", EnumSet.of(DispatcherType.REQUEST));
+            web.addFilter(filter, "/api/operations/v1/topology/*", EnumSet.of(DispatcherType.REQUEST));
+            web.addFilter(filter, "/api/operations/v1/transfer-groups/*", EnumSet.of(DispatcherType.REQUEST));
             web.addServlet(servlet, "/mcp/*");
             var operationsServlet = new ServletHolder("ecpds-operations", new OperationsServlet(tools));
             web.addServlet(operationsServlet, "/api/operations/v1/destinations/*");
@@ -238,6 +241,9 @@ public final class McpBootstrap {
             web.addServlet(operationsServlet, "/api/operations/v1/data-events/*");
             web.addServlet(operationsServlet, "/api/operations/v1/api-events/*");
             web.addServlet(operationsServlet, "/api/operations/v1/products/*");
+            web.addServlet(operationsServlet, "/api/operations/v1/movers/*");
+            web.addServlet(operationsServlet, "/api/operations/v1/topology/*");
+            web.addServlet(operationsServlet, "/api/operations/v1/transfer-groups/*");
             web.setAttribute("ecpds.mcp.personalTokens", Boolean.TRUE);
             if (settings.assistantEnabled)
                 web.addServlet(new ServletHolder("ecpds-assistant-session", new AssistantSessionServlet(settings,

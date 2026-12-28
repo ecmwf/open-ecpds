@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **System topology, Data Movers and transfer groups in MCP and REST**: three new read-only tools show the system topology, the Movers with their availability and the groups with their Movers and storage used, under the permission of the matching Monitor page.
 - **Clearer fingerprint step in Rotate transfer credential**: the field shows the expected `SHA256:` format and how to get it, and the error says what is wrong. The steps of the dialog are described on the Hosts page.
 - **Revoke all rotation grants**: the Rotation Grants page has a **Revoke all** button that removes every grant of the selected Web User after confirmation.
 - **AI & API Traffic pages**: calls made with personal access tokens are counted per web user, hour and day (failed, refused, time per call) and shown under Data Storage and on each web user page, which also lists the user's tokens (administrators can revoke them) and has AI & API limit fields.
