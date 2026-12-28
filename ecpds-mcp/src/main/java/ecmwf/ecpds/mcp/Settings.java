@@ -35,6 +35,9 @@ final class Settings {
     final boolean knowledgeEnabled, assistantEnabled;
     /** The oldest mobile app versions this server accepts, advertised by {@code GET /api/operations/v1/server}. */
     final String minimumIos, minimumAndroid;
+    /** The assistant configuration served to the apps: an optional system prompt file and the two limits. */
+    final String assistantPromptFile;
+    final int assistantToolCalls, assistantResultBytes;
     final int maxSessions, maxConcurrent, maxQueue, authCacheSeconds, timeout, maxBytes, idle,
             assistantSeconds;
     final McpHost host;
@@ -67,6 +70,9 @@ final class Settings {
         assistantSeconds = number(properties, "assistantSessionSeconds", 900, 60, 3600);
         assistantEnabled = bool(properties, "assistant.enabled");
         knowledgeEnabled = bool(properties, "knowledge.enabled", true);
+        assistantPromptFile = properties.getProperty("assistantConfig.systemPromptFile", "").trim();
+        assistantToolCalls = number(properties, "assistantConfig.toolCallsPerReply", 8, 1, 20);
+        assistantResultBytes = number(properties, "assistantConfig.resultBytes", 32768, 1024, 131072);
         minimumIos = version(properties, "minimumApp.ios");
         minimumAndroid = version(properties, "minimumApp.android");
     }

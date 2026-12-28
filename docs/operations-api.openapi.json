@@ -129,6 +129,50 @@
         }
       }
     },
+    "/assistant-config": {
+      "get": {
+        "summary": "How an app should run the assistant: system prompt, suggestions, limits, version",
+        "x-ecpds-tool": "ecpds_get_assistant_config",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The assistant configuration. It holds no data and no secret; the version changes whenever the content does.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConfig"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
     "/traffic": {
       "get": {
         "summary": "Totals of the Data Rates and Portal Traffic pages",
@@ -3374,6 +3418,18 @@
             },
             "description": "Names of the MCP tools that can be called"
           },
+          "assistant": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "configVersion": {
+                "type": "string",
+                "description": "The version of GET /assistant-config"
+              }
+            }
+          },
           "note": {
             "type": "string"
           },
@@ -3383,6 +3439,85 @@
           },
           "build": {
             "type": "string"
+          }
+        }
+      },
+      "AssistantConfig": {
+        "type": "object",
+        "required": [
+          "version",
+          "systemPrompt",
+          "suggestions",
+          "limits"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "12 hexadecimal characters; changes when any other field changes"
+          },
+          "systemPrompt": {
+            "type": "string"
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "description",
+                "arguments",
+                "template",
+                "tools"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "arguments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "template": {
+                  "type": "string",
+                  "description": "The question to send; arguments appear as {name}"
+                },
+                "tools": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The tools the question uses"
+                }
+              }
+            }
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "toolCallsPerReply": {
+                "type": "integer"
+              },
+              "resultBytes": {
+                "type": "integer"
+              }
+            }
           }
         }
       },

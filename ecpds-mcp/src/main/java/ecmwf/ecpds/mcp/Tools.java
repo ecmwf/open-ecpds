@@ -60,11 +60,13 @@ final class Tools implements AutoCloseable {
     private final int timeout;
 
     private final boolean knowledge;
+    private final AssistantConfig assistantConfig;
 
     Tools(OperationalApi operations, Settings settings) {
         this.operations = operations;
         timeout = settings.timeout;
         knowledge = settings.knowledgeEnabled;
+        assistantConfig = new AssistantConfig(settings, new Prompts());
         BlockingQueue<Runnable> waiting = settings.maxQueue == 0 ? new SynchronousQueue<>()
                 : new ArrayBlockingQueue<>(settings.maxQueue);
         executor = new ThreadPoolExecutor(settings.maxConcurrent, settings.maxConcurrent, 60, TimeUnit.SECONDS, waiting,
@@ -166,6 +168,12 @@ final class Tools implements AutoCloseable {
                                 + "arguments. Use it first to learn what to offer, or to explain why something is "
                                 + "refused. It grants nothing: every call is checked again.",
                         Map.of(), List.of(), annotations, this::capabilities),
+                tool("ecpds_get_assistant_config",
+                        "Show how an application should run the assistant: the system prompt, the suggested "
+                                + "questions (each with its text, arguments and the tools it uses) and the limits of "
+                                + "one reply, with a version that changes whenever any of it changes. Takes no "
+                                + "arguments. It holds no data and no secret.",
+                        Map.of(), List.of(), annotations, this::assistantConfig),
                 tool("ecpds_get_queue",
                         "Show the backlog of one destination: the number of transfers, bytes and oldest scheduled time "
                                 + "per transfer status that is not final, how long the oldest due queued transfer has been "
@@ -562,6 +570,18 @@ final class Tools implements AutoCloseable {
                 Set.of(OperationalApi.DESTINATION_SCOPE), () -> capabilitiesData(token(exchange)));
     }
 
+    private McpSchema.CallToolResult assistantConfig(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        var arguments = request.arguments() == null ? Map.<String, Object> of() : request.arguments();
+        return call(exchange, new McpSchema.CallToolRequest(request.name(), arguments), Set.of(),
+                Set.of(OperationalApi.DESTINATION_SCOPE), this::assistantConfigData);
+    }
+
+    /** The assistant configuration served to the applications. */
+    Map<String, Object> assistantConfigData() {
+        return assistantConfig.body();
+    }
+
     /** The tools each family of the capabilities opens; the documentation tools need no permission. */
     static final Map<String, List<String>> FEATURE_TOOLS = Map.ofEntries(
             Map.entry("overview", List.of("ecpds_get_overview")),
@@ -600,6 +620,7 @@ final class Tools implements AutoCloseable {
                 : Map.<String, Object> of();
         var names = new java.util.TreeSet<String>();
         names.add("ecpds_get_capabilities");
+        names.add("ecpds_get_assistant_config");
         for (var entry : FEATURE_TOOLS.entrySet()) {
             if (Boolean.TRUE.equals(features.get(entry.getKey())))
                 names.addAll(entry.getValue());
@@ -608,6 +629,7 @@ final class Tools implements AutoCloseable {
             names.addAll(List.of("ecpds_list_documentation", "ecpds_read_documentation", "ecpds_search_documentation",
                     "ecpds_search_source"));
         data.put("tools", new java.util.ArrayList<>(names));
+        data.put("assistant", Map.of("enabled", true, "configVersion", assistantConfig.version()));
         return data;
     }
 

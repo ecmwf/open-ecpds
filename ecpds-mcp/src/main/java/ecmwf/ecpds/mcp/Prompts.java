@@ -85,6 +85,43 @@ final class Prompts {
                                 + "look at it with ecpds_get_transfer." + RULES));
     }
 
+    private static final java.util.regex.Pattern TOOL = java.util.regex.Pattern.compile("ecpds_[a-z_]+");
+
+    /**
+     * The prompts as plain data for an application that does not speak MCP: the text of each one with its arguments as
+     * {@code {name}} placeholders, and the tools it uses. They come from the very prompts MCP clients are offered.
+     */
+    List<Map<String, Object>> suggestions() {
+        var result = new java.util.ArrayList<Map<String, Object>>();
+        for (var specification : specifications()) {
+            var prompt = specification.prompt();
+            var sentinels = new java.util.LinkedHashMap<String, Object>();
+            for (var argument : prompt.arguments())
+                sentinels.put(argument.name(), "ARGUMENT" + argument.name().toUpperCase(java.util.Locale.ROOT) + "X");
+            var message = specification.promptHandler()
+                    .apply(null, new McpSchema.GetPromptRequest(prompt.name(), sentinels)).messages().getFirst();
+            var text = ((McpSchema.TextContent) message.content()).text();
+            for (var entry : sentinels.entrySet())
+                text = text.replace((String) entry.getValue(), "{" + entry.getKey() + "}");
+            var tools = new java.util.TreeSet<String>();
+            var matcher = TOOL.matcher(text);
+            while (matcher.find())
+                tools.add(matcher.group());
+            var arguments = new java.util.ArrayList<Map<String, Object>>();
+            for (var argument : prompt.arguments())
+                arguments.add(Map.of("name", argument.name(), "description", argument.description()));
+            var item = new java.util.LinkedHashMap<String, Object>();
+            item.put("id", prompt.name());
+            item.put("title", prompt.title());
+            item.put("description", prompt.description());
+            item.put("arguments", arguments);
+            item.put("template", text);
+            item.put("tools", new java.util.ArrayList<>(tools));
+            result.add(item);
+        }
+        return result;
+    }
+
     private static McpSchema.PromptArgument argument(String name, String description) {
         return new McpSchema.PromptArgument(name, name, description + " (letters, digits and . _ - / only)", true);
     }
