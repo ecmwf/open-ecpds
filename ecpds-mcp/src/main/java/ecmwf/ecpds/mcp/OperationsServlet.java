@@ -25,7 +25,7 @@ final class OperationsServlet extends HttpServlet {
     }
 
     private static final java.util.regex.Pattern ROUTE = java.util.regex.Pattern
-            .compile("/([A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?:/(failures|failure-analysis|delivery-trace|queue|hosts|properties|host-properties|traffic|changes|acquisition|transfers)(?:/([0-9]{1,18}))?)?");
+            .compile("/([A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?:/(failures|failure-analysis|delivery-trace|queue|hosts|properties|host-properties|metadata|traffic|changes|acquisition|transfers)(?:/([0-9]{1,18}))?)?");
 
     /** The query parameters each route of a destination accepts. */
     private static final Map<String, Set<String>> PARAMETERS = Map.ofEntries(
@@ -37,6 +37,7 @@ final class OperationsServlet extends HttpServlet {
             Map.entry("hosts", Set.of()),
             Map.entry("properties", Set.of()),
             Map.entry("host-properties", Set.of()),
+            Map.entry("metadata", Set.of()),
             Map.entry("traffic", Set.of("days")),
             Map.entry("changes", Set.of("days", "limit")),
             Map.entry("acquisition", Set.of("limit")),
@@ -75,6 +76,14 @@ final class OperationsServlet extends HttpServlet {
             events(request, response, Tools.API_EVENT_KEYS, OperationalApi.API_EVENTS, Tools.API_RANK_KEYS,
                     OperationalApi.API_EVENT_RANKING);
             return;
+        }
+        for (var route : new String[][] { { "/transfer-methods", OperationalApi.TRANSFER_METHODS },
+                { "/transfer-modules", OperationalApi.TRANSFER_MODULES }, { "/policies", OperationalApi.POLICIES },
+                { "/categories", OperationalApi.CATEGORIES } }) {
+            if (request.getServletPath().endsWith(route[0])) {
+                accounts(request, response, Tools.CONFIGURATION_KEYS, route[1]);
+                return;
+            }
         }
         if (request.getServletPath().endsWith("/topology")) {
             accounts(request, response, Set.of(), OperationalApi.TOPOLOGY);
@@ -174,6 +183,7 @@ final class OperationsServlet extends HttpServlet {
         case "failure-analysis" -> tools.failureAnalysisData(token, args);
         case "properties" -> tools.propertiesData(token, args);
         case "host-properties" -> tools.hostPropertiesData(token, args);
+        case "metadata" -> tools.destinationMetadataData(token, args);
         case "traffic" -> tools.destinationTrafficData(token, args);
         case "changes" -> tools.changesData(token, args);
         case "acquisition" -> tools.acquisitionData(token, args);

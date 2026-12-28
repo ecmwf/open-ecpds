@@ -185,6 +185,11 @@ public interface OperationalApi {
     String PRODUCT_SUMMARY = "productSummary";
     String MOVERS = "movers";
     String TOPOLOGY = "topology";
+    String TRANSFER_METHODS = "transferMethods";
+    String TRANSFER_MODULES = "transferModules";
+    String POLICIES = "policies";
+    String CATEGORIES = "categories";
+    String DESTINATION_METADATA = "destinationMetadata";
     String TRANSFER_GROUPS = "transferGroups";
 
     default PersonalTokens.Identity authenticatePersonalToken(String bearerToken) {

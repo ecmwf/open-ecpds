@@ -402,6 +402,36 @@ final class Tools implements AutoCloseable {
                                 + "open the Data Movers page, /do/datafile/transferserver.",
                         Map.of("search", search, "group", group, "enabled", enabled, "limit", page, "offset", offset),
                         List.of(), annotations, this::dataMovers),
+                tool("ecpds_list_transfer_methods",
+                        "List the transfer methods (how a host is reached, through a transfer module): module, whether enabled, the restrict and resolve flags, comment and number of hosts that use it (the options are not shown), a page at a time, sorted by name. Filter by part of the text or enabled. hasMore tells "
+                                + "whether another page follows (use offset). Needs the permission to open the Transfer Methods page, /do/transfer/method.",
+                        Map.of("search", search, "enabled", enabled, "limit", page, "offset", offset),
+                        List.of(), annotations, this::transferMethods),
+                tool("ecpds_list_transfer_modules",
+                        "List the transfer modules (the code a transfer method uses): class, whether enabled and number of methods that use it, a page at a time, sorted by name. Filter by part of the text or enabled. hasMore tells "
+                                + "whether another page follows (use offset). Needs the permission to open the Transfer Modules page, /do/transfer/module.",
+                        Map.of("search", search, "enabled", enabled, "limit", page, "offset", offset),
+                        List.of(), annotations, this::transferModules),
+                tool("ecpds_list_policies",
+                        "List the policies of the data users: whether enabled, comment and the number of destinations and users each is associated with (the rules are not shown), a page at a time, sorted by name. Filter by part of the text or enabled. hasMore tells "
+                                + "whether another page follows (use offset). Needs the permission to open the Policies page, /do/user/policy.",
+                        Map.of("search", search, "enabled", enabled, "limit", page, "offset", offset),
+                        List.of(), annotations, this::policies),
+                tool("ecpds_list_categories",
+                        "List the categories of the web users (each gives access to a set of Monitor pages): name, description, whether enabled and the number of resources and web users, a page at a time, sorted by name. Filter by part of the text or enabled. hasMore tells "
+                                + "whether another page follows (use offset). Needs the permission to open the Categories page, /do/user/category.",
+                        Map.of("search", search, "enabled", enabled, "limit", page, "offset", offset),
+                        List.of(), annotations, this::categories),
+                tool("ecpds_get_destination_metadata",
+                        "Show the metadata of one destination as the Monitor's destination Metadata page does: "
+                                + "contract and organisation details, contacts, comments and operator notes, grouped by "
+                                + "field (name, label, type, category and the values with their position), only the "
+                                + "fields that have a value. Values of the password type are always shown as ********. "
+                                + "Use it for 'who is the contact for this destination?' or 'what is its contract?'. "
+                                + "Needs the permission to open the destination's metadata page, "
+                                + "/do/transfer/destination/metadata/<destination>.",
+                        Map.of("destination", destination), List.of("destination"), annotations,
+                        this::destinationMetadata),
                 tool("ecpds_get_system_topology",
                         "Show the system as the Monitor's System Topology page does, read live: the Master, the "
                                 + "connected Monitors, the database nodes and the Data Movers, each with its host, "
@@ -588,6 +618,35 @@ final class Tools implements AutoCloseable {
         return list(exchange, request, PRODUCT_SUMMARY_KEYS, OperationalApi.PRODUCT_SUMMARY);
     }
 
+    private McpSchema.CallToolResult transferMethods(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return list(exchange, request, CONFIGURATION_KEYS, OperationalApi.TRANSFER_METHODS);
+    }
+
+    private McpSchema.CallToolResult transferModules(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return list(exchange, request, CONFIGURATION_KEYS, OperationalApi.TRANSFER_MODULES);
+    }
+
+    private McpSchema.CallToolResult policies(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return list(exchange, request, CONFIGURATION_KEYS, OperationalApi.POLICIES);
+    }
+
+    private McpSchema.CallToolResult categories(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return list(exchange, request, CONFIGURATION_KEYS, OperationalApi.CATEGORIES);
+    }
+
+    private McpSchema.CallToolResult destinationMetadata(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("destination"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> destinationMetadataData(token(exchange), request.arguments()));
+    }
+
+    Map<String, Object> destinationMetadataData(String token, Map<String, Object> args) {
+        return operations.query(token, OperationalApi.DESTINATION_METADATA,
+                Map.of("destination", destination(args)), correlation());
+    }
+
     private McpSchema.CallToolResult systemTopology(McpSyncServerExchange exchange,
             McpSchema.CallToolRequest request) {
         return list(exchange, request, Set.of(), OperationalApi.TOPOLOGY);
@@ -639,6 +698,7 @@ final class Tools implements AutoCloseable {
             "from", "until", "limit");
     static final Set<String> API_EVENT_KEYS = Set.of("client", "success", "service", "search", "from", "until", "limit",
             "cursor");
+    static final Set<String> CONFIGURATION_KEYS = Set.of("search", "enabled", "limit", "offset");
     static final Set<String> MOVER_KEYS = Set.of("search", "group", "enabled", "limit", "offset");
     static final Set<String> TRANSFER_GROUP_KEYS = Set.of("search", "enabled", "disk", "limit", "offset");
     static final Set<String> PRODUCT_STEP_KEYS = Set.of("product", "time", "type", "step", "status", "late", "from",
