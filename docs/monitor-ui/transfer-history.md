@@ -53,7 +53,7 @@ The menu on the left of the page (or the page header on small screens) offers tw
 
 | Column | Meaning |
 |---|---|
-| **Error** | A green check mark when the event is normal, a red cross when it records an error. |
+| **Error** | A green **OK** badge when the event is normal, a red **Err** badge when it records an error. |
 | **Event Time** | The time of the event (UTC). It is a link to the event detail page when your categories allow it. |
 | **Status** | The status of the transfer after the event, as a coloured badge (see below). A person icon means that a user triggered the change. Hover over the badge to see who. |
 | **Transfer Host** | The host involved in the event. It is a link when you may open the host. |
@@ -114,5 +114,5 @@ The **Delivered** column of the transfer list is described in
 2. Type the destination name and pick it from the list.
 3. Click yesterday's date.
 4. Sort by **Event Time** if needed, and go to the 14:00 rows.
-5. Look for rows with a red cross in **Error** or a red **Failed** badge. Read the **Comment**.
+5. Look for rows with a red **Err** badge in **Error** or a red **Failed** badge. Read the **Comment**.
 6. Click the **Event Time** to see the full message, then follow **Data Transfer** to open the transfer.

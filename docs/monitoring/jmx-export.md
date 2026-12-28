@@ -106,8 +106,9 @@ PROMETHEUS_JMX_PORT=9404
 The exporter uses the platform MBean server selected by `USE_JCONSOLE`. Starter mapping
 configurations are provided at `etc/master/conf/jmx_exporter.yml`,
 `etc/mover/conf/jmx_exporter.yml`, and `etc/monitor/conf/jmx_exporter.yml`; refine the
-mapping to expose only the metrics needed. Restrict access to the metrics port to
-Prometheus and other trusted clients.
+mapping to expose only the metrics needed. The exporter listens on all network
+interfaces (`0.0.0.0`) by default; set `PROMETHEUS_JMX_HOST` to bind it to one address.
+Restrict access to the metrics port to Prometheus and other trusted clients.
 
 All shipped exporter configurations exclude `Transfer:*` MBeans to prevent a new
 set of time series being created for every transfer ID. This affects Prometheus

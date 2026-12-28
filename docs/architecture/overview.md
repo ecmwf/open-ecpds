@@ -211,7 +211,7 @@ network reachability all contribute to the service users actually experience.
 |-----------|----------------|
 | [Master Server](components.md#master-server) | Central coordinator: authentication, metadata registration, scheduling, and Data Mover allocation. |
 | [Mover Server (Data Mover)](components.md#mover-server-data-mover) | Connects to remote systems via [transfer modules](../transfer-modules/index.md), stores and streams file content. |
-| [Monitor Server](components.md#monitor-server) | Web-based monitoring and management interface. |
+| [Monitor Server](components.md#monitor-server) | Web-based monitoring and management interface. It also hosts the read-only [MCP service and operational REST API](../mcp.md) and the optional [mobile application pairing](../mcp.md#pairing-a-mobile-application). |
 | [Data Portal](components.md#data-portal) | Passive, incoming access (FTP/FTPS/SFTP/SCP/HTTPS/WebDAV/S3) for remote sites. |
 | Database | Persists destinations, hosts, transfers, and history. |
 

@@ -81,32 +81,31 @@ the card header indicates how many attempts are present.
 
 ## How This Differs From the Global Transfer Rate
 
-The **global transfer rate** shown in the main transfer card is computed end-to-end by
-OpenECPDS:
+The **global transfer rate** shown in the main transfer card (**Rate**) is computed
+end-to-end by OpenECPDS:
 
 ```
-global rate = acknowledged file size ÷ (completion time − queue start time)
+global rate = bytes sent ÷ transfer duration
 ```
 
-This covers the full wall-clock span of the transfer, including:
+The duration is the wall-clock time the Data Mover measured for the transfer (the
+**Duration** shown in the same card), not the time spent waiting in the queue. It covers:
 
-- Queue wait time
 - Connection establishment and protocol handshakes
 - Any gaps between sequential connections
-- Time spent in error/retry loops
 
 The **per-socket delivery rate** in Network Statistics is narrower:
 
 - Measured only during the active lifetime of that one TCP connection
 - Reported by the kernel, not computed by OpenECPDS
-- Does not include queue time or inter-connection gaps
+- Does not include inter-connection gaps
 
 As a result, the **global rate will typically be lower** than the peak per-socket
 delivery rate, and may span a much longer time window.
 
 | Metric | Scope | Includes overhead | Source |
 |--------|-------|-------------------|--------|
-| Global transfer rate | Full transfer lifecycle | Yes (queue wait, handshakes) | OpenECPDS (computed) |
+| Global transfer rate | Whole transfer, as timed by the Data Mover | Yes (handshakes, gaps between connections) | OpenECPDS (computed) |
 | Socket delivery rate | Per TCP connection | No | OS kernel (`tcp_info`) |
 
 ## Monitoring Portal

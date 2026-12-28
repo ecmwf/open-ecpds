@@ -22,6 +22,8 @@ Portal. A vulnerability is a way to break a documented security boundary, for ex
 - reading or changing something that the Web Categories, Web Resources or Data Policies of the account do not allow;
 - an access token reaching more than its owner can see, or changing anything (the MCP service and the operational
   REST API are read-only);
+- pairing a mobile application to an account without the account owner typing the code and approving, or reading a
+  token that was sealed for a paired application;
 - obtaining a stored credential, a token secret or a private key;
 - bypassing authentication, the TLS or control-channel protection, or the rotation grants;
 - running code or reading files on a Master, a Data Mover or the Monitor host as an unprivileged user.

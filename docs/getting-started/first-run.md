@@ -17,7 +17,7 @@ make -C run/bin/ecpds up
 
 With no `svc` argument this starts every service of the development stack:
 the OpenECPDS **master**, **monitor** and **mover**, the **database**, **Hawtio**
-(a JMX web console), **FDB** (the field database used by the FDB transfer module),
+(a JMX web console), **FDB** (the Fields DataBase used by the FDB transfer module),
 **OpenBao** (the secret vault) and the **OpenTelemetry Collector**. To start
 only some of them, pass their names, for example
 `make -C run/bin/ecpds up svc=database`. For the OpenTelemetry Collector used by

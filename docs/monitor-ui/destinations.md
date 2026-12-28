@@ -8,7 +8,35 @@ one or more associated hosts, and a set of options that control scheduling behav
 
 ## Destination List
 
-The destination list shows all configured destinations with their type (Acquisition, Dissemination, Time Critical, or any custom type defined in the server configuration), status (active/stopped/held), queue depth, and last transfer time. Click a destination name to open its detail page.
+Open the list from **Transmission → Destinations** (`/do/transfer/destination`). Each row is one destination.
+The table has these columns:
+
+| Column | Meaning |
+|---|---|
+| (flag) | The flag of the destination's country, when a country is set. |
+| **Destination** | The destination identifier, as a link to its detail page. A disabled destination shows a red "disabled" symbol and a struck-through name. Badges next to the name show the category (for example Gold, Silver, Bronze or Basic) when one is set, an eye-slash symbol when the destination is not shown in the Monitor display, and the compression used. |
+| **Name** | The destination identifier as plain text (hidden by default in **Auto** mode). |
+| **Status** | The current state of the destination (for example Running, Idle, Stopped or Failed). The **Status** filter offers all possible values. |
+| **Aliases** | The destinations that are an alias for this destination: **none**, the single alias as a link, or a menu such as "2 aliases" (see [Aliases](../concepts/entities.md#aliases)). |
+| **Category** | The category of the destination, when one is set. |
+| **Compression** | The compression applied before delivery, or **None**. |
+| **Enabled** | Whether the destination takes part in scheduling. |
+| **Acquisition** | Whether the destination acquires data. |
+| **Monitor** | Whether the destination is shown in the Monitor display. |
+
+The **Cols** menu (labelled **Auto** at first) chooses the columns, as on the [Data Transfers](data-transfers.md#the-transfer-table)
+page. The page-size menu offers 10, 25, 50, 100 or 250 rows (default 25). The **Split** button, shown when the
+result has at least four rows on a wide screen, shows the list in two columns. The line above the table shows the
+number of destinations found. Users who may open the **Create** page see a **Create** button.
+
+The search form is shown only to users whose categories also grant `/do/transfer/history`. It has a search box (the
+default search is on the destination name), a **Type** menu (**All Categories**, then the destination types), a
+**Filter** button and a syntax help button. The search keywords are `name`, `comment`, `country` (ISO code), `email`,
+`options` (all with `*` and `?` wildcards), the yes/no flags `enabled`, `monitor`, `backup` and `forceproxy`, and
+`case=i` for a case-insensitive search. Example: `name=efas_* enabled=yes monitor=yes case=i`. The **Filter**
+panel also has the drop-downs **Status**, **Compression**, **Aliases** (**All Destinations**, **Aliased From ...**,
+**Aliases To ...**), **Data Users** (**Any**, **With Data Users**, **Without Data Users**), **Properties editor**
+(**Has errors**) and **JavaScript editor** (**Is configured**).
 
 !!! note "Standalone container"
     The four provider examples acquire data from external sources when started.

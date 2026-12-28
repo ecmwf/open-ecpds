@@ -87,8 +87,8 @@ long, the product distribution list is used instead. Direct sending through the 
 the Delay Notification page.
 
 The selected timing categories, layout, **Uniform cells**, and **Compact empty lines** settings are remembered in the
-browser for the signed-in user. Default Cc and additional Bcc recipient addresses, and the flags allowing these fields, are
-managed in **Product Messages**.
+browser for the signed-in user. The default Cc and additional Bcc recipient addresses are saved with the save icon beside each field on this page;
+the flags allowing these fields are managed in **Product Messages**.
 
 ## Sent notices
 
@@ -108,7 +108,7 @@ Resolved and cancelled notices cannot be updated. **Delete** removes a notice fr
 Notices are kept as a permanent history (the page shows the latest 100 and can load older
 ones). The Master allocates references atomically, so several Monitors can register notices
 at the same time, and protects changes with a version check to avoid overwriting a newer
-update. Models and the default Cc/Bcc addresses are managed in **Product Messages**.
+update. Models are managed in **Product Descriptions** (see [Product models](../administration/product-descriptions.md#product-models)); the Cc/Bcc flags and the notification addresses are managed in **Product Messages**.
 
 The report controls below the table generate a CSV for notices created in the selected inclusive date range, optionally
 filtered by status. The on-page summary shows status totals and the most affected products. The CSV includes affected

@@ -124,9 +124,13 @@ namespace. Registry images are published under `ghcr.io/ecmwf/open-ecpds/*`.
 Component images contain no default database root password, keystore password or
 control-channel shared secret. Supply credentials at runtime through protected
 configuration files, environment files or Kubernetes Secrets, never image build
-arguments. Monitor and Mover containers require `KEYSTORE_PASSWORD`; Master and
-Mover containers require the same `CLI_SHARED_SECRET`, and Movers also require
-`RCC_SHARED_SECRET`. Jolokia, when enabled, requires both its username and password.
+arguments. Monitor and Mover containers refuse to start without `KEYSTORE_PASSWORD`.
+`CLI_SHARED_SECRET` (read by the Master, Monitor and Mover) and `RCC_SHARED_SECRET`
+(read by the Mover) are empty by default; while one is empty, the matching
+authentication (CLI challenge, REST control channel) is switched off, and the Mover
+logs a warning. Set both in production, each to the same value on every component
+that uses it. Jolokia (a JMX-over-HTTP agent),
+when enabled with `JOLOKIA_PORT`, requires both `JOLOKIA_USER` and `JOLOKIA_PASSWORD`.
 The database accepts the MariaDB image's runtime root-password settings, including
 `MYSQL_ROOT_PASSWORD_FILE`.
 The database component also requires its application's current password through

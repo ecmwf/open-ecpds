@@ -130,6 +130,10 @@ that is **always in Bcc** (default `op_delay_ecmwf@lists.ecmwf.int`). They are u
 Resumed* buttons of the monitoring pages and by the [Delay Notification](../monitoring/delay-notification.md) page. Leave
 a field empty to restore its default.
 
+The same card has two switches, **Allow Cc recipients in Delay Notification** and **Allow additional Bcc recipients in
+Delay Notification**. They control whether operators can enter Cc and additional Bcc recipients on the Delay Notification
+page.
+
 ---
 
 ## Related

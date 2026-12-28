@@ -33,7 +33,7 @@ Destination Metadata gives this information a proper home:
 | `mail-group` | A structured mailing list: name, email. |
 | `switchboard` | A structured phone contact: name, phone. |
 
-Any field can be configured to accept more than one value (**Max Occurs**, e.g. several `contact` entries for "Computer Operations" — a primary and a backup), and fields are grouped into **categories** (e.g. `General`, `Contacts`, `Documentation`) purely for layout — related fields are shown together on the Destination's Metadata tab.
+Any field can be configured to accept more than one value (**Max Occurrences**, where `-1` means unlimited, e.g. several `contact` entries for "Computer Operations" — a primary and a backup), and fields are grouped into **categories** (e.g. `General`, `Contacts`, `Documentation`) purely for layout — related fields are shown together on the Destination's Metadata tab.
 
 !!! tip "Markdown links always open in a new tab"
     Wherever Markdown content is rendered — the live preview or the final Opsview note — a link always opens in a new browser tab/page rather than navigating away from the current one, so following a reference link from an incident note never loses the operator's place.
@@ -70,7 +70,7 @@ This is the right choice for genuinely static, organisation-wide information tha
 
 ## Including metadata in Opsview notes
 
-On a Destination's Metadata tab, every field that isn't a `password` has an **Include in Notes** checkbox. Any field flagged this way is pushed to Opsview as a host note when an operator (or administrator) clicks **Export Notes** — one block per field, its label in bold, a separator, then its value(s), with another separator between fields so multiple blocks don't run together visually.
+On a Destination's Metadata tab, users who may edit metadata see an **Include in Notes** checkbox on every field that isn't a `password`. Any field flagged this way is pushed to Opsview as a host note when an operator (or administrator) clicks **Export Notes** — one block per field, its label in bold, a separator, then its value(s), with another separator between fields so multiple blocks don't run together visually.
 
 A `markdown` field's content is rendered to safe HTML for the export (so headings, lists, tables and links show up properly in Opsview, not as raw Markdown syntax); every other type is exported as plain text (structured types like `contact` are flattened to a readable "Name, email, phone" line).
 

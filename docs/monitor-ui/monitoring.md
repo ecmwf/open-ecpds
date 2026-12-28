@@ -18,8 +18,9 @@ The Operations section requires the `monitoring` and `transfer info` categories
 (see [Monitor UI overview](overview.md)).
 
 Product summary pages provide an **Email Notifications** card containing two inner
-cards: **Delay Notification** on the left and email actions on the right
-(stacked below it on narrower screens).
+cards: **Delay Notification** on the left and **Legacy Email Actions** on the right
+(stacked below it on narrower screens). **Delay Notification** has the buttons **Register Delay Notice** and
+**Register Resumed Notice**.
 **Products Delay** and **Products Resumed** open Outlook;
 direct sending through the Master mail service is available on the
 [Delay Notification page](../monitoring/delay-notification.md).

@@ -316,7 +316,7 @@ until you start them in the Monitor.
 
 | Destination | Source | Files | Formats |
 |---|---|---|---|
-| `demo_dwd_opendata` | [DWD open data](https://opendata.dwd.de) | The synoptic BUFR reports and their GeoJSON form from the last two hours, the radiosonde BUFR reports of the current hour and the radar sweeps of the Boostedt site for the current hour (about 30 MB) | BUFR, GeoJSON, ODIM-HDF5 |
+| `demo_dwd_opendata` | [DWD open data](https://opendata.dwd.de) | The synoptic BUFR reports and their GeoJSON form from the last two hours, the radiosonde BUFR reports of the current hour and the radar sweeps of the Boostedt site for the current hour (about 25 MB) | BUFR, GeoJSON, ODIM-HDF5 |
 | `demo_noaa_oisst` | [NOAA OISST v2.1](https://www.ncei.noaa.gov/products/optimum-interpolation-sst) | Three daily sea surface temperature grids (1.6 MB each) | NetCDF-4 |
 | `demo_natural_earth` | [Natural Earth](https://www.naturalearthdata.com) | The 110 m countries (215 KB) | Shapefile in a ZIP |
 | `demo_geotiff` | [rasterio test data](https://github.com/rasterio/rasterio) | A small RGB image in UTM coordinates (1.7 MB) | GeoTIFF |
@@ -897,7 +897,7 @@ docker rm standalone
 ## Known limitations
 
 !!! warning "MTR / network path diagnostics on Docker Desktop (macOS/Windows)"
-    The Host **Network** page in the Monitoring UI runs `mtr`/`traceroute` inside the
+    The Host **Network Info** page in the Monitoring UI runs `mtr`/`traceroute` inside the
     container to chart the network path to a remote host. On **Docker Desktop for macOS
     or Windows**, this will typically only show the first hop (the `docker0` gateway)
     followed by all `* * *` timeouts, even though the same command works fine from a

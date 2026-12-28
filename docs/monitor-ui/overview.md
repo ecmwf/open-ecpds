@@ -20,7 +20,7 @@ define its own variants.
 | Profile | Account | Categories | What the user sees |
 |---|---|---|---|
 | **End user** | `monitor` | `mstate`, `monitoring`, `transfers`, `hourly_aq operations` | Only the destination(s) granted to the user (here `hourly_aq`), with their own transfers and status. No **Operations** section, no administration. |
-| **Operator** | `operator` | `operator`, `administrator`, `monitoring`, `transfer info`, `transfers`, `operations` | **All destinations**, the **Operations** section (Monitoring Overview, Dissemination, Acquisition, Live Earth, System Topology, MQTT Activity, OpenTelemetry Journal, Delay Notification) and transfer information, but none of the data-file, transfer-admin or system administration pages. OpenTelemetry Journal includes audited collection/delivery pause and resume controls. |
+| **Operator** | `operator` | `operator`, `administrator`, `monitoring`, `transfer info`, `transfers`, `operations` | **All destinations**, the **Operations** section (Monitoring Overview, Dissemination, Acquisition, Live Earth, System Topology, MQTT Activity, OpenTelemetry Journal, Delay Notification) and transfer information. OpenTelemetry Journal includes audited collection/delivery pause and resume controls. |
 | **Administrator** | `admin` | all of the above plus `admin`, `datafile`, `transfer admin`, `mstate` | Everything, including managing destinations, hosts, users, categories, resources and the global configuration of the application. |
 
 Destination access is granted by per-destination categories (for example `hourly_aq operations`)
@@ -46,11 +46,25 @@ The start page and navigation menu provide these main areas:
 | **Access Control** | Web Users, Rotation Grants, Web Categories, Web Resources, Web Events Log, Data Users, Data Policies, Data Events Log, API Clients and API Events Log |
 | **Administrative Tools** | Outstanding Transfers, Scheduler Traffic, Network Weather, Upload Files, Compress Files, User Feedback and Purge All Data |
 | **System Configuration** | Metadata Fields, Storage Lifecycle Policies, TLS Certificates, Critical Password, Origin Location, Product Descriptions, Product Messages, Monitoring Status Colors, Operational Event Routing, System Messages and Login Page Content |
-| **Assistant** | Chat assistant, shown only when it is enabled (see [Assistant](../assistant.md)) |
+| **Assistant** | Chat assistant, shown only when it is enabled and you may open the **Operations** section (see [Assistant](../assistant.md)) |
 
 Each section appears in the menu only if the signed-in user may open at least one of its pages.
 The user menu in the page header offers **My access**, which shows your account, your profiles, the areas of the Monitor you may open and the destinations you can see, and **Access tokens (AI & API)**, which let external AI
-tools and scripts read destinations (status, queues, transfers, hosts, traffic, changes) and the OpenECPDS documentation (see [MCP](../mcp.md)).
+tools and scripts read destinations (status, queues, transfers, hosts, traffic, changes) and the OpenECPDS documentation (see [MCP](../mcp.md)). The **Access tokens** entry appears only when personal tokens are configured. **Sign Out** ends your session.
+
+The buttons at the right of the page header are:
+
+| Button | Purpose |
+|---|---|
+| Moon/sun icon | Switches between the light and dark theme. |
+| Book icon (first) | Opens this documentation (the copy embedded in the Monitor when available, otherwise the online one). |
+| Speech-bubble icon | **Share feedback**. Shown only to signed-in users for whom feedback is enabled; an administrator can hide it for a Web User with the option [`monitor.shareFeedback`](../concepts/web-user-options.md). |
+| Book icon (second) | Opens the **Interface Guide**, a side panel that explains the current page. Shown only when you are signed in. |
+| Information icon | Opens the **About OpenECPDS** window. |
+
+To connect the OpenECPDS mobile application to your account, open the pairing page
+`/do/mobilepairing` of the Monitor and type the code shown by the application. The steps are in
+[Pairing a mobile application](../mcp.md#pairing-a-mobile-application).
 
 The Operations page is a useful starting point for investigating live status:
 
@@ -92,7 +106,7 @@ Each list page asks the database for its rows, and a query may run for 10 second
 [Master configuration](../configuration/master.md)). When the database stops a query because it
 took longer, the page shows a message such as "The database took too long to answer, so the data could
 not be loaded. Nothing is missing: please narrow the filters or the dates, or try again in a moment."
-On the search pages of Data Transfers and Destinations, the message title is **Query stopped**
+On the search pages of Data Transfers, Destinations and Transfer Hosts, and on the transfer queue of a destination, the message title is **Query stopped**
 instead of **Error in your query**.
 
 An empty list with this message does not mean that there is no data. To fix it:

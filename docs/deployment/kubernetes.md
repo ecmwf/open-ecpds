@@ -15,6 +15,9 @@ make check PROFILE=cluster
 make render PROFILE=cluster > /path/to/review.yaml
 ```
 
+`check` and `render` work offline (they need only `kubectl kustomize`, not a
+cluster connection) and do not need `CONTEXT` or `NAMESPACE`.
+
 | Profile | Storage and service exposure |
 |---|---|
 | `cluster` (default) | Fresh installation with dynamically provisioned claims. Services are internal by default. |
@@ -81,7 +84,9 @@ are case-sensitive and must match the configured services.
 
 Set the `MONITOR_PUBLIC_URL` environment variable (the Monitor's public HTTPS
 origin as users type it, for example `https://monitor.example:3443`, with no
-path) to the same value on the Master and Monitor workloads. The base manifests
+path) to the same value on the Master and Monitor workloads, for example with a
+patch in a site overlay under `overlays/` that sets the `MONITOR_PUBLIC_URL`
+environment variable of both StatefulSets. The base manifests
 define it with an empty value. It enables the [MCP service](../mcp.md) with
 personal access tokens; while it is empty, MCP is not started.
 
@@ -487,7 +492,8 @@ restarting it.
 
 ## Find the application ports
 
-Use `make ports PROFILE=<profile>` to see the selected Services and ports. In
+Use `make ports PROFILE=<profile>` to see the selected Services and ports
+(it needs `CONTEXT` and `NAMESPACE`). In
 `local`, Monitor HTTPS is on the NodePort of `ecpds-monitor-public`. For
 internal-only Services, use a site-approved exposure mechanism or, for
 administrative access to Monitor, forward the port from a trusted workstation:

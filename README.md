@@ -50,6 +50,10 @@ Connect an AI command-line client, such as Claude Code, to the read-only
 The service never changes anything and needs no model provider. A personal access
 token gives exactly the view its owner has in the Monitor, and every call that reads
 operational data is audited.
+The same observations are available to scripts as read-only HTTP routes under
+`/api/operations/v1/`, described by an OpenAPI file, and a Web User can pair the
+OpenECPDS mobile application with their account (off by default; see
+[pairing](https://ecmwf.github.io/open-ecpds/mcp/#pairing-a-mobile-application)).
 [What you can ask and how to start in five minutes](https://ecmwf.github.io/open-ecpds/mcp/) ·
 [Daily operations with an AI client](https://ecmwf.github.io/open-ecpds/use-cases/ai-operations/)
 

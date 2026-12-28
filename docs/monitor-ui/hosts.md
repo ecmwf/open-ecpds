@@ -19,6 +19,7 @@ URL paths (see [Users & Access Control](users.md)).
 | `/do/transfer/history` (in addition) | The full host list (search, filters and **Type** menu) and the host actions **Duplicate**, **Clean Options** and **Reset Stats**. |
 | `/do/transfer/host/edit/` | Create, edit and delete hosts. |
 | `/do/transfer/host/edit/getOutput/` | Open the Acquisition Console. |
+| `/do/transfer/host/edit/getReport/` | Open **Network Info** (the network report). |
 
 Without the `/do/transfer/history` path, the list shows only the hosts that are authorised for your Web User,
 with no search box and no filters. The **Change Log** button is also hidden for Proxy hosts.

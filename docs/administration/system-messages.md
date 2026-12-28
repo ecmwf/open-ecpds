@@ -1,6 +1,6 @@
 # System Messages
 
-**System Messages** (`/do/admin/systemmessages`) lets administrators define time-bounded warning/maintenance banners that are shown automatically to **every** user — no per-user configuration required — on every main Monitor UI menu page (landing page and the Data Files, Data Transfers, Users and Admin sections) and on the Data Portal.
+**System Messages** (`/do/admin/systemmessages`) lets administrators define time-bounded warning/maintenance banners that are shown automatically to **every** user — no per-user configuration required — on every main Monitor UI menu page (landing page and the Data Files, Data Transfers, Operations, Users and Admin sections) and on the Data Portal.
 
 This is the recommended way to announce planned outages, maintenance windows, or other service-wide notices (e.g. *"The service will be unavailable for maintenance from 20:00 to 22:00 UTC"*) without having to manually add and remove a banner before and after the event.
 
@@ -37,7 +37,7 @@ A **Status** column in the list shows, for each message, whether it is currently
 
 ## Where messages are shown
 
-- **Monitor UI** — just below the introduction card on every main menu page (`/do/start` and the Data Files, Data Transfers, Users and Admin sections), above any other warning banners (e.g. Critical Password / TLS certificate attention), visible regardless of the user's own permissions.
+- **Monitor UI** — just below the introduction card on every main menu page (`/do/start` and the Data Files, Data Transfers, Operations, Users and Admin sections), above any other warning banners (e.g. Critical Password / TLS certificate attention), visible regardless of the user's own permissions.
 - **Data Portal** — on the portal's main page, using the same visual style as its existing notice/warning banners.
 
 Both surfaces read the same underlying list, so a single message reaches users of either interface without any duplication.
