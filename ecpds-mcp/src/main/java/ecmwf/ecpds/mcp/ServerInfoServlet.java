@@ -28,19 +28,33 @@ final class ServerInfoServlet extends HttpServlet {
     private final ObjectMapper json = new ObjectMapper();
     private final ConcurrentHashMap<String, long[]> counters = new ConcurrentHashMap<>();
 
+    private final java.util.function.BooleanSupplier pairing;
+    private volatile long checked;
+    private volatile boolean available;
+
     ServerInfoServlet(String minimumIos, String minimumAndroid) {
+        this(minimumIos, minimumAndroid, () -> false);
+    }
+
+    ServerInfoServlet(String minimumIos, String minimumAndroid, java.util.function.BooleanSupplier pairing) {
+        this.pairing = pairing;
         this.minimumIos = minimumIos;
         this.minimumAndroid = minimumAndroid;
     }
 
     /** The response, shared with the tests. */
     static Map<String, Object> body(String version, String minimumIos, String minimumAndroid) {
+        return body(version, minimumIos, minimumAndroid, false);
+    }
+
+    /** The response, with whether applications may pair with this server. */
+    static Map<String, Object> body(String version, String minimumIos, String minimumAndroid, boolean pairing) {
         var body = new LinkedHashMap<String, Object>();
         body.put("product", "OpenECPDS");
         body.put("version", version);
         body.put("api", Map.of("versions", java.util.List.of("v1"), "current", "v1"));
-        // Pairing is not available yet: the field is part of the contract so that apps can already read it.
-        body.put("pairing", Map.of("available", false, "methods", java.util.List.of()));
+        body.put("pairing", Map.of("available", pairing, "methods", pairing ? java.util.List.of("deviceCode")
+                : java.util.List.of()));
         body.put("minimumApp", Map.of("ios", minimumIos, "android", minimumAndroid));
         return body;
     }
@@ -60,7 +74,21 @@ final class ServerInfoServlet extends HttpServlet {
             return;
         }
         response.setHeader("Cache-Control", "public, max-age=60");
-        write(response, 200, body(Version.getVersion(), minimumIos, minimumAndroid));
+        write(response, 200, body(Version.getVersion(), minimumIos, minimumAndroid, pairingAvailable()));
+    }
+
+    /** Whether pairing is on, asked of the Master at most every 30 seconds. */
+    private boolean pairingAvailable() {
+        var now = System.currentTimeMillis();
+        if (now - checked > 30_000) {
+            try {
+                available = pairing.getAsBoolean();
+            } catch (RuntimeException e) {
+                available = false;
+            }
+            checked = now;
+        }
+        return available;
     }
 
     /** A fixed one-minute window per remote address; the table is bounded. */

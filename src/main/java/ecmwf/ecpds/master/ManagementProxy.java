@@ -91,6 +91,18 @@ final class ManagementProxy implements ManagementInterface {
     }
 
     @Override
+    public ecmwf.ecpds.api.Pairing.Description describePairing(final ECpdsSession session, final String code)
+            throws Exception {
+        return managementInterface.describePairing(session, code);
+    }
+
+    @Override
+    public void decidePairing(final ECpdsSession session, final String code, final boolean approve)
+            throws Exception {
+        managementInterface.decidePairing(session, code, approve);
+    }
+
+    @Override
     public boolean revokePersonalToken(final ECpdsSession session, final String tokenId) throws Exception {
         return managementInterface.revokePersonalToken(session, tokenId);
     }

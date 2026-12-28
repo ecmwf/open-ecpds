@@ -71,6 +71,12 @@ public interface ManagementInterface extends Remote {
 
     boolean revokePersonalToken(ECpdsSession session, String tokenId) throws Exception;
 
+    /** The pairing request with the code the signed-in user typed; wrong codes are counted. */
+    ecmwf.ecpds.api.Pairing.Description describePairing(ECpdsSession session, String code) throws Exception;
+
+    /** Approves or denies that request; an approval creates the token of the user for the device. */
+    void decidePairing(ECpdsSession session, String code, boolean approve) throws Exception;
+
     /**
      * The access tokens of another web user, for an administrator: the limits of the user, its calls of the last 24
      * hours and the metadata of its tokens. The caller needs the Monitor permission

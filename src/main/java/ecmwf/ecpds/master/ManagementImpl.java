@@ -126,6 +126,18 @@ final class ManagementImpl extends CallBackObject implements ManagementInterface
     }
 
     @Override
+    public ecmwf.ecpds.api.Pairing.Description describePairing(final ECpdsSession session, final String code)
+            throws Exception {
+        return master.pairing().describe(master.personalTokenActor(session, interactiveOrigin()), code);
+    }
+
+    @Override
+    public void decidePairing(final ECpdsSession session, final String code, final boolean approve)
+            throws Exception {
+        master.pairing().decide(master.personalTokenActor(session, interactiveOrigin()), code, approve);
+    }
+
+    @Override
     public boolean revokePersonalToken(final ECpdsSession session, final String tokenId) throws Exception {
         return master.personalTokens().revoke(master.personalTokenActor(session, interactiveOrigin()), tokenId);
     }

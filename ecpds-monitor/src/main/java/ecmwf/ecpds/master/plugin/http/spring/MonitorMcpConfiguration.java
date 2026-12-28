@@ -181,6 +181,32 @@ public final class MonitorMcpConfiguration {
                 return owner.master(() -> MasterManager.getDB().issueAssistantSession(subject, ttlSeconds, resource));
             }
 
+            public boolean pairingAvailable() {
+                try {
+                    return owner.master(() -> MasterManager.getDB().pairingAvailable());
+                } catch (final ApiException e) {
+                    return false;
+                }
+            }
+
+            public ecmwf.ecpds.api.Pairing.Started pairingStart(final String address, final String resource,
+                    final String deviceName, final String platform, final String appVersion,
+                    final String secretHash, final String publicKey) {
+                return owner.master(() -> MasterManager.getDB().pairingStart(address, resource, deviceName, platform,
+                        appVersion, secretHash, publicKey));
+            }
+
+            public ecmwf.ecpds.api.Pairing.Outcome pairingRedeem(final String requestId, final String secret) {
+                return owner.master(() -> MasterManager.getDB().pairingRedeem(requestId, secret));
+            }
+
+            public void pairingCancel(final String requestId, final String secret) {
+                owner.master(() -> {
+                    MasterManager.getDB().pairingCancel(requestId, secret);
+                    return Boolean.TRUE;
+                });
+            }
+
             public boolean revokeAssistantSession(final String subject, final String tokenId) {
                 return owner.master(() -> MasterManager.getDB().revokeAssistantSession(subject, tokenId));
             }

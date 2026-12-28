@@ -166,6 +166,30 @@ final class DataBaseProxy implements DataBaseInterface {
     }
 
     @Override
+    public boolean pairingAvailable() throws RemoteException {
+        return dataBaseInterface.pairingAvailable();
+    }
+
+    @Override
+    public ecmwf.ecpds.api.Pairing.Started pairingStart(final String address, final String resource,
+            final String deviceName, final String platform, final String appVersion, final String secretHash,
+            final String publicKey) throws RemoteException {
+        return dataBaseInterface.pairingStart(address, resource, deviceName, platform, appVersion, secretHash,
+                publicKey);
+    }
+
+    @Override
+    public ecmwf.ecpds.api.Pairing.Outcome pairingRedeem(final String requestId, final String secret)
+            throws RemoteException {
+        return dataBaseInterface.pairingRedeem(requestId, secret);
+    }
+
+    @Override
+    public void pairingCancel(final String requestId, final String secret) throws RemoteException {
+        dataBaseInterface.pairingCancel(requestId, secret);
+    }
+
+    @Override
     public boolean isOperationalSubjectActive(final String subject) throws RemoteException {
         return dataBaseInterface.isOperationalSubjectActive(subject);
     }
