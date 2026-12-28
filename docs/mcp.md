@@ -808,6 +808,7 @@ GET /api/operations/v1/transfer-groups?search=...&enabled=...&disk=...&limit=...
 ```
 
 Send `Authorization: Bearer <personal-access-token>`.
+The [OpenAPI file](operations-api.openapi.json) describes the responses of the overview, destination list, destination status, failures, queue, transfers, transfer and hosts routes exactly, with an example for each, and a test keeps them in step with the code; the other routes return the object of the matching MCP tool.
 This adapter and the MCP tools invoke the same authorized Master operations.
 It is separate from the Basic-authenticated `/ecpds/v1/` [REST API](rest-api.md).
 A parameter that a route does not accept, or that is given twice, is refused with
@@ -1041,7 +1042,7 @@ asked for again. After `mobileChainDays` since the pairing, or when the account 
 renewal is refused with HTTP 403 and the user pairs again. Each renewal is written to the audit log.
 
 The limits use the address the Monitor sees, so behind a reverse proxy that does not pass the client address all users share one allowance. `GET /api/operations/v1/server` tells an application whether pairing
-is available. Tell your users about phishing: approve a device only if you have just started the pairing on your own
+is available. Application developers can test their code against the [test vectors](mobile-test-vectors.json): fixed keys, a sealed token and the expected result. Tell your users about phishing: approve a device only if you have just started the pairing on your own
 phone, and deny any request you do not recognise.
 
 ## Documentation tools

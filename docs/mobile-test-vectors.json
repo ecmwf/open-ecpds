@@ -1,0 +1,42 @@
+{
+  "description": "Test vectors for the mobile contract of OpenECPDS. The keys and the token are invented and have no value.",
+  "pairing": {
+    "note": "The application sends publicKey and secretHash when it starts a pairing; the Master answers redeem with sealed. Opening: ECDH(appPrivateKey, sealed.ephemeralKey) -> HKDF-SHA256(salt = UTF-8 requestId, info = UTF-8 \"ecpds-pairing-v1\", 32 bytes) -> AES-256-GCM(nonce, AAD = UTF-8 \"ecpds-pairing-v1|\" + requestId); ciphertext ends with the 16-byte tag. All binary values are base64url without padding.",
+    "application": {
+      "privateKeyHex": "53ee4d48190d9bb17cc62c221a758a79bff0541c2c050728fe5b56693d0ffba9",
+      "publicKey": "BF49BJidbbC1OGboYvvJ1KG9u4ux6qdgpAXAg_VuuClLWMbvDAzeUO4a265R6rNqIzC_lMEzmH7mEbLAGpe61wk",
+      "deviceSecret": "69V5VQv3PwBfi_qd6a6FX21m-523MUlGcUbm1jQ0ago",
+      "secretHash": "ZoqWc2lrKUdqyqRSZy1x9Q1DqcBj3lb0PFEo4lvRoEI"
+    },
+    "requestId": "VECTORREQUESTID0123456",
+    "sealed": {
+      "v": 1,
+      "ephemeralKey": "BO6noj5JaynQw74sm4-jB0Wp-ittgiAf8Zi2Yc6uSeEcek_aVuae9K-htaj2AAT_ZR3H5qU1HQ1wXQSwb4sEjkY",
+      "nonce": "JBfIOwdbp-4N77-D",
+      "ciphertext": "g-neiuAyRCdm1G5AKb57ckg6yOLICjXbjoeGyX1YI1hKSZsSeyy4Z8THRYE4ohVO7J65lXMf8KFaJt_OyCVLtVE8ZgT-scMyCM7fv8Ig5KRsM-qTeALjPS4welE"
+    },
+    "intermediate": {
+      "sharedSecretHex": "d1bcea14d1d6f670c8bfba0a79d890a0fead52c6548722545d2db02056d4a37e",
+      "derivedKeyHex": "cdb7d46abbc9993a557d2504dce9431845e84e90d0068381fe17e48f282c901f"
+    },
+    "token": "ecpds_pat_VECTORTOKENID012345678.VectorTokenSecretNotRealNotRealNotReal1xxxx"
+  },
+  "userCode": {
+    "alphabet": "23456789ABCDEFGHJKMNPQRSTVWXYZ",
+    "note": "Eight characters shown as two groups of four. The user may type them in lower case, with a space or a hyphen.",
+    "examples": [
+      {
+        "shown": "K7QM-4XPD",
+        "normalized": "K7QM4XPD"
+      },
+      {
+        "typed": "k7qm 4xpd",
+        "normalized": "K7QM4XPD"
+      }
+    ]
+  },
+  "token": {
+    "pattern": "^ecpds_pat_[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}$",
+    "note": "Send it as Authorization: Bearer <token>. Never log it."
+  }
+}

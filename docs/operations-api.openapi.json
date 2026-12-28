@@ -3,7 +3,7 @@
   "info": {
     "title": "OpenECPDS operational API",
     "version": "1.0.0",
-    "description": "Read-only operational REST API of the Monitor, the REST mirror of the MCP tools (docs/mcp.md). Every route except /server and /pairing/... needs a personal access token. This file lists routes, parameters and errors; response bodies are those of the matching MCP tool and are described in docs/mcp.md. A test keeps this file in step with the routes registered in the code."
+    "description": "Read-only operational REST API of the Monitor, the REST mirror of the MCP tools (docs/mcp.md). Every route except /server and /pairing/... needs a personal access token. Routes with a typed schema (overview, destinations, status, failures, queue, transfers, transfer, hosts, capabilities, assistant configuration, the handshake and pairing) describe their responses exactly; the others return the object of the matching MCP tool and are described in docs/mcp.md. A test keeps this file in step with the routes registered in the code."
   },
   "servers": [
     {
@@ -51,12 +51,34 @@
         ],
         "responses": {
           "200": {
-            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "description": "The data, as the matching MCP tool returns it.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Overview"
+                },
+                "example": {
+                  "destinations": 100,
+                  "enabled": 90,
+                  "disabled": 10,
+                  "withBadTransfers": 3,
+                  "withQueuedTransfers": 12,
+                  "stuck": 1,
+                  "stuckMeans": "oldest due queued transfer waiting for at least 60 minutes",
+                  "queuedTransfers": 55,
+                  "runningTransfers": 7,
+                  "bySchedulerStatus": [
+                    {
+                      "status": "EXEC",
+                      "destinations": 90
+                    },
+                    {
+                      "status": "STOP",
+                      "destinations": 10
+                    }
+                  ],
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
                 }
               }
             }
@@ -321,12 +343,45 @@
         ],
         "responses": {
           "200": {
-            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "description": "The data, as the matching MCP tool returns it.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DestinationList"
+                },
+                "example": {
+                  "destinations": [
+                    {
+                      "destination": "DEST1",
+                      "active": true,
+                      "schedulerStatus": "EXEC",
+                      "country": "FR",
+                      "queued": 5,
+                      "transferring": 1,
+                      "oldestDueQueuedSeconds": 1800,
+                      "badTransferCount": 2,
+                      "badTransfers": true,
+                      "failuresReadable": true
+                    },
+                    {
+                      "destination": "DEST2",
+                      "active": false,
+                      "schedulerStatus": "",
+                      "country": "",
+                      "queued": 0,
+                      "transferring": 0,
+                      "oldestDueQueuedSeconds": 0,
+                      "badTransferCount": 0,
+                      "badTransfers": false,
+                      "failuresReadable": false
+                    }
+                  ],
+                  "returned": 2,
+                  "total": 2,
+                  "nextCursor": "next",
+                  "truncated": true,
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
                 }
               }
             }
@@ -371,12 +426,18 @@
         ],
         "responses": {
           "200": {
-            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "description": "The data, as the matching MCP tool returns it.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/DestinationStatus"
+                },
+                "example": {
+                  "destination": "DEST1",
+                  "schedulerStatus": "EXEC",
+                  "active": true,
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
                 }
               }
             }
@@ -453,12 +514,28 @@
         ],
         "responses": {
           "200": {
-            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "description": "The data, as the matching MCP tool returns it.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/FailurePage"
+                },
+                "example": {
+                  "destination": "DEST1",
+                  "from": "2026-12-28T08:00:00Z",
+                  "until": "2026-12-28T10:00:00Z",
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "problems": [
+                    {
+                      "lastProblemAt": "2026-12-28T10:00:00Z",
+                      "transferId": 1000,
+                      "currentStatus": "EXEC"
+                    }
+                  ],
+                  "nextCursor": "next",
+                  "truncated": true,
+                  "coverage": "recent problems",
+                  "build": "8.6.0-21122026"
                 }
               }
             }
@@ -667,12 +744,41 @@
         ],
         "responses": {
           "200": {
-            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "description": "The data, as the matching MCP tool returns it.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Queue"
+                },
+                "example": {
+                  "destination": "DEST1",
+                  "queued": 5,
+                  "oldestDueQueuedSeconds": 37147,
+                  "statuses": [
+                    {
+                      "status": "WAIT",
+                      "label": "Queued",
+                      "transfers": 5,
+                      "bytes": 5000000,
+                      "oldestScheduledAt": "2026-12-28T09:30:00Z"
+                    },
+                    {
+                      "status": "EXEC",
+                      "label": "Transferring",
+                      "transfers": 2,
+                      "bytes": 2000000,
+                      "oldestScheduledAt": "2026-12-28T09:55:00Z"
+                    }
+                  ],
+                  "doneLast24Hours": {
+                    "meaning": "Done transfers that were scheduled during the last 24 hours",
+                    "transfers": 340,
+                    "bytes": 90000000,
+                    "latestFinishedAt": "2026-12-28T09:58:00Z"
+                  },
+                  "note": "Counts cover the transfers that are not final, whatever their age, plus the Done window.",
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
                 }
               }
             }
@@ -717,12 +823,53 @@
         ],
         "responses": {
           "200": {
-            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "description": "The data, as the matching MCP tool returns it.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/Hosts"
+                },
+                "example": {
+                  "destination": "DEST1",
+                  "hosts": [
+                    {
+                      "priority": 1,
+                      "hostId": 11,
+                      "name": "host-1",
+                      "type": "SFTP",
+                      "enabled": true,
+                      "connectionCheck": {
+                        "lastCheckAt": "2026-12-28T09:50:00Z",
+                        "reachable": true
+                      },
+                      "last24Hours": {
+                        "historyEntries": 120,
+                        "errors": 2,
+                        "lastErrorAt": "2026-12-27T20:00:00Z"
+                      },
+                      "lastError": "connection reset"
+                    },
+                    {
+                      "priority": 2,
+                      "hostId": 12,
+                      "name": "host-2",
+                      "type": "FTP",
+                      "enabled": false,
+                      "connectionCheck": {
+                        "lastCheckAt": null,
+                        "reachable": null
+                      },
+                      "last24Hours": {
+                        "historyEntries": 0,
+                        "errors": 0,
+                        "lastErrorAt": null
+                      },
+                      "lastError": null
+                    }
+                  ],
+                  "note": "Hosts in order of priority; errors are history entries flagged as errors. Addresses, logins and options are in the host properties; lastError looks back seven days.",
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
                 }
               }
             }
@@ -1147,12 +1294,57 @@
         ],
         "responses": {
           "200": {
-            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "description": "The data, as the matching MCP tool returns it.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/TransferPage"
+                },
+                "example": {
+                  "destination": "DEST1",
+                  "from": "2026-12-28T08:00:00Z",
+                  "until": "2026-12-28T10:00:00Z",
+                  "windowIs": "product time of the transfer (the Monitor's date), not the delivery time",
+                  "transfers": [
+                    {
+                      "transferId": 1000,
+                      "target": "/data/file-1000.grib",
+                      "status": "DONE",
+                      "statusLabel": "Done",
+                      "size": 1024,
+                      "sent": 1024,
+                      "productTime": "2026-12-28T09:30:00Z",
+                      "scheduledAt": "2026-12-28T09:31:00Z",
+                      "startedAt": "2026-12-28T09:32:00Z",
+                      "finishedAt": "2026-12-28T09:33:00Z",
+                      "starts": 1,
+                      "requeues": 0,
+                      "comment": "delivered",
+                      "userStatus": "ok"
+                    },
+                    {
+                      "transferId": 1001,
+                      "target": "/data/file-1001.grib",
+                      "status": "DONE",
+                      "statusLabel": "Done",
+                      "size": null,
+                      "sent": 1024,
+                      "productTime": "2026-12-28T09:30:00Z",
+                      "scheduledAt": null,
+                      "startedAt": null,
+                      "finishedAt": null,
+                      "starts": 1,
+                      "requeues": 0,
+                      "comment": "delivered",
+                      "userStatus": "ok"
+                    }
+                  ],
+                  "returned": 2,
+                  "nextCursor": "REVTVDF8MTc5ODQ4MDE0NzU5NXwxNzk4NDg3MzQ3NTk1fDB8fDE3OTg0NTAyMDAwMDB8MTAwMQ",
+                  "truncated": true,
+                  "commentsIncluded": true,
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
                 }
               }
             }
@@ -1200,12 +1392,60 @@
         ],
         "responses": {
           "200": {
-            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "description": "The data, as the matching MCP tool returns it.",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true
+                  "$ref": "#/components/schemas/TransferDetail"
+                },
+                "example": {
+                  "destination": "DEST1",
+                  "transfer": {
+                    "transferId": 1000,
+                    "target": "/data/file-1000.grib",
+                    "status": "DONE",
+                    "statusLabel": "Done",
+                    "size": 1024,
+                    "sent": 1024,
+                    "productTime": "2026-12-28T09:30:00Z",
+                    "scheduledAt": "2026-12-28T09:31:00Z",
+                    "startedAt": "2026-12-28T09:32:00Z",
+                    "finishedAt": "2026-12-28T09:33:00Z",
+                    "starts": 1,
+                    "requeues": 0,
+                    "comment": "delivered",
+                    "userStatus": "ok",
+                    "queuedAt": "2026-12-28T09:30:30Z",
+                    "lastFailureAt": "2026-12-28T09:20:00Z",
+                    "host": "host-1"
+                  },
+                  "history": [
+                    {
+                      "at": "2026-12-28T09:45:00Z",
+                      "status": "DONE",
+                      "statusLabel": "Done",
+                      "sent": 1024,
+                      "error": false,
+                      "host": "host-1",
+                      "server": "server-1",
+                      "comment": "ok"
+                    },
+                    {
+                      "at": "2026-12-28T09:40:00Z",
+                      "status": "EXEC",
+                      "statusLabel": "Transferring",
+                      "sent": 512,
+                      "error": true,
+                      "host": "host-1",
+                      "server": "server-1",
+                      "comment": "connection reset"
+                    }
+                  ],
+                  "historyTruncated": false,
+                  "historyOrder": "newest first",
+                  "commentsIncluded": true,
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
                 }
               }
             }
@@ -3993,6 +4233,820 @@
             }
           }
         }
+      },
+      "Overview": {
+        "type": "object",
+        "required": [
+          "destinations",
+          "enabled",
+          "disabled",
+          "withBadTransfers",
+          "withQueuedTransfers",
+          "stuck",
+          "stuckMeans",
+          "queuedTransfers",
+          "runningTransfers",
+          "bySchedulerStatus",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destinations": {
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "integer",
+            "description": "True when the item is enabled (in the overview: the number of enabled destinations)"
+          },
+          "disabled": {
+            "type": "integer"
+          },
+          "withBadTransfers": {
+            "type": "integer"
+          },
+          "withQueuedTransfers": {
+            "type": "integer"
+          },
+          "stuck": {
+            "type": "integer"
+          },
+          "stuckMeans": {
+            "type": "string",
+            "description": "How stuck is defined"
+          },
+          "queuedTransfers": {
+            "type": "integer"
+          },
+          "runningTransfers": {
+            "type": "integer"
+          },
+          "bySchedulerStatus": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "status",
+                "destinations"
+              ],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "description": "Transfer status code"
+                },
+                "destinations": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "Counts over the destinations the token owner may read. Generated from real responses of the code; a test keeps it exact."
+      },
+      "DestinationList": {
+        "type": "object",
+        "required": [
+          "destinations",
+          "returned",
+          "total",
+          "truncated",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destinations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "destination",
+                "active",
+                "schedulerStatus",
+                "country",
+                "queued",
+                "transferring",
+                "oldestDueQueuedSeconds",
+                "badTransferCount",
+                "badTransfers",
+                "failuresReadable"
+              ],
+              "properties": {
+                "destination": {
+                  "type": "string"
+                },
+                "active": {
+                  "type": "boolean",
+                  "description": "True when the destination is enabled"
+                },
+                "schedulerStatus": {
+                  "nullable": true,
+                  "type": "string",
+                  "description": "Scheduler status code of the destination (for example EXEC, STOP)"
+                },
+                "country": {
+                  "type": "string",
+                  "description": "Two-letter country code, empty when unknown"
+                },
+                "queued": {
+                  "type": "integer",
+                  "description": "Number of queued transfers"
+                },
+                "transferring": {
+                  "type": "integer",
+                  "description": "Number of transfers running now"
+                },
+                "oldestDueQueuedSeconds": {
+                  "nullable": true,
+                  "type": "integer",
+                  "description": "Seconds the oldest queued transfer that is due has been waiting; null when none"
+                },
+                "badTransferCount": {
+                  "type": "integer",
+                  "description": "Transfers the Monitor lists as bad"
+                },
+                "badTransfers": {
+                  "type": "boolean",
+                  "description": "True when badTransferCount is above zero"
+                },
+                "failuresReadable": {
+                  "type": "boolean",
+                  "description": "True when the failure routes may be used for this destination"
+                }
+              }
+            }
+          },
+          "returned": {
+            "type": "integer",
+            "description": "Number of entries in this page"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Number of destinations that match, over all pages"
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Pass as the cursor parameter to get the next page; absent on the last page"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when more entries exist than were returned"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "One page of the destinations the token owner may read. Generated from real responses of the code; a test keeps it exact."
+      },
+      "DestinationStatus": {
+        "type": "object",
+        "required": [
+          "destination",
+          "schedulerStatus",
+          "active",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "schedulerStatus": {
+            "nullable": true,
+            "type": "string",
+            "description": "Scheduler status code of the destination (for example EXEC, STOP)"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "True when the destination is enabled"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "Whether the destination is enabled and its scheduler status. Generated from real responses of the code; a test keeps it exact."
+      },
+      "FailurePage": {
+        "type": "object",
+        "required": [
+          "destination",
+          "from",
+          "until",
+          "observedAt",
+          "problems",
+          "truncated",
+          "coverage",
+          "build"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "lastProblemAt",
+                "transferId",
+                "currentStatus"
+              ],
+              "properties": {
+                "lastProblemAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "transferId": {
+                  "type": "integer",
+                  "description": "Identifier of the transfer, as used by the transfer route"
+                },
+                "currentStatus": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Pass as the cursor parameter to get the next page; absent on the last page"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when more entries exist than were returned"
+          },
+          "coverage": {
+            "type": "string",
+            "description": "What the list covers; it is not a complete history"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "Transfers with recorded problems in a window (at most one day). Generated from real responses of the code; a test keeps it exact."
+      },
+      "Queue": {
+        "type": "object",
+        "required": [
+          "destination",
+          "queued",
+          "oldestDueQueuedSeconds",
+          "statuses",
+          "doneLast24Hours",
+          "note",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "queued": {
+            "type": "integer",
+            "description": "Number of queued transfers"
+          },
+          "oldestDueQueuedSeconds": {
+            "nullable": true,
+            "type": "integer",
+            "description": "Seconds the oldest queued transfer that is due has been waiting; null when none"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "status",
+                "label",
+                "transfers",
+                "bytes",
+                "oldestScheduledAt"
+              ],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "description": "Transfer status code"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "transfers": {
+                  "type": "integer"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "description": "Bytes"
+                },
+                "oldestScheduledAt": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "doneLast24Hours": {
+            "type": "object",
+            "required": [
+              "meaning"
+            ],
+            "properties": {
+              "meaning": {
+                "type": "string"
+              },
+              "transfers": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer",
+                "description": "Bytes"
+              },
+              "latestFinishedAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "Explanation for people and assistants"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "Queued and running transfers of the destination, and what finished in the last 24 hours. Generated from real responses of the code; a test keeps it exact."
+      },
+      "TransferPage": {
+        "type": "object",
+        "required": [
+          "destination",
+          "from",
+          "until",
+          "windowIs",
+          "transfers",
+          "returned",
+          "truncated",
+          "commentsIncluded",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "windowIs": {
+            "type": "string",
+            "description": "What the from and until window means"
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "transferId",
+                "target",
+                "status",
+                "statusLabel",
+                "size",
+                "sent",
+                "productTime",
+                "scheduledAt",
+                "startedAt",
+                "finishedAt",
+                "starts",
+                "requeues"
+              ],
+              "properties": {
+                "transferId": {
+                  "type": "integer",
+                  "description": "Identifier of the transfer, as used by the transfer route"
+                },
+                "target": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "Transfer status code"
+                },
+                "statusLabel": {
+                  "type": "string",
+                  "description": "Name of the status as the Monitor shows it"
+                },
+                "size": {
+                  "nullable": true,
+                  "type": "integer",
+                  "description": "Size in bytes (null while unknown)"
+                },
+                "sent": {
+                  "type": "integer",
+                  "description": "Bytes sent so far"
+                },
+                "productTime": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Product time of the transfer (the Monitor's date), not the delivery time"
+                },
+                "scheduledAt": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "startedAt": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "finishedAt": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "starts": {
+                  "type": "integer",
+                  "description": "Number of starts"
+                },
+                "requeues": {
+                  "type": "integer",
+                  "description": "Number of requeues"
+                },
+                "comment": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "userStatus": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "returned": {
+            "type": "integer",
+            "description": "Number of entries in this page"
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Pass as the cursor parameter to get the next page; absent on the last page"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when more entries exist than were returned"
+          },
+          "commentsIncluded": {
+            "type": "boolean",
+            "description": "True when the user may read comments and hosts (needs the failure page of the destination)"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "Search of the transfers of the destination. Generated from real responses of the code; a test keeps it exact."
+      },
+      "TransferDetail": {
+        "type": "object",
+        "required": [
+          "destination",
+          "transfer",
+          "history",
+          "historyTruncated",
+          "historyOrder",
+          "commentsIncluded",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "transfer": {
+            "type": "object",
+            "required": [
+              "transferId",
+              "target",
+              "status",
+              "statusLabel",
+              "size",
+              "sent",
+              "productTime",
+              "scheduledAt",
+              "startedAt",
+              "finishedAt",
+              "starts",
+              "requeues",
+              "queuedAt",
+              "lastFailureAt"
+            ],
+            "properties": {
+              "transferId": {
+                "type": "integer",
+                "description": "Identifier of the transfer, as used by the transfer route"
+              },
+              "target": {
+                "nullable": true,
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "description": "Transfer status code"
+              },
+              "statusLabel": {
+                "type": "string",
+                "description": "Name of the status as the Monitor shows it"
+              },
+              "size": {
+                "nullable": true,
+                "type": "integer",
+                "description": "Size in bytes (null while unknown)"
+              },
+              "sent": {
+                "type": "integer",
+                "description": "Bytes sent so far"
+              },
+              "productTime": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time",
+                "description": "Product time of the transfer (the Monitor's date), not the delivery time"
+              },
+              "scheduledAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time"
+              },
+              "startedAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time"
+              },
+              "finishedAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time"
+              },
+              "starts": {
+                "type": "integer",
+                "description": "Number of starts"
+              },
+              "requeues": {
+                "type": "integer",
+                "description": "Number of requeues"
+              },
+              "comment": {
+                "nullable": true,
+                "type": "string"
+              },
+              "userStatus": {
+                "nullable": true,
+                "type": "string"
+              },
+              "queuedAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time"
+              },
+              "lastFailureAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time"
+              },
+              "host": {
+                "nullable": true,
+                "type": "string"
+              }
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "at",
+                "status",
+                "statusLabel",
+                "sent",
+                "error"
+              ],
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "Transfer status code"
+                },
+                "statusLabel": {
+                  "type": "string",
+                  "description": "Name of the status as the Monitor shows it"
+                },
+                "sent": {
+                  "type": "integer",
+                  "description": "Bytes sent so far"
+                },
+                "error": {
+                  "type": "boolean"
+                },
+                "host": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "server": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "comment": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "historyTruncated": {
+            "type": "boolean",
+            "description": "True when the history was cut at 50 entries"
+          },
+          "historyOrder": {
+            "type": "string",
+            "description": "Order of the history entries"
+          },
+          "commentsIncluded": {
+            "type": "boolean",
+            "description": "True when the user may read comments and hosts (needs the failure page of the destination)"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "One transfer with its history (newest first, at most 50 entries). Generated from real responses of the code; a test keeps it exact."
+      },
+      "Hosts": {
+        "type": "object",
+        "required": [
+          "destination",
+          "hosts",
+          "note",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "priority",
+                "hostId",
+                "name",
+                "type",
+                "enabled",
+                "connectionCheck",
+                "last24Hours",
+                "lastError"
+              ],
+              "properties": {
+                "priority": {
+                  "type": "integer"
+                },
+                "hostId": {
+                  "type": "integer"
+                },
+                "name": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "type": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean",
+                  "description": "True when the item is enabled (in the overview: the number of enabled destinations)"
+                },
+                "connectionCheck": {
+                  "type": "object",
+                  "required": [
+                    "lastCheckAt",
+                    "reachable"
+                  ],
+                  "properties": {
+                    "lastCheckAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "reachable": {
+                      "nullable": true,
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "last24Hours": {
+                  "type": "object",
+                  "required": [
+                    "historyEntries",
+                    "errors",
+                    "lastErrorAt"
+                  ],
+                  "properties": {
+                    "historyEntries": {
+                      "type": "integer"
+                    },
+                    "errors": {
+                      "type": "integer"
+                    },
+                    "lastErrorAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                },
+                "lastError": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "Explanation for people and assistants"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "The hosts of the destination in order of priority, with their recent errors. Generated from real responses of the code; a test keeps it exact."
       }
     },
     "responses": {
