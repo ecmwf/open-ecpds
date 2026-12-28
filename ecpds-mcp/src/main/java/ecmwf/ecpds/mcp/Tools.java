@@ -59,9 +59,12 @@ final class Tools implements AutoCloseable {
     private final ThreadPoolExecutor executor;
     private final int timeout;
 
+    private final boolean knowledge;
+
     Tools(OperationalApi operations, Settings settings) {
         this.operations = operations;
         timeout = settings.timeout;
+        knowledge = settings.knowledgeEnabled;
         BlockingQueue<Runnable> waiting = settings.maxQueue == 0 ? new SynchronousQueue<>()
                 : new ArrayBlockingQueue<>(settings.maxQueue);
         executor = new ThreadPoolExecutor(settings.maxConcurrent, settings.maxConcurrent, 60, TimeUnit.SECONDS, waiting,
@@ -155,6 +158,14 @@ final class Tools implements AutoCloseable {
                                 + "here for questions like 'is everything fine?', then use ecpds_list_destinations "
                                 + "with badTransfers, stuckMinutes or sort to see which ones. " + STATUS_HELP,
                         Map.of(), List.of(), annotations, this::overview),
+                tool("ecpds_get_capabilities",
+                        "Show what the token's owner may use: for each family of tools (overview, destinations, "
+                                + "failures, traffic, users, products, Data Movers, topology, configuration lists, data "
+                                + "files, and so on) whether a call can succeed now, the token's expiry, the limit of "
+                                + "calls at the same time and the names of the tools that can be called. Takes no "
+                                + "arguments. Use it first to learn what to offer, or to explain why something is "
+                                + "refused. It grants nothing: every call is checked again.",
+                        Map.of(), List.of(), annotations, this::capabilities),
                 tool("ecpds_get_queue",
                         "Show the backlog of one destination: the number of transfers, bytes and oldest scheduled time "
                                 + "per transfer status that is not final, how long the oldest due queued transfer has been "
@@ -543,6 +554,61 @@ final class Tools implements AutoCloseable {
         var arguments = request.arguments() == null ? Map.<String, Object> of() : request.arguments();
         return call(exchange, new McpSchema.CallToolRequest(request.name(), arguments), Set.of(),
                 Set.of(OperationalApi.DESTINATION_SCOPE), () -> overviewData(token(exchange)));
+    }
+
+    private McpSchema.CallToolResult capabilities(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        var arguments = request.arguments() == null ? Map.<String, Object> of() : request.arguments();
+        return call(exchange, new McpSchema.CallToolRequest(request.name(), arguments), Set.of(),
+                Set.of(OperationalApi.DESTINATION_SCOPE), () -> capabilitiesData(token(exchange)));
+    }
+
+    /** The tools each family of the capabilities opens; the documentation tools need no permission. */
+    static final Map<String, List<String>> FEATURE_TOOLS = Map.ofEntries(
+            Map.entry("overview", List.of("ecpds_get_overview")),
+            Map.entry("destinations",
+                    List.of("ecpds_list_destinations", "ecpds_get_destination_status", "ecpds_get_queue",
+                            "ecpds_search_transfers", "ecpds_get_transfer", "ecpds_get_destination_properties",
+                            "ecpds_get_host_properties", "ecpds_get_destination_metadata",
+                            "ecpds_get_destination_traffic", "ecpds_get_change_log", "ecpds_get_acquisition")),
+            Map.entry("failures",
+                    List.of("ecpds_get_recent_failures", "ecpds_get_hosts", "ecpds_analyze_failures",
+                            "ecpds_get_delivery_trace", "ecpds_diagnose_destination")),
+            Map.entry("traffic", List.of("ecpds_get_global_traffic")),
+            Map.entry("dataUsers", List.of("ecpds_list_data_users", "ecpds_get_data_user", "ecpds_get_portal_traffic",
+                    "ecpds_get_data_user_properties")),
+            Map.entry("webUsers", List.of("ecpds_list_web_users", "ecpds_get_web_user")),
+            Map.entry("apiClients", List.of("ecpds_list_api_clients", "ecpds_get_api_client")),
+            Map.entry("webUserEvents", List.of("ecpds_list_web_user_events", "ecpds_rank_web_user_events")),
+            Map.entry("dataEvents", List.of("ecpds_list_data_events", "ecpds_rank_data_events")),
+            Map.entry("apiEvents", List.of("ecpds_list_api_events", "ecpds_rank_api_events")),
+            Map.entry("products", List.of("ecpds_get_product_summary", "ecpds_get_product_steps")),
+            Map.entry("dataMovers", List.of("ecpds_list_data_movers")),
+            Map.entry("transferGroups", List.of("ecpds_list_transfer_groups")),
+            Map.entry("topology", List.of("ecpds_get_system_topology")),
+            Map.entry("transferMethods", List.of("ecpds_list_transfer_methods")),
+            Map.entry("transferModules", List.of("ecpds_list_transfer_modules")),
+            Map.entry("policies", List.of("ecpds_list_policies")),
+            Map.entry("categories", List.of("ecpds_list_categories")),
+            Map.entry("dataFile", List.of("ecpds_get_data_file")));
+
+    /** The capabilities of the token's owner, with the names of the tools that can be called. */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> capabilitiesData(String token) {
+        var data = new java.util.LinkedHashMap<>(operations.query(token, OperationalApi.CAPABILITIES, Map.of(),
+                correlation()));
+        var features = data.get("features") instanceof Map<?, ?> map ? (Map<String, Object>) map
+                : Map.<String, Object> of();
+        var names = new java.util.TreeSet<String>();
+        names.add("ecpds_get_capabilities");
+        for (var entry : FEATURE_TOOLS.entrySet()) {
+            if (Boolean.TRUE.equals(features.get(entry.getKey())))
+                names.addAll(entry.getValue());
+        }
+        if (knowledge)
+            names.addAll(List.of("ecpds_list_documentation", "ecpds_read_documentation", "ecpds_search_documentation",
+                    "ecpds_search_source"));
+        data.put("tools", new java.util.ArrayList<>(names));
+        return data;
     }
 
     private McpSchema.CallToolResult queue(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {

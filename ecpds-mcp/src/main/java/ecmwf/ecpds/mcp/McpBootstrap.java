@@ -49,6 +49,7 @@ public final class McpBootstrap {
     static final java.util.List<String> OPERATION_PATHS = java.util.List.of(
             "/api/operations/v1/destinations/*",
             "/api/operations/v1/overview",
+            "/api/operations/v1/capabilities",
             "/api/operations/v1/traffic",
             "/api/operations/v1/users/*",
             "/api/operations/v1/web-users/*",

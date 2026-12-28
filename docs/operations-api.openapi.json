@@ -85,6 +85,50 @@
         }
       }
     },
+    "/capabilities": {
+      "get": {
+        "summary": "What the token owner may use: feature families, expiry, limits and callable tools",
+        "x-ecpds-tool": "ecpds_get_capabilities",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the token's owner may use. It grants nothing; every call is checked again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
     "/traffic": {
       "get": {
         "summary": "Totals of the Data Rates and Portal Traffic pages",
@@ -3215,6 +3259,130 @@
                 ]
               }
             }
+          }
+        }
+      },
+      "Capabilities": {
+        "type": "object",
+        "required": [
+          "user",
+          "token",
+          "features",
+          "limits",
+          "actions",
+          "tools"
+        ],
+        "properties": {
+          "user": {
+            "type": "string"
+          },
+          "token": {
+            "type": "object",
+            "properties": {
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "allDestinations": {
+                "type": "boolean"
+              }
+            }
+          },
+          "features": {
+            "type": "object",
+            "description": "true only if a call for the family can succeed now",
+            "properties": {
+              "overview": {
+                "type": "boolean"
+              },
+              "destinations": {
+                "type": "boolean"
+              },
+              "failures": {
+                "type": "boolean"
+              },
+              "traffic": {
+                "type": "boolean"
+              },
+              "dataUsers": {
+                "type": "boolean"
+              },
+              "webUsers": {
+                "type": "boolean"
+              },
+              "apiClients": {
+                "type": "boolean"
+              },
+              "webUserEvents": {
+                "type": "boolean"
+              },
+              "dataEvents": {
+                "type": "boolean"
+              },
+              "apiEvents": {
+                "type": "boolean"
+              },
+              "products": {
+                "type": "boolean"
+              },
+              "dataMovers": {
+                "type": "boolean"
+              },
+              "transferGroups": {
+                "type": "boolean"
+              },
+              "topology": {
+                "type": "boolean"
+              },
+              "transferMethods": {
+                "type": "boolean"
+              },
+              "transferModules": {
+                "type": "boolean"
+              },
+              "policies": {
+                "type": "boolean"
+              },
+              "categories": {
+                "type": "boolean"
+              },
+              "dataFile": {
+                "type": "boolean"
+              }
+            }
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "maxConcurrent": {
+                "type": "integer"
+              }
+            }
+          },
+          "actions": {
+            "type": "object",
+            "properties": {
+              "available": {
+                "type": "boolean"
+              }
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the MCP tools that can be called"
+          },
+          "note": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "build": {
+            "type": "string"
           }
         }
       },

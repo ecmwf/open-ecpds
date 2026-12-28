@@ -40,12 +40,13 @@ questions to ask and how to read the answers.
 
 ## What you get
 
-The service offers 46 read-only tools, grouped here by the question they
+The service offers 47 read-only tools, grouped here by the question they
 answer. The [tool reference](#tools) lists them one by one.
 
 | Theme | What it covers |
 |---|---|
 | Status and queues | Destinations with filters and sorting, the overview, queues, recent failures and a deterministic diagnosis |
+| What you may use | The families of tools the token's owner can use now, the token expiry and the names of the tools that will work |
 | Transfers and delivery evidence | Search of transfers, one transfer with its history, one data file with its transfers, delivery traces and the analysis of failures |
 | Configuration as the Monitor shows it | Destination and host properties, destination metadata, the hosts of a destination, the change log; credentials are never returned |
 | Traffic | Destination traffic, Data Portal traffic and system-wide traffic, with trends |
@@ -131,6 +132,7 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | Tool | Available to | Result |
 |---|---|---|
 | `ecpds_list_destinations` | Personal tokens | The destinations the token's owner may read, each with its enabled flag, scheduler status, country, queued and running transfers, age of the oldest due queued transfer, bad transfer count and whether its failures may be read, plus the total number. Filters by name, country, enabled state, scheduler status, bad transfers, queue size and stuck time; sorted by name or worst first. |
+| `ecpds_get_capabilities` | Personal tokens | What the owner may use: for each family of tools whether a call can succeed now, the token expiry, the limit of simultaneous calls and the names of the tools that can be called. It grants nothing; every call is checked again. |
 | `ecpds_get_overview` | Personal tokens | One summary of all the destinations the owner may read: how many are enabled, have bad transfers, have a queue or are stuck, and the number per scheduler status. |
 | `ecpds_get_queue` | Personal tokens | The backlog of one destination: transfers, bytes and oldest scheduled time per status that is not final, how long the oldest due queued transfer has waited, and the Done transfers of the last 24 hours. |
 | `ecpds_search_transfers` | Personal tokens | The transfers of one destination in a period, by part of the file name and by status, newest first, with sizes and times. |
@@ -227,6 +229,17 @@ The list also answers questions about queues and about "the worst first":
   queued transfers once, so they cost more than a name-ordered page; the
   cursor then continues at a row number, so a page boundary can move a little
   if queues change between two requests.
+
+`ecpds_get_capabilities` takes no argument and tells a client what to offer. `features` has one entry for each
+family of tools (`overview`, `destinations`, `failures`, `traffic`, `dataUsers`, `webUsers`, `apiClients`,
+`webUserEvents`, `dataEvents`, `apiEvents`, `products`, `dataMovers`, `transferGroups`, `topology`,
+`transferMethods`, `transferModules`, `policies`, `categories` and `dataFile`) and is `true` only if a call can
+succeed now: the token has the scope, and the owner may open the Monitor page the tools need (the same check each
+call makes). Operations on one destination are checked for each destination, so `destinations` and `failures` do
+not promise a particular one. It also returns the token's `expiresAt`, the limit of simultaneous calls
+(`maxConcurrent`), `actions.available` (always `false`: the service is read-only) and `tools`, the names of the tools
+that can be called. It grants nothing and a client must still handle `FORBIDDEN`. The REST route is
+`GET /api/operations/v1/capabilities`.
 
 `ecpds_get_overview` takes no argument and returns the counts for everything
 the owner may read: `destinations`, `enabled`, `disabled`, `withBadTransfers`,
@@ -733,6 +746,7 @@ The same bearer boundary exposes a narrow read-only REST adapter:
 ```text
 GET /api/operations/v1/destinations?contains=...&country=...&active=...&status=...&badTransfers=...&minQueued=...&stuckMinutes=...&sort=...&limit=...&cursor=...
 GET /api/operations/v1/overview
+GET /api/operations/v1/capabilities
 GET /api/operations/v1/destinations/{destination}
 GET /api/operations/v1/destinations/{destination}/failures?from=...&until=...&limit=...
 GET /api/operations/v1/destinations/{destination}/queue
@@ -786,7 +800,7 @@ optional. The first route lists the destinations the token's owner may read
 `badTransfers` are `true` or `false`, `status` is a scheduler status code,
 `limit` is 1 to 500 and defaults to 100, `sort` is `name`, `bad`, `queued` or
 `stuck`, and `cursor` is the previous page's `nextCursor`. The other routes are
-the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
+the tools `ecpds_get_capabilities` (route `capabilities`, no parameters), `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
 `ecpds_get_transfer`, `ecpds_get_hosts`, `ecpds_analyze_failures` (route
 `failure-analysis`), `ecpds_get_delivery_trace` (route `delivery-trace`), `ecpds_get_destination_properties` and
 `ecpds_get_host_properties`, `ecpds_get_destination_traffic`,
@@ -900,6 +914,7 @@ page permission; there is nothing to change on the token.
 
 | Tool | The owner must be allowed to open |
 |---|---|
+| `ecpds_get_capabilities` | Nothing more: it reports the permissions the owner already has (the same Monitor pages as the tools it lists). |
 | `ecpds_list_destinations`, `ecpds_get_overview` | Nothing more: only the destinations the owner may open are counted. |
 | `ecpds_get_queue`, `ecpds_search_transfers`, `ecpds_get_transfer`, `ecpds_get_destination_status`, `ecpds_get_destination_properties`, `ecpds_get_destination_traffic`, `ecpds_get_change_log`, `ecpds_get_acquisition` | The destination page, `/do/transfer/destination/<destination>`. |
 | `ecpds_get_hosts`, `ecpds_analyze_failures`, `ecpds_get_delivery_trace`, `ecpds_get_recent_failures`, `ecpds_diagnose_destination` | The destination page and its unsuccessful-transfers page, `/do/monitoring/unsuccessful/<destination>`. |
