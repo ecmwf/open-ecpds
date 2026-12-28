@@ -32,6 +32,7 @@ downloads and requeue, per destination, destination type, transfer group or file
 |-------|-------------|
 | Name | Unique name (max 32 characters). |
 | Mode | `DRY_RUN` (evaluate and report only, default), `ENFORCE` or `DISABLED`. |
+| Comment | Optional free text describing the policy. |
 | Active | Inactive policies are ignored by automatic matching; an explicit inactive policy keeps all copies. |
 | Destinations | Names, with `*` and `?` wildcards. |
 | Destination types / Transfer groups | Multi-selects. |
@@ -63,9 +64,10 @@ suspend evaluation. Reassign destinations before deleting a referenced policy.
 
 The **Storage lifecycle** card on file and transfer details shows the most recent
 assessment, selected policies, requeue-window date and replica-removal eligibility.
-The **Manage storage hold** link opens the administrator's file-status tool.
-Enter an optional reason and UTC end date; leaving the date blank means the last
-transfer expiry. Remove the hold explicitly or let it expire.
+Holds are managed on the **Storage Lifecycle Policies** page, in the **File status and operator hold** card:
+enter the **Data File ID**, click **Show status**, then fill in an optional **Reason** and a **Hold until (UTC)**
+date (leaving the date blank means the last transfer expiry) and click **Save hold**. Click **Remove hold**
+to remove it, or let it expire.
 
 A hold protects all **existing** copies against policy reduction. It does not restore
 previously removed replicas, extend transfer lifetime, or block explicit deletion.

@@ -135,6 +135,15 @@ The **Directory** field of a host controls *where* on the remote system data is 
 or written to. Its behaviour is host-type-specific — see
 [Host Directory Field](../host-directory/index.md).
 
+## Web Users
+
+A **Web User** is an account that signs in to the Monitor web interface. Its permissions
+decide which destinations, data and actions it can see (see [Web Users](../use-cases/web-users.md)).
+A Web User can also create personal **access tokens** so that an AI command-line client, a script or a
+paired mobile application can read operational data with the same permissions. An administrator can
+refuse or limit these tokens for each Web User; see [Web User Options](web-user-options.md#access-tokens-ai-cli-and-rest-api)
+and [Operate with an AI client](../mcp.md).
+
 ## Related
 
 - [Protocols & Connections](protocols.md)

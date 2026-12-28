@@ -132,7 +132,7 @@ and durable MQTT CloudEvents delivery.
 | Table | Purpose |
 |---|---|
 | `WEB_USER` | Accounts used to sign in to the Monitoring Interface. |
-| `PERSONAL_TOKEN` | One-way digests and owner-bound metadata for expiring, revocable MCP personal access tokens; full bearer values are not stored. |
+| `PERSONAL_TOKEN` | One-way digests and owner-bound metadata for expiring, revocable personal access tokens: tokens made on the access tokens page, tokens of paired mobile applications and short-lived assistant sessions. Full bearer values are not stored. Pairing requests are not stored in the database. |
 | `CATEGORY` | Access-control categories used to group permissions. |
 | `WEU_CAT` | Assignments of access-control categories to Monitoring Interface users. |
 | `URL` | Protected Monitoring Interface URL resources. |

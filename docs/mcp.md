@@ -845,7 +845,7 @@ The routes, their query parameters and their errors are described in a machine-r
 the routes and the errors; the content of each response is that of the matching tool above. Every release is
 tested so that the file and the routes cannot differ.
 
-`GET /api/operations/v1/server` is the one route that needs no token. A client calls it first to learn what the
+`GET /api/operations/v1/server` needs no token (the [pairing routes](#routes-used-by-the-application) need none either). A client calls it first to learn what the
 server offers:
 
 ```json
@@ -853,14 +853,14 @@ server offers:
   "product": "OpenECPDS",
   "version": "8.6.0",
   "api": { "versions": ["v1"], "current": "v1" },
-  "pairing": { "available": false, "methods": [] },
+  "pairing": { "available": true, "methods": ["deviceCode"] },
   "minimumApp": { "ios": "1.0.0", "android": "1.0.0" }
 }
 ```
 
 It shows no destination, user or deployment data and is limited to 120 calls a minute for each remote address
 (`RATE_LIMITED` beyond that). `minimumApp` is the oldest version of the OpenECPDS mobile apps that this Monitor
-accepts; set it with `minimumApp.ios` and `minimumApp.android` in `mcp.properties`.
+accepts; set it with `minimumApp.ios` and `minimumApp.android` in `mcp.properties`. `pairing.available` is `true` when pairing is switched on (`methods` is then `["deviceCode"]`, and an empty list when it is off).
 
 ```bash
 curl --fail -H "Authorization: Bearer $TOKEN" \
@@ -1012,38 +1012,96 @@ constraint check; missing or incompatible storage fails closed without repair.
 
 ## Pairing a mobile application
 
-The OpenECPDS mobile application signs in without a password and without copying a token. It is off by default;
-set `pairingEnabled=yes` in the Master's `[OperationalApi]` section to allow it. It also needs the operational API
-and personal tokens, and the Monitor must be opened at its configured public address.
+Pairing connects the OpenECPDS mobile application on a phone to a web user account, without typing the password into
+the application and without copying a token by hand. The application then reads the Monitor data as that user, with the
+same permissions the user has in the Monitor, and nothing more.
 
-1. The application asks the Monitor for a pairing request and shows an eight-character code such as `K7QM-4XPD`.
-2. The user opens `<MONITOR_PUBLIC_URL>/do/mobilepairing`, signs in as usual, and **types** the code. The page never
-   takes the code from a link, so nobody can send a link that approves a device for you.
-3. The page shows the device name, platform, application version and where the request came from. The user approves
-   or denies.
-4. On approval the Master creates an ordinary personal token for that user, named `Mobile: <device>`, with the
-   limits of the user (maximum number of active tokens, maximum lifetime, API disabled for the account) and the
-   lifetime `pairingTokenDays`. The token is encrypted for the application's own key, so it never appears in clear in
-   the Monitor, a link or a log; the application collects it once and stores it in the platform's secure storage.
+### Switch it on
 
-The device then appears on the user's access tokens page, where it can be revoked like any other token, and it sees
-only what the user sees in the Monitor. A pairing request lives in the Master's memory for `pairingSeconds` and is lost
-if the Master restarts; the user simply starts again. A request that was approved but never collected is revoked when
-it expires. Five wrong codes in ten minutes block the user's code entry for ten minutes. The Master logs each step
-(requested, approved, denied, collected, wrong code) in the operational audit log, never with a code, secret or token.
+Pairing is off by default. An administrator switches it on by setting `pairingEnabled=yes` in the Master's
+`[OperationalApi]` section and restarting the Master (see the [settings table](#quick-start-personal-tokens-only)).
+Pairing also needs the operational API and personal tokens to be enabled, and the Monitor must be opened at its
+configured public address (`MONITOR_PUBLIC_URL`). `GET /api/operations/v1/server` shows `"pairing": {"available": true}`
+when it is on.
 
-The application uses three public routes, which need no token and are limited per address:
-`POST /api/operations/v1/pairing/requests`, `POST /api/operations/v1/pairing/requests/{requestId}/redeem` and
-`DELETE /api/operations/v1/pairing/requests/{requestId}` (or `POST …/{requestId}/cancel`). They are described in the
-[OpenAPI file](operations-api.openapi.json), A paired application renews its own token with `POST /api/operations/v1/token/renew`, using the token to renew as the
-bearer. This works only for tokens made by pairing and only in the last part of their life (`mobileRenewPercent`); a
-renewal gives a new token of the same name and the old one stops after ten minutes, so an answer lost on the way can be
-asked for again. After `mobileChainDays` since the pairing, or when the account is disabled or the token revoked, the
-renewal is refused with HTTP 403 and the user pairs again. Each renewal is written to the audit log.
+### How a user pairs a phone
 
-The limits use the address the Monitor sees, so behind a reverse proxy that does not pass the client address all users share one allowance. `GET /api/operations/v1/server` tells an application whether pairing
-is available. Application developers can test their code against the [test vectors](mobile-test-vectors.json): fixed keys, a sealed token and the expected result. Tell your users about phishing: approve a device only if you have just started the pairing on your own
-phone, and deny any request you do not recognise.
+1. In the application, choose to sign in. The application asks the Monitor for a pairing request and shows an
+   eight-character code, for example `K7QM-4XPD`. The code is valid for `pairingSeconds` (five minutes by default).
+2. On a computer or the phone's browser, open `<MONITOR_PUBLIC_URL>/do/mobilepairing`, sign in as usual and **type**
+   the code. The page never takes the code from a link, so nobody can send you a link that approves their device.
+3. The page shows the device name, the platform, the application version, and the time and network address of the
+   request. Check that it is your own device, then choose **Approve** or **Deny**.
+4. After approval the application collects its access by itself and shows the data. The user does nothing more.
+
+Approve only a device you have just started pairing on yourself. Anyone can choose the device name that is shown. If
+someone sent you a code, or asked you to type one, deny it: they would get read access to the Monitor as you.
+
+### What is created
+
+On approval the Master creates an ordinary personal token for the user, named `Mobile: <device name>`. It follows the
+same limits as every token: the maximum number of active tokens, the maximum lifetime, and the setting that disables
+the API for an account. Its lifetime is `pairingTokenDays` (60 days by default), never longer than the user's own
+maximum. The token is encrypted for the application's own key before it leaves the Master, so it never appears in
+clear in the Monitor, in a link or in a log, and only that application can read it. It is collected once and the
+application stores it in the secure storage of the phone.
+
+The device appears on the user's [access tokens page](#personal-access-tokens), where it can be revoked like any other
+token. Revoking it, disabling the account or setting `monitor.apiEnabled="no"` for the user stops the application at
+once.
+
+### Renewing the token
+
+A paired application renews its own token, so the user does not pair again every `pairingTokenDays`. It calls
+`POST /api/operations/v1/token/renew` with the token to renew as the bearer:
+
+- It works only for tokens made by pairing, and only in the last part of the token's life (`mobileRenewPercent`,
+  30 percent by default). Earlier, the answer is `INVALID_ARGUMENT` (HTTP 400).
+- The answer holds a new token with the same name. The old token keeps working for ten more minutes, so an answer lost
+  on the way can be asked for again.
+- A pairing ends after `mobileChainDays` (365 days by default) since the user approved it, or as soon as the token is
+  revoked or the account is disabled. Then the answer is `FORBIDDEN` (HTTP 403) and the user pairs again.
+- Each renewal is written to the audit log.
+
+### Limits and protections
+
+- A pairing request waits for `pairingSeconds`. It is kept in the Master's memory only: a Master restart cancels the
+  requests in progress and the user starts again. A request that was approved but never collected is revoked when it
+  expires.
+- One network address can start `pairingPerAddressPerHour` requests an hour (10 by default), and at most
+  `pairingMaxPending` requests (200 by default) wait at the same time. Beyond that the answer is `RATE_LIMITED`
+  (HTTP 429). The limits use the address the Monitor sees, so behind a reverse proxy that does not pass the client
+  address, all users share one allowance.
+- After five wrong codes in ten minutes, the user cannot enter codes for ten minutes. Three wrong device secrets cancel
+  a request, and polling faster than every three seconds is refused.
+- The Master writes each step (requested, approved, denied, collected, cancelled, wrong code, renewed) to the
+  operational audit log, never with a code, a secret or a token.
+
+### Routes used by the application
+
+These routes need no token because the application has none yet; the device secret protects the last three, and each
+route is limited per network address. They are described in the [OpenAPI file](operations-api.openapi.json).
+
+| Route | Purpose |
+|---|---|
+| `POST /api/operations/v1/pairing/requests` | Starts a request and returns the code to show. |
+| `POST /api/operations/v1/pairing/requests/{requestId}/redeem` | Asks for the result: `202` while waiting, `200` once with the sealed token, `410` when denied. |
+| `DELETE /api/operations/v1/pairing/requests/{requestId}` or `POST …/{requestId}/cancel` | The application gives up. |
+| `POST /api/operations/v1/token/renew` | Renews the token (see above); this one uses the token as bearer. |
+
+Developers of applications can test their code against the [test vectors](mobile-test-vectors.json): fixed keys, a
+sealed token and the expected result.
+
+### Troubleshooting pairing
+
+| What happens | Why and what to do |
+|---|---|
+| The application says pairing is not available | `pairingEnabled` is `no`, or the operational API or personal tokens are disabled. Check `GET /api/operations/v1/server`. |
+| The page says the code is not valid or has expired | The code was typed wrongly, or more than `pairingSeconds` passed. Start again in the application. |
+| The page says too many wrong codes | Wait ten minutes. |
+| Approval fails with a message about limits | The user already has the maximum number of active tokens, or the API is disabled for the account. Revoke a token on the access tokens page, or ask an administrator. |
+| The page shows the standard Access denied page | The Monitor was not opened at its configured public address. Open it at `MONITOR_PUBLIC_URL`. |
+| Renewal answers `FORBIDDEN` | The pairing is too old, the token was revoked or the account is disabled. Pair again. |
 
 ## Documentation tools
 

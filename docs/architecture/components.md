@@ -57,7 +57,9 @@ The **Monitor Server** provides the web-based monitoring and management interfac
 - Inspect hosts, transfer methods, and data transfers.
 - Create personal [access tokens](../mcp.md#personal-access-tokens) (page **Access tokens (AI & API)**) that let
   an AI command-line client or a script read operational data through the
-  [read-only MCP service](../mcp.md), which runs inside the Monitor.
+  [read-only MCP service](../mcp.md), which runs inside the Monitor. The same Monitor also offers
+  an operational REST API and, when an administrator switches it on, the
+  [pairing of the OpenECPDS mobile application](../mcp.md#pairing-a-mobile-application) with a user account.
 
 ## Data Portal
 

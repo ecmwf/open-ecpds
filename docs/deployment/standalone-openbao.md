@@ -20,19 +20,23 @@ does not approve endpoints or grant users access. See the
 [rotation prerequisites](kubernetes.md#credential-rotation-enablement) for
 approvals, permissions and participating Mover configuration.
 
-1. Build the optional OpenBao image and standalone image. From the repository's
-   `docker` directory, stage the normal standalone inputs and build
-   `open-ecpds/openbao:2.7.2` and the desired standalone image tag:
+1. Build the optional OpenBao image and standalone image. First build the
+   OpenECPDS RPMs (for example with `make build` from the repository root, inside
+   the development container). Then, from the repository's `docker` directory,
+   stage the RPMs, build the Java base image `open-ecpds/java:graalvm` that the
+   standalone image starts from, and build `open-ecpds/openbao:2.7.2` and the
+   standalone image. `ARCH` defaults to the architecture of the host:
 
    ```bash
    make get-rpms
-   make build-openbao ARCH=amd64
-   make build-sa ARCH=amd64
+   make build-java
+   make build-openbao
+   make build-sa
    ```
 
-   Use the local standalone tag produced by `build-sa` in `STANDALONE_IMAGE`,
-   or select the matching GHCR tag. Use a Java 25 base image when building
-   the standalone image from the OpenECPDS RPMs.
+   Use the local standalone tag produced by `build-sa` (shown in
+   `docker images open-ecpds/standalone`) in `STANDALONE_IMAGE`, or select the
+   matching GHCR tag.
 2. From `docker/ecpds/standalone`, start the vault with the local launcher:
 
    ```bash

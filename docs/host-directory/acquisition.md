@@ -82,6 +82,15 @@ In the `[options]` block a comparison option is written with the operator direct
 | `$dirdate` | Used only in `acquisition.target` and `acquisition.metadata`. Same as `$date`, but the format and delta come from the `[options]` block of the directory line that listed the file, instead of the host-level `acquisition.*` settings. In the path of a directory line, `$date` already uses the options of that line. |
 | `$timestamp` | Replaced with the file's modification time in milliseconds (Unix epoch, rounded down to whole seconds). Available in `acquisition.target` and `acquisition.metadata`. |
 
+The host-level defaults used by the tokens above are these options:
+
+| Option | Default | Description |
+|---|---|---|
+| `acquisition.dateformat` | `yyyyMMdd` | Java `SimpleDateFormat` pattern used to format `$date` and `$dirdate`. |
+| `acquisition.datedelta` | `0` | Time shift applied to the date (for example `-1d` for yesterday; a negative value goes back in time). |
+| `acquisition.datesource` | *none* | String the date is parsed from. When not set, the current date and time are used. |
+| `acquisition.datepattern` | *none* | `SimpleDateFormat` pattern used to parse `acquisition.datesource`. Only used when `acquisition.datesource` is set. |
+
 ### Host field tokens
 
 Available in the Directory field for dynamic path construction. They are substituted before plain-text lines are processed or before the script runs.

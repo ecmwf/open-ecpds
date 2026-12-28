@@ -98,7 +98,7 @@ Run the following on **each machine** (x86\_64 and aarch64). The two runs can pr
 concurrently — they are fully independent:
 
 ```bash
-make push-native      # service images
+make push-native      # service images (and the GraalVM base image `java:graalvm`)
 make push-sa-native   # standalone image (if needed)
 make push-cli-native  # CLI image (if needed)
 ```
@@ -117,7 +117,7 @@ separate `amd64` and `arm64` tags.
 Once **both** step 1 runs have completed successfully:
 
 ```bash
-make manifest      # combine service arch images into a multi-arch manifest
+make manifest      # combine service arch images (and `java:graalvm`) into a multi-arch manifest
 make sa-manifest   # combine standalone arch images into a multi-arch manifest
 make cli-manifest  # combine CLI arch images into a multi-arch manifest
 ```
@@ -170,7 +170,8 @@ Install the QEMU `binfmt` handlers for the architecture you want to emulate:
 ### Build and push both architectures
 
 Start the native dev container with `make dev`, do the native push, then start a
-second dev container with `--platform` set to the other architecture and repeat:
+second dev container for the other architecture with `make dev ARCH=<other-arch>`
+(`amd64` or `arm64`) and repeat:
 
 ```bash
 # Step 1a — native arch (fast)
@@ -178,7 +179,7 @@ make cr-login
 make push-native      # (or push-sa-native / push-cli-native)
 
 # Step 1b — emulated arch (slower — 3–5× due to QEMU)
-# Start a second dev container with the opposite platform, then inside it:
+# Start a second dev container (make dev ARCH=<other-arch>), then inside it:
 make cr-login
 make push-native      # (or push-sa-native / push-cli-native)
 

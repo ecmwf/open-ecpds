@@ -7,9 +7,11 @@ handle them.
 
 ## Data Files
 
-Lists data files known to the system. Each file can have multiple associated
-transfer requests across destinations. Select a date and use the original-name
-filter to narrow the list; column options provide additional details.
+Opened from **Data Storage → Data Files** (`/do/datafile/datafile`). Lists data files known to the system. Each file can
+have multiple associated transfer requests across destinations. Select a date and use the original-name
+filter (wildcards `*` and `?`) to narrow the list. The columns are **Original**, **Product Time** (UTC), **Size** and
+**TS**; the **Cols** menu (**Auto**, **All**, **Compact**, **Custom**) chooses which are shown, and **Compact** hides
+**Product Time** and **TS**.
 
 
 ![Data Files](img/datafiles.png)
@@ -62,7 +64,7 @@ To search data files on their metadata values, see
 
 ## Transfer Groups
 
-Transfer groups pool Data Movers. When a transfer is scheduled, the master selects an available mover from the group. This page shows all groups, their member movers, and current load.
+Transfer groups pool Data Movers. When a transfer is scheduled, the master selects an available mover from the group. Open the page from **Data Storage → Transfer Groups**. The list has the columns **Name**, **Comment**, **Cluster**, **Enabled**, **Replicate**, **Filter**, **Backup**, **Movers** (the member movers), **Disk Usage** and **Actions**.
 
 
 ![Transfer Groups](img/transfer-groups.png)
@@ -71,7 +73,7 @@ Transfer groups pool Data Movers. When a transfer is scheduled, the master selec
 
 ## Data Movers
 
-Lists all registered Data Mover servers with their host address, disk usage, active connections, and operational status. A mover shown as inactive will not receive new transfer assignments until it re-registers.
+Open the page from **Data Storage → Data Movers**. It lists all registered Data Mover servers with the columns **Name**, **Host / Port**, **Group** (the transfer group), **Enabled**, **Replicate**, **Check**, **Last Update** (UTC), **Disk Usage** and **Actions**. **Check** says whether the mover may run the periodic host connectivity checks that test whether destination hosts are reachable.
 
 Disk usage and device/mount details come from background snapshots, so opening
 or refreshing this page does not directly contact the Movers. Values are
@@ -95,7 +97,7 @@ duration, not from the length of the day.
 
 ![Data Rates](img/datarates.png)
 
-Choose **30d**, **90d** or **Custom range** to focus on a period.
+Choose **30d**, **90d**, **180d**, **1y** or **All**, or set a **Custom range**, to focus on a period.
 Switch to **Table** to read the daily figures; the period controls update the
 cards, chart and table together. Individual destinations also have a Traffic view.
 

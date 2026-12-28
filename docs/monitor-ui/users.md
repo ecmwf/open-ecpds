@@ -43,6 +43,7 @@ The Data User detail page includes a **Current Sessions** table showing all live
 | **Protocol** | Connection protocol: `https`, `sftp`, `ftp`, `mqtt` or `webdav` |
 | **Remote IP** | Client IP address |
 | **Data Mover** | Which Data Mover is serving the session |
+| **Subscriber** | Shown only for Self-Service Registration users. |
 | **Start Time (UTC)** | When the session was opened (UTC) |
 | **Duration** | Time the session has been open, measured by the Data Mover when it last reported the session (it can be up to a few seconds old) |
 | **Downloads** | Active and total download stream counts in `active/total` format (e.g. `1/5`). The active count is shown in blue when non-zero. Tracked for HTTPS, SFTP, FTP, WebDAV and S3 sessions. |
@@ -50,8 +51,7 @@ The Data User detail page includes a **Current Sessions** table showing all live
 | **Bytes In** | Accumulated bytes received from the client (uploads) |
 | **Bytes Out** | Accumulated bytes sent to the client (downloads) |
 | **Client** | Client software reported by the connection: `User-Agent` for HTTPS/WebDAV/S3, the SSH client version string for SFTP, the optional `CLNT` command value for FTP. Shown as a dash when not reported. |
-| **Subscriber** | Shown only for Self-Service Registration users. |
-| **Action** | Disconnect button (for users with edit permission) |
+| **Action** | **Disconnect session** button (shown to users who may edit the Data User) |
 
 #### Show Stuck filter
 

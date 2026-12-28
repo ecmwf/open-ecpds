@@ -39,12 +39,11 @@ Master Server pushes files to directly, not only on the Master Server.
 Like the keystore password, the value is **not** hardcoded
 directly in `ecmwf.properties`. It is read from a JVM system property that
 the startup script populates from an `RCC_SHARED_SECRET` environment
-variable, itself sourced from the Mover's `mover.cnf` (or the Proxy's
-`proxy.cnf`) — the same file already used for `KEYSTORE_PASSWORD` and other
+variable, itself sourced from the Data Mover's `mover.cnf` — the same file already used for `KEYSTORE_PASSWORD` and other
 per-host secrets:
 
 ```ini
-# mover.cnf / proxy.cnf
+# mover.cnf
 export RCC_SHARED_SECRET=<a-long-random-value>
 ```
 
@@ -63,7 +62,7 @@ controlChannelMaxSkew=5m
 This keeps the actual secret value out of any file that might be checked
 into version control or bundled into a shared configuration template, and
 lets it be provisioned the same way as other host-specific credentials (a
-secrets manager, a `mover.cnf`/`proxy.cnf` populated by configuration
+secrets manager, a `mover.cnf` populated by configuration
 management, a Docker/Kubernetes secret injected as the `RCC_SHARED_SECRET`
 environment variable, ...).
 
@@ -75,7 +74,7 @@ openssl rand -base64 32
 
 !!! warning "Disabled by default"
     If `RCC_SHARED_SECRET`/`rccSharedSecret` is left unset (the default in the
-    shipped `mover.cnf`/`proxy.cnf` templates), the control channel remains
+    shipped `mover.cnf` template), the control channel remains
     unauthenticated — a warning
     is logged at startup to make the operator aware. Setting a shared secret
     is strongly recommended on any Data Mover that is reachable from outside

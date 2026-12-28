@@ -32,7 +32,7 @@ attention: **Failed**, **Stopped** (by the system after an unrecoverable error o
 after the maximum number of retries, not stopped by a user), **Queued** with at
 least one earlier failed attempt, and **ReQueued** by the scheduler (not by a user).
 Deleted transfers and transfers that a user stopped or requeued manually are not
-listed. The table shows Destination, Host, Target, Status, Priority and Comment,
+listed. The table shows Destination, Host, Target, Status, % (progress), B/s (rate), Priority and Comment,
 with a search box, sorting, paging and a column selector.
 
 **Requeue all** asks for confirmation and then requeues every listed transfer so
@@ -71,6 +71,8 @@ destination. When the simulation ends, a report is sent by e-mail. Fill in:
 - **Email**: where the report is sent (required).
 - **Include Standby**: also include files of transfers that are in **StandBy**.
 
+Select **Launch Compression Simulation** to start it.
+
 Files that were already compressed are not compressed again, but their compressed
 size is counted in the report. Files created by the simulation are removed from the
 Data Movers afterwards; files that already existed in compressed form are kept.
@@ -81,7 +83,7 @@ Data Movers afterwards; files that already existed in compressed form are kept.
 that users submitted with the **Share Feedback** button of the page header (the
 button can be hidden per Web User with
 [`monitor.shareFeedback`](../concepts/web-user-options.md)). Columns: Date, Rating,
-User (or *anonymous*), Comment / One Thing / Contact, Usage, Component, Quote? and
+User (or *anonymous*), Comment / One Thing / Contact, Usage, Component, Rec? (would recommend), Quote? (may be quoted) and
 Status. Filter by **All statuses**, **Pending** or **Reviewed**. Use the row actions
 to mark an entry as reviewed or delete it, **Delete All Reviewed** or **Delete All**
 (which also deletes pending entries; both ask for confirmation), and **Export to CSV**
@@ -499,8 +501,12 @@ collection and queue delivery at runtime. Collection pause does not affect
 Splunk/file output. Delivery pause keeps persistence active, so the queue can
 grow; an already in-flight export may complete. Both controls reset on Master
 restart and are recorded in the Master session audit log. Runtime counters reset
-on restart, but database rows survive. The page exposes no payloads, credentials,
-purge or force-retry controls.
+on restart, but database rows survive.
+
+**Discard pending events** (in the delivery tab) permanently deletes the unacknowledged telemetry of this
+Master, including events still in memory; it cannot be undone and does not affect Splunk logs or transfer history.
+The button is enabled only after both collection and delivery are paused, and it asks for confirmation. The page
+exposes no payloads or credentials and has no force-retry control.
 
 Viewing and controls require Operations access (monitoring and transfer history) on the Monitor and Master.
 The journal is system-wide for the active owner, not filtered by destination. See

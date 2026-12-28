@@ -7,12 +7,12 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
-- **Typed REST responses and test vectors for mobile applications**: the OpenAPI file now describes the responses of the main routes (overview, destinations, status, failures, queue, transfers, hosts) with examples, checked against the real code, and `mobile-test-vectors.json` gives fixed keys and a sealed token for testing the pairing.
+- **Typed REST responses and test vectors for mobile applications**: the OpenAPI file describes the responses of the main routes (overview, destinations, status, failures, queue, transfers, hosts) with examples checked against the code, and `mobile-test-vectors.json` supports pairing tests.
 - **Renewal of the token of a paired mobile application**: `POST /api/operations/v1/token/renew` replaces the token in the last part of its life, so the user does not pair again; the old token works ten more minutes, and a pairing ends after a year (`mobileChainDays`).
-- **Pairing of mobile applications**: a user can pair the OpenECPDS mobile application by typing, on the new `/do/mobilepairing` page, the code the application shows. The access token is encrypted for the application and never shown in clear. Off by default (`pairingEnabled`).
-- **Assistant configuration in MCP and REST**: `ecpds_get_assistant_config` and `GET /api/operations/v1/assistant-config` give an application a system prompt, the suggested questions with their tools, the limits of a reply and a version, so it can run the assistant on the MCP tools. The capabilities report the version.
-- **Capabilities in MCP and REST**: `ecpds_get_capabilities` and `GET /api/operations/v1/capabilities` tell a client which families of tools the user can use now, based on the token and the Monitor pages the user may open, with the token expiry, the call limit and the callable tool names.
-- **OpenAPI description and server handshake for the operational REST API**: a machine-readable file lists every route, parameter and error, and a test keeps it in step with the code. The public `GET /api/operations/v1/server` shows the supported API versions and the oldest accepted mobile app.
+- **Pairing of mobile applications**: a user pairs the OpenECPDS mobile application by typing its code on the new `/do/mobilepairing` page; the access token is encrypted for the application and never shown in clear. Off by default (`pairingEnabled`).
+- **Assistant configuration in MCP and REST**: `ecpds_get_assistant_config` and `GET /api/operations/v1/assistant-config` give an application the system prompt, suggested questions, reply limits and a version, so it can run the assistant on the MCP tools.
+- **Capabilities in MCP and REST**: `ecpds_get_capabilities` and `GET /api/operations/v1/capabilities` tell a client which tool families the user can use now, with the token expiry, the call limit and the callable tool names.
+- **OpenAPI description and server handshake**: a machine-readable file lists every route, parameter and error, and a test keeps it exact. The public `GET /api/operations/v1/server` shows the API versions, pairing availability and the oldest accepted mobile app.
 - **Data file lookup in MCP and REST**: `ecpds_get_data_file` shows a data file with its metadata and its transfers, listing only those to destinations the user may read.
 - **Transfer methods and modules, policies, categories and destination metadata in MCP and REST**: five read-only tools show them, without options, rules or passwords, under the permission of the matching Monitor page.
 - **System topology, Data Movers and transfer groups in MCP and REST**: three new read-only tools show the system topology, the Movers with their availability and the groups with their Movers and storage used, under the permission of the matching Monitor page.
@@ -20,7 +20,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 - **Revoke all rotation grants**: the Rotation Grants page has a **Revoke all** button that removes every grant of the selected Web User after confirmation.
 - **AI & API Traffic pages**: calls made with personal access tokens are counted per web user, hour and day under Data Storage. Each web user page lists the tokens (administrators can revoke them) and has AI & API limit fields.
 - **AI client access is introduced up front**: the MCP page is now "Operate with an AI Client (MCP)", with a five-minute start and a daily-operations guide, and is presented on the home page and in the documentation guide.
-- Documentation checked statement by statement against the code: durations without a unit are hours, login failure handling, GRIB inline indexing, object storage, GCS options and about thirty option descriptions corrected (`Options.md` follows).
+- **Documentation checked against the code**: durations without a unit are hours; login failure handling, GRIB inline indexing, object storage, GCS options and about thirty option descriptions were corrected (`Options.md` follows).
 - **Master FTP service offers EPSV and EPRT**: the shipped Master configuration now sets `[FtpPlugin] extended=yes` (a duplicate entry kept it at `no`), so IPv6 clients can transfer data. `portal.excludeProtocols` is now a declared option.
 - **Access tokens page shows your limits and recent use**: active tokens out of the maximum, lifetime and simultaneous calls, the meaning of `RATE_LIMITED`/`UNAVAILABLE`, and the calls of the last 24 hours.
 - **ECauth delivery trace**: the host selected, the session (cached or new, server version), each ecauth command with its OK/KO reply and time, the data channel address; never the command arguments (ticket, exec text) nor the service login.
@@ -124,7 +124,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 - **OpenTelemetry Journal admission**: Adds memory and per-database-owner limits and a `journalMaxEventBytes` limit on serialised event size, shown in the Monitor. See [Durable database journal](event-logging/overview.md#durable-database-journal).
 - **MQTT notification event reference**: Documents NTF fields with Splunk and OpenTelemetry examples. See [NTF fields](event-logging/ntf-fields.md).
 - **Opt-in WIS2 acquisition profiles**: The bundled `wis2` profile, selected with `http.mqttProfile="wis2"`, reads WIS2 inline content and verifies SHA-256, SHA-384 and SHA-512 digests before retrieval completes.
-- **Build JDK**: Switches to Oracle GraalVM JDK 25.
+- **Build JDK**: Switches to Oracle GraalVM JDK 25.0.5.1.
 
 ---
 

@@ -6,18 +6,18 @@ your preferred IDE below to find its ready-to-use settings.
 
 ## Prerequisite: start the database
 
-Before following the guidelines to start OpenECPDS in your IDE, ensure that the required
-Docker network has been created and that an instance of the OpenECPDS database is
-running. This can be done either outside or inside the development container if it
+Before following the guidelines to start OpenECPDS in your IDE, ensure that an
+instance of the OpenECPDS database is running (the Docker network is created with it
+on macOS). This can be done either outside or inside the development container if it
 already exists. To set it up, run:
 
 ```bash
 make start-db
 ```
 
-This command creates the Docker network for OpenECPDS and starts only the database
-service, while the Master, Monitor, and Mover services can be launched directly from the
-IDE.
+This command builds and starts only the database service (on macOS, Docker Compose
+also creates the `ecpds-backbone` Docker network), while the Master, Monitor, and Mover
+services can be launched directly from the IDE.
 
 Creating a development container with `make dev`, `make dev-pull` or VS Code
 automatically prepares credentials in the mounted checkout. This step preserves
@@ -116,8 +116,10 @@ ensuring the container is fully tailored to the project. This setup provides a c
 and fully-equipped development environment from the start.
 
 !!! warning
-    If the Docker network has not been created using the `make start-db` target in the
-    project's home directory, creating the development container will fail.
+    The VS Code development container joins the `ecpds-backbone` Docker network
+    (`--network=ecpds-backbone` in `.devcontainer/devcontainer.json`). If that
+    network does not exist, creating the container fails. On macOS, running
+    `make start-db` in the project's home directory creates it.
 
 For more information on working with development containers in Visual Studio Code, please
 visit the [Visual Studio Code website](https://code.visualstudio.com/docs/devcontainers/containers).
@@ -183,8 +185,8 @@ It also sets `ecaccess.hostName=ecpds-monitor` so the generated registration
 credential matches the local Monitor service identity. If you override
 `[Login] hostName` or `root`, keep the registered identity consistent with
 `ecaccess.hostName`; otherwise the Master rejects registration.
-For local IDE use, set `[MonitorPlugin] listenAddress=127.0.0.1` in
-`run/etc/ecpds/monitor/ecmwf.properties`. The registration identity is not a local
+For local IDE use, `run/etc/ecpds/monitor/ecmwf.properties` sets
+`[MonitorPlugin] listenAddress=127.0.0.1`; keep that value. The registration identity is not a local
 bind address; Docker service names such as `ecpds-monitor` need not resolve on
 the IDE host. The Monitor then listens on `https://localhost:3443` with the
 default IDE port.

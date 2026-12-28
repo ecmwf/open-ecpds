@@ -280,6 +280,11 @@ See [Operate with an AI client](mcp.md) for what you can ask and how to start in
 five minutes, and [Daily operations with an AI client](use-cases/ai-operations.md)
 for the routines.
 
+The same observations are also offered as read-only HTTP routes for scripts and as the
+data source of the OpenECPDS mobile application, which a Web User can pair with their
+account (off by default). See [Operate with an AI client](mcp.md) and
+[Pairing a mobile application](mcp.md#pairing-a-mobile-application).
+
 ### Storage efficiency with explicit retention safeguards
 
 Distributed delivery needs redundancy, but keeping every replica until file expiry

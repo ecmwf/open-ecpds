@@ -32,9 +32,9 @@ automatically. Generated `.pfx`/`.p12` files are ignored by Git and must not be 
 !!! warning "Self-signed certificates are for evaluation only"
     A self-signed certificate is not trusted by browsers or operating systems by default. Visitors will see a security warning. Replace it with a certificate issued by a trusted Certificate Authority (CA) before deploying the system in a production environment.
 
-When you log in as an administrator on a server using a self-signed certificate, a **TLS Notice** banner is displayed at the top of every page as a reminder:
-
-> **TLS Notice:** This server is currently using a self-signed certificate intended for evaluation purposes. Consider installing a certificate issued by a trusted Certificate Authority (CA) before using this system in production. **[Manage Certificates]**
+While the Monitor uses a self-signed certificate, the **Monitor Certificate** card on the
+**TLS Certificates** page shows a yellow banner: *Self-Signed Certificate: This certificate is intended for evaluation
+and testing only. Replace it with a CA-issued certificate before using this system in production.*
 
 ---
 
@@ -125,11 +125,11 @@ The generated pending keystore uses the configured Monitor keystore password and
 
 ### Import Certificate
 
-Imports a certificate from an uploaded file. Supported formats:
+The **Import** button opens the *Import Certificate* form, which imports a certificate from an uploaded file; confirm with **Import & Activate**. Supported formats:
 
 | Format | File extension | Notes |
 |---|---|---|
-| PEM | `.pem`, `.crt` | May include both certificate and private key |
+| PEM | `.pem`, `.crt` | Must include both the certificate and its private key |
 | PKCS#12 / PFX | `.pfx`, `.p12` | Standard format from most CAs and tools |
 | Java KeyStore | `.jks` | Java certificate and private-key container |
 
@@ -150,7 +150,7 @@ The same reload capability is available for remote components via the buttons in
 
 ### Download Public Certificate
 
-Downloads the Monitor's public certificate as a PEM file (`ecpds-monitor.pem`). Use this to install the certificate in a browser, OS trust store, or MQTT client.
+The **Download** button downloads the Monitor's public certificate as a PEM file (`ecpds-monitor.pem`). Use this to install the certificate in a browser, OS trust store, or MQTT client.
 
 ### Deploy to All Movers
 
@@ -193,7 +193,7 @@ To replace the auto-generated self-signed certificate with one from a trusted CA
 1. Navigate to **System Configuration → TLS Certificates**.
 2. Click **Generate CSR** to download a CSR for the current private key.
 3. Submit the CSR to your CA and obtain a signed certificate (PEM or PKCS#12).
-4. Click **Import Certificate**, upload the signed certificate, and click **Import & Activate**.
+4. Click **Import**, upload the signed certificate, and click **Import & Activate**.
 5. Click **Deploy to All Movers** to push the new certificate to all Data Movers.
 6. If running multiple Monitors, also click **Deploy to All Monitors**.
 
