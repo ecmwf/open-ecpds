@@ -40,7 +40,7 @@ questions to ask and how to read the answers.
 
 ## What you get
 
-The service offers 45 read-only tools, grouped here by the question they
+The service offers 46 read-only tools, grouped here by the question they
 answer. The [tool reference](#tools) lists them one by one.
 
 | Theme | What it covers |
@@ -159,6 +159,7 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_get_product_steps` | Personal tokens | The steps of the products with their status, scheduled and arrival times, minutes ahead of the schedule and Monitor colour band, the latest scheduled first, a page at a time. |
 | `ecpds_get_system_topology` | Personal tokens | The system as the System Topology page shows it, read live: Master, connected Monitors, database nodes and Data Movers with host, network services, connection state and physical location. |
 | `ecpds_list_data_movers` | Personal tokens | The Data Movers, a page at a time: transfer group, host and port, enabled, replicate and check flags, the transfer limit, last update, whether it is available now and the share of the last 24 hours. |
+| `ecpds_get_data_file` | Personal tokens | One data file as its Data File page shows it (source, size, checksum, arrival, product metadata, retrieval) and its transfers to the destinations the user may read, with the number of the others. |
 | `ecpds_get_destination_metadata` | Personal tokens | The metadata of a destination as its Metadata page shows it: contract, contacts, comments and notes by field. Password-type values are always hidden. |
 | `ecpds_list_transfer_methods` | Personal tokens | The transfer methods, a page at a time: module, enabled, restrict and resolve flags, comment and number of hosts. The options are not shown. |
 | `ecpds_list_transfer_modules` | Personal tokens | The transfer modules, a page at a time: class, enabled and number of methods that use it. |
@@ -767,6 +768,7 @@ GET /api/operations/v1/transfer-methods?search=...&enabled=...&limit=...&offset=
 GET /api/operations/v1/transfer-modules?search=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/policies?search=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/categories?search=...&enabled=...&limit=...&offset=...
+GET /api/operations/v1/data-files/{id}
 GET /api/operations/v1/movers?search=...&group=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/transfer-groups?search=...&enabled=...&disk=...&limit=...&offset=...
 ```
@@ -797,7 +799,8 @@ the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
 `ecpds_list_data_movers` (route `movers`), `ecpds_list_transfer_groups` (route `transfer-groups`),
 `ecpds_list_transfer_methods` (route `transfer-methods`), `ecpds_list_transfer_modules` (route `transfer-modules`),
 `ecpds_list_policies` (route `policies`), `ecpds_list_categories` (route `categories`) and
-`ecpds_get_destination_metadata` (route `destinations/{destination}/metadata`) with the same parameters
+`ecpds_get_destination_metadata` (route `destinations/{destination}/metadata`) and `ecpds_get_data_file` (route
+`data-files/{id}`, no query parameters) with the same parameters
 (`enabled` is `true` or `false`, `limit` is 1 to 100 and defaults to 50, `offset` defaults to 0);
 `hosts` needs the same permission as `failures`. `/overview` has its own path so that a
 destination named `overview` can still be read.
@@ -891,6 +894,7 @@ page permission; there is nothing to change on the token.
 | `ecpds_get_system_topology` | The System Topology page, `/do/monitoring/topology`. |
 | `ecpds_list_transfer_methods` | The Transfer Methods page, `/do/transfer/method`. |
 | `ecpds_list_transfer_modules` | The Transfer Modules page, `/do/transfer/module`. |
+| `ecpds_get_data_file` | The Data File page, `/do/datafile/datafile/<id>`. Each transfer of the file is listed only if the token covers its destination and the user may open that destination's page (`/do/transfer/destination/<destination>`); the others are only counted. Comments of a transfer follow the rule of `ecpds_get_transfer`. Like the other tools that span destinations, it needs a token that covers every destination. |
 | `ecpds_get_destination_metadata` | The destination Metadata page, `/do/transfer/destination/metadata/<destination>`, and access to the destination. |
 | `ecpds_list_policies` | The Policies page, `/do/user/policy`. |
 | `ecpds_list_categories` | The Categories page, `/do/user/category`. |

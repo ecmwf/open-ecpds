@@ -340,7 +340,8 @@ public final class ECpdsBase extends DataBase {
             "getOperationalFailurePatterns", "getOperationalFailureServers", "getOperationalDeliveryTraces",
             "getOperationalMovers", "getOperationalTransferGroups", "getOperationalTransferMethods",
             "getOperationalTransferModules", "getOperationalPolicies", "getOperationalCategories",
-            "getOperationalDestinationMetadata");
+            "getOperationalDestinationMetadata", "getOperationalDataFile", "getOperationalDataFileMetadata",
+            "getOperationalDataFileTransfers");
 
     /**
      * Runs one of the fixed operational queries and returns its rows as column name to value (strings, numbers or

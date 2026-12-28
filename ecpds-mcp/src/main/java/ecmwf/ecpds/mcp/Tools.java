@@ -422,6 +422,19 @@ final class Tools implements AutoCloseable {
                                 + "whether another page follows (use offset). Needs the permission to open the Categories page, /do/user/category.",
                         Map.of("search", search, "enabled", enabled, "limit", page, "offset", offset),
                         List.of(), annotations, this::categories),
+                tool("ecpds_get_data_file",
+                        "Show one data file as the Monitor's Data File page does: its name, source, size and "
+                                + "checksum, when it arrived and the product time, the product metadata (stream, type, "
+                                + "time, target and the metadata values), who submitted or retrieved it, whether it was "
+                                + "deleted or removed, and its transfers: for each the destination, status, times and "
+                                + "retries. Only the transfers to destinations the user may read are listed (the others "
+                                + "are counted in transfersNotShown), and a transfer's comments only if the token may "
+                                + "read failures for its destination. Take the identifier from the Monitor or a "
+                                + "transfer. Needs the permission to open the data file page, "
+                                + "/do/datafile/datafile/<id>.",
+                        Map.of("file", Map.of("type", "integer", "minimum", 1, "maximum", 9999999999L, "description",
+                                "Data file identifier")),
+                        List.of("file"), annotations, this::dataFile),
                 tool("ecpds_get_destination_metadata",
                         "Show the metadata of one destination as the Monitor's destination Metadata page does: "
                                 + "contract and organisation details, contacts, comments and operator notes, grouped by "
@@ -634,6 +647,18 @@ final class Tools implements AutoCloseable {
 
     private McpSchema.CallToolResult categories(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
         return list(exchange, request, CONFIGURATION_KEYS, OperationalApi.CATEGORIES);
+    }
+
+    private McpSchema.CallToolResult dataFile(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("file"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> dataFileData(token(exchange), request.arguments()));
+    }
+
+    Map<String, Object> dataFileData(String token, Map<String, Object> args) {
+        if (!(args.get("file") instanceof Number number) || number.doubleValue() != number.longValue()
+                || number.longValue() < 1 || number.longValue() > 9_999_999_999L)
+            throw new IllegalArgumentException();
+        return operations.query(token, OperationalApi.DATA_FILE, Map.of("file", number.longValue()), correlation());
     }
 
     private McpSchema.CallToolResult destinationMetadata(McpSyncServerExchange exchange,

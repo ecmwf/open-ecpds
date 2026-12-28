@@ -190,6 +190,7 @@ public interface OperationalApi {
     String POLICIES = "policies";
     String CATEGORIES = "categories";
     String DESTINATION_METADATA = "destinationMetadata";
+    String DATA_FILE = "dataFile";
     String TRANSFER_GROUPS = "transferGroups";
 
     default PersonalTokens.Identity authenticatePersonalToken(String bearerToken) {
