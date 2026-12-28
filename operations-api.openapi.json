@@ -1,0 +1,5167 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "OpenECPDS operational API",
+    "version": "1.0.0",
+    "description": "Read-only operational REST API of the Monitor, the REST mirror of the MCP tools (docs/mcp.md). Every route except /server and /pairing/... needs a personal access token. Routes with a typed schema (overview, destinations, status, failures, queue, transfers, transfer, hosts, capabilities, assistant configuration, the handshake and pairing) describe their responses exactly; the others return the object of the matching MCP tool and are described in docs/mcp.md. A test keeps this file in step with the routes registered in the code."
+  },
+  "servers": [
+    {
+      "url": "https://{monitor}/api/operations/v1",
+      "variables": {
+        "monitor": {
+          "default": "monitor.example.org"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/server": {
+      "get": {
+        "summary": "Public handshake: versions, pairing availability, oldest accepted app",
+        "security": [],
+        "tags": [
+          "server"
+        ],
+        "responses": {
+          "200": {
+            "description": "Server information.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerInfo"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      }
+    },
+    "/overview": {
+      "get": {
+        "summary": "Counts over the destinations the token owner may read",
+        "x-ecpds-tool": "ecpds_get_overview",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                },
+                "example": {
+                  "destinations": 100,
+                  "enabled": 90,
+                  "disabled": 10,
+                  "withBadTransfers": 3,
+                  "withQueuedTransfers": 12,
+                  "stuck": 1,
+                  "stuckMeans": "oldest due queued transfer waiting for at least 60 minutes",
+                  "queuedTransfers": 55,
+                  "runningTransfers": 7,
+                  "bySchedulerStatus": [
+                    {
+                      "status": "EXEC",
+                      "destinations": 90
+                    },
+                    {
+                      "status": "STOP",
+                      "destinations": 10
+                    }
+                  ],
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/capabilities": {
+      "get": {
+        "summary": "What the token owner may use: feature families, expiry, limits and callable tools",
+        "x-ecpds-tool": "ecpds_get_capabilities",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What the token's owner may use. It grants nothing; every call is checked again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/assistant-config": {
+      "get": {
+        "summary": "How an app should run the assistant: system prompt, suggestions, limits, version",
+        "x-ecpds-tool": "ecpds_get_assistant_config",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The assistant configuration. It holds no data and no secret; the version changes whenever the content does.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssistantConfig"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/traffic": {
+      "get": {
+        "summary": "Totals of the Data Rates and Portal Traffic pages",
+        "x-ecpds-tool": "ecpds_get_global_traffic",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations": {
+      "get": {
+        "summary": "The destinations the token owner may read",
+        "x-ecpds-tool": "ecpds_list_destinations",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "active",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "badTransfers",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "contains",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "minQueued",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stuckMinutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinationList"
+                },
+                "example": {
+                  "destinations": [
+                    {
+                      "destination": "DEST1",
+                      "active": true,
+                      "schedulerStatus": "EXEC",
+                      "country": "FR",
+                      "queued": 5,
+                      "transferring": 1,
+                      "oldestDueQueuedSeconds": 1800,
+                      "badTransferCount": 2,
+                      "badTransfers": true,
+                      "failuresReadable": true
+                    },
+                    {
+                      "destination": "DEST2",
+                      "active": false,
+                      "schedulerStatus": "",
+                      "country": "",
+                      "queued": 0,
+                      "transferring": 0,
+                      "oldestDueQueuedSeconds": 0,
+                      "badTransferCount": 0,
+                      "badTransfers": false,
+                      "failuresReadable": false
+                    }
+                  ],
+                  "returned": 2,
+                  "total": 2,
+                  "nextCursor": "next",
+                  "truncated": true,
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}": {
+      "get": {
+        "summary": "Status of one destination",
+        "x-ecpds-tool": "ecpds_get_destination_status",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DestinationStatus"
+                },
+                "example": {
+                  "destination": "DEST1",
+                  "schedulerStatus": "EXEC",
+                  "active": true,
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/failures": {
+      "get": {
+        "summary": "Destination failures",
+        "x-ecpds-tool": "ecpds_get_recent_failures",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FailurePage"
+                },
+                "example": {
+                  "destination": "DEST1",
+                  "from": "2026-12-28T08:00:00Z",
+                  "until": "2026-12-28T10:00:00Z",
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "problems": [
+                    {
+                      "lastProblemAt": "2026-12-28T10:00:00Z",
+                      "transferId": 1000,
+                      "currentStatus": "EXEC"
+                    }
+                  ],
+                  "nextCursor": "next",
+                  "truncated": true,
+                  "coverage": "recent problems",
+                  "build": "8.6.0-21122026"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/failure-analysis": {
+      "get": {
+        "summary": "Destination failure analysis",
+        "x-ecpds-tool": "ecpds_analyze_failures",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/delivery-trace": {
+      "get": {
+        "summary": "Destination delivery trace",
+        "x-ecpds-tool": "ecpds_get_delivery_trace",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "host",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "transfer",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/queue": {
+      "get": {
+        "summary": "Destination queue",
+        "x-ecpds-tool": "ecpds_get_queue",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Queue"
+                },
+                "example": {
+                  "destination": "DEST1",
+                  "queued": 5,
+                  "oldestDueQueuedSeconds": 37147,
+                  "statuses": [
+                    {
+                      "status": "WAIT",
+                      "label": "Queued",
+                      "transfers": 5,
+                      "bytes": 5000000,
+                      "oldestScheduledAt": "2026-12-28T09:30:00Z"
+                    },
+                    {
+                      "status": "EXEC",
+                      "label": "Transferring",
+                      "transfers": 2,
+                      "bytes": 2000000,
+                      "oldestScheduledAt": "2026-12-28T09:55:00Z"
+                    }
+                  ],
+                  "doneLast24Hours": {
+                    "meaning": "Done transfers that were scheduled during the last 24 hours",
+                    "transfers": 340,
+                    "bytes": 90000000,
+                    "latestFinishedAt": "2026-12-28T09:58:00Z"
+                  },
+                  "note": "Counts cover the transfers that are not final, whatever their age, plus the Done window.",
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/hosts": {
+      "get": {
+        "summary": "Destination hosts",
+        "x-ecpds-tool": "ecpds_get_hosts",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hosts"
+                },
+                "example": {
+                  "destination": "DEST1",
+                  "hosts": [
+                    {
+                      "priority": 1,
+                      "hostId": 11,
+                      "name": "host-1",
+                      "type": "SFTP",
+                      "enabled": true,
+                      "connectionCheck": {
+                        "lastCheckAt": "2026-12-28T09:50:00Z",
+                        "reachable": true
+                      },
+                      "last24Hours": {
+                        "historyEntries": 120,
+                        "errors": 2,
+                        "lastErrorAt": "2026-12-27T20:00:00Z"
+                      },
+                      "lastError": "connection reset"
+                    },
+                    {
+                      "priority": 2,
+                      "hostId": 12,
+                      "name": "host-2",
+                      "type": "FTP",
+                      "enabled": false,
+                      "connectionCheck": {
+                        "lastCheckAt": null,
+                        "reachable": null
+                      },
+                      "last24Hours": {
+                        "historyEntries": 0,
+                        "errors": 0,
+                        "lastErrorAt": null
+                      },
+                      "lastError": null
+                    }
+                  ],
+                  "note": "Hosts in order of priority; errors are history entries flagged as errors. Addresses, logins and options are in the host properties; lastError looks back seven days.",
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/properties": {
+      "get": {
+        "summary": "Destination properties",
+        "x-ecpds-tool": "ecpds_get_destination_properties",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/host-properties": {
+      "get": {
+        "summary": "Destination host properties",
+        "x-ecpds-tool": "ecpds_get_host_properties",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/metadata": {
+      "get": {
+        "summary": "Destination metadata",
+        "x-ecpds-tool": "ecpds_get_destination_metadata",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/traffic": {
+      "get": {
+        "summary": "Destination traffic",
+        "x-ecpds-tool": "ecpds_get_destination_traffic",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/changes": {
+      "get": {
+        "summary": "Destination changes",
+        "x-ecpds-tool": "ecpds_get_change_log",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/acquisition": {
+      "get": {
+        "summary": "Destination acquisition",
+        "x-ecpds-tool": "ecpds_get_acquisition",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/transfers": {
+      "get": {
+        "summary": "Destination transfers",
+        "x-ecpds-tool": "ecpds_search_transfers",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "target",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferPage"
+                },
+                "example": {
+                  "destination": "DEST1",
+                  "from": "2026-12-28T08:00:00Z",
+                  "until": "2026-12-28T10:00:00Z",
+                  "windowIs": "product time of the transfer (the Monitor's date), not the delivery time",
+                  "transfers": [
+                    {
+                      "transferId": 1000,
+                      "target": "/data/file-1000.grib",
+                      "status": "DONE",
+                      "statusLabel": "Done",
+                      "size": 1024,
+                      "sent": 1024,
+                      "productTime": "2026-12-28T09:30:00Z",
+                      "scheduledAt": "2026-12-28T09:31:00Z",
+                      "startedAt": "2026-12-28T09:32:00Z",
+                      "finishedAt": "2026-12-28T09:33:00Z",
+                      "starts": 1,
+                      "requeues": 0,
+                      "comment": "delivered",
+                      "userStatus": "ok"
+                    },
+                    {
+                      "transferId": 1001,
+                      "target": "/data/file-1001.grib",
+                      "status": "DONE",
+                      "statusLabel": "Done",
+                      "size": null,
+                      "sent": 1024,
+                      "productTime": "2026-12-28T09:30:00Z",
+                      "scheduledAt": null,
+                      "startedAt": null,
+                      "finishedAt": null,
+                      "starts": 1,
+                      "requeues": 0,
+                      "comment": "delivered",
+                      "userStatus": "ok"
+                    }
+                  ],
+                  "returned": 2,
+                  "nextCursor": "REVTVDF8MTc5ODQ4MDE0NzU5NXwxNzk4NDg3MzQ3NTk1fDB8fDE3OTg0NTAyMDAwMDB8MTAwMQ",
+                  "truncated": true,
+                  "commentsIncluded": true,
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/destinations/{destination}/transfers/{transfer}": {
+      "get": {
+        "summary": "One transfer of a destination",
+        "x-ecpds-tool": "ecpds_get_transfer",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Destination"
+          },
+          {
+            "$ref": "#/components/parameters/Transfer"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TransferDetail"
+                },
+                "example": {
+                  "destination": "DEST1",
+                  "transfer": {
+                    "transferId": 1000,
+                    "target": "/data/file-1000.grib",
+                    "status": "DONE",
+                    "statusLabel": "Done",
+                    "size": 1024,
+                    "sent": 1024,
+                    "productTime": "2026-12-28T09:30:00Z",
+                    "scheduledAt": "2026-12-28T09:31:00Z",
+                    "startedAt": "2026-12-28T09:32:00Z",
+                    "finishedAt": "2026-12-28T09:33:00Z",
+                    "starts": 1,
+                    "requeues": 0,
+                    "comment": "delivered",
+                    "userStatus": "ok",
+                    "queuedAt": "2026-12-28T09:30:30Z",
+                    "lastFailureAt": "2026-12-28T09:20:00Z",
+                    "host": "host-1"
+                  },
+                  "history": [
+                    {
+                      "at": "2026-12-28T09:45:00Z",
+                      "status": "DONE",
+                      "statusLabel": "Done",
+                      "sent": 1024,
+                      "error": false,
+                      "host": "host-1",
+                      "server": "server-1",
+                      "comment": "ok"
+                    },
+                    {
+                      "at": "2026-12-28T09:40:00Z",
+                      "status": "EXEC",
+                      "statusLabel": "Transferring",
+                      "sent": 512,
+                      "error": true,
+                      "host": "host-1",
+                      "server": "server-1",
+                      "comment": "connection reset"
+                    }
+                  ],
+                  "historyTruncated": false,
+                  "historyOrder": "newest first",
+                  "commentsIncluded": true,
+                  "observedAt": "2026-12-28T10:00:00Z",
+                  "build": "8.6.0-21122026"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "summary": "Data users",
+        "x-ecpds-tool": "ecpds_list_data_users",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/users/{user}": {
+      "get": {
+        "summary": "One data user",
+        "x-ecpds-tool": "ecpds_get_data_user",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DataUser"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/users/{user}/traffic": {
+      "get": {
+        "summary": "Portal traffic of one data user",
+        "x-ecpds-tool": "ecpds_get_portal_traffic",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DataUser"
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/users/{user}/properties": {
+      "get": {
+        "summary": "Properties of one data user",
+        "x-ecpds-tool": "ecpds_get_data_user_properties",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DataUser"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/web-users": {
+      "get": {
+        "summary": "Web users",
+        "x-ecpds-tool": "ecpds_list_web_users",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/web-users/{user}": {
+      "get": {
+        "summary": "One web user",
+        "x-ecpds-tool": "ecpds_get_web_user",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/WebUser"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/api-clients": {
+      "get": {
+        "summary": "API clients",
+        "x-ecpds-tool": "ecpds_list_api_clients",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/api-clients/{client}": {
+      "get": {
+        "summary": "One API client",
+        "x-ecpds-tool": "ecpds_get_api_client",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ApiClient"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/web-user-events": {
+      "get": {
+        "summary": "Web user events",
+        "x-ecpds-tool": "ecpds_list_web_user_events",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "failed",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/web-user-events/ranking": {
+      "get": {
+        "summary": "Ranking of web user events",
+        "x-ecpds-tool": "ecpds_rank_web_user_events",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/data-events": {
+      "get": {
+        "summary": "Data events",
+        "x-ecpds-tool": "ecpds_list_data_events",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "protocol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "upload",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/data-events/ranking": {
+      "get": {
+        "summary": "Ranking of data events",
+        "x-ecpds-tool": "ecpds_rank_data_events",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "destination",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "metric",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "protocol",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "upload",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/api-events": {
+      "get": {
+        "summary": "API events",
+        "x-ecpds-tool": "ecpds_list_api_events",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "client",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "success",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/api-events/ranking": {
+      "get": {
+        "summary": "Ranking of API events",
+        "x-ecpds-tool": "ecpds_rank_api_events",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "by",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "client",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "service",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "success",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/products": {
+      "get": {
+        "summary": "Product summary",
+        "x-ecpds-tool": "ecpds_get_product_summary",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "time",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/products/steps": {
+      "get": {
+        "summary": "Product steps",
+        "x-ecpds-tool": "ecpds_get_product_steps",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "late",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "product",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "step",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "time",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/movers": {
+      "get": {
+        "summary": "Data Movers",
+        "x-ecpds-tool": "ecpds_list_data_movers",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/topology": {
+      "get": {
+        "summary": "System topology",
+        "x-ecpds-tool": "ecpds_get_system_topology",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/transfer-methods": {
+      "get": {
+        "summary": "List of transfer methods",
+        "x-ecpds-tool": "ecpds_list_transfer_methods",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/transfer-modules": {
+      "get": {
+        "summary": "List of transfer modules",
+        "x-ecpds-tool": "ecpds_list_transfer_modules",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/policies": {
+      "get": {
+        "summary": "List of policies",
+        "x-ecpds-tool": "ecpds_list_policies",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/categories": {
+      "get": {
+        "summary": "List of categories",
+        "x-ecpds-tool": "ecpds_list_categories",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/transfer-groups": {
+      "get": {
+        "summary": "Transfer groups",
+        "x-ecpds-tool": "ecpds_list_transfer_groups",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "disk",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/data-files/{id}": {
+      "get": {
+        "summary": "One data file with its metadata and transfers",
+        "x-ecpds-tool": "ecpds_get_data_file",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/DataFile"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/pairing/requests": {
+      "post": {
+        "summary": "Start the pairing of a mobile application (public, no token; off unless an administrator enables it)",
+        "tags": [
+          "pairing"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The request exists for expiresIn seconds. The app shows userCode; the user types it on the Monitor page /do/mobilepairing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingStarted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/pairing/requests/{requestId}/redeem": {
+      "post": {
+        "summary": "Collect the result of a pairing request (public; authorised by the device secret)",
+        "tags": [
+          "pairing"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingSecret"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approved. Returned once; the request is then gone. The token is sealed to the public key of the app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingApproved"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Not decided yet; ask again after the interval.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingState"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The user denied the request (returned once).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/pairing/requests/{requestId}/cancel": {
+      "post": {
+        "summary": "Same as DELETE, for clients that cannot send a body with DELETE",
+        "tags": [
+          "pairing"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingSecret"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Cancelled."
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/pairing/requests/{requestId}": {
+      "delete": {
+        "summary": "Give up a pairing request (public; authorised by the device secret)",
+        "tags": [
+          "pairing"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingSecret"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Cancelled. A token already issued for it is revoked."
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/token/renew": {
+      "post": {
+        "summary": "Renew the token of a paired mobile app (the token to renew is the bearer)",
+        "tags": [
+          "pairing"
+        ],
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "description": "Allowed only for tokens made by pairing, in the last part of their life (default the last 30 percent), and within the maximum age of the pairing (default 365 days). The old token keeps working for 10 minutes so that an interrupted answer can be retried. 400 means too early; 403 means pair again.",
+        "responses": {
+          "200": {
+            "description": "The new token, returned once.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenewedToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "personalToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A personal access token (ecpds_pat_...) of a Web User."
+      }
+    },
+    "parameters": {
+      "Destination": {
+        "name": "destination",
+        "in": "path",
+        "required": true,
+        "description": "Destination name",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$"
+        }
+      },
+      "Transfer": {
+        "name": "transfer",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "DataUser": {
+        "name": "user",
+        "in": "path",
+        "required": true,
+        "description": "Data user name",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}$"
+        }
+      },
+      "WebUser": {
+        "name": "user",
+        "in": "path",
+        "required": true,
+        "description": "Web user name",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}$"
+        }
+      },
+      "ApiClient": {
+        "name": "client",
+        "in": "path",
+        "required": true,
+        "description": "API client identifier",
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}$"
+        }
+      },
+      "DataFile": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "UNAUTHORIZED",
+                  "INVALID_ARGUMENT",
+                  "FORBIDDEN",
+                  "NOT_FOUND",
+                  "RATE_LIMITED",
+                  "TIMEOUT",
+                  "UNAVAILABLE"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "Capabilities": {
+        "type": "object",
+        "required": [
+          "user",
+          "token",
+          "features",
+          "limits",
+          "actions",
+          "tools"
+        ],
+        "properties": {
+          "user": {
+            "type": "string"
+          },
+          "token": {
+            "type": "object",
+            "properties": {
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "allDestinations": {
+                "type": "boolean"
+              }
+            }
+          },
+          "features": {
+            "type": "object",
+            "description": "true only if a call for the family can succeed now",
+            "properties": {
+              "overview": {
+                "type": "boolean"
+              },
+              "destinations": {
+                "type": "boolean"
+              },
+              "failures": {
+                "type": "boolean"
+              },
+              "traffic": {
+                "type": "boolean"
+              },
+              "dataUsers": {
+                "type": "boolean"
+              },
+              "webUsers": {
+                "type": "boolean"
+              },
+              "apiClients": {
+                "type": "boolean"
+              },
+              "webUserEvents": {
+                "type": "boolean"
+              },
+              "dataEvents": {
+                "type": "boolean"
+              },
+              "apiEvents": {
+                "type": "boolean"
+              },
+              "products": {
+                "type": "boolean"
+              },
+              "dataMovers": {
+                "type": "boolean"
+              },
+              "transferGroups": {
+                "type": "boolean"
+              },
+              "topology": {
+                "type": "boolean"
+              },
+              "transferMethods": {
+                "type": "boolean"
+              },
+              "transferModules": {
+                "type": "boolean"
+              },
+              "policies": {
+                "type": "boolean"
+              },
+              "categories": {
+                "type": "boolean"
+              },
+              "dataFile": {
+                "type": "boolean"
+              }
+            }
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "maxConcurrent": {
+                "type": "integer"
+              }
+            }
+          },
+          "actions": {
+            "type": "object",
+            "properties": {
+              "available": {
+                "type": "boolean"
+              }
+            }
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names of the MCP tools that can be called"
+          },
+          "assistant": {
+            "type": "object",
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              },
+              "configVersion": {
+                "type": "string",
+                "description": "The version of GET /assistant-config"
+              }
+            }
+          },
+          "note": {
+            "type": "string"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "build": {
+            "type": "string"
+          }
+        }
+      },
+      "AssistantConfig": {
+        "type": "object",
+        "required": [
+          "version",
+          "systemPrompt",
+          "suggestions",
+          "limits"
+        ],
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "12 hexadecimal characters; changes when any other field changes"
+          },
+          "systemPrompt": {
+            "type": "string"
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "title",
+                "description",
+                "arguments",
+                "template",
+                "tools"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "arguments": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string"
+                      },
+                      "description": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "template": {
+                  "type": "string",
+                  "description": "The question to send; arguments appear as {name}"
+                },
+                "tools": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The tools the question uses"
+                }
+              }
+            }
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "toolCallsPerReply": {
+                "type": "integer"
+              },
+              "resultBytes": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "RenewedToken": {
+        "type": "object",
+        "required": [
+          "tokenId",
+          "token",
+          "expiresAt",
+          "name"
+        ],
+        "properties": {
+          "tokenId": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string",
+            "description": "The new bearer token; keep it in secure storage"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "PairingStart": {
+        "type": "object",
+        "required": [
+          "deviceName",
+          "platform",
+          "appVersion",
+          "secretHash",
+          "publicKey"
+        ],
+        "properties": {
+          "deviceName": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ios",
+              "android"
+            ]
+          },
+          "appVersion": {
+            "type": "string"
+          },
+          "secretHash": {
+            "type": "string",
+            "description": "SHA-256 of the 32-byte device secret, base64url without padding"
+          },
+          "publicKey": {
+            "type": "string",
+            "description": "P-256 public key, uncompressed point (65 bytes), base64url without padding"
+          }
+        }
+      },
+      "PairingStarted": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "userCode",
+          "expiresIn",
+          "interval"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "userCode": {
+            "type": "string",
+            "description": "Shown to the user, for example K7QM-4XPD"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "description": "Seconds"
+          },
+          "interval": {
+            "type": "integer",
+            "description": "Shortest time between two polls, in seconds"
+          }
+        }
+      },
+      "PairingSecret": {
+        "type": "object",
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "The 32-byte device secret, base64url without padding"
+          }
+        }
+      },
+      "PairingState": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "denied"
+            ]
+          }
+        }
+      },
+      "PairingApproved": {
+        "type": "object",
+        "required": [
+          "state",
+          "sealed",
+          "tokenId",
+          "expiresAt",
+          "name"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "approved"
+            ]
+          },
+          "sealed": {
+            "type": "object",
+            "description": "The token sealed to the app: ECDH P-256 with an ephemeral key, HKDF-SHA256 (salt = request id, info = ecpds-pairing-v1), AES-256-GCM (AAD = ecpds-pairing-v1|request id). Values are base64url without padding; ciphertext ends with the 16-byte tag.",
+            "required": [
+              "v",
+              "ephemeralKey",
+              "nonce",
+              "ciphertext"
+            ],
+            "properties": {
+              "v": {
+                "type": "integer",
+                "enum": [
+                  1
+                ]
+              },
+              "ephemeralKey": {
+                "type": "string"
+              },
+              "nonce": {
+                "type": "string"
+              },
+              "ciphertext": {
+                "type": "string"
+              }
+            }
+          },
+          "tokenId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "ServerInfo": {
+        "type": "object",
+        "required": [
+          "product",
+          "version",
+          "api",
+          "pairing",
+          "minimumApp"
+        ],
+        "properties": {
+          "product": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          },
+          "api": {
+            "type": "object",
+            "properties": {
+              "versions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "current": {
+                "type": "string"
+              }
+            }
+          },
+          "pairing": {
+            "type": "object",
+            "properties": {
+              "available": {
+                "type": "boolean"
+              },
+              "methods": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "minimumApp": {
+            "type": "object",
+            "properties": {
+              "ios": {
+                "type": "string"
+              },
+              "android": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "Overview": {
+        "type": "object",
+        "required": [
+          "destinations",
+          "enabled",
+          "disabled",
+          "withBadTransfers",
+          "withQueuedTransfers",
+          "stuck",
+          "stuckMeans",
+          "queuedTransfers",
+          "runningTransfers",
+          "bySchedulerStatus",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destinations": {
+            "type": "integer"
+          },
+          "enabled": {
+            "type": "integer",
+            "description": "True when the item is enabled (in the overview: the number of enabled destinations)"
+          },
+          "disabled": {
+            "type": "integer"
+          },
+          "withBadTransfers": {
+            "type": "integer"
+          },
+          "withQueuedTransfers": {
+            "type": "integer"
+          },
+          "stuck": {
+            "type": "integer"
+          },
+          "stuckMeans": {
+            "type": "string",
+            "description": "How stuck is defined"
+          },
+          "queuedTransfers": {
+            "type": "integer"
+          },
+          "runningTransfers": {
+            "type": "integer"
+          },
+          "bySchedulerStatus": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "status",
+                "destinations"
+              ],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "description": "Transfer status code"
+                },
+                "destinations": {
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "Counts over the destinations the token owner may read. Generated from real responses of the code; a test keeps it exact."
+      },
+      "DestinationList": {
+        "type": "object",
+        "required": [
+          "destinations",
+          "returned",
+          "total",
+          "truncated",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destinations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "destination",
+                "active",
+                "schedulerStatus",
+                "country",
+                "queued",
+                "transferring",
+                "oldestDueQueuedSeconds",
+                "badTransferCount",
+                "badTransfers",
+                "failuresReadable"
+              ],
+              "properties": {
+                "destination": {
+                  "type": "string"
+                },
+                "active": {
+                  "type": "boolean",
+                  "description": "True when the destination is enabled"
+                },
+                "schedulerStatus": {
+                  "nullable": true,
+                  "type": "string",
+                  "description": "Scheduler status code of the destination (for example EXEC, STOP)"
+                },
+                "country": {
+                  "type": "string",
+                  "description": "Two-letter country code, empty when unknown"
+                },
+                "queued": {
+                  "type": "integer",
+                  "description": "Number of queued transfers"
+                },
+                "transferring": {
+                  "type": "integer",
+                  "description": "Number of transfers running now"
+                },
+                "oldestDueQueuedSeconds": {
+                  "nullable": true,
+                  "type": "integer",
+                  "description": "Seconds the oldest queued transfer that is due has been waiting; null when none"
+                },
+                "badTransferCount": {
+                  "type": "integer",
+                  "description": "Transfers the Monitor lists as bad"
+                },
+                "badTransfers": {
+                  "type": "boolean",
+                  "description": "True when badTransferCount is above zero"
+                },
+                "failuresReadable": {
+                  "type": "boolean",
+                  "description": "True when the failure routes may be used for this destination"
+                }
+              }
+            }
+          },
+          "returned": {
+            "type": "integer",
+            "description": "Number of entries in this page"
+          },
+          "total": {
+            "type": "integer",
+            "description": "Number of destinations that match, over all pages"
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Pass as the cursor parameter to get the next page; absent on the last page"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when more entries exist than were returned"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "One page of the destinations the token owner may read. Generated from real responses of the code; a test keeps it exact."
+      },
+      "DestinationStatus": {
+        "type": "object",
+        "required": [
+          "destination",
+          "schedulerStatus",
+          "active",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "schedulerStatus": {
+            "nullable": true,
+            "type": "string",
+            "description": "Scheduler status code of the destination (for example EXEC, STOP)"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "True when the destination is enabled"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "Whether the destination is enabled and its scheduler status. Generated from real responses of the code; a test keeps it exact."
+      },
+      "FailurePage": {
+        "type": "object",
+        "required": [
+          "destination",
+          "from",
+          "until",
+          "observedAt",
+          "problems",
+          "truncated",
+          "coverage",
+          "build"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "lastProblemAt",
+                "transferId",
+                "currentStatus"
+              ],
+              "properties": {
+                "lastProblemAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "transferId": {
+                  "type": "integer",
+                  "description": "Identifier of the transfer, as used by the transfer route"
+                },
+                "currentStatus": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Pass as the cursor parameter to get the next page; absent on the last page"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when more entries exist than were returned"
+          },
+          "coverage": {
+            "type": "string",
+            "description": "What the list covers; it is not a complete history"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "Transfers with recorded problems in a window (at most one day). Generated from real responses of the code; a test keeps it exact."
+      },
+      "Queue": {
+        "type": "object",
+        "required": [
+          "destination",
+          "queued",
+          "oldestDueQueuedSeconds",
+          "statuses",
+          "doneLast24Hours",
+          "note",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "queued": {
+            "type": "integer",
+            "description": "Number of queued transfers"
+          },
+          "oldestDueQueuedSeconds": {
+            "nullable": true,
+            "type": "integer",
+            "description": "Seconds the oldest queued transfer that is due has been waiting; null when none"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "status",
+                "label",
+                "transfers",
+                "bytes",
+                "oldestScheduledAt"
+              ],
+              "properties": {
+                "status": {
+                  "type": "string",
+                  "description": "Transfer status code"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "transfers": {
+                  "type": "integer"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "description": "Bytes"
+                },
+                "oldestScheduledAt": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
+          },
+          "doneLast24Hours": {
+            "type": "object",
+            "required": [
+              "meaning"
+            ],
+            "properties": {
+              "meaning": {
+                "type": "string"
+              },
+              "transfers": {
+                "type": "integer"
+              },
+              "bytes": {
+                "type": "integer",
+                "description": "Bytes"
+              },
+              "latestFinishedAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "Explanation for people and assistants"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "Queued and running transfers of the destination, and what finished in the last 24 hours. Generated from real responses of the code; a test keeps it exact."
+      },
+      "TransferPage": {
+        "type": "object",
+        "required": [
+          "destination",
+          "from",
+          "until",
+          "windowIs",
+          "transfers",
+          "returned",
+          "truncated",
+          "commentsIncluded",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "windowIs": {
+            "type": "string",
+            "description": "What the from and until window means"
+          },
+          "transfers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "transferId",
+                "target",
+                "status",
+                "statusLabel",
+                "size",
+                "sent",
+                "productTime",
+                "scheduledAt",
+                "startedAt",
+                "finishedAt",
+                "starts",
+                "requeues"
+              ],
+              "properties": {
+                "transferId": {
+                  "type": "integer",
+                  "description": "Identifier of the transfer, as used by the transfer route"
+                },
+                "target": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "Transfer status code"
+                },
+                "statusLabel": {
+                  "type": "string",
+                  "description": "Name of the status as the Monitor shows it"
+                },
+                "size": {
+                  "nullable": true,
+                  "type": "integer",
+                  "description": "Size in bytes (null while unknown)"
+                },
+                "sent": {
+                  "type": "integer",
+                  "description": "Bytes sent so far"
+                },
+                "productTime": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Product time of the transfer (the Monitor's date), not the delivery time"
+                },
+                "scheduledAt": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "startedAt": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "finishedAt": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "starts": {
+                  "type": "integer",
+                  "description": "Number of starts"
+                },
+                "requeues": {
+                  "type": "integer",
+                  "description": "Number of requeues"
+                },
+                "comment": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "userStatus": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "returned": {
+            "type": "integer",
+            "description": "Number of entries in this page"
+          },
+          "nextCursor": {
+            "type": "string",
+            "description": "Pass as the cursor parameter to get the next page; absent on the last page"
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "True when more entries exist than were returned"
+          },
+          "commentsIncluded": {
+            "type": "boolean",
+            "description": "True when the user may read comments and hosts (needs the failure page of the destination)"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "Search of the transfers of the destination. Generated from real responses of the code; a test keeps it exact."
+      },
+      "TransferDetail": {
+        "type": "object",
+        "required": [
+          "destination",
+          "transfer",
+          "history",
+          "historyTruncated",
+          "historyOrder",
+          "commentsIncluded",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "transfer": {
+            "type": "object",
+            "required": [
+              "transferId",
+              "target",
+              "status",
+              "statusLabel",
+              "size",
+              "sent",
+              "productTime",
+              "scheduledAt",
+              "startedAt",
+              "finishedAt",
+              "starts",
+              "requeues",
+              "queuedAt",
+              "lastFailureAt"
+            ],
+            "properties": {
+              "transferId": {
+                "type": "integer",
+                "description": "Identifier of the transfer, as used by the transfer route"
+              },
+              "target": {
+                "nullable": true,
+                "type": "string"
+              },
+              "status": {
+                "type": "string",
+                "description": "Transfer status code"
+              },
+              "statusLabel": {
+                "type": "string",
+                "description": "Name of the status as the Monitor shows it"
+              },
+              "size": {
+                "nullable": true,
+                "type": "integer",
+                "description": "Size in bytes (null while unknown)"
+              },
+              "sent": {
+                "type": "integer",
+                "description": "Bytes sent so far"
+              },
+              "productTime": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time",
+                "description": "Product time of the transfer (the Monitor's date), not the delivery time"
+              },
+              "scheduledAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time"
+              },
+              "startedAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time"
+              },
+              "finishedAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time"
+              },
+              "starts": {
+                "type": "integer",
+                "description": "Number of starts"
+              },
+              "requeues": {
+                "type": "integer",
+                "description": "Number of requeues"
+              },
+              "comment": {
+                "nullable": true,
+                "type": "string"
+              },
+              "userStatus": {
+                "nullable": true,
+                "type": "string"
+              },
+              "queuedAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time"
+              },
+              "lastFailureAt": {
+                "nullable": true,
+                "type": "string",
+                "format": "date-time"
+              },
+              "host": {
+                "nullable": true,
+                "type": "string"
+              }
+            }
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "at",
+                "status",
+                "statusLabel",
+                "sent",
+                "error"
+              ],
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "status": {
+                  "type": "string",
+                  "description": "Transfer status code"
+                },
+                "statusLabel": {
+                  "type": "string",
+                  "description": "Name of the status as the Monitor shows it"
+                },
+                "sent": {
+                  "type": "integer",
+                  "description": "Bytes sent so far"
+                },
+                "error": {
+                  "type": "boolean"
+                },
+                "host": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "server": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "comment": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "historyTruncated": {
+            "type": "boolean",
+            "description": "True when the history was cut at 50 entries"
+          },
+          "historyOrder": {
+            "type": "string",
+            "description": "Order of the history entries"
+          },
+          "commentsIncluded": {
+            "type": "boolean",
+            "description": "True when the user may read comments and hosts (needs the failure page of the destination)"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "One transfer with its history (newest first, at most 50 entries). Generated from real responses of the code; a test keeps it exact."
+      },
+      "Hosts": {
+        "type": "object",
+        "required": [
+          "destination",
+          "hosts",
+          "note",
+          "observedAt",
+          "build"
+        ],
+        "properties": {
+          "destination": {
+            "type": "string"
+          },
+          "hosts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "priority",
+                "hostId",
+                "name",
+                "type",
+                "enabled",
+                "connectionCheck",
+                "last24Hours",
+                "lastError"
+              ],
+              "properties": {
+                "priority": {
+                  "type": "integer"
+                },
+                "hostId": {
+                  "type": "integer"
+                },
+                "name": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "type": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "enabled": {
+                  "type": "boolean",
+                  "description": "True when the item is enabled (in the overview: the number of enabled destinations)"
+                },
+                "connectionCheck": {
+                  "type": "object",
+                  "required": [
+                    "lastCheckAt",
+                    "reachable"
+                  ],
+                  "properties": {
+                    "lastCheckAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "reachable": {
+                      "nullable": true,
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "last24Hours": {
+                  "type": "object",
+                  "required": [
+                    "historyEntries",
+                    "errors",
+                    "lastErrorAt"
+                  ],
+                  "properties": {
+                    "historyEntries": {
+                      "type": "integer"
+                    },
+                    "errors": {
+                      "type": "integer"
+                    },
+                    "lastErrorAt": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                },
+                "lastError": {
+                  "nullable": true,
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "note": {
+            "type": "string",
+            "description": "Explanation for people and assistants"
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the data was read"
+          },
+          "build": {
+            "type": "string",
+            "description": "The version of the OpenECPDS build that answered"
+          }
+        },
+        "description": "The hosts of the destination in order of priority, with their recent errors. Generated from real responses of the code; a test keeps it exact."
+      }
+    },
+    "responses": {
+      "InvalidArgument": {
+        "description": "A parameter is missing, unknown, repeated or malformed.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "INVALID_ARGUMENT"
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "No token, or an invalid, expired or revoked one.",
+        "headers": {
+          "WWW-Authenticate": {
+            "schema": {
+              "type": "string"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "UNAUTHORIZED"
+              }
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "The token or the user may not do this (missing scope, destination or Monitor page permission).",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "FORBIDDEN"
+              }
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Unknown object.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "NOT_FOUND"
+              }
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Too many calls at the same time; retry after the Retry-After delay.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "RATE_LIMITED"
+              }
+            }
+          }
+        }
+      },
+      "Unavailable": {
+        "description": "The Master is not available; retry after the Retry-After delay.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "UNAVAILABLE"
+              }
+            }
+          }
+        }
+      },
+      "Timeout": {
+        "description": "The call took too long.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            },
+            "example": {
+              "error": {
+                "code": "TIMEOUT"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
