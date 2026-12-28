@@ -353,6 +353,7 @@ public final class OperationalService implements OperationalApi {
                 caller -> transferModules(caller, args));
         case POLICIES -> executeAll(bearer, correlation, "policies.read", caller -> policies(caller, args));
         case CATEGORIES -> executeAll(bearer, correlation, "categories.read", caller -> categories(caller, args));
+        case DATA_FILE -> executeAll(bearer, correlation, "data.file.read", caller -> dataFile(caller, args));
         case DESTINATION_METADATA -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE,
                 "destination.metadata.read", caller -> destinationMetadata(caller, destination(args)));
         case TOPOLOGY -> executeAll(bearer, correlation, "topology.read", caller -> topology(caller));
@@ -1286,6 +1287,93 @@ public final class OperationalService implements OperationalApi {
                     + "and apply to the type of the destination. Values of the password type are shown as ********. "
                     + "Contacts and comments are text entered by operators.");
             return body;
+        });
+    }
+
+    /**
+     * One data file as its Monitor page shows it, with the transfers that belong to destinations the caller may read:
+     * for each destination the token must cover it and the user must be allowed to open its page, and the comments of a
+     * transfer follow the rule of the transfer tool. The other transfers are only counted.
+     */
+    private Map<String, Object> dataFile(final Caller caller, final Map<String, Object> args) {
+        if (!(args.get("file") instanceof Number number) || number.doubleValue() != number.longValue()
+                || number.longValue() < 1 || number.longValue() > 9_999_999_999L)
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        final var id = number.longValue();
+        requirePath(caller, "/do/datafile/datafile/" + id);
+        return unavailable(() -> {
+            final var found = backend.rows("getOperationalDataFile", Map.of("file", id));
+            if (found.isEmpty())
+                throw new ApiException(Error.NOT_FOUND);
+            final var row = found.getFirst();
+            final var file = new LinkedHashMap<String, Object>();
+            file.put("id", id);
+            file.put("name", text(row.get("DAF_ORIGINAL"), 255));
+            file.put("source", text(row.get("DAF_SOURCE"), 256));
+            file.put("size", row.get("DAF_SIZE") == null ? null : number(row, "DAF_SIZE"));
+            file.put("checksum", text(row.get("DAF_CHECKSUM"), 255));
+            file.put("transferGroup", text(row.get("TRG_NAME"), 32));
+            file.put("arrivedAt", instant(row, "DAF_ARRIVED_TIME"));
+            file.put("productTime", instant(row, "DAF_TIME_BASE"));
+            file.put("fileTime", instant(row, "DAF_TIME_FILE"));
+            file.put("timeStep", number(row, "DAF_TIME_STEP"));
+            file.put("stream", text(row.get("DAF_META_STREAM"), 32));
+            file.put("type", text(row.get("DAF_META_TYPE"), 32));
+            file.put("time", text(row.get("DAF_META_TIME"), 16));
+            file.put("target", text(row.get("DAF_META_TARGET"), 32));
+            file.put("deleted", flag(row, "DAF_DELETED"));
+            file.put("removed", flag(row, "DAF_REMOVED"));
+            file.put("downloaded", flag(row, "DAF_DOWNLOADED"));
+            file.put("deleteOriginal", flag(row, "DAF_DELETE_ORIGINAL"));
+            file.put("standby", flag(row, "DAF_STANDBY"));
+            file.put("groupBy", text(row.get("DAF_GROUP_BY"), 64));
+            file.put("submittedFrom", text(row.get("DAF_ECAUTH_HOST"), 32));
+            file.put("submittedBy", text(row.get("DAF_ECAUTH_USER"), 32));
+            file.put("remoteHost", text(row.get("DAF_REMOTE_HOST"), 32));
+            file.put("retrievedFrom", text(row.get("DAF_GET_HOST"), 32));
+            file.put("retrievedAt", instant(row, "DAF_GET_TIME"));
+            file.put("retrievalSeconds", seconds(row, "DAF_GET_DURATION"));
+            file.put("retrievalCompleteSeconds", seconds(row, "DAF_GET_COMPLETE_DURATION"));
+            file.put("filteredAt", instant(row, "DAF_FILTER_TIME"));
+            file.put("filter", text(row.get("DAF_FILTER_NAME"), 16));
+            file.put("filteredSize", row.get("DAF_FILTER_SIZE") == null ? null : number(row, "DAF_FILTER_SIZE"));
+            final var metadata = new ArrayList<Map<String, Object>>();
+            final var values = backend.rows("getOperationalDataFileMetadata", Map.of("file", id));
+            for (final var value : values.subList(0, Math.min(100, values.size())))
+                metadata.add(
+                        fields("name", text(value.get("MEA_NAME"), 26), "value", text(value.get("MEV_VALUE"), 256)));
+            final var allowed = new HashMap<String, Boolean>();
+            final var problems = new HashMap<String, Boolean>();
+            final var transfers = new ArrayList<Map<String, Object>>();
+            final var rows = backend.rows("getOperationalDataFileTransfers", Map.of("file", id));
+            var hidden = 0;
+            for (final var transfer : rows.subList(0, Math.min(300, rows.size()))) {
+                final var destination = String.valueOf(transfer.get("DES_NAME"));
+                if (!allowed.computeIfAbsent(destination,
+                        name -> name.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}")
+                                && (caller.destinations().contains("*") || caller.destinations().contains(name))
+                                && permitted(caller, "/do/transfer/destination/" + name))) {
+                    hidden++;
+                    continue;
+                }
+                final var detail = problems.computeIfAbsent(destination, name -> mayReadProblems(caller, name));
+                final var item = transferItem(transfer, detail);
+                item.put("destination", destination);
+                transfers.add(item);
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("file", file);
+            body.put("metadata", metadata);
+            body.put("metadataTruncated", values.size() > 100);
+            body.put("transfers", transfers);
+            body.put("transfersNotShown", hidden);
+            body.put("transfersTruncated", rows.size() > 300);
+            body.put("note", "A data file as the Monitor's Data File page shows it: where it came from, its product "
+                    + "metadata and what happened to it. transfers lists the transfers of the file to the "
+                    + "destinations the caller may read; transfersNotShown counts those to other destinations. Comments "
+                    + "of a transfer appear only if the caller may read failures for its destination. Use "
+                    + "ecpds_get_transfer with a destination and transferId for the history of one transfer.");
+            return observed(body);
         });
     }
 

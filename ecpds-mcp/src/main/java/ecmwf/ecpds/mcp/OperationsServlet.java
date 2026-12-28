@@ -85,6 +85,10 @@ final class OperationsServlet extends HttpServlet {
                 return;
             }
         }
+        if (request.getServletPath().endsWith("/data-files")) {
+            dataFile(request, response);
+            return;
+        }
         if (request.getServletPath().endsWith("/topology")) {
             accounts(request, response, Set.of(), OperationalApi.TOPOLOGY);
             return;
@@ -195,6 +199,23 @@ final class OperationsServlet extends HttpServlet {
             write(response, 200, result.data());
         else {
             write(response, status(result.error()), Map.of("error", Map.of("code", result.error())));
+        }
+    }
+
+    private static final java.util.regex.Pattern FILE_ROUTE = java.util.regex.Pattern.compile("/([0-9]{1,10})");
+
+    /** {@code GET /api/operations/v1/data-files/{id}}. */
+    private void dataFile(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String path = request.getPathInfo();
+        var matcher = path == null ? null : FILE_ROUTE.matcher(path);
+        if (matcher == null || !matcher.matches()) {
+            write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+            return;
+        }
+        var args = days(request, response, Set.of(), null);
+        if (args != null) {
+            args.put("file", Long.valueOf(matcher.group(1)));
+            respond(request, response, token -> tools.dataFileData(token, args));
         }
     }
 
