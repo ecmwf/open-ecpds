@@ -383,6 +383,28 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     }
 
     @Override
+    public boolean pairingAvailable() {
+        return master.pairing().enabled();
+    }
+
+    @Override
+    public ecmwf.ecpds.api.Pairing.Started pairingStart(final String address, final String resource,
+            final String deviceName, final String platform, final String appVersion, final String secretHash,
+            final String publicKey) {
+        return master.pairing().start(address, resource, deviceName, platform, appVersion, secretHash, publicKey);
+    }
+
+    @Override
+    public ecmwf.ecpds.api.Pairing.Outcome pairingRedeem(final String requestId, final String secret) {
+        return master.pairing().redeem(requestId, secret);
+    }
+
+    @Override
+    public void pairingCancel(final String requestId, final String secret) {
+        master.pairing().cancel(requestId, secret);
+    }
+
+    @Override
     public boolean revokeAssistantSession(final String subject, final String tokenId) {
         try {
             return master.personalTokens().revokeSession(subject, tokenId);

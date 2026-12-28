@@ -328,7 +328,7 @@ public final class PersonalTokensController {
         return value == null ? "—" : value.toString();
     }
 
-    private static boolean validPolicy(final PersonalTokens.Policy policy) {
+    static boolean validPolicy(final PersonalTokens.Policy policy) {
         if (policy == null || !policy.enabled() || policy.defaultDays() < 1 || policy.maxDays() < policy.defaultDays()
                 || policy.maxActive() < 1)
             return false;
@@ -345,12 +345,12 @@ public final class PersonalTokensController {
         }
     }
 
-    private static String single(final HttpServletRequest request, final String name) {
+    static String single(final HttpServletRequest request, final String name) {
         final var values = request.getParameterValues(name);
         return values != null && values.length == 1 ? values[0] : null;
     }
 
-    private static boolean equal(final String actual, final Object expected) {
+    static boolean equal(final String actual, final Object expected) {
         return actual != null && expected instanceof String value && MessageDigest
                 .isEqual(actual.getBytes(StandardCharsets.UTF_8), value.getBytes(StandardCharsets.UTF_8));
     }
@@ -360,7 +360,7 @@ public final class PersonalTokensController {
     }
 
     /** Asks the standard error page to explain which address to use; the text only holds the configured URL. */
-    private static void wrongAddress(final HttpServletRequest request, final HttpServletResponse response,
+    static void wrongAddress(final HttpServletRequest request, final HttpServletResponse response,
             final PersonalTokens.Policy policy) {
         try {
             final var addresses = policy.resources().stream().map(value -> {
@@ -383,7 +383,7 @@ public final class PersonalTokensController {
      * Answers with the Monitor error page. A bare status without a body has no content type and, with the nosniff
      * header, some mobile browsers then offer to download an empty file instead of showing a message.
      */
-    private static ModelAndView refuse(final HttpServletRequest request, final HttpServletResponse response,
+    static ModelAndView refuse(final HttpServletRequest request, final HttpServletResponse response,
             final int status) {
         try {
             response.sendError(status);
@@ -400,7 +400,7 @@ public final class PersonalTokensController {
      * The policy narrowed to the configured public address the request comes from, or null (after logging why) when
      * it comes from none of them.
      */
-    private static PersonalTokens.Policy sameOrigin(final HttpServletRequest request,
+    static PersonalTokens.Policy sameOrigin(final HttpServletRequest request,
             final PersonalTokens.Policy policy, final boolean post) {
         final var reasons = new ArrayList<String>();
         for (final var resource : policy.resources()) {

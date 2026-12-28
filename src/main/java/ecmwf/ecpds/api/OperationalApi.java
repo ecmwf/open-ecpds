@@ -207,6 +207,27 @@ public interface OperationalApi {
         throw new ApiException(Error.FORBIDDEN);
     }
 
+    /** Whether applications may pair with this Monitor (the Monitor only). */
+    default boolean pairingAvailable() {
+        return false;
+    }
+
+    /** Starts the pairing of an application; see {@link Pairing}. */
+    default Pairing.Started pairingStart(String address, String resource, String deviceName, String platform,
+            String appVersion, String secretHash, String publicKey) {
+        throw new ApiException(Error.NOT_FOUND);
+    }
+
+    /** The result of a pairing request, for the application that made it. */
+    default Pairing.Outcome pairingRedeem(String requestId, String secret) {
+        throw new ApiException(Error.NOT_FOUND);
+    }
+
+    /** The application gives up its pairing request. */
+    default void pairingCancel(String requestId, String secret) {
+        throw new ApiException(Error.NOT_FOUND);
+    }
+
     /** Revokes an assistant-session token of the subject; false when there is none. */
     default boolean revokeAssistantSession(String subject, String tokenId) {
         throw new ApiException(Error.FORBIDDEN);

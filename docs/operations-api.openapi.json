@@ -3,7 +3,7 @@
   "info": {
     "title": "OpenECPDS operational API",
     "version": "1.0.0",
-    "description": "Read-only operational REST API of the Monitor, the REST mirror of the MCP tools (docs/mcp.md). Every route except /server needs a personal access token. This file lists routes, parameters and errors; response bodies are those of the matching MCP tool and are described in docs/mcp.md. A test keeps this file in step with the routes registered in the code."
+    "description": "Read-only operational REST API of the Monitor, the REST mirror of the MCP tools (docs/mcp.md). Every route except /server and /pairing/... needs a personal access token. This file lists routes, parameters and errors; response bodies are those of the matching MCP tool and are described in docs/mcp.md. A test keeps this file in step with the routes registered in the code."
   },
   "servers": [
     {
@@ -3209,6 +3209,217 @@
           }
         }
       }
+    },
+    "/pairing/requests": {
+      "post": {
+        "summary": "Start the pairing of a mobile application (public, no token; off unless an administrator enables it)",
+        "tags": [
+          "pairing"
+        ],
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The request exists for expiresIn seconds. The app shows userCode; the user types it on the Monitor page /do/mobilepairing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingStarted"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/pairing/requests/{requestId}/redeem": {
+      "post": {
+        "summary": "Collect the result of a pairing request (public; authorised by the device secret)",
+        "tags": [
+          "pairing"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingSecret"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Approved. Returned once; the request is then gone. The token is sealed to the public key of the app.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingApproved"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Not decided yet; ask again after the interval.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingState"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The user denied the request (returned once).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/pairing/requests/{requestId}/cancel": {
+      "post": {
+        "summary": "Same as DELETE, for clients that cannot send a body with DELETE",
+        "tags": [
+          "pairing"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingSecret"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Cancelled."
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
+    },
+    "/pairing/requests/{requestId}": {
+      "delete": {
+        "summary": "Give up a pairing request (public; authorised by the device secret)",
+        "tags": [
+          "pairing"
+        ],
+        "security": [],
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{22}$"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairingSecret"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Cancelled. A token already issued for it is revoked."
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3518,6 +3729,148 @@
                 "type": "integer"
               }
             }
+          }
+        }
+      },
+      "PairingStart": {
+        "type": "object",
+        "required": [
+          "deviceName",
+          "platform",
+          "appVersion",
+          "secretHash",
+          "publicKey"
+        ],
+        "properties": {
+          "deviceName": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "platform": {
+            "type": "string",
+            "enum": [
+              "ios",
+              "android"
+            ]
+          },
+          "appVersion": {
+            "type": "string"
+          },
+          "secretHash": {
+            "type": "string",
+            "description": "SHA-256 of the 32-byte device secret, base64url without padding"
+          },
+          "publicKey": {
+            "type": "string",
+            "description": "P-256 public key, uncompressed point (65 bytes), base64url without padding"
+          }
+        }
+      },
+      "PairingStarted": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "userCode",
+          "expiresIn",
+          "interval"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "userCode": {
+            "type": "string",
+            "description": "Shown to the user, for example K7QM-4XPD"
+          },
+          "expiresIn": {
+            "type": "integer",
+            "description": "Seconds"
+          },
+          "interval": {
+            "type": "integer",
+            "description": "Shortest time between two polls, in seconds"
+          }
+        }
+      },
+      "PairingSecret": {
+        "type": "object",
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "description": "The 32-byte device secret, base64url without padding"
+          }
+        }
+      },
+      "PairingState": {
+        "type": "object",
+        "required": [
+          "state"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "denied"
+            ]
+          }
+        }
+      },
+      "PairingApproved": {
+        "type": "object",
+        "required": [
+          "state",
+          "sealed",
+          "tokenId",
+          "expiresAt",
+          "name"
+        ],
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "approved"
+            ]
+          },
+          "sealed": {
+            "type": "object",
+            "description": "The token sealed to the app: ECDH P-256 with an ephemeral key, HKDF-SHA256 (salt = request id, info = ecpds-pairing-v1), AES-256-GCM (AAD = ecpds-pairing-v1|request id). Values are base64url without padding; ciphertext ends with the 16-byte tag.",
+            "required": [
+              "v",
+              "ephemeralKey",
+              "nonce",
+              "ciphertext"
+            ],
+            "properties": {
+              "v": {
+                "type": "integer",
+                "enum": [
+                  1
+                ]
+              },
+              "ephemeralKey": {
+                "type": "string"
+              },
+              "nonce": {
+                "type": "string"
+              },
+              "ciphertext": {
+                "type": "string"
+              }
+            }
+          },
+          "tokenId": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "name": {
+            "type": "string"
           }
         }
       },

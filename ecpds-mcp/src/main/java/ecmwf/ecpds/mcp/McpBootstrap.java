@@ -249,7 +249,11 @@ public final class McpBootstrap {
             for (var path : OPERATION_PATHS)
                 web.addServlet(operationsServlet, path);
             // The handshake is public by design: no token, no filter; it reveals no operational data.
-            web.addServlet(new ServletHolder("ecpds-server-info", new ServerInfoServlet(settings.minimumIos, settings.minimumAndroid)), SERVER_PATH);
+            web.addServlet(new ServletHolder("ecpds-server-info", new ServerInfoServlet(settings.minimumIos, settings.minimumAndroid, operations::pairingAvailable)), SERVER_PATH);
+            // Pairing of mobile applications: no token yet, so no filter; the device secret and the limits protect it.
+            var pairingServlet = new ServletHolder("ecpds-pairing", new PairingServlet(operations, settings.resource));
+            web.addServlet(pairingServlet, PairingServlet.PATH);
+            web.addServlet(pairingServlet, PairingServlet.PATH + "/*");
             web.setAttribute("ecpds.mcp.personalTokens", Boolean.TRUE);
             if (settings.assistantEnabled)
                 web.addServlet(new ServletHolder("ecpds-assistant-session", new AssistantSessionServlet(settings,

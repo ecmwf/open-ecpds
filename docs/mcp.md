@@ -660,6 +660,11 @@ The Master's `[OperationalApi]` section has these settings:
 | `personalTokenDefaultDays` | `7` | Default token lifetime offered to users (never above `personalTokenMaxDays`). |
 | `personalTokenMaxDays` | `365` | Longest lifetime a user can choose, in days (values above 365 are limited to 365). The shipped configuration sets `365`; when the key is missing from the configuration, `30` applies. The page offers 7, 14, 30, 60, 90, 180, 270 and 365 days up to this limit, plus the default. Unattended pipelines need long-lived tokens: raise the value (up to 365) for them. |
 | `personalTokenMaxActive` | `10` | Maximum active tokens per user (1 to 100). |
+| `pairingEnabled` | `no` | Lets users pair the OpenECPDS mobile application with their account ([Pairing a mobile application](#pairing-a-mobile-application)). It needs the operational API and personal tokens. |
+| `pairingSeconds` | `300` | How long a pairing request waits for the user to approve it (60 to 900). |
+| `pairingTokenDays` | `60` | Lifetime of the token given to a paired device, in days (1 to 365), never above the user's own maximum. |
+| `pairingMaxPending` | `200` | Pairing requests waiting at the same time on this Master (1 to 10000). |
+| `pairingPerAddressPerHour` | `10` | Pairing requests from one network address in an hour (1 to 1000). |
 | `maxConcurrent` | `32` | Calls running at the same time on this Master, for all users and all Monitors (1 to 1024). A call mostly waits for the database. |
 | `maxWaitSeconds` | `3` | How long a call waits for a free place (its user's or a shared one) before it is refused (0 to 8). |
 | `userMaxConcurrent` | `8` | Calls of one web user running at the same time, on the whole system, whichever Monitor and token they use (1 to 256). |
@@ -1001,6 +1006,35 @@ Administrators must keep the database schema aligned with the application.
 The Master never creates or alters credential storage and does not need schema
 creation privileges. On first enabled use it performs a read-only ownership
 constraint check; missing or incompatible storage fails closed without repair.
+
+## Pairing a mobile application
+
+The OpenECPDS mobile application signs in without a password and without copying a token. It is off by default;
+set `pairingEnabled=yes` in the Master's `[OperationalApi]` section to allow it. It also needs the operational API
+and personal tokens, and the Monitor must be opened at its configured public address.
+
+1. The application asks the Monitor for a pairing request and shows an eight-character code such as `K7QM-4XPD`.
+2. The user opens `<MONITOR_PUBLIC_URL>/do/mobilepairing`, signs in as usual, and **types** the code. The page never
+   takes the code from a link, so nobody can send a link that approves a device for you.
+3. The page shows the device name, platform, application version and where the request came from. The user approves
+   or denies.
+4. On approval the Master creates an ordinary personal token for that user, named `Mobile: <device>`, with the
+   limits of the user (maximum number of active tokens, maximum lifetime, API disabled for the account) and the
+   lifetime `pairingTokenDays`. The token is encrypted for the application's own key, so it never appears in clear in
+   the Monitor, a link or a log; the application collects it once and stores it in the platform's secure storage.
+
+The device then appears on the user's access tokens page, where it can be revoked like any other token, and it sees
+only what the user sees in the Monitor. A pairing request lives in the Master's memory for `pairingSeconds` and is lost
+if the Master restarts; the user simply starts again. A request that was approved but never collected is revoked when
+it expires. Five wrong codes in ten minutes block the user's code entry for ten minutes. The Master logs each step
+(requested, approved, denied, collected, wrong code) in the operational audit log, never with a code, secret or token.
+
+The application uses three public routes, which need no token and are limited per address:
+`POST /api/operations/v1/pairing/requests`, `POST /api/operations/v1/pairing/requests/{requestId}/redeem` and
+`DELETE /api/operations/v1/pairing/requests/{requestId}` (or `POST …/{requestId}/cancel`). They are described in the
+[OpenAPI file](operations-api.openapi.json), The limits use the address the Monitor sees, so behind a reverse proxy that does not pass the client address all users share one allowance. `GET /api/operations/v1/server` tells an application whether pairing
+is available. Tell your users about phishing: approve a device only if you have just started the pairing on your own
+phone, and deny any request you do not recognise.
 
 ## Documentation tools
 

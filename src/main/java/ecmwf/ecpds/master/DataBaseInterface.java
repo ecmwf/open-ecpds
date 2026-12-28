@@ -1931,6 +1931,16 @@ public interface DataBaseInterface extends Remote {
 
     boolean revokeAssistantSession(String subject, String tokenId) throws RemoteException;
 
+    /** Pairing of mobile applications: see {@code ecmwf.ecpds.api.Pairing}. */
+    boolean pairingAvailable() throws RemoteException;
+
+    ecmwf.ecpds.api.Pairing.Started pairingStart(String address, String resource, String deviceName, String platform,
+            String appVersion, String secretHash, String publicKey) throws RemoteException;
+
+    ecmwf.ecpds.api.Pairing.Outcome pairingRedeem(String requestId, String secret) throws RemoteException;
+
+    void pairingCancel(String requestId, String secret) throws RemoteException;
+
     boolean isOperationalSubjectActive(String subject) throws RemoteException;
 
     ApiClient getApiClient(String id) throws DataBaseException, RemoteException;

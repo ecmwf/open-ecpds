@@ -429,6 +429,20 @@ public final class MasterServer extends ECaccessProvider
         return personalTokenService;
     }
 
+    private transient volatile PairingService pairingService;
+
+    /** The pairing of mobile applications; the tokens are the ordinary personal tokens. */
+    synchronized PairingService pairing() {
+        if (pairingService == null) {
+            final var tokens = personalTokens();
+            pairingService = new PairingService(PairingService.Settings::configured,
+                    (owner, name, days, resource) -> tokens.create(owner, name,
+                            Math.min(days, tokens.policy(owner).maxDays()), resource),
+                    (owner, tokenId) -> tokens.revoke(owner, tokenId), java.time.Clock.systemUTC());
+        }
+        return pairingService;
+    }
+
     String personalTokenActor(final ECpdsSession session, final String origin) throws Exception {
         final var user = rotationMonitorSessions.verify(session, origin);
         if (!user.matches("[A-Za-z0-9_.@:-]{1,128}") || user.equals(Cnf.at("Server", "anonymousUser", "anonymous"))
