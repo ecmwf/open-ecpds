@@ -347,6 +347,14 @@ public final class OperationalService implements OperationalApi {
                 caller -> productSteps(caller, args));
         case PRODUCT_SUMMARY -> executeAll(bearer, correlation, "product.summary.read",
                 caller -> productSummary(caller, args));
+        case TRANSFER_METHODS -> executeAll(bearer, correlation, "transfer.methods.read",
+                caller -> transferMethods(caller, args));
+        case TRANSFER_MODULES -> executeAll(bearer, correlation, "transfer.modules.read",
+                caller -> transferModules(caller, args));
+        case POLICIES -> executeAll(bearer, correlation, "policies.read", caller -> policies(caller, args));
+        case CATEGORIES -> executeAll(bearer, correlation, "categories.read", caller -> categories(caller, args));
+        case DESTINATION_METADATA -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE,
+                "destination.metadata.read", caller -> destinationMetadata(caller, destination(args)));
         case TOPOLOGY -> executeAll(bearer, correlation, "topology.read", caller -> topology(caller));
         case MOVERS -> executeAll(bearer, correlation, "movers.read", caller -> movers(caller, args));
         case TRANSFER_GROUPS -> executeAll(bearer, correlation, "transfer.groups.read",
@@ -1197,6 +1205,88 @@ public final class OperationalService implements OperationalApi {
                 + "or are overdue; notReceived the steps still expected more than 15 minutes after their time; "
                 + "worstMinutesAheadOfSchedule is the most negative one. Use the steps tool to see which.");
         return body;
+    }
+
+    /** A list of configuration entries filtered by a word and the enabled flag, under the permission of its page. */
+    private Map<String, Object> configurationList(final Caller caller, final Map<String, Object> args,
+            final String path, final String query, final String note,
+            final java.util.function.Function<Map<String, Object>, Map<String, Object>> item) {
+        requirePath(caller, path);
+        final var filters = new HashMap<String, Object>();
+        filters.put("search", search(args, "search"));
+        filters.put("enabled", enabled(args));
+        final var body = new LinkedHashMap<String, Object>(page(args, query, filters, item));
+        body.put("note", note);
+        return body;
+    }
+
+    private Map<String, Object> transferMethods(final Caller caller, final Map<String, Object> args) {
+        return configurationList(caller, args, "/do/transfer/method", "getOperationalTransferMethods",
+                "The transfer methods as the Monitor's Transfer Methods page shows them: how a host is reached, "
+                        + "through a transfer module. The options of a method are not shown here. hosts is the "
+                        + "number of hosts that use it.",
+                row -> fields("name", text(row.get("TME_NAME"), 128), "module", text(row.get("ECM_NAME"), 128),
+                        "enabled", flag(row, "TME_ACTIVE"), "restrict", flag(row, "TME_RESTRICT"), "resolve",
+                        flag(row, "TME_RESOLVE"), "comment", block(row.get("TME_COMMENT"), 300), "hosts",
+                        count(row, "HOSTS")));
+    }
+
+    private Map<String, Object> transferModules(final Caller caller, final Map<String, Object> args) {
+        return configurationList(caller, args, "/do/transfer/module", "getOperationalTransferModules",
+                "The transfer modules as the Monitor's Transfer Modules page shows them: the code that a transfer "
+                        + "method uses to move files. methods is the number of transfer methods that use it.",
+                row -> fields("name", text(row.get("ECM_NAME"), 128), "class", text(row.get("ECM_CLASSE"), 256),
+                        "enabled", flag(row, "ECM_ACTIVE"), "methods", count(row, "METHODS")));
+    }
+
+    private Map<String, Object> policies(final Caller caller, final Map<String, Object> args) {
+        return configurationList(caller, args, "/do/user/policy", "getOperationalPolicies",
+                "The policies of the data users as the Monitor's Policies page shows them. The rules themselves "
+                        + "are not shown here. destinations and users are the numbers it is associated with.",
+                row -> fields("policy", text(row.get("INP_ID"), 32), "enabled", flag(row, "INP_ACTIVE"), "comment",
+                        block(row.get("INP_COMMENT"), 300), "destinations", count(row, "DESTINATIONS"), "users",
+                        count(row, "USERS")));
+    }
+
+    private Map<String, Object> categories(final Caller caller, final Map<String, Object> args) {
+        return configurationList(caller, args, "/do/user/category", "getOperationalCategories",
+                "The categories of the web users as the Monitor's Categories page shows them: a category gives "
+                        + "access to a set of Monitor pages (resources). Use the web user tool to see what a user "
+                        + "may open.",
+                row -> fields("id", count(row, "CAT_ID"), "name", text(row.get("CAT_NAME"), 255), "enabled",
+                        flag(row, "CAT_ACTIVE"), "description", block(row.get("CAT_DESCRIPTION"), 300), "resources",
+                        count(row, "RESOURCES"), "webUsers", count(row, "WEB_USERS")));
+    }
+
+    private Map<String, Object> destinationMetadata(final Caller caller, final String destination) {
+        requirePath(caller, "/do/transfer/destination/metadata/" + destination);
+        return unavailable(() -> {
+            final var rows = backend.rows("getOperationalDestinationMetadata", Map.of("destination", destination));
+            final var fields = new LinkedHashMap<String, Map<String, Object>>();
+            for (final var row : rows.subList(0, Math.min(500, rows.size()))) {
+                final var name = text(row.get("DMF_NAME"), 64);
+                final var type = text(row.get("DMF_TYPE"), 32);
+                final var field = fields.computeIfAbsent(name,
+                        key -> fields("name", key, "label", text(row.get("DMF_LABEL"), 128), "type", type, "category",
+                                text(row.get("DMF_CATEGORY"), 64), "values", new ArrayList<Map<String, Object>>()));
+                @SuppressWarnings("unchecked")
+                final var values = (List<Map<String, Object>>) field.get("values");
+                // A value of the password type is never returned, whoever asks.
+                final var value = "password".equals(type) ? (row.get("DMV_VALUE") == null ? null : "********")
+                        : block(row.get("DMV_VALUE"), 2000);
+                values.add(fields("value", value, "position", count(row, "DMV_POSITION"), "includeInNotes",
+                        flag(row, "DMV_INCLUDE_IN_NOTES")));
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("destination", destination);
+            body.put("fields", List.copyOf(fields.values()));
+            body.put("truncated", rows.size() > 500);
+            body.put("note", "The metadata of the destination as the Monitor's destination Metadata page shows it "
+                    + "(contract, contacts, comments and notes), grouped by field, only the fields that have a value "
+                    + "and apply to the type of the destination. Values of the password type are shown as ********. "
+                    + "Contacts and comments are text entered by operators.");
+            return body;
+        });
     }
 
     private static final int TOPOLOGY_MOVERS = 300;

@@ -40,7 +40,7 @@ questions to ask and how to read the answers.
 
 ## What you get
 
-The service offers 40 read-only tools, grouped here by the question they
+The service offers 45 read-only tools, grouped here by the question they
 answer. The [tool reference](#tools) lists them one by one.
 
 | Theme | What it covers |
@@ -50,6 +50,7 @@ answer. The [tool reference](#tools) lists them one by one.
 | Configuration as the Monitor shows it | Destination and host properties, the hosts of a destination, the change log; credentials are never returned |
 | Traffic | Destination traffic, Data Portal traffic and system-wide traffic, with trends |
 | System and storage | The system topology (Master, Monitors, database, Data Movers), the Data Movers with their availability, and the transfer groups with the storage used |
+| Transfer and access configuration | The transfer methods and modules, the policies of the data users and the categories of the web users, without their options or rules |
 | Products and acquisition | Product runs and steps against the schedule, the source host and the files acquired |
 | Accounts | Data users, web users and API clients: state, permissions, options and last use |
 | Event logs | What web users did in the Monitor, what data users uploaded or downloaded, and the calls of API clients, with rankings |
@@ -158,6 +159,11 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_get_product_steps` | Personal tokens | The steps of the products with their status, scheduled and arrival times, minutes ahead of the schedule and Monitor colour band, the latest scheduled first, a page at a time. |
 | `ecpds_get_system_topology` | Personal tokens | The system as the System Topology page shows it, read live: Master, connected Monitors, database nodes and Data Movers with host, network services, connection state and physical location. |
 | `ecpds_list_data_movers` | Personal tokens | The Data Movers, a page at a time: transfer group, host and port, enabled, replicate and check flags, the transfer limit, last update, whether it is available now and the share of the last 24 hours. |
+| `ecpds_get_destination_metadata` | Personal tokens | The metadata of a destination as its Metadata page shows it: contract, contacts, comments and notes by field. Password-type values are always hidden. |
+| `ecpds_list_transfer_methods` | Personal tokens | The transfer methods, a page at a time: module, enabled, restrict and resolve flags, comment and number of hosts. The options are not shown. |
+| `ecpds_list_transfer_modules` | Personal tokens | The transfer modules, a page at a time: class, enabled and number of methods that use it. |
+| `ecpds_list_policies` | Personal tokens | The policies of the data users, a page at a time: enabled, comment and number of destinations and users. The rules are not shown. |
+| `ecpds_list_categories` | Personal tokens | The categories of the web users, a page at a time: name, description, enabled and number of resources and web users. |
 | `ecpds_list_transfer_groups` | Personal tokens | The transfer groups, a page at a time: comment, enabled, roles (replicate, filter, backup) and minimum counts, cluster, the Data Movers and the bytes used and total of each storage volume. |
 | `ecpds_get_hosts` | Personal tokens | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
 | `ecpds_get_delivery_trace` | Personal tokens | What the transfer module reported about the recent failed delivery attempts of a destination or host: protocol versions, negotiated algorithms, authentication methods tried, steps with their timing, how it ended and the socket statistics (SFTP), or the FTP control commands and replies with their timing, the data connection and the socket statistics (FTP). |
@@ -735,6 +741,7 @@ GET /api/operations/v1/destinations/{destination}/failure-analysis?from=...&unti
 GET /api/operations/v1/destinations/{destination}/delivery-trace?from=...&until=...&host=...&transfer=...&limit=...
 GET /api/operations/v1/destinations/{destination}/properties
 GET /api/operations/v1/destinations/{destination}/host-properties
+GET /api/operations/v1/destinations/{destination}/metadata
 GET /api/operations/v1/destinations/{destination}/traffic?days=...
 GET /api/operations/v1/destinations/{destination}/changes?days=...&limit=...
 GET /api/operations/v1/destinations/{destination}/acquisition?limit=...
@@ -756,6 +763,10 @@ GET /api/operations/v1/api-events/ranking?by=...&client=...&success=...&service=
 GET /api/operations/v1/products?product=...&time=...&type=...&from=...&until=...&limit=...&offset=...
 GET /api/operations/v1/products/steps?product=...&time=...&type=...&step=...&status=...&late=...&from=...&until=...&limit=...&cursor=...
 GET /api/operations/v1/topology
+GET /api/operations/v1/transfer-methods?search=...&enabled=...&limit=...&offset=...
+GET /api/operations/v1/transfer-modules?search=...&enabled=...&limit=...&offset=...
+GET /api/operations/v1/policies?search=...&enabled=...&limit=...&offset=...
+GET /api/operations/v1/categories?search=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/movers?search=...&group=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/transfer-groups?search=...&enabled=...&disk=...&limit=...&offset=...
 ```
@@ -783,8 +794,10 @@ the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
 `ecpds_rank_web_user_events`, `ecpds_list_data_events`, `ecpds_rank_data_events`,
 `ecpds_list_api_events`, `ecpds_rank_api_events`, `ecpds_get_product_summary`,
 `ecpds_get_product_steps`, `ecpds_get_system_topology` (route `topology`, no parameters),
-`ecpds_list_data_movers` (route `movers`) and `ecpds_list_transfer_groups` (route `transfer-groups`) with the same
-parameters
+`ecpds_list_data_movers` (route `movers`), `ecpds_list_transfer_groups` (route `transfer-groups`),
+`ecpds_list_transfer_methods` (route `transfer-methods`), `ecpds_list_transfer_modules` (route `transfer-modules`),
+`ecpds_list_policies` (route `policies`), `ecpds_list_categories` (route `categories`) and
+`ecpds_get_destination_metadata` (route `destinations/{destination}/metadata`) with the same parameters
 (`enabled` is `true` or `false`, `limit` is 1 to 100 and defaults to 50, `offset` defaults to 0);
 `hosts` needs the same permission as `failures`. `/overview` has its own path so that a
 destination named `overview` can still be read.
@@ -876,6 +889,11 @@ page permission; there is nothing to change on the token.
 | `ecpds_list_api_events`, `ecpds_rank_api_events` | The API events page, `/do/user/api/events`. |
 | `ecpds_get_product_summary`, `ecpds_get_product_steps` | The product summary page, `/do/monitoring/summary`; when a product is asked for, its page `/do/monitoring/summary/<product>`, with a cycle `/do/monitoring/summary/<product>/<time>` and with a step and a type `/do/monitoring/summary/<product>/<time>/<step>/<type>`. |
 | `ecpds_get_system_topology` | The System Topology page, `/do/monitoring/topology`. |
+| `ecpds_list_transfer_methods` | The Transfer Methods page, `/do/transfer/method`. |
+| `ecpds_list_transfer_modules` | The Transfer Modules page, `/do/transfer/module`. |
+| `ecpds_get_destination_metadata` | The destination Metadata page, `/do/transfer/destination/metadata/<destination>`, and access to the destination. |
+| `ecpds_list_policies` | The Policies page, `/do/user/policy`. |
+| `ecpds_list_categories` | The Categories page, `/do/user/category`. |
 | `ecpds_list_data_movers` | The Data Movers page, `/do/datafile/transferserver`. |
 | `ecpds_list_transfer_groups` | The Transfer Groups page, `/do/datafile/transfergroup`; the storage volumes also need the disk usage page the Monitor uses, `/do/datafile/diskusage`, and are left out without it. |
 | `ecpds_get_global_traffic` | `/do/datafile/datarates` for the delivery totals and `/do/datafile/portaltraffic` for the Data Portal totals; a section that is not open comes back as `null`. |
