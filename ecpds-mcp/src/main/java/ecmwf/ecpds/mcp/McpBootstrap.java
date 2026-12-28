@@ -50,6 +50,7 @@ public final class McpBootstrap {
             "/api/operations/v1/destinations/*",
             "/api/operations/v1/overview",
             "/api/operations/v1/capabilities",
+            "/api/operations/v1/assistant-config",
             "/api/operations/v1/traffic",
             "/api/operations/v1/users/*",
             "/api/operations/v1/web-users/*",

@@ -40,13 +40,13 @@ questions to ask and how to read the answers.
 
 ## What you get
 
-The service offers 47 read-only tools, grouped here by the question they
+The service offers 48 read-only tools, grouped here by the question they
 answer. The [tool reference](#tools) lists them one by one.
 
 | Theme | What it covers |
 |---|---|
 | Status and queues | Destinations with filters and sorting, the overview, queues, recent failures and a deterministic diagnosis |
-| What you may use | The families of tools the token's owner can use now, the token expiry and the names of the tools that will work |
+| What you may use | The families of tools the token's owner can use now, the token expiry and the names of the tools that will work, and how an application should run the assistant (prompt, suggested questions, limits) |
 | Transfers and delivery evidence | Search of transfers, one transfer with its history, one data file with its transfers, delivery traces and the analysis of failures |
 | Configuration as the Monitor shows it | Destination and host properties, destination metadata, the hosts of a destination, the change log; credentials are never returned |
 | Traffic | Destination traffic, Data Portal traffic and system-wide traffic, with trends |
@@ -133,6 +133,7 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 |---|---|---|
 | `ecpds_list_destinations` | Personal tokens | The destinations the token's owner may read, each with its enabled flag, scheduler status, country, queued and running transfers, age of the oldest due queued transfer, bad transfer count and whether its failures may be read, plus the total number. Filters by name, country, enabled state, scheduler status, bad transfers, queue size and stuck time; sorted by name or worst first. |
 | `ecpds_get_capabilities` | Personal tokens | What the owner may use: for each family of tools whether a call can succeed now, the token expiry, the limit of simultaneous calls and the names of the tools that can be called. It grants nothing; every call is checked again. |
+| `ecpds_get_assistant_config` | Personal tokens | What an application needs to run the assistant itself on these tools: the system prompt, the suggested questions (the prompts below, each with its text, arguments and the tools it uses), the limits of one reply and a version that changes whenever any of it changes. It holds no data and no secret. |
 | `ecpds_get_overview` | Personal tokens | One summary of all the destinations the owner may read: how many are enabled, have bad transfers, have a queue or are stuck, and the number per scheduler status. |
 | `ecpds_get_queue` | Personal tokens | The backlog of one destination: transfers, bytes and oldest scheduled time per status that is not final, how long the oldest due queued transfer has waited, and the Done transfers of the last 24 hours. |
 | `ecpds_search_transfers` | Personal tokens | The transfers of one destination in a period, by part of the file name and by status, newest first, with sizes and times. |
@@ -229,6 +230,13 @@ The list also answers questions about queues and about "the worst first":
   queued transfers once, so they cost more than a name-ordered page; the
   cursor then continues at a row number, so a page boundary can move a little
   if queues change between two requests.
+
+`ecpds_get_assistant_config` takes no argument and returns `systemPrompt`, `suggestions`, `limits` and a `version`.
+Each suggestion is one of the [prompts](#prompts) as plain data: `id`, `title`, `description`, its `arguments`, the
+`template` (arguments appear as `{destination}` or `{file}`) and the `tools` it uses, so that an application can hide
+a suggestion whose tools the user cannot call. The `version` (12 hexadecimal characters) changes whenever any other
+field changes, and `ecpds_get_capabilities` reports it as `assistant.configVersion`, so an application keeps its copy
+until then. The REST route is `GET /api/operations/v1/assistant-config`.
 
 `ecpds_get_capabilities` takes no argument and tells a client what to offer. `features` has one entry for each
 family of tools (`overview`, `destinations`, `failures`, `traffic`, `dataUsers`, `webUsers`, `apiClients`,
@@ -637,6 +645,9 @@ The optional settings of `mcp.properties` have these defaults:
 | `assistantSessionSeconds` | `900` | 60 to 3600 | Lifetime of an assistant-widget session token. |
 | `assistant.enabled` | `false` | `true` or `false` | Enables the session endpoint used by the [assistant widget](#optional-monitor-assistant-widget). |
 | `knowledge.enabled` | `true` | `true` or `false` | Offers the [documentation tools](#documentation-tools). Set to `false` to switch them off. |
+| `assistantConfig.systemPromptFile` | none | path of a text file, at most 8192 characters | Replaces the built-in system prompt served by `ecpds_get_assistant_config`. The Monitor does not start if the file cannot be read. |
+| `assistantConfig.toolCallsPerReply` | `8` | 1 to 20 | The number of tool calls one assistant reply may make, as advised to applications. |
+| `assistantConfig.resultBytes` | `32768` | 1024 to 131072 | The largest tool result an application should pass to a model, in bytes. |
 | `minimumApp.ios`, `minimumApp.android` | `1.0.0` | up to three numbers, such as `1.2.0` | The oldest version of the iOS and Android apps that this Monitor accepts, shown by `GET /api/operations/v1/server`. |
 
 The Master's `[OperationalApi]` section has these settings:
@@ -747,6 +758,7 @@ The same bearer boundary exposes a narrow read-only REST adapter:
 GET /api/operations/v1/destinations?contains=...&country=...&active=...&status=...&badTransfers=...&minQueued=...&stuckMinutes=...&sort=...&limit=...&cursor=...
 GET /api/operations/v1/overview
 GET /api/operations/v1/capabilities
+GET /api/operations/v1/assistant-config
 GET /api/operations/v1/destinations/{destination}
 GET /api/operations/v1/destinations/{destination}/failures?from=...&until=...&limit=...
 GET /api/operations/v1/destinations/{destination}/queue
@@ -800,7 +812,7 @@ optional. The first route lists the destinations the token's owner may read
 `badTransfers` are `true` or `false`, `status` is a scheduler status code,
 `limit` is 1 to 500 and defaults to 100, `sort` is `name`, `bad`, `queued` or
 `stuck`, and `cursor` is the previous page's `nextCursor`. The other routes are
-the tools `ecpds_get_capabilities` (route `capabilities`, no parameters), `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
+the tools `ecpds_get_capabilities` (route `capabilities`, no parameters), `ecpds_get_assistant_config` (route `assistant-config`, no parameters), `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
 `ecpds_get_transfer`, `ecpds_get_hosts`, `ecpds_analyze_failures` (route
 `failure-analysis`), `ecpds_get_delivery_trace` (route `delivery-trace`), `ecpds_get_destination_properties` and
 `ecpds_get_host_properties`, `ecpds_get_destination_traffic`,
@@ -914,6 +926,7 @@ page permission; there is nothing to change on the token.
 
 | Tool | The owner must be allowed to open |
 |---|---|
+| `ecpds_get_assistant_config` | Nothing: it returns only text and limits. |
 | `ecpds_get_capabilities` | Nothing more: it reports the permissions the owner already has (the same Monitor pages as the tools it lists). |
 | `ecpds_list_destinations`, `ecpds_get_overview` | Nothing more: only the destinations the owner may open are counted. |
 | `ecpds_get_queue`, `ecpds_search_transfers`, `ecpds_get_transfer`, `ecpds_get_destination_status`, `ecpds_get_destination_properties`, `ecpds_get_destination_traffic`, `ecpds_get_change_log`, `ecpds_get_acquisition` | The destination page, `/do/transfer/destination/<destination>`. |

@@ -55,6 +55,14 @@ final class OperationsServlet extends HttpServlet {
             overview(request, response);
             return;
         }
+        if (request.getServletPath().endsWith("/assistant-config")) {
+            if (request.getContentLengthLong() > 0 || request.getHeader("Transfer-Encoding") != null
+                    || request.getPathInfo() != null || !request.getParameterMap().isEmpty())
+                write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+            else
+                respond(request, response, token -> tools.assistantConfigData());
+            return;
+        }
         if (request.getServletPath().endsWith("/capabilities")) {
             capabilities(request, response);
             return;
