@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **OpenAPI description and server handshake for the operational REST API**: a machine-readable file lists every route, parameter and error, and a test keeps it in step with the code. The public `GET /api/operations/v1/server` shows the supported API versions and the oldest accepted mobile app.
 - **Data file lookup in MCP and REST**: `ecpds_get_data_file` shows a data file with its metadata and its transfers, listing only those to destinations the user may read.
 - **Transfer methods and modules, policies, categories and destination metadata in MCP and REST**: five read-only tools show them, without options, rules or passwords, under the permission of the matching Monitor page.
 - **System topology, Data Movers and transfer groups in MCP and REST**: three new read-only tools show the system topology, the Movers with their availability and the groups with their Movers and storage used, under the permission of the matching Monitor page.

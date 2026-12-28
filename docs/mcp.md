@@ -624,6 +624,7 @@ The optional settings of `mcp.properties` have these defaults:
 | `assistantSessionSeconds` | `900` | 60 to 3600 | Lifetime of an assistant-widget session token. |
 | `assistant.enabled` | `false` | `true` or `false` | Enables the session endpoint used by the [assistant widget](#optional-monitor-assistant-widget). |
 | `knowledge.enabled` | `true` | `true` or `false` | Offers the [documentation tools](#documentation-tools). Set to `false` to switch them off. |
+| `minimumApp.ios`, `minimumApp.android` | `1.0.0` | up to three numbers, such as `1.2.0` | The oldest version of the iOS and Android apps that this Monitor accepts, shown by `GET /api/operations/v1/server`. |
 
 The Master's `[OperationalApi]` section has these settings:
 
@@ -804,6 +805,28 @@ the tools `ecpds_get_overview`, `ecpds_get_queue`, `ecpds_search_transfers`,
 (`enabled` is `true` or `false`, `limit` is 1 to 100 and defaults to 50, `offset` defaults to 0);
 `hosts` needs the same permission as `failures`. `/overview` has its own path so that a
 destination named `overview` can still be read.
+
+The routes, their query parameters and their errors are described in a machine-readable
+[OpenAPI file](operations-api.openapi.json) that client developers can use to generate or check a client. It lists
+the routes and the errors; the content of each response is that of the matching tool above. Every release is
+tested so that the file and the routes cannot differ.
+
+`GET /api/operations/v1/server` is the one route that needs no token. A client calls it first to learn what the
+server offers:
+
+```json
+{
+  "product": "OpenECPDS",
+  "version": "8.6.0",
+  "api": { "versions": ["v1"], "current": "v1" },
+  "pairing": { "available": false, "methods": [] },
+  "minimumApp": { "ios": "1.0.0", "android": "1.0.0" }
+}
+```
+
+It shows no destination, user or deployment data and is limited to 120 calls a minute for each remote address
+(`RATE_LIMITED` beyond that). `minimumApp` is the oldest version of the OpenECPDS mobile apps that this Monitor
+accepts; set it with `minimumApp.ios` and `minimumApp.android` in `mcp.properties`.
 
 ```bash
 curl --fail -H "Authorization: Bearer $TOKEN" \
