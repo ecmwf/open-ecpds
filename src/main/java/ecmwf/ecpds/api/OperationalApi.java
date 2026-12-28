@@ -183,6 +183,9 @@ public interface OperationalApi {
     String API_EVENT_RANKING = "apiEventRanking";
     String PRODUCT_STEPS = "productSteps";
     String PRODUCT_SUMMARY = "productSummary";
+    String MOVERS = "movers";
+    String TOPOLOGY = "topology";
+    String TRANSFER_GROUPS = "transferGroups";
 
     default PersonalTokens.Identity authenticatePersonalToken(String bearerToken) {
         throw new ApiException(Error.FORBIDDEN);

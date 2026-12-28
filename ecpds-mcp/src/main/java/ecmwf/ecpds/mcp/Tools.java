@@ -107,6 +107,8 @@ final class Tools implements AutoCloseable {
                 "Rows to skip, default 0");
         var cursor = Map.<String, Object> of("type", "string", "maxLength", 512, "pattern", "^[A-Za-z0-9_-]+$",
                 "description", "nextCursor of the previous page");
+        var group = Map.<String, Object> of("type", "string", "maxLength", 32, "pattern",
+                "^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$", "description", "Name of the transfer group");
         var product = Map.<String, Object> of("type", "string", "maxLength", 64, "pattern",
                 "^[A-Za-z0-9_][A-Za-z0-9_.+=-]{0,63}$", "description", "Product (stream), for example GWAEF");
         var cycle = Map.<String, Object> of("type", "string", "maxLength", 16, "pattern", "^[A-Za-z0-9_.:-]{1,16}$",
@@ -389,6 +391,40 @@ final class Tools implements AutoCloseable {
                                                                 + "false for the ones that are not late"),
                                 "from", timestamp, "until", timestamp, "limit", page, "cursor", cursor),
                         List.of(), annotations, this::productSteps),
+                tool("ecpds_list_data_movers",
+                        "List the Data Movers (the servers that receive, store and send the data files), by "
+                                + "transfer group and name, a page at a time: transfer group, host and port, whether "
+                                + "enabled, whether it replicates and is checked, the limits, the last update, and "
+                                + "whether it is available now (the Master's latest per-minute snapshot, with the "
+                                + "time) and the share of the last 24 hours it was available. Filter by part of the "
+                                + "name or host, transfer group or enabled. hasMore tells whether another page "
+                                + "follows (use offset). Use it for 'is a Data Mover down?'. Needs the permission to "
+                                + "open the Data Movers page, /do/datafile/transferserver.",
+                        Map.of("search", search, "group", group, "enabled", enabled, "limit", page, "offset", offset),
+                        List.of(), annotations, this::dataMovers),
+                tool("ecpds_get_system_topology",
+                        "Show the system as the Monitor's System Topology page does, read live: the Master, the "
+                                + "connected Monitors, the database nodes and the Data Movers, each with its host, "
+                                + "its network services (plugins with their ports and status), whether it is connected "
+                                + "to the Master now and, where configured, its physical location. Takes no "
+                                + "arguments. Use it for 'what does the system consist of?' and 'which component is "
+                                + "not connected?'. Needs the permission to open the System Topology page, "
+                                + "/do/monitoring/topology.",
+                        Map.of(), List.of(), annotations, this::systemTopology),
+                tool("ecpds_list_transfer_groups",
+                        "List the transfer groups (the sets of Data Movers that share the storage of the data "
+                                + "files), sorted by name, a page at a time: comment, whether enabled, the roles "
+                                + "(replicate, filter, backup) and their minimum counts, the cluster and its weight, "
+                                + "the number of Data Movers (and how many are enabled) with their names and, for "
+                                + "each storage volume, the bytes used and total and the percentage used (leave "
+                                + "disk out or false to skip the volumes). Filter by part of the name or comment or "
+                                + "enabled. hasMore tells whether another page follows (use offset). Use it for 'is "
+                                + "a group running out of space?'. Needs the permission to open the Transfer Groups "
+                                + "page, /do/datafile/transfergroup; the volumes also need /do/datafile/diskusage.",
+                        Map.of("search", search, "enabled", enabled, "disk", Map.<String, Object> of("type",
+                                "boolean", "description", "false to leave out the storage volumes (default true)"),
+                                "limit", page, "offset", offset),
+                        List.of(), annotations, this::transferGroups),
                 tool("ecpds_get_hosts",
                         "Show the hosts of a destination in order of priority: type, whether enabled, the last "
                                 + "connection check, the history entries and errors of the last 24 hours and the last error "
@@ -552,6 +588,20 @@ final class Tools implements AutoCloseable {
         return list(exchange, request, PRODUCT_SUMMARY_KEYS, OperationalApi.PRODUCT_SUMMARY);
     }
 
+    private McpSchema.CallToolResult systemTopology(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return list(exchange, request, Set.of(), OperationalApi.TOPOLOGY);
+    }
+
+    private McpSchema.CallToolResult dataMovers(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return list(exchange, request, MOVER_KEYS, OperationalApi.MOVERS);
+    }
+
+    private McpSchema.CallToolResult transferGroups(McpSyncServerExchange exchange,
+            McpSchema.CallToolRequest request) {
+        return list(exchange, request, TRANSFER_GROUP_KEYS, OperationalApi.TRANSFER_GROUPS);
+    }
+
     private McpSchema.CallToolResult dataUsers(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
         return list(exchange, request, DATA_USER_KEYS, OperationalApi.DATA_USERS);
     }
@@ -589,6 +639,8 @@ final class Tools implements AutoCloseable {
             "from", "until", "limit");
     static final Set<String> API_EVENT_KEYS = Set.of("client", "success", "service", "search", "from", "until", "limit",
             "cursor");
+    static final Set<String> MOVER_KEYS = Set.of("search", "group", "enabled", "limit", "offset");
+    static final Set<String> TRANSFER_GROUP_KEYS = Set.of("search", "enabled", "disk", "limit", "offset");
     static final Set<String> PRODUCT_STEP_KEYS = Set.of("product", "time", "type", "step", "status", "late", "from",
             "until", "limit", "cursor");
     static final Set<String> PRODUCT_SUMMARY_KEYS = Set.of("product", "time", "type", "from", "until", "limit",
@@ -614,7 +666,7 @@ final class Tools implements AutoCloseable {
             if (!args.containsKey(key))
                 continue;
             switch (key) {
-            case "enabled", "failed", "upload", "success", "late" -> query.put(key, bool(args, key));
+            case "enabled", "failed", "upload", "success", "late", "disk" -> query.put(key, bool(args, key));
             case "step" -> query.put(key, bounded(args, key, 0, 1_000_000));
             case "limit" -> query.put(key, bounded(args, key, 1, 100));
             case "offset" -> query.put(key, bounded(args, key, 0, 100_000));

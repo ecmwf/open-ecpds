@@ -73,6 +73,16 @@ public final class OperationalService implements OperationalApi {
 
         /** Runs one of the fixed operational queries; see {@code ECpdsBase.getOperationalRows}. */
         List<Map<String, Object>> rows(String query, Map<String, Object> values) throws Exception;
+
+        /** The used and total bytes of the storage volumes of the transfer groups (all, or the one given). */
+        default Map<String, long[][]> volumes(final String group) throws Exception {
+            return Map.of();
+        }
+
+        /** The live topology of the system, as the Monitor's System Topology page shows it. */
+        default Map<String, Object> topology() throws Exception {
+            return Map.of();
+        }
     }
 
     @FunctionalInterface
@@ -337,6 +347,10 @@ public final class OperationalService implements OperationalApi {
                 caller -> productSteps(caller, args));
         case PRODUCT_SUMMARY -> executeAll(bearer, correlation, "product.summary.read",
                 caller -> productSummary(caller, args));
+        case TOPOLOGY -> executeAll(bearer, correlation, "topology.read", caller -> topology(caller));
+        case MOVERS -> executeAll(bearer, correlation, "movers.read", caller -> movers(caller, args));
+        case TRANSFER_GROUPS -> executeAll(bearer, correlation, "transfer.groups.read",
+                caller -> transferGroups(caller, args));
         default -> throw new ApiException(Error.INVALID_ARGUMENT);
         };
     }
@@ -1183,6 +1197,142 @@ public final class OperationalService implements OperationalApi {
                 + "or are overdue; notReceived the steps still expected more than 15 minutes after their time; "
                 + "worstMinutesAheadOfSchedule is the most negative one. Use the steps tool to see which.");
         return body;
+    }
+
+    private static final int TOPOLOGY_MOVERS = 300;
+
+    /** A value of the topology kept as data: texts printable and bounded, lists and maps limited in size and depth. */
+    private static Object topologyValue(final Object value, final int depth) {
+        if (value == null || value instanceof Number || value instanceof Boolean)
+            return value;
+        if (value instanceof String text)
+            return text(text, 256);
+        if (depth >= 5)
+            return null;
+        if (value instanceof Map<?, ?> map) {
+            final var result = new LinkedHashMap<String, Object>();
+            map.entrySet().stream().sorted(java.util.Comparator.comparing(entry -> String.valueOf(entry.getKey())))
+                    .limit(40).forEach(entry -> result.put(String.valueOf(entry.getKey()),
+                            topologyValue(entry.getValue(), depth + 1)));
+            return result;
+        }
+        if (value instanceof Iterable<?> items) {
+            final var result = new ArrayList<Object>();
+            for (final var item : items) {
+                if (result.size() >= 100)
+                    break;
+                result.add(topologyValue(item, depth + 1));
+            }
+            return result;
+        }
+        return text(String.valueOf(value), 256);
+    }
+
+    private Map<String, Object> topology(final Caller caller) {
+        requirePath(caller, "/do/monitoring/topology");
+        return unavailable(() -> {
+            final var raw = backend.topology();
+            final var body = new LinkedHashMap<String, Object>();
+            for (final var part : new String[] { "master", "monitors", "database" })
+                body.put(part, topologyValue(raw.get(part), 0));
+            final var movers = new ArrayList<Object>();
+            var total = 0;
+            if (raw.get("movers") instanceof Iterable<?> items)
+                for (final var item : items) {
+                    if (total++ < TOPOLOGY_MOVERS)
+                        movers.add(topologyValue(item, 0));
+                }
+            body.put("movers", movers);
+            body.put("moversTotal", total);
+            body.put("observedAt", clock.instant().toString());
+            body.put("note", "The system as the Monitor's System Topology page shows it, read live by the Master: "
+                    + "the Master, the connected Monitors, the database nodes and the Data Movers, each with its host, "
+                    + "its network services (plugins with their ports and status) and, where configured, its "
+                    + "physical location. rmiConnected tells whether the component is connected to the Master now; "
+                    + "for a Data Mover, up is its availability (or, without a snapshot, its enabled flag). The "
+                    + "Movers are limited to " + TOPOLOGY_MOVERS + "; use the Movers tool for the list.");
+            return body;
+        });
+    }
+
+    private static final String MOVER_NAME = "[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}";
+
+    private Map<String, Object> movers(final Caller caller, final Map<String, Object> args) {
+        requirePath(caller, "/do/datafile/transferserver");
+        final var filters = new HashMap<String, Object>();
+        filters.put("search", search(args, "search"));
+        filters.put("group", code(args, "group", MOVER_NAME));
+        filters.put("enabled", enabled(args));
+        final var body = new LinkedHashMap<String, Object>(page(args, "getOperationalMovers", filters, row -> {
+            final var available = row.get("AVAILABLE") == null ? null : number(row, "AVAILABLE") == 1;
+            return fields("name", text(row.get("TRS_NAME"), 32), "group", text(row.get("TRG_NAME"), 32), "host",
+                    text(row.get("TRS_HOST"), 255), "port", count(row, "TRS_PORT"), "enabled", flag(row, "TRS_ACTIVE"),
+                    "replicate", flag(row, "TRS_REPLICATE"), "check", flag(row, "TRS_CHECK"), "maxTransfers",
+                    count(row, "TRS_MAX_TRANSFERS"), "lastUpdateAt", instant(row, "TRS_LAST_UPDATE"), "available",
+                    available, "availabilityAt", instant(row, "AVAILABLE_AT"), "availabilityLast24HoursPercent",
+                    row.get("UPTIME_24H") instanceof Number value ? value.doubleValue() : null);
+        }));
+        body.put("note", "The Data Movers as the Monitor's Data Movers page shows them, by transfer group and name. "
+                + "enabled is the configuration; available is the latest availability snapshot of the Master (one "
+                + "per minute: true when the Mover was connected to it) at availabilityAt, with the share of the last "
+                + "24 hours it was available. A Mover that is enabled but not available cannot receive transfers.");
+        return body;
+    }
+
+    private Map<String, Object> transferGroups(final Caller caller, final Map<String, Object> args) {
+        requirePath(caller, "/do/datafile/transfergroup");
+        final var filters = new HashMap<String, Object>();
+        filters.put("search", search(args, "search"));
+        filters.put("enabled", enabled(args));
+        final var withDisk = triState(args, "disk") != 0 && permitted(caller, "/do/datafile/diskusage");
+        final var body = new LinkedHashMap<String, Object>(page(args, "getOperationalTransferGroups", filters, row -> {
+            final var names = text(row.get("MOVER_NAMES"), 1000);
+            final var group = text(row.get("TRG_NAME"), 32);
+            final var item = fields("name", group, "comment", block(row.get("TRG_COMMENT"), 200), "enabled",
+                    flag(row, "TRG_ACTIVE"), "replicate", flag(row, "TRG_REPLICATE"), "filter", flag(row, "TRG_FILTER"),
+                    "backup", flag(row, "TRG_BACKUP"), "volumeCount", count(row, "TRG_VOLUME_COUNT"),
+                    "minFilteringCount", count(row, "TRG_MIN_FILTERING_COUNT"), "minReplicationCount",
+                    count(row, "TRG_MIN_REPLICATION_COUNT"), "cluster", text(row.get("TRG_CLUSTER_NAME"), 32),
+                    "clusterWeight", count(row, "TRG_CLUSTER_WEIGHT"), "movers", count(row, "MOVERS"), "moversEnabled",
+                    count(row, "MOVERS_ENABLED"), "moverNames", names == null ? List.of() : List.of(names.split(",")));
+            if (withDisk)
+                item.put("volumes", volumesOf(group));
+            return item;
+        }));
+        body.put("note", "The Transfer Groups as the Monitor's Transfer Groups page shows them: a group distributes "
+                + "the data files over its Data Movers. replicate, filter and backup are the group's roles; "
+                + "minFilteringCount and minReplicationCount are the numbers of Movers a file needs for them. "
+                + (withDisk ? "volumes gives, for each storage volume of the group, the bytes used, the total and the "
+                        + "percentage used, as last seen by the Master (null when it has no value for the group). "
+                        : "")
+                + "Use the Movers tool for the Movers of a group.");
+        return body;
+    }
+
+    private boolean permitted(final Caller caller, final String path) {
+        try {
+            return backend.permitted(caller.subject(), path);
+        } catch (final Exception e) {
+            return false;
+        }
+    }
+
+    private List<Map<String, Object>> volumesOf(final String group) {
+        try {
+            final var rows = backend.volumes(group).get(group);
+            if (rows == null)
+                return null;
+            final var result = new ArrayList<Map<String, Object>>();
+            for (var i = 0; i < rows.length; i++) {
+                final var used = rows[i][0];
+                final var total = rows[i][1];
+                result.add(fields("volume", i, "usedBytes", used, "totalBytes", total, "percentUsed",
+                        total > 0 ? Math.round(1000.0 * used / total) / 10.0 : null));
+            }
+            return result;
+        } catch (final Exception e) {
+            return null;
+        }
     }
 
     private static String user(final Map<String, Object> args) {

@@ -296,6 +296,14 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
                                 return ecpds.getOperationalRows(query, values);
                             }
 
+                            public java.util.Map<String, Object> topology() throws Exception {
+                                return master.getManagementInterface().getSystemTopology();
+                            }
+
+                            public java.util.Map<String, long[][]> volumes(final String group) {
+                                return ecmwf.ecpds.master.transfer.TransferServerProvider.getVolumeSnapshot(group);
+                            }
+
                             public java.util.List<ecmwf.ecpds.api.OperationalApi.TransferProblem> failures(
                                     final String destination, final long from, final long until, final long beforeTime,
                                     final long beforeId, final int limit) throws Exception {
