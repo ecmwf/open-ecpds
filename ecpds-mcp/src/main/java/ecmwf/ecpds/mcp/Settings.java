@@ -33,6 +33,8 @@ final class Settings {
 
     final String publicUrl, resource, authority;
     final boolean knowledgeEnabled, assistantEnabled;
+    /** The oldest mobile app versions this server accepts, advertised by {@code GET /api/operations/v1/server}. */
+    final String minimumIos, minimumAndroid;
     final int maxSessions, maxConcurrent, maxQueue, authCacheSeconds, timeout, maxBytes, idle,
             assistantSeconds;
     final McpHost host;
@@ -65,6 +67,8 @@ final class Settings {
         assistantSeconds = number(properties, "assistantSessionSeconds", 900, 60, 3600);
         assistantEnabled = bool(properties, "assistant.enabled");
         knowledgeEnabled = bool(properties, "knowledge.enabled", true);
+        minimumIos = version(properties, "minimumApp.ios");
+        minimumAndroid = version(properties, "minimumApp.android");
     }
 
     /**
@@ -135,6 +139,14 @@ final class Settings {
 
     static boolean identifier(String value) {
         return value != null && value.matches("[A-Za-z0-9_.@:-]{1,128}");
+    }
+
+    /** A version such as {@code 1.2.3} (up to three numbers); {@code 1.0.0} when the key is not set. */
+    private static String version(Properties properties, String key) {
+        var value = properties.getProperty(key, "1.0.0").trim();
+        if (!value.matches("[0-9]{1,4}(\\.[0-9]{1,4}){0,2}"))
+            throw new IllegalArgumentException(key + " must be a version such as 1.2.3");
+        return value;
     }
 
     private static boolean bool(Properties properties, String key) {

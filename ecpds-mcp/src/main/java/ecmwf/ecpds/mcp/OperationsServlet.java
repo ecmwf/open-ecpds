@@ -27,8 +27,12 @@ final class OperationsServlet extends HttpServlet {
     private static final java.util.regex.Pattern ROUTE = java.util.regex.Pattern
             .compile("/([A-Za-z0-9_][A-Za-z0-9._-]{0,127})(?:/(failures|failure-analysis|delivery-trace|queue|hosts|properties|host-properties|metadata|traffic|changes|acquisition|transfers)(?:/([0-9]{1,18}))?)?");
 
+    /** The query parameters of the list of destinations. */
+    static final Set<String> DESTINATION_KEYS = Set.of("contains", "country", "active", "status", "badTransfers",
+            "minQueued", "stuckMinutes", "sort", "limit", "cursor");
+
     /** The query parameters each route of a destination accepts. */
-    private static final Map<String, Set<String>> PARAMETERS = Map.ofEntries(
+    static final Map<String, Set<String>> PARAMETERS = Map.ofEntries(
             Map.entry("", Set.of()),
             Map.entry("failures", Set.of("from", "until", "limit", "cursor")),
             Map.entry("failure-analysis", Set.of("from", "until", "host")),
@@ -382,8 +386,7 @@ final class OperationsServlet extends HttpServlet {
         }
         var args = new HashMap<String, Object>();
         for (var entry : request.getParameterMap().entrySet()) {
-            if (!Set.of("contains", "country", "active", "status", "badTransfers", "minQueued", "stuckMinutes", "sort",
-                    "limit", "cursor").contains(entry.getKey()) || entry.getValue().length != 1) {
+            if (!DESTINATION_KEYS.contains(entry.getKey()) || entry.getValue().length != 1) {
                 write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
                 return;
             }

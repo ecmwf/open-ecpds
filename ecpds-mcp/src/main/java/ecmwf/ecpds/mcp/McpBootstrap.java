@@ -45,6 +45,30 @@ import org.springframework.web.servlet.function.ServerResponse;
 
 /** Reflective entry point for the optional Monitor module. */
 public final class McpBootstrap {
+    /** The operational REST routes that need a personal token; the OpenAPI description must cover each of them. */
+    static final java.util.List<String> OPERATION_PATHS = java.util.List.of(
+            "/api/operations/v1/destinations/*",
+            "/api/operations/v1/overview",
+            "/api/operations/v1/traffic",
+            "/api/operations/v1/users/*",
+            "/api/operations/v1/web-users/*",
+            "/api/operations/v1/api-clients/*",
+            "/api/operations/v1/web-user-events/*",
+            "/api/operations/v1/data-events/*",
+            "/api/operations/v1/api-events/*",
+            "/api/operations/v1/products/*",
+            "/api/operations/v1/movers/*",
+            "/api/operations/v1/topology/*",
+            "/api/operations/v1/transfer-methods/*",
+            "/api/operations/v1/transfer-modules/*",
+            "/api/operations/v1/policies/*",
+            "/api/operations/v1/categories/*",
+            "/api/operations/v1/data-files/*",
+            "/api/operations/v1/transfer-groups/*");
+
+    /** The public handshake route (no token). */
+    static final String SERVER_PATH = "/api/operations/v1/server";
+
     private McpBootstrap() {
     }
 
@@ -216,44 +240,14 @@ public final class McpBootstrap {
             });
             filter.setAsyncSupported(true);
             web.addFilter(filter, "/mcp/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/destinations/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/overview", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/traffic", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/users/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/web-users/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/api-clients/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/web-user-events/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/data-events/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/api-events/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/products/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/movers/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/topology/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/transfer-methods/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/transfer-modules/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/policies/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/categories/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/data-files/*", EnumSet.of(DispatcherType.REQUEST));
-            web.addFilter(filter, "/api/operations/v1/transfer-groups/*", EnumSet.of(DispatcherType.REQUEST));
+            for (var path : OPERATION_PATHS)
+                web.addFilter(filter, path, EnumSet.of(DispatcherType.REQUEST));
             web.addServlet(servlet, "/mcp/*");
             var operationsServlet = new ServletHolder("ecpds-operations", new OperationsServlet(tools));
-            web.addServlet(operationsServlet, "/api/operations/v1/destinations/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/overview");
-            web.addServlet(operationsServlet, "/api/operations/v1/traffic");
-            web.addServlet(operationsServlet, "/api/operations/v1/users/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/web-users/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/api-clients/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/web-user-events/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/data-events/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/api-events/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/products/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/movers/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/topology/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/transfer-methods/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/transfer-modules/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/policies/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/categories/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/data-files/*");
-            web.addServlet(operationsServlet, "/api/operations/v1/transfer-groups/*");
+            for (var path : OPERATION_PATHS)
+                web.addServlet(operationsServlet, path);
+            // The handshake is public by design: no token, no filter; it reveals no operational data.
+            web.addServlet(new ServletHolder("ecpds-server-info", new ServerInfoServlet(settings.minimumIos, settings.minimumAndroid)), SERVER_PATH);
             web.setAttribute("ecpds.mcp.personalTokens", Boolean.TRUE);
             if (settings.assistantEnabled)
                 web.addServlet(new ServletHolder("ecpds-assistant-session", new AssistantSessionServlet(settings,
