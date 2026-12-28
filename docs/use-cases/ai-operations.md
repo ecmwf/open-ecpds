@@ -92,6 +92,62 @@ recently, their rate and the recent changes on that host.
 Use `weekly_report`, or type: *"Summarise the traffic of the last weeks, the
 destinations with the most problems and what changed on them."*
 
+## Is a product on time?
+
+If your Monitor account may open the product summary page (`/do/monitoring/summary`),
+ask: *"Which runs of product X were late in the last 24 hours?"* or *"Show the
+steps of product X at 12 UTC that have not arrived."*
+
+The client gives one row per run (a product at a cycle time, for a product time)
+with the number of steps completed, started and expected, how many are late or
+not received, and the worst delay in minutes. For single steps it adds the
+scheduled and arrival times, the minutes ahead of the schedule (negative means
+late) and the colour of the Monitor: green, yellow, orange, purple (late) or red
+(still expected more than 15 minutes after its time). Without dates the window
+is the last 24 hours; a run summary covers at most 7 days and a step list at most
+3 days.
+
+## Check the system and its storage
+
+Three kinds of question need the pages **System Topology**, **Data Movers** and
+**Transfer Groups**:
+
+- *"What does the system consist of, and is any component not connected?"* The
+  topology lists the Master, the connected Monitors, the database nodes and the
+  Data Movers, with host, network services and connection state.
+- *"Is a Data Mover down?"* Each Data Mover shows whether it is enabled, whether
+  it was available at the last one-minute check and the share of the last 24
+  hours it was available.
+- *"Is a transfer group running out of space?"* Each group shows its Data Movers
+  and, for every storage volume, the bytes used, the total and the percentage
+  used. The volumes also need the disk usage page that the Monitor uses.
+
+## Look up a data file
+
+If you have the identifier of a data file (shown in the Monitor and in transfer
+details) and your account may open the **Data File** page, ask: *"Where did data
+file 12345 come from, and where was it sent?"*
+
+The client shows the file name, source, size, checksum, arrival time, product
+metadata and who submitted or retrieved it. It lists the transfers of the file
+only for destinations you may open; transfers to other destinations are counted
+but not shown. This lookup needs a token that covers every destination.
+
+## Look up how things are set up
+
+For questions about configuration, the client reads the same pages as the
+Monitor, and each needs its own permission:
+
+- *"Who is the contact for destination X, and what is its contract?"* gives the
+  **Metadata** of the destination: contract details, contacts and notes. Values of
+  the password type are always shown as `********`.
+- *"Which transfer methods use the SFTP module, and how many hosts use each?"* and
+  *"Which modules are enabled?"* give the transfer methods and modules, without
+  their options.
+- *"Which policies apply to many destinations?"* and *"Which categories give
+  access to the most pages?"* give the policies of the data users and the
+  categories of the web users, without the rules of a policy.
+
 ## Who did what
 
 If your Monitor account may open the **Web User Events**, **Data User History**

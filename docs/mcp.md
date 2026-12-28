@@ -46,8 +46,8 @@ answer. The [tool reference](#tools) lists them one by one.
 | Theme | What it covers |
 |---|---|
 | Status and queues | Destinations with filters and sorting, the overview, queues, recent failures and a deterministic diagnosis |
-| Transfers and delivery evidence | Search of transfers, one transfer with its history, delivery traces and the analysis of failures |
-| Configuration as the Monitor shows it | Destination and host properties, the hosts of a destination, the change log; credentials are never returned |
+| Transfers and delivery evidence | Search of transfers, one transfer with its history, one data file with its transfers, delivery traces and the analysis of failures |
+| Configuration as the Monitor shows it | Destination and host properties, destination metadata, the hosts of a destination, the change log; credentials are never returned |
 | Traffic | Destination traffic, Data Portal traffic and system-wide traffic, with trends |
 | System and storage | The system topology (Master, Monitors, database, Data Movers), the Data Movers with their availability, and the transfer groups with the storage used |
 | Transfer and access configuration | The transfer methods and modules, the policies of the data users and the categories of the web users, without their options or rules |
