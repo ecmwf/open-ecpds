@@ -383,6 +383,17 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
     }
 
     @Override
+    public ecmwf.ecpds.api.PersonalTokens.Issued renewPersonalToken(final String bearer, final String resource) {
+        try {
+            return master.personalTokens().renew(bearer, resource);
+        } catch (final ecmwf.ecpds.api.OperationalApi.ApiException e) {
+            throw e;
+        } catch (final Exception e) {
+            throw new ecmwf.ecpds.api.OperationalApi.ApiException(ecmwf.ecpds.api.OperationalApi.Error.UNAVAILABLE);
+        }
+    }
+
+    @Override
     public boolean pairingAvailable() {
         return master.pairing().enabled();
     }

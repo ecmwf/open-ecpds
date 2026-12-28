@@ -166,6 +166,12 @@ final class DataBaseProxy implements DataBaseInterface {
     }
 
     @Override
+    public ecmwf.ecpds.api.PersonalTokens.Issued renewPersonalToken(final String bearer, final String resource)
+            throws RemoteException {
+        return dataBaseInterface.renewPersonalToken(bearer, resource);
+    }
+
+    @Override
     public boolean pairingAvailable() throws RemoteException {
         return dataBaseInterface.pairingAvailable();
     }

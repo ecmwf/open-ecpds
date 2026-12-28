@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **Renewal of the token of a paired mobile application**: `POST /api/operations/v1/token/renew` replaces the token in the last part of its life, so the user does not pair again; the old token works ten more minutes, and a pairing ends after a year (`mobileChainDays`).
 - **Pairing of mobile applications**: a user can pair the OpenECPDS mobile application by typing, on the new `/do/mobilepairing` page, the code the application shows. The access token is encrypted for the application and never shown in clear. Off by default (`pairingEnabled`).
 - **Assistant configuration in MCP and REST**: `ecpds_get_assistant_config` and `GET /api/operations/v1/assistant-config` give an application a system prompt, the suggested questions with their tools, the limits of a reply and a version, so it can run the assistant on the MCP tools. The capabilities report the version.
 - **Capabilities in MCP and REST**: `ecpds_get_capabilities` and `GET /api/operations/v1/capabilities` tell a client which families of tools the user can use now, based on the token and the Monitor pages the user may open, with the token expiry, the call limit and the callable tool names.

@@ -436,7 +436,7 @@ public final class MasterServer extends ECaccessProvider
         if (pairingService == null) {
             final var tokens = personalTokens();
             pairingService = new PairingService(PairingService.Settings::configured,
-                    (owner, name, days, resource) -> tokens.create(owner, name,
+                    (owner, name, days, resource) -> tokens.createMobile(owner, name,
                             Math.min(days, tokens.policy(owner).maxDays()), resource),
                     (owner, tokenId) -> tokens.revoke(owner, tokenId), java.time.Clock.systemUTC());
         }
