@@ -24,6 +24,7 @@ struct HostMapView: View {
 
     @State private var style = HostMapStyle.standard
     @State private var position = MapCameraPosition.automatic
+    @State private var framing: Task<Void, Never>?
 
     /// A host with the position it is shown at, so the map content needs no conditions.
     private struct Placed: Identifiable {
@@ -65,24 +66,32 @@ struct HostMapView: View {
         .onChange(of: style) { _, _ in frameAll() }
         .onChange(of: hosts.map(\.id)) { _, _ in frameAll() }
         .onChange(of: selection) { _, id in
-            // In 3D, flying to the chosen host shows its surroundings; the other styles keep the view.
+            // In 3D, moving to the chosen host shows its surroundings; the other styles keep the view.
             guard style == .threeD, let host = hosts.first(where: { $0.id == id }), let place = host.coordinate else { return }
-            withAnimation {
-                position = .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
-                                             distance: 40_000, heading: 0, pitch: 60))
-            }
+            move(to: .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
+                                       distance: 40_000, heading: 0, pitch: 60)))
         }
+        .onDisappear { framing?.cancel() }
     }
 
     /// Shows every host: fitted for the flat styles, from a distance with a tilt for 3D.
     private func frameAll() {
-        withAnimation {
-            guard style == .threeD, let frame = MapFraming.around(hosts) else {
-                position = .automatic
-                return
-            }
-            position = .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: frame.latitude, longitude: frame.longitude),
-                                         distance: frame.distance, heading: 0, pitch: 45))
+        guard style == .threeD, let frame = MapFraming.around(hosts) else {
+            move(to: .automatic)
+            return
+        }
+        move(to: .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: frame.latitude, longitude: frame.longitude),
+                                   distance: frame.distance, heading: 0, pitch: 45)))
+    }
+
+    /// Changes the camera a moment after the map changed (a new style, other hosts), and without an animation:
+    /// moving the camera while the map is still rebuilding its drawing can make Metal's validation stop the app.
+    private func move(to target: MapCameraPosition) {
+        framing?.cancel()
+        framing = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            if Task.isCancelled { return }
+            position = target
         }
     }
 }

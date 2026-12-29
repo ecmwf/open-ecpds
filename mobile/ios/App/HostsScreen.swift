@@ -7,6 +7,7 @@ struct HostsScreen: View {
         case list = "List"
         case map = "Map"
         var id: String { rawValue }
+        var symbol: String { self == .list ? "list.bullet" : "map" }
     }
 
     let model: AppModel
@@ -29,9 +30,17 @@ struct HostsScreen: View {
                 ContentUnavailableView("No hosts", systemImage: "server.rack",
                                        description: Text("This account cannot open any host."))
             } else {
-                switch layout {
-                case .list: list
-                case .map: map
+                VStack(spacing: 0) {
+                    Picker("View", selection: $layout) {
+                        ForEach(Layout.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
+                    .padding(.bottom, 8)
+                    switch layout {
+                    case .list: list
+                    case .map: map
+                    }
                 }
             }
         }
@@ -40,7 +49,7 @@ struct HostsScreen: View {
         .task(id: model.active?.id) { await reload() }
     }
 
-    /// The filter menu and the list/map switch, in the top right of the screen.
+    /// The filter menu, in the top right of the screen.
     @ToolbarContentBuilder private var tools: some ToolbarContent {
         ToolbarItemGroup(placement: .topBarTrailing) {
             if !hosts.isEmpty {
@@ -56,12 +65,6 @@ struct HostsScreen: View {
                     Image(systemName: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                 }
                 .accessibilityLabel("Filter")
-                Button {
-                    layout = layout == .list ? .map : .list
-                } label: {
-                    Image(systemName: layout == .list ? "map" : "list.bullet")
-                }
-                .accessibilityLabel(layout == .list ? "Show on a map" : "Show as a list")
             }
         }
     }

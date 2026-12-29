@@ -7,17 +7,19 @@ struct DestinationsScreen: View {
     /// Everything that decides which list is shown; a change starts a new search.
     private struct Query: Equatable {
         var instance: UUID?
-        var text = ""
-        var onlyBad = false
+        var filter = DestinationFilter()
     }
 
-    @State private var query = Query()
+    @State private var filter = DestinationFilter()
     @State private var rows: [DestinationRow] = []
     @State private var total = 0
     @State private var nextCursor: String?
     @State private var problem: String?
     @State private var loading = false
     @State private var finishedFirstLoad = false
+    /// Countries and scheduler statuses seen so far, for the menu: the server has no list of them.
+    @State private var countries: Set<String> = []
+    @State private var statuses: Set<String> = ["EXEC", "STOP"]
 
     var body: some View {
         Group {
@@ -29,22 +31,59 @@ struct DestinationsScreen: View {
                 list
             }
         }
-        .searchable(text: $query.text, prompt: "Search destinations")
-        .task(id: Query(instance: model.active?.id, text: query.text, onlyBad: query.onlyBad)) {
+        .searchable(text: $filter.text, prompt: "Search destinations")
+        .toolbar { if model.hasToken { filterMenu } }
+        .task(id: Query(instance: model.active?.id, filter: filter)) {
             guard model.hasToken else { return }
             // Wait a moment while the person is still typing; a new keystroke cancels this task.
             if finishedFirstLoad { try? await Task.sleep(for: .milliseconds(350)) }
             if Task.isCancelled { return }
             await reload()
         }
+        .onChange(of: model.active?.id) { filter = DestinationFilter(); countries = []; statuses = ["EXEC", "STOP"] }
+    }
+
+    @ToolbarContentBuilder private var filterMenu: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Picker("Show", selection: $filter.show) {
+                    ForEach(DestinationFilter.Show.allCases) { Text($0.title).tag($0) }
+                }
+                Picker("Sort by", selection: $filter.sort) {
+                    ForEach(DestinationFilter.Sort.allCases) { Text($0.title).tag($0) }
+                }
+                Picker("Scheduler", selection: $filter.status) {
+                    Text("Any status").tag(String?.none)
+                    ForEach(statuses.sorted(), id: \.self) { Text($0).tag(String?.some($0)) }
+                }
+                if !countries.isEmpty {
+                    Picker("Country", selection: $filter.country) {
+                        Text("Any country").tag(String?.none)
+                        ForEach(countries.sorted(), id: \.self) { code in
+                            Text([CountryFlag.emoji(for: code), code.uppercased()].compactMap { $0 }.joined(separator: " "))
+                                .tag(String?.some(code))
+                        }
+                    }
+                }
+                if filter.isActive {
+                    Divider()
+                    Button("Clear filters", systemImage: "xmark.circle") {
+                        filter = DestinationFilter(text: filter.text)
+                    }
+                }
+            } label: {
+                Image(systemName: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+            }
+            .accessibilityLabel("Filter")
+        }
     }
 
     private var list: some View {
         List {
-            Section {
-                Toggle("Only with bad transfers", isOn: $query.onlyBad)
-            } footer: {
-                if finishedFirstLoad { Text("\(rows.count) of \(total) shown") }
+            if finishedFirstLoad {
+                Section { } footer: {
+                    Text("\(rows.count) of \(total) shown" + (filter.isActive ? " · filtered" : ""))
+                }
             }
             Section {
                 ForEach(rows) { row in
@@ -60,17 +99,24 @@ struct DestinationsScreen: View {
         .refreshable { await reload() }
     }
 
+    private func remember(_ page: [DestinationRow]) {
+        for row in page {
+            if let country = row.country, country.count == 2, country.lowercased() != "ex" { countries.insert(country.lowercased()) }
+            statuses.insert(row.schedulerStatus.uppercased())
+        }
+    }
+
     private func reload() async {
         guard let (_, tokens) = model.tokenContext() else { return }
         loading = true
         defer { loading = false; finishedFirstLoad = true }
         do {
-            let page = try await tokens.load(APIPaths.destinations(contains: query.text, badTransfers: query.onlyBad),
-                                             as: DestinationPage.self)
+            let page = try await tokens.load(APIPaths.destinations(filter: filter), as: DestinationPage.self)
             rows = page.destinations
             total = page.total
             nextCursor = page.truncated ? page.nextCursor : nil
             problem = nil
+            remember(page.destinations)
         } catch {
             model.refreshToken()
             problem = error.localizedDescription
@@ -83,10 +129,11 @@ struct DestinationsScreen: View {
         defer { loading = false }
         do {
             let page = try await tokens.load(
-                APIPaths.destinations(contains: query.text, badTransfers: query.onlyBad, cursor: cursor),
+                APIPaths.destinations(filter: filter, cursor: cursor),
                 as: DestinationPage.self)
             let known = Set(rows.map(\.id))
             rows += page.destinations.filter { !known.contains($0.id) }
+            remember(page.destinations)
             nextCursor = page.truncated ? page.nextCursor : nil
         } catch {
             model.refreshToken()
