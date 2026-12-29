@@ -86,16 +86,53 @@ public struct DestinationQueue: Decodable, Sendable, Equatable {
 
 /// What the app should say to the model (`/assistant-config`); the server decides, so all apps agree.
 public struct AssistantConfig: Decodable, Sendable, Equatable {
+    public struct Argument: Decodable, Sendable, Equatable, Identifiable {
+        public let name: String
+        public let description: String?
+        public var id: String { name }
+    }
+
     public struct Suggestion: Decodable, Sendable, Equatable, Identifiable {
         public let id: String
-        public let text: String?
-        public let label: String?
-        public var title: String { label ?? text ?? id }
+        public let title: String
+        public let description: String?
+        public let arguments: [Argument]
+        public let template: String
+        public let tools: [String]
+
+        /// The question to ask: the template with every `{name}` replaced. Values may only hold letters, digits and
+        /// `. _ - /` (as the server states), so a typed value can never carry instructions. nil when one is missing
+        /// or not allowed.
+        public func question(_ values: [String: String]) -> String? {
+            var text = template
+            for argument in arguments {
+                guard let raw = values[argument.name]?.trimmingCharacters(in: .whitespaces), AssistantConfig.isPlain(raw)
+                else { return nil }
+                text = text.replacingOccurrences(of: "{\(argument.name)}", with: raw)
+            }
+            return text
+        }
+    }
+
+    public struct Limits: Decodable, Sendable, Equatable {
+        public let toolCallsPerReply: Int?
+        public let resultBytes: Int?
     }
 
     public let version: String
     public let systemPrompt: String
     public let suggestions: [Suggestion]
+    public let limits: Limits?
+
+    static func isPlain(_ text: String) -> Bool {
+        !text.isEmpty && text.count <= 200
+            && text.unicodeScalars.allSatisfy { $0.isASCII && ($0.properties.isAlphabetic || ("0"..."9").contains(Character($0)) || "._-/".unicodeScalars.contains($0)) }
+    }
+
+    /// The suggestions this app can answer: every tool they name must be one the app offers.
+    public func suggestions(usingOnly tools: Set<String>) -> [Suggestion] {
+        suggestions.filter { Set($0.tools).isSubset(of: tools) }
+    }
 }
 
 /// Paths of the read-only screens.
@@ -126,7 +163,7 @@ public enum APIPaths {
         "/api/operations/v1/destinations/\(segment(destination))/hosts"
     }
 
-    static func segment(_ text: String) -> String {
+    public static func segment(_ text: String) -> String {
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: "/?#%")
         return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
