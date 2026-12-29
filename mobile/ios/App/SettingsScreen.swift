@@ -1,7 +1,7 @@
 import OpenECPDSKit
 import SwiftUI
 
-/// The connection: which server, whether this phone is connected, and a few technical tools.
+/// The connection: which server, the assistant, whether this phone is connected, and a page of diagnostics.
 struct SettingsScreen: View {
     let model: AppModel
     let assistant: AssistantModel
@@ -14,7 +14,11 @@ struct SettingsScreen: View {
             Form {
                 Section("Server") {
                     if let server = model.active {
-                        LabeledContent(server.name) { Text(server.address).font(.footnote) }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(server.name)
+                            Text(server.address).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if let reading = model.readings[server.id], reading.isStale() { StaleHint() }
                     } else {
                         Text("No server yet.").foregroundStyle(.secondary)
                     }
@@ -45,16 +49,13 @@ struct SettingsScreen: View {
                         if !model.output.isEmpty { Text(model.output) }
                     }
                     Section {
-                        Button("Test the connection") { Task { await model.checkServer() } }
-                        if model.hasToken {
-                            Button("Renew access now") { Task { await model.renewNow() } }
-                            Button("Show capabilities (JSON)") { Task { await model.get(APIPaths.capabilities) } }
-                            Button("Show overview (JSON)") { Task { await model.get(APIPaths.overview) } }
+                        NavigationLink {
+                            DiagnosticsScreen(model: model)
+                        } label: {
+                            Label("Diagnostics", systemImage: "stethoscope")
                         }
-                    } header: {
-                        Text("Technical")
                     } footer: {
-                        if model.busy { ProgressView() }
+                        Text("Test the connection, renew the access, and read what the server answers.")
                     }
                 }
             }
@@ -69,5 +70,14 @@ struct SettingsScreen: View {
                 Text("This phone forgets its access and you will have to pair it again. The access itself stays valid on the server until it is revoked on the access tokens page.")
             }
         }
+    }
+}
+
+/// Shown only when the server has not answered for over an hour; the details are in Diagnostics.
+private struct StaleHint: View {
+    var body: some View {
+        Label("No answer from this server for over an hour. See Diagnostics.", systemImage: "exclamationmark.triangle.fill")
+            .font(.footnote)
+            .foregroundStyle(.orange)
     }
 }

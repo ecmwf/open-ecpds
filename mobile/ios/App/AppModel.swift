@@ -16,7 +16,18 @@ struct ConnectRequest: Identifiable {
 @Observable
 final class AppModel {
     var book = InstanceBook.load()
+    /// A short notice about the last thing done to the servers (disconnected, removed…), shown in Settings.
     var output = ""
+    /// The result of the last diagnostic action, shown on the Diagnostics page.
+    var report: DiagnosticReport?
+    /// The version of each server and when this app last got an answer from it, shown in Settings.
+    private(set) var readings: [UUID: ServerReading] = [:]
+
+    /// Notes that the active server just answered (its version, when it says it).
+    func noteReading(build: String?) {
+        guard let id = active?.id else { return }
+        readings[id] = ServerReading(build: build ?? readings[id]?.build, at: Date())
+    }
     var connectState = ConnectState.idle
     var connectRequest: ConnectRequest?
     var busy = false
@@ -49,11 +60,15 @@ final class AppModel {
         return created
     }
 
-    private func run(_ work: (Instance) async throws -> String) async {
-        guard let instance = active else { output = "No server yet. Use the menu at the top to add one."; return }
+    private func run(_ title: String, _ work: (Instance) async throws -> String) async {
+        guard let instance = active else {
+            report = DiagnosticReport(title: title, text: "No server yet. Use the menu at the top to add one.", failed: true)
+            return
+        }
         busy = true
         defer { busy = false; refreshToken() }
-        do { output = try await work(instance) } catch { output = "Error: \(error.localizedDescription)" }
+        do { report = DiagnosticReport(title: title, text: try await work(instance), failed: false) }
+        catch { report = DiagnosticReport(title: title, text: "Error: \(error.localizedDescription)", failed: true) }
     }
 
     // MARK: Instances
@@ -63,6 +78,7 @@ final class AppModel {
         book.select(id)
         book.save()
         output = ""
+        report = nil
         refreshToken()
     }
 
@@ -90,7 +106,7 @@ final class AppModel {
     // MARK: Actions on the active instance
 
     func checkServer() async {
-        await run { instance in
+        await run("Connection test") { instance in
             guard let url = instance.url else { throw InstanceError.invalidAddress }
             let info = try await ECPDSClient(baseURL: url, token: nil).server()
             return "\(info.product) \(info.version)\nPairing available: \(info.pairing.available) \(info.pairing.methods)"
@@ -103,19 +119,19 @@ final class AppModel {
         return (instance, tokens)
     }
 
-    func get(_ path: String) async {
-        await run { instance in try await session(for: instance).get(path) }
+    func get(_ path: String, title: String) async {
+        await run(title) { instance in try await session(for: instance).get(path) }
     }
 
     func renewNow() async {
-        await run { instance in try await session(for: instance).renewNow() }
+        await run("Renew access") { instance in try await session(for: instance).renewNow() }
     }
 
     func forget() {
         guard let instance = active else { return }
         store(for: instance).delete()
         sessions[instance.id] = nil
-        output = "This phone is disconnected from “\(instance.name)”. To also end its access on the server, revoke it on the access tokens page of the web interface."
+        output = "Disconnected from “\(instance.name)”."
         refreshToken()
     }
 
@@ -191,4 +207,21 @@ final class AppModel {
     func handle(url: URL) {
         if let address = ConnectLink.address(from: url.absoluteString) { openConnect(address: address) }
     }
+}
+
+/// What a diagnostic action answered, with a title and the time, for the Diagnostics page.
+struct DiagnosticReport: Equatable {
+    let title: String
+    let text: String
+    let failed: Bool
+    let at = Date()
+}
+
+/// What the app knows of a server from its last answer.
+struct ServerReading: Equatable {
+    let build: String?
+    let at: Date
+
+    /// Over an hour without an answer.
+    func isStale(at now: Date = Date()) -> Bool { now.timeIntervalSince(at) > 3600 }
 }
