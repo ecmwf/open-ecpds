@@ -41,7 +41,7 @@ are separate from the JDK distribution license.
 
 | Library | Version | License | Purpose |
 |---|---|---|---|
-| [Eclipse Jersey](https://eclipse-ee4j.github.io/jersey/) | 3.1.x | EPL 2.0 | JAX-RS implementation for the master REST API (`/ecpds/v1/`) and mover REST service |
+| [Eclipse Jersey](https://eclipse-ee4j.github.io/jersey/) | 3.1.x | EPL 2.0 | JAX-RS implementation for the management REST API (`/ecpds/v1/`, served by the Monitor) and the Data Mover REST service |
 | [Jakarta Annotation API](https://jakarta.ee/) | 2.1.1 | EPL 2.0 | Jakarta annotations used by Jersey |
 | [Jackson Databind](https://github.com/FasterXML/jackson) | 2.18.x | Apache 2.0 | JSON serialisation / deserialisation for REST responses |
 

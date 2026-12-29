@@ -5,6 +5,12 @@
     They apply to a specific **Destination** and use the `scheduler.`, `incoming.`,
     `alias.`, `notification.` and `mqtt.` prefixes.
 
+Destination options are `key = "value"` lines. To set them, open the Destination in the
+Monitor (Destinations > select the Destination > Edit) and type the lines in the **Properties**
+field. An option that is not set uses the default in the tables below. Durations accept
+units such as `15m`, `2h`, `3d` or ISO-8601 (`PT15M`); sizes and rates accept units such as `500KB`, `20MB`
+or `100GB`.
+
 ## `scheduler.*` — Transfer Scheduler Options
 
 These options affect the transfer requests created for the destination queue.
@@ -17,7 +23,7 @@ These options affect the transfer requests created for the destination queue.
 | `scheduler.asap` | Boolean | *unset* | When set, override the submitted transfer's ASAP setting. Transfers can still wait behind other queued work |
 | `scheduler.delay` | Duration | *none* | Add an extra delay to the scheduled time of each submitted transfer. This is cumulative with delays already set through `ecpds -delay` or `incoming.delay` |
 | `scheduler.lifetime` | Duration | *none* | Set the lifetime of submitted transfer requests. Once the lifetime expires, the transfer is marked expired and is no longer available for dissemination or download |
-| `scheduler.standby` | String | *none* | Change the `standby` flag of submitted transfer requests. One of `yes`, `no` or `never` |
+| `scheduler.standby` | String | *none* | Change the `standby` flag of submitted transfer requests (a transfer in standby is not sent until it is released). One of `yes`, `no` or `never` |
 | `scheduler.version` | String | *none* | Set an optional version for submitted transfer requests. Supported placeholders include `$date`, `$timestamp`, `$destination`, `$target`, `$original` and `$timefile` |
 | `scheduler.dateformat` | String | `yyyyMMdd` | Date format used for the `$date` placeholder inside `scheduler.version` |
 
@@ -29,7 +35,7 @@ These options affect the transfer requests created for the destination queue.
 | `scheduler.noRetrieval` | Boolean | *none* | Change the `noRetrieval` flag of submitted transfer requests |
 | `scheduler.resetQueueOnChange` | Boolean | `true` | Reset affected destination queues when new data files arrive through the retrieval scheduler. Useful when newly queued transfers should immediately take priority over transfers already loaded in memory |
 | `scheduler.masterToNotifyOnDone` | Hostname | *none* | Notify another master when a transfer completes successfully so the matching transfer on that master can be stopped. Matching is based on destination name, target name and transfer unique key; the remote master must be reachable via RMI |
-| `scheduler.forceStop` | Boolean | `true` | Force all transfer requests submitted to this destination into `STOP` status when `failOnDestinationNotFound` is enabled on the master |
+| `scheduler.forceStop` | Boolean | `true` | Force all transfer requests submitted to this destination into `STOP` status when `failOnDestinationNotFound` is enabled in the `[ECpdsPlugin]` section of the Master configuration (it is enabled by default) |
 | `scheduler.gribIndex` | Boolean | `no` | Create an index for each acquired GRIB file so that byte ranges can be downloaded and the metadata inspected. This reserves names ending in `.index` for the destination. See [Acquired GRIB index generations](../use-cases/data-portal.md#acquired-grib-index-generations) |
 
 ### Requeue & duplicate handling

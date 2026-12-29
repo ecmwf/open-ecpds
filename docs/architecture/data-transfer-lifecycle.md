@@ -32,8 +32,8 @@ The metadata is submitted first, and the file content is retrieved asynchronousl
 
 ## Processing
 
-Once a data transfer request has been registered, it is processed by various schedulers
-and transitions through multiple statuses. The associated data file can either be
+Once a data transfer request has been registered, it is processed by the Master's
+[schedulers](components.md#master-schedulers) and transitions through several statuses. The associated data file can either be
 downloaded through the Data Portal or disseminated to a remote site. Each mode has its
 own set of statuses.
 
@@ -54,6 +54,12 @@ The data transfer request is in the queue, waiting for the scheduled time to pas
   scheduled time has not been reached.
 - **Transferring** — The data is currently being disseminated to the remote site.
 - **Done** — The data transmission has been successfully completed.
+
+## Status names with a user name
+
+When a user changes the status of a transfer or of a destination in the Monitor (for example
+stops or requeues it), the status can be shown with that user's name added after a dash, such as
+`Stopped-jsmith`. The part before the dash is the status described on this page.
 
 ## Failure Handling
 

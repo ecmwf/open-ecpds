@@ -1,8 +1,9 @@
 # UPH (Upload History) Fields
 
-The **UPH** category records events whenever a file is disseminated from OpenECPDS to a
-remote site. Each event captures details about the data transfer, including scheduling,
-execution, and completion status.
+The **UPH** category records an event each time a file has been **successfully**
+disseminated from OpenECPDS to a remote site. Each event captures details about the
+data transfer, including scheduling, execution and completion. Failed, stopped or
+interrupted attempts do not produce a UPH event; they produce an [ERR event](err-fields.md).
 
 ## Example
 
@@ -85,10 +86,12 @@ execution, and completion status.
 
 ## Fields
 
+The fields are listed in the order in which they appear in the record.
+
 | Field | Description |
 |-------|-------------|
-| **TimeStamp** | Time the Master records the event. |
 | **Monitored** | Indicates whether the destination responsible for the data transfer is tracked in the top monitoring display (same as in RET). |
+| **TimeStamp** | Time the Master records the event. |
 | **DataTransferId** | Unique identifier of the data transfer request (same as in RET). |
 | **DestinationName** | Name of the OpenECPDS destination for this data transfer request (same as in RET). |
 | **DestinationType** | Type of the destination (same as in RET). |
@@ -107,7 +110,7 @@ execution, and completion status.
 | **Duration** | The total time taken for data dissemination, measured from when the input stream started until it completed, in milliseconds. |
 | **DurationOnClose** | The total time taken for data dissemination, in milliseconds, from the start until the output stream is fully flushed and closed. Can be longer than Duration if the transfer module uses large output buffers. |
 | **BytesSent** | The number of bytes sent during transmission. May differ from the original file size if the transfer was incomplete, the file was compressed, or the transfer was resumed. |
-| **StatusCode** | The final status of the transfer request: **Done** (successfully completed), **Stopped** (intentionally stopped), **Failed**, **Requeued** (re-queued for another attempt), or **Interrupted**. |
+| **StatusCode** | The status of the transfer request when the event is recorded. Always `DONE`, because UPH events are only recorded for successful transfers. |
 | **RetrievalTime** | The time when the data retrieval process started. |
 | **TimeBase** | The time base associated with the data file (same as in RET). |
 | **TimeStep** | The time step associated with the data file (same as in RET). |
@@ -124,8 +127,8 @@ execution, and completion status.
 | **CompressedOnTheFly** | Indicates whether the file was pre-compressed before transmission or compressed on the fly during the transfer. |
 
 !!! note
-    If a problem occurs during dissemination, an [ERR](err-fields.md) event will be
-    triggered instead of a UPH event to provide error details.
+    If a problem occurs during dissemination, an [ERR](err-fields.md) event is
+    recorded instead of a UPH event to provide error details.
 
 ## Related
 

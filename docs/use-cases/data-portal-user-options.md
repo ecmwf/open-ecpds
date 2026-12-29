@@ -3,7 +3,7 @@
 !!! info
     These options configure the behaviour of the **Data Portal** for a specific Data User
     (IncomingUser). Administrators configure them in that user's **Properties** field in
-    the monitoring interface (`/do/user/incoming/<login>`) using the `portal.` prefix.
+    the monitoring interface: Monitor → Access Control → Data Users, select the user, click the edit (pencil) button, and open the **Properties** section (`/do/user/incoming/edit/update_form/<login>`). Every option starts with `portal.`; values are written between quotes, for example `portal.maxConnections = "10"`.
 
 ## Authentication & Access
 

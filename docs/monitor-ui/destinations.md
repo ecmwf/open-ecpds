@@ -49,9 +49,38 @@ panel also has the drop-downs **Status**, **Compression**, **Aliases** (**All De
 
 ## Destination Detail
 
-The destination detail page shows transfer requests and their statuses. Use the
-status and production-date buttons to narrow the table, or enter a query and
-press Enter. The toolbar provides destination actions and configuration.
+The destination detail page (`/do/transfer/destination/<name>`) is the working page of a destination. It shows the
+state of the destination, the queue of its transfer requests, its Hosts and the actions that an operator can take.
+Use the status and production-date buttons to narrow the table, or enter a query and press Enter.
+
+The header shows the destination name, its country flag, its type, its state (for example **Running**, **Waiting**,
+**Stopped** or **Failed**) and, on the right, a row of icon buttons that open the other pages of the destination.
+On narrow screens the buttons are collected under a three-dot menu. The section **Transmission** of the navigation panel
+also lists the same pages. Each button is shown only when your categories grant the matching path.
+
+| Button (tooltip) | Navigation panel entry | Opens |
+|---|---|---|
+| Arrow | | The list of all destinations. |
+| House (**Destination Main Page**) | **Destination** | The page described on this page. |
+| Speech bubble (**Ask assistant**) | | The [Assistant](../assistant.md) for this destination, when the assistant is enabled. |
+| Plus (**Create new destination**) | **Create** | The empty creation form. |
+| Pencil (**Edit this destination**) | **Edit** | The edit form (see [Editing a Destination](#editing-a-destination)). |
+| Bin (**Delete this destination**) | **Delete** | A confirmation page (**Permanently Delete**). Deleting a destination also deletes its traffic history. |
+| Copy (**Duplicate this destination**) | **Duplicate** | The creation form pre-filled with the settings of this destination. |
+| Sliders (**Parameters**) | **Parameters** | The settings of the destination in read-only form (a red badge shows errors in its Properties). |
+| People (**Data Users**) | **Data Users** | The Data Users that may use this destination, directly or through a Data Policy, with a link **Manage in Data Users**. |
+| Graph (**Traffic**) | **Data Rates** | Daily volume, rate and number of files of this destination, with the same period buttons, **Chart** and **Table** views as [Data Rates](data-files.md#data-rates). |
+| Clock (**Change Log**) | **Changes Log** | The [Change Log](#change-log). |
+| Calendar (**Timeline**) | **Transfer Timeline** | The [timeline](monitoring.md#transfer-timeline) of the transfers of the day (see [Transfer Timeline search](#transfer-timeline-search)). |
+| Hourglass (**Outstanding**) | **Outstanding** | The transfers of this destination that are not yet successful (a red counter shows how many). Needs the path `/do/monitoring/unsuccessful/<name>`. |
+| Clock-history (**Transfer History**) | **Transfer History** | The [Transfer History](transfer-history.md) of this destination. |
+| Paperclip (**Metadata**) | **Metadata** | The [destination metadata](../administration/destination-metadata.md) form (notes written in Markdown, exported as JSON). |
+| Diagram (**Alias Graph**) | **Alias Graph** | The alias diagram. Click a destination node to explore the graph hop by hop; **LR** and **TD** choose the layout direction, **All**, **Up** and **Down** show all links, only the upstream or only the downstream ones, and **Depth** limits the number of hops. |
+| Left arrow (**Aliases From**) | **Aliased From** | The destinations that route their data into this one (with their type, status, rules and comment). |
+| Right arrow (**Aliases To**) | **Aliases To** | The destinations to which this destination routes its data. |
+
+When products are monitored, the navigation panel also lists **Products** (one coloured arrival and transfer letter
+per product) and **Times** (the product times) that open the [product charts](monitoring.md#arrival-chart-and-transfer-chart).
 
 The address of the page ends with the destination name (`/do/transfer/destination/<name>`). If no destination has that
 name, for example because the name is mistyped or the destination was deleted, every page of a destination shows a
@@ -82,10 +111,96 @@ rejected before execution.
 Use the eye action beside an eligible transfer to open the
 [File Inspector](data-files.md#file-inspector).
 
+### Queue controls
+
+Above the transfer table, the icons at the left control the destination and its queue. They are shown only to users
+whose categories grant the destination operation path `/do/transfer/destination/operations/<name>/requeue/`. Each action
+asks for a confirmation.
+
+| Icon (tooltip) | What it does |
+|---|---|
+| Red bin (**Clean all transfers**) | Removes all data transfers from the destination (and stops it first when it is running). Needs the path `/do/transfer/history/`. |
+| Light red bin (**Clean expired transfers**) | Removes the deleted, expired, stopped and failed transfers (and stops the destination first when it is running). Needs the path `/do/transfer/history/`. |
+| Green play (**Start destination**) | Shown when the destination is stopped, initialised, without hosts, interrupted or failed. Starts it. |
+| Circular arrow (**Restart destination**) | Restarts a running destination. Ongoing transfers and acquisition listings are allowed to finish. |
+| Lightning (**Immediate restart**) | Restarts the destination at once. Ongoing transfers and acquisition listings are interrupted. |
+| Pause (**Hold destination**) | Puts the destination on hold. Ongoing transfers and acquisition listings are allowed to finish. |
+| Red stop (**Immediate hold**) | Puts the destination on hold at once. Ongoing transfers and acquisition listings are interrupted. |
+| **Dirty** badge | The configuration changed after the destination started: restart the destination to apply the changes (or tick **Restart on Update** in its edit form). |
+
+At the right of the same row, the buttons **Off**, **1m**, **5m** and **10m** reload the page automatically at that interval.
+A line below shows the last transfer, the last error (links to the transfers), the start time of the destination, its compression
+filter, **Parallel** (the **Max Connections** value, or **Disabled** when it is 1 or less), whether **Acquisition** is on and
+whether the destination is **Monitored**. All times are in UTC.
+
+### The transfer table
+
+Rows of pills above the table narrow the list: **Dissem. Stream**, **Data Stream** and **Base Time** (when the transfers carry
+these labels), **Status** (with the number of transfers in each status) and **Prod. Date** (the product date: **All**, or today and the six previous days). The search box
+and the **Filter** button work as on the [Data Transfers](data-transfers.md#search-and-filter) page.
+
+| Column | Meaning |
+|---|---|
+| **Err** | A green check when the transfer has no error, a red cross when it failed. |
+| **Host** | The Host used, or a dash when the transfer was not sent to a remote host. |
+| **Sched. Time**, **Start Time**, **Finish Time** | The dates (UTC) of the transfer. |
+| **Target** | The requested file name, as a link to the [transfer detail page](data-transfers.md#transfer-detail-page). Hover to see the size. The eye button opens the [File Inspector](data-files.md#file-inspector). |
+| **Delivered** | See [Delivered filename](#delivered-filename). Available in **Custom** mode only. |
+| **TS** | The size of the transfer. |
+| **%** | The progress. |
+| **Mbits/s** | The rate. |
+| **Size** | The size of the file (hidden by default). |
+| **Status** | The status as a coloured badge. A person icon means that a user triggered the change. |
+| **Tries** | See [Transfer tries](#transfer-tries). Available in **Custom** mode only. |
+| **P** | The priority (0 to 99; 0 is the highest). |
+| **Actions** | The buttons described below (shown only with the queue permission). |
+| Star | Adds the transfer to the basket (see below). |
+
+The **Cols** menu offers **Auto**, **All**, **Compact** (hides **Err**, **Host**, **Sched.**, **TS**, **%**, **Mbits/s** and **Prior**), **Small**
+(shows only **Target**, **Status** and **Actions**) and **Custom**. The page-size menu offers 10, 25, 50, 100 or 250 rows.
+
+Buttons of the **Actions** column:
+
+| Button (tooltip) | What it does |
+|---|---|
+| **Download** | Downloads the file. |
+| **Requeue** | Puts the transfer back in the queue. Disabled with the message "Requeue unavailable: no active dissemination hosts" when the destination has no active dissemination Host. |
+| **Stop** | Stops the transfer. |
+| Up arrow (**Increase priority**) | Lowers the priority number by 1 (more urgent). Disabled at 0. |
+| Down arrow (**Decrease priority**) | Raises the priority number by 1 (less urgent). Disabled at 99. |
+
+The other actions (**Schedule Now**, **Interrupt Retrieval**, **Delete**) are on the transfer detail page. Deleted and expired transfers
+are shown as "[deleted]" or "[expired]" without buttons.
+
+**Basket.** To act on several transfers at once, tick the star of each transfer (the star in the column header selects or unselects the
+whole page). **A**, **N** and **R** select all, unselect all or reverse the selection across all pages that match the current filter.
+Then open the basket (the basket icon of the toolbar). The basket page lists the selected transfers and offers **Requeue**, **Stop**,
+**Delete**, **Priority** (enter a value and select **Set**) and **Extend** (adds days to the expiry date). **All**, **None** and **Invert**
+change the selection, **Clean** empties it and **Back** returns to the destination without clearing it. Before an action starts, every selected
+transfer is checked; if one is missing or belongs to another destination, the whole action is refused.
+
 ### Filtering the queue
 
-This silent recording enters `target=forecast*`, presses Enter to show the
-matching requests, and then clears the query and presses Enter to restore the list.
+Type a search in the box above the table and press Enter. A word without a prefix matches the **Target**. The
+search applies to the selected status and production date. Terms can be combined in any order.
+
+| Rule | Meaning |
+|---|---|
+| `target=`, `delivered=`, `source=` | File name, delivered name (**Done** transfers only) and source path. `*` matches any characters, `?` exactly one. |
+| `mover=`, `identity=`, `groupby=`, `checksum=` | Data Mover name, identity, group-by value and checksum. |
+| `priority=` | Priority, 0 to 99. |
+| `ts>10`, `ts<=99` | Transfer size (numeric). |
+| `size>=700kb` | File size, with the units `b`, `kb`, `mb` and `gb`. |
+| `asap=`, `deleted=`, `expired=`, `replicated=`, `proxy=`, `event=` | Flags: `yes` or `no`. |
+| `meta.<name>=` | Metadata of the file (see [Searching on the metadata of the files](#searching-on-the-metadata-of-the-files)). |
+| `case=i` | Case-insensitive search (the default is case-sensitive). |
+
+Example: `target=*.bufr expired=no size>=1mb case=i`. The **Filter** button opens a visual query builder with a field for each
+rule; **Apply & Search** runs it and **Clear** empties it. The information button next to it shows this syntax. To restore the
+full list, clear the box and press Enter.
+
+The recording below types `target=forecast*`, presses Enter to show the matching requests, then clears the box and presses Enter
+to restore the list.
 
 <video controls preload="metadata" width="100%" aria-label="Filtering and clearing the destination transfer queue">
   <source src="../img/destination-filter.webm" type="video/webm">
@@ -148,13 +263,49 @@ loaded when the page opens. If a status request fails, stale activity badges are
 replaced with an unavailable warning and activity pulsing stops; this means
 status is unknown, not that the Host is idle or down.
 
+### Host actions in a destination
+
+The **Dissemination Hosts**, **Acquisition Hosts** and proxy host tables of the detail page list the Hosts of the destination with their
+priority and status. Users whose categories grant the path `/do/transfer/destination/operations/<name>/activateHost/` see these buttons:
+
+| Button (tooltip) | What it does |
+|---|---|
+| Stop or circular arrow (**Deactivate host**, **Activate host**) | Disables an enabled Host (after a confirmation), or enables a disabled one. The state is global: other destinations that share the Host are affected. A green dot before the name means that the Host is enabled; a red disabled symbol and a struck-through name mean that it is disabled. |
+| Up and down arrows (**Increase priority**, **Decrease priority**) | Moves the Host up or down in the priority order of this destination. |
+| Copy (**Duplicate host**) | Creates a copy of the Host and associates it with this destination (after a confirmation). Needs the path `/do/transfer/history/`. |
+| Key (**Rotate credential**) | Opens the password rotation dialog of the Host (see [Rotate the credential of a Host](hosts.md#rotate-the-credential-of-a-host)). Shown only when you hold a [rotation grant](users.md#rotation-grants), the page uses HTTPS and the Host is eligible; otherwise the button is greyed out with the reason as its tooltip. |
+| Play and stop (acquisition Hosts) | Run a discovery cycle now, or interrupt the running one. |
+| Host name (tooltip **Host details**) | Opens the [Host page](hosts.md), when you may open it. |
+
 ### Editing a Destination
+
+Open the form with the pencil button of the destination page, or select **Create** in the destination list. In the
+creation form, **Destination creation mode** offers three choices:
+
+- **Create from Scratch**: fill in the form below.
+- **Copy from Existing**: choose a **Source Destination** (type to filter the list), enter a **New Name** and a **Comment**, and select **Process**.
+  **Clone Shared Hosts**: when ticked, every Host of the source that is shared with another destination is cloned and renamed, so that the
+  new destination shares no Host.
+- **Export to Master**: copy a destination to another Master. Choose the **Source Destination**, an optional **Alternative Name** (leave
+  it empty to keep the name) and the target **Master**. With **Clone Shared Hosts** ticked, all Hosts are cloned on the target; otherwise a Host
+  that already exists there (same nickname) is reused.
 
 The edit form groups settings into **Identity**, **Delivery**, **Limits**,
 **Directory**, **Notifications**, **Flags** and **Options**, alongside Host,
 user, policy, alias and metadata associations. Each card's **i** button expands
 contextual help in the shared neutral panel with a blue top border.
-Field-level **?** tips explain individual settings.
+Field-level **?** tips explain individual settings. Select **Process** to save and **Cancel** to leave without saving.
+
+| Card | Fields |
+|---|---|
+| **Identity** | **Name** (up to 32 characters: letters and digits, with single `-` or `_` between them; it cannot be changed later), **Type** (the kind of destination), **Comment**, **Transfer Group** (the Data Movers that store the files), **Country** (only selects a flag) and **Owner** (informational: the person shown in the header). |
+| **Delivery** | **On Host Failure** (`Next and stay`: after a failure, use the next Host and keep using it while it works; `Next and retry`: after a failure, use the next Host but return to the primary Host later), **If Target Exists** (`Overwrite` or `Resume` a file that already exists on the remote site), **Delete From Spool** (`On expiration` or `On success`: when the file is removed from the Data Mover), **Data Compression** (optional), **Host For Sources** (a Host used to recover a missing file on the fly). |
+| **Limits** | **Max Connections** (1 to 150), **Retry Count** (-1 to 10; -1 turns it off), **Retry Frequency**, **Max Start** (0 to 30), **Start Frequency**, **Max Requeue** (0 to 10), **Max Pending** (0 to 100000), **Max File Size** (-1 turns it off), **Reset Frequency** and **Max Inactivity**. Durations are entered in milliseconds (60,000 ms = 1 minute). The [Limits & Failover Guide](../architecture/failover.md#destination-retry-controls) explains each field. |
+| **Directory** | **Group By Date** and **Date Format** (a Java `SimpleDateFormat` pattern such as `yyyyMMdd`; a preview is shown). |
+| **Notifications** | **Mail Address** (several addresses separated by semicolons), **Mail on Update**, **Mail on Start**, **Mail on End** and **Mail on Error**. |
+| **Flags** | **Restart on Update**, **Acquisition**, **Enabled**, **Show In Monitor** and **Backup**. |
+| Associations | **Hosts** (dissemination Hosts, acquisition Hosts and proxy Hosts, each with a priority; removing an association does not delete the Host), **Authorized Web Users**, **Authorized Data Policies**, **Destination Aliases** and **Metadata Files** (existing entries can be removed). Each card has a search box, **Add** and **Remove All**. |
+| **Options** | **Properties** (advanced options; **Format** tidies the text, **Clear** empties it, `Ctrl+Space` suggests option names) and **JavaScript** (custom processing; **Test** checks the script before you save). The **Properties Reference** button lists the supported keys and their defaults. |
 
 The **Max Connections** tip and Limits information panel explain the independent
 retrieval and dissemination pools. **Enabled** controls scheduler participation;

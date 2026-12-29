@@ -14,32 +14,108 @@ Open it from **Operations** in the menu. The Operations page lists these views:
 | **Delay Notification** | Notices for delayed products (see [Delay Notification](../monitoring/delay-notification.md)). |
 | **OpenTelemetry Journal** | Health of the telemetry queue (see [OpenTelemetry Journal](admin.md#opentelemetry-journal)). |
 
-The Operations section requires the `monitoring` and `transfer info` categories
-(see [Monitor UI overview](overview.md)).
+The **Operations** section is shown only to Web Users whose categories grant both the path `/do/monitoring` and
+the path `/do/transfer/history/` (in the standalone installation, the categories `monitoring` and `transfer info`;
+see [Monitor UI overview](overview.md)). Each entry also needs its own path: for example **Live Earth** needs
+`/do/monitoring/globe`, **System Topology** `/do/monitoring/topology`, **MQTT Activity** `/do/monitoring/mqtt` and
+**Delay Notification** `/do/monitoring/delaynotification`. The monitoring views show only the destinations that
+your Web User may see. When monitoring is switched off on the server, the overview shows the message
+"Monitoring is not enabled on this server".
 
-Product summary pages provide an **Email Notifications** card containing two inner
-cards: **Delay Notification** on the left and **Legacy Email Actions** on the right
-(stacked below it on narrower screens). **Delay Notification** has the buttons **Register Delay Notice** and
-**Register Resumed Notice**.
-**Products Delay** and **Products Resumed** open Outlook;
-direct sending through the Master mail service is available on the
-[Delay Notification page](../monitoring/delay-notification.md).
-**Copy BCC Emails** copies the explicit contacts, combined across cycles on
-all-cycles pages (and across products on the all-products summary). The entire
-**Email Notifications** card, including both sets of buttons, is shown only when
-explicit contact email addresses are available for the current product/cycle scope.
-Registering and tracking notices remains a separate workflow.
-Product contacts retain observed product/cycle-to-destination associations for
-35 days, resolving the current metadata addresses of active destinations rather
-than retaining old email addresses. Inactive and deleted destinations are
-excluded. The default contact list includes active destinations whether or not
-they show in monitoring. It describes observed receivers, not configured
-subscriptions. The [Client API](../rest-api.md#get-v1monitoringcontacts) exposes
-the same mapping, with an optional monitored-only filter.
-**Register Delay Notice** opens the matrix filtered to that product and, when specified,
-that cycle, without applying saved model or generation-timing filters. The **Cycle**
-selector can restore all cycles; row selection and bulk actions respect the visible cycle.
+## Monitoring Overview
 
+Open **Operations → Monitoring Overview** (`/do/monitoring`). **Dissemination** and **Acquisition** in the menu open the same
+page with a filter on the destination types (dissemination types, or acquisition types). The page is one grid:
+each row is a destination, each product column is one product of one cycle (for example the 00 UTC run of a forecast).
+
+![Operations page with monitoring and activity views](img/operations.png)
+
+**Destination columns.** Each row starts with the destination, and the columns show:
+
+| Column | Meaning |
+|---|---|
+| **Host** | The Host and network currently used for the destination. |
+| **Dest** | The destination name, as a link to its [detail page](destinations.md#destination-detail). |
+| **Outs** | The number of outstanding files (transfers in error or in retry); click it to open the [outstanding transfers](#outstanding-transfers). |
+| **Q'd** | The number of queued files. |
+| **Last Tr** | The time (UTC) of the last successful transfer, as a link to it. |
+| **Last Er** | The time (UTC) of the last transfer error, as a link to it. |
+| **OV** | The status sent to the external monitoring tool (OpsView): green for OK, yellow for warning, red for critical, grey for unknown, and a dimmed dot when it is disabled. |
+
+**Product cells.** Each cell holds two letters: **a** (arrival of the file at OpenECPDS) and **t** (transfer to the destination).
+Their colour tells how early or late they are compared with the schedule or the prediction: the **Legend** button lists every colour with its
+meaning, for the arrival, the transfer, the product generation and the OV status (the lateness of a transfer is measured in multiples of
+the predicted range). A grey letter means that there is no data yet. Click **a** to open the [Arrival Chart](#arrival-chart-and-transfer-chart) and **t** to open the
+Transfer Chart of that destination, product and cycle. The product titles above the columns open the
+[product summary](#product-summary); their colour shows the state of the product generation.
+
+**Controls** in the toolbar:
+
+| Control | What it does |
+|---|---|
+| **Show/Hide** (chips **Status**, **Type**, **Network**) | Choose which destinations are listed: click a chip to hide or show it, then **Apply**. **Show All** and **Hide All** change all chips. |
+| **Products** | Click a product to show or discard it (green: shown, struck through: discarded), then **Apply**. **Show All** and **Discard All** change all products. |
+| **Cols** | Maximum number of product columns per line: **Auto** (fits the screen), 5, 8, 10, 15, 20 or **All**. |
+| **Sort by** | Orders the products: **Natural**, **Name**, **Time**, **Scheduled**, **Last update**, **Arrival** or **Status**. |
+| **Single** / **Split** | **Single** puts all rows in one table; **Split** shows side-by-side tables. The choice is remembered in your browser. |
+| Refresh buttons **30s**, **1m**, **5m**, **10m**, **Off** | Reload the grid automatically. |
+| **All Cycles** and **All Cycles and Products** | Open the product summary for all cycles of a product, or for all products. |
+| Links **Destinations** and **Transfer Hosts** | Open the destination list and the host list. |
+
+All times are in UTC.
+
+## Product summary
+
+Open a product title of the overview (`/do/monitoring/summary/<product>/<time>`). The top of the page shows the **Product Time**,
+the **Scheduled** time, the **Last Update** and the **Arrival** time (UTC) of the cycle, and its **Status**. The table then
+lists the entries of the cycle with the columns **Prod** (product), **T** (time), **Step**, **Type**, **Notif.** (notification),
+the arrival time, **Sched.** (scheduled time) and **Before**. The marks **Didn't Arrive Yet** and **Notification Missing** show what is
+missing. **All cycles** and **All Cycles and Products** show the wider view. When no information exists the page says "No information
+about this product and cycle yet." 
+### Email Notifications card
+
+The product summary page has an **Email Notifications** card with two inner cards: **Delay Notification** on the left and
+**Legacy Email Actions** on the right (stacked below it on narrow screens). The whole card is shown only when explicit contact
+email addresses are known for the product and cycle being displayed.
+
+- **Delay Notification** has two buttons. **Register Delay Notice** opens the
+  [Delay Notification page](../monitoring/delay-notification.md) filtered to this product and, when a cycle is shown, to this cycle (saved model or
+  generation-timing filters are not applied). **Register Resumed Notice** registers that the delay is resolved. The **Cycle** selector of that page
+  can restore all cycles; row selection and bulk actions respect the visible cycle.
+- **Legacy Email Actions** are two buttons that open your mail program (Outlook) with a prepared message: **Products Delay** and **Products Resumed**.
+  Sending directly through the Master mail service is available on the Delay Notification page.
+- **Copy BCC Emails** copies the contact addresses, combined across cycles on all-cycles pages and across products on the all-products summary.
+
+The contacts are the destinations that were observed receiving the product and cycle during the last 35 days. For each one, the current
+metadata address of the destination is used (not an old address). Inactive and deleted destinations are excluded, and active destinations are
+included whether or not they are shown in monitoring. The list describes observed receivers, not configured subscriptions. The
+[Client API](../rest-api.md#get-v1monitoringcontacts) exposes the same mapping, with an optional monitored-only filter.
+
+## Arrival Chart and Transfer Chart
+
+The **a** and **t** letters of the overview open one chart for a destination, a product and a cycle. Each file is one row. The letters on a row
+mark: **S** scheduled, **E** earliest, **L** latest, **T** target, **P** predicted and **A** actual arrival (or actual transfer) time; the
+**E → L window** is the period in which the file may arrive. Use **Chart** or **Table** to switch views, **CSV** to export the rows, and the
+**+** and **-** buttons (or the scroll wheel) to zoom the time axis. Drag to pan; click a row to open the data file or the transfer. The product
+times of the cycle are listed under **Times** in the navigation panel.
+
+## Transfer Timeline
+
+Open it with the **Timeline** button of a destination, or from the navigation panel entry **Transfer Timeline**
+(`/do/monitoring/timeline/<destination>`). It shows every transfer of the destination for one day. In **Chart** view each transfer is one
+horizontal bar on a shared time axis, coloured by status (**Done**, **Executing**, **Stopped**, **Retrying** or **Other**); click a bar to open
+the transfer. **Table** view lists **#**, **ID**, **Label**, **Target**, **Status**, **Tries**, **Start**, **End**, **Duration**, **Size**, **Host**
+and **Priority**, and **CSV** exports the rows. See [Transfer Timeline search](destinations.md#transfer-timeline-search).
+
+## Outstanding transfers
+
+Open **Outstanding** in the destination header or navigation panel, or click a number in the **Outs** column of the overview
+(`/do/monitoring/unsuccessful/<destination>`). The page lists the transfers of the destination that are in an error or retry state and may need
+attention: **Failed**, **Stopped** (by the system, not by a user), **Queued** (waiting for a retry after a failed attempt) and **ReQueued** (by the scheduler).
+Deleted transfers and transfers stopped or requeued by a user are excluded. The columns are **Host**, **Target**, **Status**, **%**, **B/s**,
+**Priority** and **Comment**. The buttons **Requeue all** (path `/do/admin/requeue`) and **Delete all** (path `/do/admin/delete`) act on all listed transfers after a
+confirmation (**Confirm Requeue**, **Confirm Delete**) and are shown only to users whose categories grant these paths. The same list for all destinations is
+**Administrative Tools → Outstanding Transfers** (see [Administration](admin.md)).
 
 ## Chart and table filters
 
@@ -67,7 +143,7 @@ It opens two calendars (stacked on narrow screens). Choose the start and end dat
 then **Apply**; both endpoints are included. Click the same day twice for a single day.
 Use the month selector or arrows to navigate; dates outside the loaded data's
 selected Period are disabled. The button displays the applied dates.
-**Reset to full period** removes the custom range; changing Period also resets it.
+**Reset** removes the custom range; changing Period also resets it.
 Closing the popup without applying leaves the previous range unchanged.
 
 The range filters Chart, Table and summary cards together, and survives switching views,

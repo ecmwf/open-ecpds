@@ -7,13 +7,38 @@ use stable StatefulSet PVC retention policies (Kubernetes 1.32 or newer).
 Build or publish the [OpenECPDS images](../getting-started/installation.md)
 before deploying.
 
+## Container images
+
+The manifests use these images. `TAG` is the release tag (for example
+`8.6.0-21122026`, the `revision` and `build.number` values of `pom.xml` joined
+by a dash) and `ECPDS_REPOSITORY` is the registry path, for example
+`ghcr.io/ecmwf/open-ecpds`. Without `ECPDS_REPOSITORY`, images are named
+`open-ecpds/<role>`.
+
+| Image | Used by | How to create it |
+|---|---|---|
+| `<ECPDS_REPOSITORY>/database:<TAG>` | MariaDB StatefulSet `ecpds-database` | `make build`, then `make push` |
+| `<ECPDS_REPOSITORY>/master:<TAG>` | StatefulSet `ecpds-master` | `make build`, then `make push` |
+| `<ECPDS_REPOSITORY>/monitor:<TAG>` | StatefulSet `ecpds-monitor` | `make build`, then `make push` |
+| `<ECPDS_REPOSITORY>/mover:<TAG>` | StatefulSet `ecpds-mover` | `make build`, then `make push` |
+| `<ECPDS_REPOSITORY>/hawtio:<TAG>` | Deployment `hawtio` (JMX web console) | `make -C docker build-hawtio` in the development container, then tag and push it yourself. `make push` does not publish it. |
+| `open-ecpds/openbao:2.7.2` (override with `OPENBAO_IMAGE`) | StatefulSet `openbao` (credential vault) | `make -C docker build-openbao`, then push it yourself |
+
+See [Releasing to a Container Registry](release.md) for the `make push`
+commands and registry login.
+
 ## Select and render a profile
 
 ```bash
 cd deploy/kubernetes
 make check PROFILE=cluster
-make render PROFILE=cluster > /path/to/review.yaml
+make render PROFILE=cluster TAG=<release-tag> ECPDS_REPOSITORY=<registry-path> > /path/to/review.yaml
 ```
+
+Run `make help` to list all operations. The `TAG`, `ECPDS_REPOSITORY`,
+`OPENBAO_IMAGE`, `STORAGE_CLASS` and `LOCAL_NODE` settings must be given on
+every command that renders the profile (`check`, `diff`, `validate`, `apply`,
+`status` ...), so that all commands see the same resources.
 
 `check` and `render` work offline (they need only `kubectl kustomize`, not a
 cluster connection) and do not need `CONTEXT` or `NAMESPACE`.
@@ -34,7 +59,8 @@ your published images. OpenBao uses a separate `OPENBAO_IMAGE` override.
 ## Prepare storage and configuration
 
 Every cluster operation requires an explicit `CONTEXT` and `NAMESPACE`.
-Create or select the namespace before proceeding. The examples below assume
+The namespace must already exist. Create it with
+`kubectl --context="$CONTEXT" create namespace "$NAMESPACE"` if needed. The examples below assume
 you have set `CONTEXT` and `NAMESPACE` in your shell:
 
 ```bash
@@ -70,8 +96,20 @@ each required claim. The import never overwrites a nonempty volume; after
 an interrupted import, inspect its partial contents before retrying.
 Do not import local `run/` data over production storage.
 
-Create these Secrets using your normal secret-management mechanism. Keys
-are case-sensitive and must match the configured services.
+The storage declarations create these claims (sizes are the defaults of the
+manifests): `etc-ecpds-<service>` (50Mi, configuration) for `database`,
+`master`, `monitor`, `mover` and `hawtio`; `var-lib-ecpds-database` (8Gi),
+`var-lib-ecpds-master` (1Gi), `var-lib-ecpds-mover` (10Gi);
+`var-log-ecpds-master`, `-monitor`, `-mover` (5Gi each);
+`var-tmp-ecpds-master`, `-monitor`, `-mover` (50Mi each); and
+`data-openbao-0` (1Gi, created by the OpenBao StatefulSet on cluster profiles).
+Size the Mover data claim for the files you expect it to hold.
+
+Create these Secrets using your normal secret-management mechanism, in the
+same namespace. Keys are case-sensitive and must match the configured
+services. `make apply` and `make validate` stop with an error when a Secret or
+key is missing. `openbao-tls` is needed only when OpenBao is part of the
+profile (all provided profiles include it).
 
 | Secret | Required keys |
 |---|---|
@@ -122,9 +160,10 @@ node but can use another node if resources or volume placement require it. It
 has no NodePort or ingress. Use a cluster network plugin that enforces
 NetworkPolicy: the policy permits application traffic to port 8200 only from
 Master pods in the same namespace. The Monitor and Movers do not need access.
-Hosts that do not yet use a vault credential continue
-to use the password in their Host configuration, without OpenBao. Disabling OpenBao
-does not revert a fenced Host or a Host with an active vault credential.
+A Host without a rotated credential uses the password stored in its Host
+configuration and does not need OpenBao. A Host whose active credential is
+stored in the vault keeps needing the vault: switching OpenBao off does not
+move that credential back into the Host configuration.
 
 Build the image from the repository root with `make -C docker build-openbao`.
 Make it available to the cluster, or publish it to your registry and set
@@ -502,6 +541,16 @@ administrative access to Monitor, forward the port from a trusted workstation:
 kubectl --context="$CONTEXT" --namespace="$NAMESPACE" port-forward service/ecpds-monitor 3443:3443
 ```
 
+| Service | Ports |
+|---|---|
+| `ecpds-master` | `2021` FTP, `2640` command-line tool (`cli`), `2600` RMI callback, `60000-60009` FTP passive |
+| `ecpds-monitor` | `3443` HTTPS, `3600` RMI callback |
+| `ecpds-mover` | `4080` HTTP, `4443` HTTPS, `4183` MQTT, `4883` MQTT over TLS, `4021` FTP, `4022` SFTP, `4640` ECproxy, `4600` RMI callback, `60010-60019` FTP passive |
+| `ecpds-database` | `3309` MariaDB |
+| `ecpds-master-jolokia`, `ecpds-monitor-jolokia`, `ecpds-mover-jolokia` | `2062`, `3062`, `4062` (JMX over HTTP, internal only) |
+| `hawtio` | `8080` (JMX web console) |
+| `openbao` | `8200` (HTTPS, Master only) |
+
 Master and Mover Services expose the FTP passive ports (`60000–60009` and
 `60010–60019`). Set each application's `[FTPPassiveSocket]` configuration
 (`privilegedLocalPort=yes`, `minPrivilegedPort` and `maxPrivilegedPort`) to
@@ -512,41 +561,40 @@ and TLS identities separately for any off-cluster RMI clients.
 
 ## Reuse persistent storage
 
-Use `existing` or `existing-agent` to attach workloads to bound claims. Do not
-run `make storage` for this procedure. The profile expects all of its claims,
-including `etc-ecpds-hawtio` and `data-openbao-0`; provision any missing claim
-explicitly without replacing bound claims. Pin site-specific ports and settings
-in an overlay where necessary.
+Use the `existing` or `existing-agent` profile to attach the workloads to
+claims that already exist and are bound. Do not run `make storage` for these
+profiles. They expect all claims listed under
+[Prepare storage and configuration](#prepare-storage-and-configuration),
+including `etc-ecpds-hawtio` and `data-openbao-0`; create any missing claim
+yourself without replacing bound claims. Pin site-specific ports and settings
+in an overlay where necessary. `make apply` stops when a required claim is not
+bound.
 
-Before replacing workloads, record the current manifests, images, Service
-ports, claim bindings and retention policies. Back up the database, vault,
-application state and keys, and verify recovery. During a maintenance window,
-stop new work, drain the fleet, and stop any workloads using those claims before
-starting replacements. Do not replace a Mover with an unresolved credential
-cutover or uncertain delivery; a restart does not recover session evidence.
+Recreating a workload controller:
 
-Workload selectors are immutable. If a controller must be replaced, verify
-storage retention, scale the controller to zero, wait for its Pods to
-terminate, and delete only the controller. A standalone Pod with the same
-name as a managed workload must also be stopped and removed by exact name.
-Keep the Services, Secrets and claims. Do not remove OpenBao's network policy
-while its Pod is running.
+1. Back up the database, the vault, and the configuration and state claims.
+2. Stop new work and wait until no transfer is running.
+3. Scale the controller to zero and wait until its Pods have terminated. A
+   standalone Pod with the same name as a managed workload must also be
+   removed, by its exact name.
+4. Delete only the controller. Keep the Services, Secrets and claims. Do not
+   remove OpenBao's NetworkPolicy while its Pod is running.
+5. Run `make validate` and `make apply` with the selected profile.
+6. Check that the claims and Service ports are unchanged, unseal OpenBao if it
+   is deployed, and run a test transfer before resuming work.
 
-Run `make validate` and `make apply` with the selected profile. Confirm that
-the claims and Service ports are unchanged, unseal OpenBao if deployed,
-verify component identities and connectivity, and exercise a representative
-transfer before resuming work.
-
-If replacement fails, stop the replacement controllers and confirm their Pods
-are gone before restoring the saved workload and Service definitions. Keep
-the same data claims and restore the vault's network policy before restarting
-it. Do not run two writers against the same state.
+Controller selectors are immutable, so `make apply` fails when an existing
+controller has a different selector; recreate the controller as described
+above. Never run two writers against the same claim. Do not replace a Mover
+while a credential cutover or delivery is unresolved: a restart does not
+recover the session evidence.
 
 ## Remove workloads or data
 
 `make delete-workloads PROFILE=<profile>` removes the selected controllers
 but retains Services, policies, Secrets and storage. `make delete` is an
-alias for this non-purging operation; `build` and `start` are aliases for `apply`.
+alias for this operation, and `make build` and `make start` are aliases for
+`make apply`.
 
 To delete one unused claim deliberately after backing it up, use
 `make purge-data PROFILE=<profile> CLAIM=<claim> CONFIRM_DATA=<context>/<namespace>/<claim>`.

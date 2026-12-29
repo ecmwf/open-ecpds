@@ -1,7 +1,7 @@
 # One-way destination replication with Aviso
 
 An HTTP acquisition Host can replicate files from a remote OpenECPDS destination
-without an MQTT broker or a Python process. It uses Aviso, a notification protocol
+without an MQTT broker. It uses Aviso, a notification protocol
 that lets a client list the files of a destination and then follow new file events
 (see [notification history](history.md#aviso-client-api)). The receiving Master owns the
 durable progress; Movers perform bounded inventory/replay discovery and ordinary HTTPS
@@ -12,6 +12,21 @@ each file would be copied back and forth.
 
 The receiving Master durably saves acquisition progress so discovery can resume
 after a restart.
+
+## Setup at a glance
+
+1. **On the source installation**, create a read-only Data Portal account for the
+   replication and enable `notification.aviso` and `incoming.event` on the
+   Destination (see [Source destination](#source-destination)).
+2. **On the receiving installation**, create a Destination with acquisition enabled and add
+   an Acquisition Host of transfer method **http**. Set its Host field to the source
+   name, its Login and Password to the read-only account, and its Directory to
+   `/REMOTE/` (see [Receiving acquisition Host](#receiving-acquisition-host)).
+3. Paste the Host properties shown below into **Options > Properties**.
+4. Save. The next acquisition cycle walks the source inventory, queues every
+   file, and then follows new events.
+5. Watch the progress in the Host's acquisition progress panel; the files appear as
+   normal transfers of the Destination.
 
 ## Source destination
 
@@ -73,8 +88,18 @@ acquisition.deleteoriginal = "no"
 acquisition.target = "$target"
 ```
 
-`http.avisoReconcile` (default `1d`) sets how often a complete inventory is rerun and
-`http.avisoMaxEvents` (default `1000`) bounds the events read per discovery cycle.
+| Option | Default | Meaning |
+|---|---|---|
+| `http.avisoMode` | `no` | Turns Aviso replication on for the Host. |
+| `http.avisoUrl` | *none* | Base URL of the Aviso service of the source Mover, ending with `/ecpds/aviso/`. |
+| `http.avisoDestination` | *none* | Name of the Destination to replicate at the source. |
+| `http.avisoSourceId` | the value of `http.avisoUrl` | Name that identifies the source installation in the saved progress. Keep it stable (see [Recovery and guarantees](#recovery-and-guarantees)). |
+| `http.avisoReconcile` | `1d` | How often a complete inventory of the source is rerun. |
+| `http.avisoMaxEvents` | `1000` | Maximum number of events read in one discovery cycle. |
+| `http.listMaxFiles` | `500000` | Hard limit on the number of files of one inventory. |
+| `http.listMaxDirs` | `50000` | Hard limit on the number of directories of one inventory. |
+
+Aviso mode requires `http.ftpLike = "yes"`, `http.mqttMode = "no"`, `acquisition.useSymlink = "yes"`, `acquisition.action = "queue"`, `acquisition.noretrieval = "no"` and `acquisition.deleteoriginal = "no"`. The acquisition fails with an error naming the missing setting otherwise.
 
 Certificate-chain validation (`http.sslValidation`) and hostname verification
 (`http.strict`) are independent. Both default to enabled in Aviso mode when
@@ -144,7 +169,7 @@ before acknowledgment causes duplicate-safe replay. Compare-and-set checkpoint
 updates prevent stale discovery results from rolling progress backward.
 Acknowledgment means **queued**, not successfully downloaded.
 
-`listMaxFiles` and `listMaxDirs` are hard inventory limits. Exceeding them fails
+`http.listMaxFiles` and `http.listMaxDirs` are hard inventory limits. Exceeding them fails
 the cycle without advancing progress; it does not truncate inventory. Each JSON
 directory response is limited to 32 MiB and each SSE frame to 1 MiB. Increase the
 normal acquisition duration for inventories requiring more time.

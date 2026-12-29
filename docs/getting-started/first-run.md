@@ -9,7 +9,10 @@ The first start creates a local development database password file automatically
 If an existing database has no password file, provide its current `master` password
 when prompted or via `ECPDS_DATABASE_PASSWORD`. This setup is for development only.
 
-From the repository root, start the application using the Compose Makefile:
+Run the commands on this page in a terminal inside the development container
+(opened by `make dev`, see [Installation](installation.md)), from the repository root.
+The container uses the Docker engine of your computer. Start the application using
+the Compose Makefile:
 
 ```bash
 make -C run/bin/ecpds up
@@ -71,6 +74,15 @@ The Monitoring interface is available on port **3443** and presents a login scre
 to authentication.
 
 ![OpenECPDS Monitoring interface login screen](../img/Figure26.jpg){ width="600" }
+
+## If a page does not open
+
+1. Run `make ps` and check that every container is running. Wait a minute after
+   `make up`: the services start one after the other.
+2. Run `make logs` and look for error messages of the service that is not running.
+3. If a port is already used by another program, stop that program: the ports in
+   the table above are fixed in the Compose file.
+4. Use `https://`, not `http://`, and accept the self-signed certificate warning.
 
 ## Checking the containers and logs
 

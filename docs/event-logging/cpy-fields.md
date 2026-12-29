@@ -65,10 +65,12 @@ replication, ensuring traceability and monitoring of data movement across the sy
 
 ## Fields
 
+The fields are listed in the order in which they appear in the record.
+
 | Field | Description |
 |-------|-------------|
-| **TimeStamp** | Time the Master records the event. |
 | **Monitored** | Indicates whether the destination responsible for the data transfer is tracked in the top-level monitoring display. |
+| **TimeStamp** | Time the Master records the event. |
 | **DataTransferId** | Unique identifier of the data transfer request. |
 | **DestinationName** | Name of the OpenECPDS destination handling the data transfer request. |
 | **DestinationType** | Type of the destination. |

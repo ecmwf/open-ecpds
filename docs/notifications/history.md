@@ -119,10 +119,40 @@ the trigger, so stale completions cannot overwrite a newer transfer state.
 `mqtt.cloudEvents=yes` remains an independent choice to create durable MQTT
 deliveries; strict history capture does not require MQTT.
 
-Each event is structured CloudEvents JSON with a unique ID, source, type
-`org.openecpds.file.available.v1`, time, destination and transfer details.
+Each event is structured CloudEvents JSON with a unique ID, source
+(`urn:open-ecpds:notification`), type `org.openecpds.file.available.v1`, time,
+subject (the destination name) and the data fields below.
 Consumers can use `(source, id)` to identify a stored event; a repeated
 transfer notification can produce a separate event.
+
+| Field in `data` | Meaning |
+|---|---|
+| `destination` | Name of the Destination. |
+| `target` | Target file name of the transfer. |
+| `dataTransferId` | Identifier of the Data Transfer. |
+| `dataFileId` | Identifier of the Data File. |
+| `fileInstance` | Instance number of the file (`0` when none). |
+| `etag` | Version tag of the file content. |
+| `portalPath` | Path of the file in the Data Portal (starts with the date when the Destination groups its files by date). |
+| `size` | Size of the file in bytes. |
+| `status` | Status code of the transfer when the event was captured. |
+
+Example (shortened):
+
+```json
+{
+  "specversion": "1.0",
+  "id": "6f1c3c0e-7d1b-4b57-9f3e-2f1d5a1c9a10",
+  "source": "urn:open-ecpds:notification",
+  "type": "org.openecpds.file.available.v1",
+  "time": "2026-01-15T10:30:00Z",
+  "subject": "weather",
+  "datacontenttype": "application/json",
+  "data": { "destination": "weather", "target": "data/file1.grib", "dataTransferId": 123,
+            "dataFileId": 456, "fileInstance": 0, "etag": "...", "portalPath": "data/file1.grib",
+            "size": 1048576, "status": "DONE" }
+}
+```
 
 ## MQTT CloudEvents
 
@@ -192,8 +222,10 @@ Each event is checked against the user's `get` permission and path restrictions;
 inaccessible targets are omitted. The user's default destination and destination
 root are also enforced. The Mover requires direct Master RMI connectivity.
 
-`identifier.destination` is required. `identifier.target` is optional and, when
-provided, matches the stored target path exactly. A watch without a cursor starts
+`identifier.destination` is required (at most 32 characters). `identifier.target` is
+optional (at most 256 characters) and, when provided, matches the stored target path
+exactly. A malformed request is refused with HTTP 400. When the Mover already serves the
+maximum number of streams (see `maxStreams` below) it answers HTTP 503. A watch without a cursor starts
 with new events only:
 
 ```sh
@@ -219,6 +251,14 @@ Both endpoints accept `from_id` or `from_date`, but not both. Replay also accept
 an inclusive `to_id` or `to_date`, but not both; `watch` does not accept an end
 cursor. IDs have the form `file_available@<sequence>`. Date cursors are ISO
 8601 timestamps and use the time at which history was stored.
+
+To start a client from "now" without watching, ask for the current position of a
+destination. The answer is a JSON object with the latest sequence number:
+
+```sh
+curl --user "$DATA_USER" 'https://mover.example/ecpds/aviso/api/v1/cursor/DEST'
+# {"sequence":1234}
+```
 
 The SSE stream uses Aviso frame names: `replay-control`, `replay`,
 `live-notification`, `heartbeat`, `error` and `connection-closing`. Notification

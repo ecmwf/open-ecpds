@@ -7,6 +7,22 @@
     The [Option reference](#option-reference) at the end of this page lists every `http.*` option with its type and default.
     The module can also upload files (PUT or POST) for dissemination; see [Upload settings](#upload-settings-dissemination-put).
 
+## Minimal configuration
+
+**Required (set in the Host form, not in the Properties):** *Hostname/IP* and a *Directory*. For an acquisition, the
+Directory holds the URL to list or download (see [Listing](#listing)); for a dissemination, it holds the target path.
+The Host's **Transfer Method** must use the `http` module. No `http.*` option is strictly required: every option has a
+default, but the default scheme is `http` and the default port is `80`, so for an HTTPS server set both:
+
+```properties
+http.scheme = "https"
+http.port = "443"
+http.sslValidation = "yes"
+```
+
+For a server that lists its files in an HTML page, set the Directory to the page URL (for example
+`https://data.example.com/products/`). The default listing parser (`html`) then collects every link of the page.
+
 ## Delivery trace
 
 Each failed attempt records a bounded **delivery trace** (host option

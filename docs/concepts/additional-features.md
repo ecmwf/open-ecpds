@@ -13,22 +13,23 @@ while the detailed syntax and per-option reference live on the dedicated options
 OpenECPDS manages data as operational assets with lifecycle controls that extend well beyond
 simple file delivery.
 Files can be compressed in transit, checked for integrity, retained for as long as needed,
-automatically expired when they are no longer useful, and mapped into backup or archive
-arrangements.
+automatically expired when they are no longer useful, and copied to a backup host.
 This makes it suitable for environments where long-running feeds, storage efficiency,
 and retention policy matter just as much as transport.
 
 Capabilities in this area include:
 
-- transfer-time compression using **lzma**, **zip**, **gzip**, **bzip2**, **lbzip2**,
-  **lz4**, **snappy**, and **zstd**
+- transfer-time compression using **lzma**, **zip**, **gzip**, **lbzip2**,
+  **lz4**, **snappy**, and **zstd** (`lbzip2` and `zstd` run external commands set in the
+  Data Mover configuration)
 - filename and size-based compression control so optimisation can be selective rather than
   global
-- **MD5** generation for remote integrity workflows and **ADLER32** validation inside the
-  Data Store
+- checksum generation during dissemination (`ectrans.createChecksum`; **MD5** by default, or
+  SHA-1, SHA-256, CRC32 or Adler32 with `ectrans.checksumAlgorithm`) for remote integrity
+  checks, and **ADLER32** validation inside the Data Store
 - automatic garbage collection for expired content
 - configurable file lifetime at both acquisition and scheduling stages
-- backup mapping to existing archival systems
+- backup copies of the files of a Transfer Group on a [Backup host](host-types.md#backup)
 - [Storage Lifecycle Policies](../administration/storage-lifecycle-policies.md) that remove
   redundant Data Mover copies while keeping downloads and requeue possible
 

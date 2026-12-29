@@ -30,7 +30,7 @@ Four controls are presented:
 | **Trigger cleanup immediately** | Optional | Wakes the purge and file-expiry schedulers immediately rather than waiting for their next scheduled cycle. Recommended in most cases. |
 | **Also hard-delete all database records immediately** | Optional | See [Immediate database hard-delete](#immediate-database-hard-delete) below. |
 
-Click **Confirm — Delete All Data** to execute.
+Click **Confirm — Delete All Data** to execute. If the phrase or the Critical Password is wrong, the page shows an error (*Confirmation phrase did not match* or *Server password incorrect*) and nothing is deleted. Click **Cancel** to leave without deleting anything.
 
 ---
 

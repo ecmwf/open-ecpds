@@ -80,13 +80,6 @@ service data, but preserves application images and build outputs. Both cleanup
 targets are destructive; see the
 [installation guide](getting-started/installation.md) for details.
 
-### Credential rotation checks
-
-Local credential-rotation regression fixtures are maintained separately and are
-not distributed in this repository. Component and integration checks do not
-replace deployment acceptance with the actual Monitor, Master and Movers.
-Keep application validation separate from changes to shared running services.
-
 ## Database schema ownership
 
 Administrators keep the database schema aligned with the application.

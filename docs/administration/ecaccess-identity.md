@@ -40,8 +40,8 @@ repository for reproducible builds beyond a local checkout.
 Install the built `ecpds-ecaccess/target/ecpds-ecaccess-<version>.jar` and
 `ecaccess-eccmd-client-1.0.0.jar` on the **Master application classpath**, alongside
 the OpenECPDS core and runtime libraries. The adapter jar does not bundle
-core classes. Do not install the external `eccmd.jar`, `gateway.jar` or `monitor.jar`
-alongside upstream: they contain overlapping implementations.
+core classes. Do not install the external `eccmd.jar`, `gateway.jar` or `monitor.jar` on the
+same classpath: they contain classes that overlap with OpenECPDS.
 
 The adapter uses the existing `RMIClientSocketFactory` transport and ECCMD's
 `EccmdEngine` registry binding. The extracted contracts retain other signature
@@ -80,8 +80,9 @@ using `requestTimeoutMillis` in each provider section.
 
 `host` is required and accepts up to eight comma-, semicolon- or pipe-separated
 hosts. `port` defaults to 640 and accepts 1 through 65535. Hosts are tried in
-configured order when discovering a connection. Missing providers preserve the
-core's default behavior. Explicit registration activates the extension.
+configured order when discovering a connection. Without a `[UserDirectoryExtension]`
+section, the Master uses only its local user records. The extension is active
+only when the section above is present.
 
 Restart the Master after changes. A configured provider with invalid options
 fails startup. Daemon availability is checked on demand, so an unavailable

@@ -20,6 +20,22 @@ shown on the Monitor data transfer page and read with the MCP tool
 `ecpds_get_delivery_trace`. Connections used for password rotation checks are
 never traced.
 
+## Minimal configuration
+
+**Required (set in the Host form, not in the Properties):** *Hostname/IP* (the SSH server), *Login*, and either a
+*Password* or a private key (`sftp.privateKey` or `sftp.privateKeyFile`), plus a *Directory*. The Host's
+**Transfer Method** must use the `sftp` module. No `sftp.*` option is required: every option has a default.
+
+Password authentication needs no option at all. For key authentication, add to **Options → Properties**:
+
+```properties
+sftp.privateKeyFile = "/etc/ecpds/keys/feed_ed25519"
+sftp.fingerPrint = "SHA256:abc...your-server-key-fingerprint"
+```
+
+`sftp.fingerPrint` pins the server's host key (see [Host key verification](#host-key-verification)); without it the
+module does not check the identity of the server.
+
 ## Connection
 
 ### Basic connection

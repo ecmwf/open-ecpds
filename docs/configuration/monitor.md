@@ -109,6 +109,22 @@ Plain numeric options have their own units. In particular:
 | `productStatusEventMaxAge` | Days. |
 | Socket timeouts | Milliseconds. |
 
+### What an empty or invalid value does
+
+A key written without a value (for example `maxThreads=`) is not the same as an
+absent key.
+
+- **Text options:** the empty text is used, not the fallback. For options where
+  empty means "work it out automatically" (such as the empty public URLs in
+  `[DataPortal]`), this is the documented behaviour.
+- **Number and duration options:** an empty or unreadable value is ignored and
+  the fallback is used.
+- **Yes/no options:** only `yes` and `true` (any letter case, with or without
+  double quotes) mean yes. Any other value, including an empty one, `no`,
+  `false`, `on` and `1`, means no. An absent key uses the fallback.
+
+Delete the line to return to the fallback.
+
 ## Important distinctions
 
 `[Monitor] activated` controls external monitoring integration. It does **not**
@@ -153,9 +169,10 @@ requirements; their complete Monitor settings and setup are documented in the
 
 | Section | Purpose | Detailed reference |
 |---------|---------|--------------------|
-| `[Mcp]` | MCP starts automatically when its runtime is installed and `MONITOR_PUBLIC_URL` is set; `enabled=false` (or `MCP_ENABLED=false`) switches it off, and `MCP_ENABLED=true` makes the Monitor refuse to start when the MCP runtime (`ecpds-mcp.jar`) is missing. `configurationFile` is the optional properties file (`MCP_CONFIG`). | [Optional build](../mcp.md#optional-build) |
-| `[AssistantEmbed]` | Enables the optional assistant iframe (`enabled`, `monitorOrigin`, `assistantOrigin`: exact HTTPS origins on sibling hosts). | [Optional Monitor assistant widget](../mcp.md#optional-monitor-assistant-widget) |
+| `[Mcp]` | MCP starts automatically when its runtime is installed and `MONITOR_PUBLIC_URL` is set; `enabled=false` (or `MCP_ENABLED=false`) switches it off, and `MCP_ENABLED=true` makes the Monitor refuse to start when the MCP runtime (`ecpds-mcp.jar`) is missing. `configurationFile` is the optional properties file (`MCP_CONFIG`); when `MCP_CONFIG` is not set the Monitor uses `/etc/ecpds/mcp.properties` and ignores it if that file does not exist. | [Optional build](../mcp.md#optional-build) |
+| `[AssistantEmbed]` | Enables the optional assistant iframe. `enabled` (shipped `false`; also requires `[Mcp] enabled`) switches it on. `monitorOrigin` and `assistantOrigin` are exact HTTPS origins, for example `https://monitor.example.org` and `https://assistant.example.org`: scheme and host only (no path, query or user name, and no `:443`), two different hosts that share the same parent domain. If either origin is empty or invalid, the widget stays off. | [Optional Monitor assistant widget](../mcp.md#optional-monitor-assistant-widget) |
 | `mcp.properties` (file named by `MCP_CONFIG` or `[Mcp] configurationFile`) | Optional limits of the MCP service: `idleTimeoutSeconds`, `maxSessions`, `maxConcurrent`, `maxQueue`, `authCacheSeconds`, `requestTimeoutSeconds`, `maxRequestBytes`, `assistantSessionSeconds`, `assistant.enabled`, `knowledge.enabled`, `assistantConfig.systemPromptFile`, `assistantConfig.toolCallsPerReply`, `assistantConfig.resultBytes`, `minimumApp.ios` and `minimumApp.android`, plus `publicUrl`. These are not `ecmwf.properties` options; defaults and ranges are listed in the MCP guide. | [Optional settings of `mcp.properties`](../mcp.md#quick-start-personal-tokens-only) |
+| `[OperationalApi]` | Personal access tokens (limits, lifetimes) and mobile-application pairing are configured in the **Master's** `ecmwf.properties`, not in the Monitor's. The Monitor only needs `MONITOR_PUBLIC_URL` to be set. | [Master reference](master.md), [Personal access tokens](../mcp.md#personal-access-tokens), [Pairing a mobile application](../mcp.md#pairing-a-mobile-application) |
 | `[HostPasswordRotation]` | `monitorEnabled` (shipped `true`) and `allowPlaintextCallbacks` (shipped `yes`): same options as in the Master's file, used by the credential-rotation feature. Restart the Monitor after changing them. | [Credential rotation enablement](../deployment/kubernetes.md#credential-rotation-enablement) |
 
 <!-- BEGIN PROPERTY CATALOGUE -->

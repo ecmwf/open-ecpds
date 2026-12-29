@@ -32,7 +32,7 @@ make cr-login
 If you are pushing from a single machine (images are already built locally), use:
 
 ```bash
-make push       # push service images (master, mover, monitor, …)
+make push       # push the service images (database, master, mover, monitor)
 make push-sa    # push the standalone all-in-one image
 make push-cli   # push the ecpds CLI image
 ```
@@ -47,7 +47,7 @@ build with `MCP=false` to leave it out. The optional
 [chat assistant](../assistant.md) is included in the standalone image only when
 you build with `ASSISTANT=true` (for example `make build-sa ASSISTANT=true`).
 
-The source images are `open-ecpds/<service>:<tag>`. Published names are determined
+The source images are `open-ecpds/<service>:<tag>`, where `<tag>` is the release tag (for example `8.6.0-21122026`). Each push also publishes the `latest` tag. Published names are determined
 by `CR_URL`, for example `ghcr.io/ecmwf/open-ecpds/master:<tag>`.
 
 The development image is published only with `make push-dev`, independently of
@@ -103,7 +103,7 @@ make push-sa-native   # standalone image (if needed)
 make push-cli-native  # CLI image (if needed)
 ```
 
-Each machine builds the RPMs via Maven, constructs the Docker images, and pushes them
+Each machine builds the RPMs with Maven, constructs the Docker images, and pushes them
 to the registry with an architecture-specific tag (e.g. `:tag-amd64`, `:tag-arm64`).
 The manifest targets below combine application images only; dev images retain their
 separate `amd64` and `arm64` tags.
@@ -211,4 +211,4 @@ make cli-manifest
 - [Installation](../getting-started/installation.md) — building the images
 - [Standalone](../getting-started/standalone.md) — standalone all-in-one image
 - [Getting the ecpds CLI](../getting-started/ecpds-cli.md) — downloading and using the CLI
-- [Deploying on Kubernetes](kubernetes.md)
+- [Deploying on Kubernetes](kubernetes.md), which also needs the `hawtio` and `openbao` images. Neither is published by `make push` (see [Container images](kubernetes.md#container-images))

@@ -10,9 +10,12 @@ To download the latest distribution, run:
 
 ```bash
 curl -L -o master.zip https://github.com/ecmwf/open-ecpds/archive/refs/heads/master.zip && unzip master.zip
+cd open-ecpds-master
 ```
 
-A `Makefile` located in the `open-ecpds-master` directory is used to create the
+Run every command of this page from this directory, which is the repository root.
+
+The `Makefile` in this directory is used to create the
 development container that installs all the necessary tools for building the
 application. The Java classes are compiled, packaged into RPM files, and used to build
 Docker images for each OpenECPDS component.

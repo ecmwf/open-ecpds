@@ -87,7 +87,7 @@ and API access.
 | Automation | Yes — retries, hooks, handlers, event triggers, metadata injection | Yes |
 | Monitoring | Yes — web monitoring UI, history, event logs, transfer statistics | Yes |
 | REST API | Yes — versioned JSON API for users, destinations, metadata, monitoring, and backups | Often yes |
-| High availability patterns | Yes — distributed Data Movers, failover-oriented architecture, proxy/continental mover support | Often yes |
+| Resilience | Yes — several Data Movers, Host failover, proxy and Continental Data Mover support (not whole-platform high availability) | Often yes |
 | Cloud storage support | Yes — Amazon S3, Azure Blob Storage, Google Cloud Storage | Increasingly yes |
 | User-facing portal | Yes — incoming and outgoing access via HTTPS, SFTP, SCP, FTP/FTPS, WebDAV and S3-style interfaces | Sometimes |
 | Fine-grained transfer tuning | Yes — protocol-specific optimisation plus low-level TCP controls | Varies |
@@ -109,6 +109,7 @@ This is where architecture,
 scale model,
 workflow fit,
 and openness become more important than simple protocol support.
+
 ### Multi-node Data Mover infrastructure
 
 OpenECPDS is built around a clear separation between the **Master Server**,
@@ -133,6 +134,7 @@ or regional distribution points,
 that is a practical architectural advantage rather than just an implementation detail.
 See [Components](architecture/components.md)
 and [Continental Data Movers](architecture/continental-data-movers.md).
+
 ### Sustained high-volume dissemination
 
 Some transfer products are excellent at orchestrating business-file exchange but are not
@@ -154,6 +156,7 @@ predictably,
 not just complete isolated one-off transfers.
 See [Additional Features](concepts/additional-features.md)
 and [Data Transfer Lifecycle](architecture/data-transfer-lifecycle.md).
+
 ### MQTT and WIS2 integration
 
 This is one of the clearest areas where OpenECPDS differs from a typical general-purpose MFT
@@ -174,6 +177,7 @@ It aligns the transfer platform with modern publish/subscribe workflows instead 
 polling-only integration patterns.
 See [MQTT Overview](notifications/mqtt-overview.md)
 and [WMO WIS2 Integration](notifications/wmo-wis2.md).
+
 ### Operational monitoring designed for distributed transfer systems
 
 OpenECPDS includes a dedicated monitoring interface for destinations,
@@ -204,6 +208,7 @@ See [Monitoring](monitoring/transfer-statistics.md),
 [Live Earth](monitor-ui/monitoring.md#live-earth),
 [Event Logging](event-logging/overview.md),
 and [Global Reach](global-reach.md).
+
 ### Logs, traces and metrics that fit your observability stack
 
 OpenECPDS supports structured operational logs, optional distributed transfer traces,
@@ -224,6 +229,7 @@ vendor. Traces remain best effort, and the log journal is a delivery safeguard,
 not a transactional audit trail.
 See [Event Logging](event-logging/overview.md)
 and [Hawtio, Prometheus and Grafana](monitoring/jmx-export.md).
+
 ### Network evidence alongside transfer outcomes
 
 A slow or failed transfer does not, by itself, explain whether the problem is the
@@ -240,6 +246,7 @@ Collection and probes are opt-in; missing measurements are shown as unavailable
 coverage, not as a healthy network.
 See [Network Weather](monitor-ui/admin.md#network-weather)
 and [Transfer Network Statistics](monitoring/transfer-statistics.md).
+
 ### Delivery traces that explain a failed transfer
 
 When a delivery fails, the error message alone often does not say why. For SFTP, FTP,
@@ -302,6 +309,7 @@ This gives operators a way to balance disk use and recovery requirements within
 the transfer platform rather than relying on separate cleanup scripts.
 Enforcement is off by default.
 See [Storage Lifecycle Policies](administration/storage-lifecycle-policies.md).
+
 ### Operational knowledge and incident communication in context
 
 Knowing that delivery is delayed is only part of the operator's job. OpenECPDS
@@ -320,6 +328,7 @@ that recipients have read a notice.
 See [Destination Metadata](administration/destination-metadata.md),
 [Delay Notification](monitoring/delay-notification.md)
 and [System Messages](administration/system-messages.md).
+
 ### Safer configuration and central certificate management
 
 Acquisition and dissemination settings can be tested against real server-side
@@ -340,6 +349,7 @@ make configuration problems easier to catch before they interrupt delivery.
 See [Acquisition testing](host-directory/acquisition.md#test-on-server),
 [Dissemination testing](host-directory/dissemination.md#test-on-server)
 and [TLS Certificate Management](administration/certificates.md).
+
 ### Data Portal: incoming and outgoing in one platform
 
 Many organisations end up combining separate products for scheduled outbound delivery and
@@ -362,6 +372,7 @@ browser.
 See [Data Portal](use-cases/data-portal.md),
 [Data User Options](use-cases/data-portal-user-options.md)
 and [Inspecting files](use-cases/data-portal.md#inspecting-files).
+
 ### Container-native deployment and fast evaluation path
 
 OpenECPDS is designed to run in containers,
@@ -380,6 +391,7 @@ The same platform can start small and still align with container-centric operati
 See [System Requirements](getting-started/requirements.md),
 [Installation](getting-started/installation.md),
 and [Deploying on Kubernetes](deployment/kubernetes.md).
+
 ### Open REST API
 
 OpenECPDS exposes a versioned JSON REST API for programmatic control over incoming users,
@@ -399,6 +411,7 @@ separate commercial agreement or private SDK.
 For organisations that care about platform integration,
 that transparency lowers adoption friction.
 See [REST API](rest-api.md).
+
 ### Extensible transfer module architecture
 
 OpenECPDS uses a modular transfer architecture.
@@ -540,12 +553,13 @@ and protocol modules that matter to your use case.
 Recommended path:
 
 1. Review [System Requirements](getting-started/requirements.md)
-2. Follow [Installation](getting-started/installation.md)
-3. Launch the stack with [First Run](getting-started/first-run.md)
-4. Explore [Architecture Overview](architecture/overview.md)
-5. Compare [Additional Features](concepts/additional-features.md) and the
+2. Try the [standalone container](getting-started/standalone.md), which needs only Docker.
+   To build from source instead, follow [Installation](getting-started/installation.md)
+   and launch the stack with [First Run](getting-started/first-run.md)
+3. Explore [Architecture Overview](architecture/overview.md)
+4. Compare [Additional Features](concepts/additional-features.md) and the
    [Transfer Modules](transfer-modules/index.md) with your current MFT requirements
-6. Assess [observability](event-logging/overview.md),
+5. Assess [observability](event-logging/overview.md),
    [Network Weather](monitor-ui/admin.md#network-weather) and
    [Storage Lifecycle Policies](administration/storage-lifecycle-policies.md)
    against your operational needs; enable optional collection and enforcement deliberately
@@ -570,6 +584,7 @@ Recommended path:
     portal capabilities,
     event-driven integration,
     and operational tooling as a whole.
+
 ## Related
 
 - [System Requirements](getting-started/requirements.md)

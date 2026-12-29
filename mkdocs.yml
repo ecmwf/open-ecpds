@@ -119,6 +119,7 @@ nav:
       - Host Options: concepts/host-options.md
       - Web User Options: concepts/web-user-options.md
   - Model and Chat Assistant: assistant.md
+  - iPhone Application: mobile-app.md
   - Monitor UI:
       - Overview: monitor-ui/overview.md
       - Monitoring: monitor-ui/monitoring.md

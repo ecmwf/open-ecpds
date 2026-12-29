@@ -36,7 +36,8 @@ approvals, permissions and participating Mover configuration.
 
    Use the local standalone tag produced by `build-sa` (shown in
    `docker images open-ecpds/standalone`) in `STANDALONE_IMAGE`, or select the
-   matching GHCR tag.
+   matching GHCR tag. The vault image name defaults to
+   `open-ecpds/openbao:2.7.2`; set `OPENBAO_IMAGE` to use another name.
 2. From `docker/ecpds/standalone`, start the vault with the local launcher:
 
    ```bash
@@ -59,10 +60,12 @@ approvals, permissions and participating Mover configuration.
    ./openbao/standalone-openbao-control.sh init > openbao/operator/init-response.json
    ```
 
-   Enter three distinct shares when prompted by `unseal` (run it three times):
+   Enter three distinct shares when prompted by `unseal` (run it three times).
+   Check the result with `status`; `Sealed` must be `false`:
 
    ```bash
    ./openbao/standalone-openbao-control.sh unseal
+   ./openbao/standalone-openbao-control.sh status
    ```
 
 4. Configure the KV v2 mount and Master policy, then issue a 30-day,

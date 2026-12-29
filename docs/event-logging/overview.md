@@ -144,8 +144,8 @@ Log4j2 may create an empty `splunk.log` file when its appender starts.
 
 The file output also honours the `SplunkLogs` INFO logging level.
 Disabling that logger does **not** disable OpenTelemetry. Event-specific
-gates still apply to both outputs, including the transfer's `recordUPH` selection
-and the Data User's `portal.recordSplunk` and `portal.triggerEvent` settings.
+gates still apply to both outputs, including the rule that UPH events are only
+recorded for transfers that completed successfully, and the Data User's `portal.recordSplunk` and `portal.triggerEvent` settings.
 The `portal.recordSplunk` setting controls INH event generation, not selection
 of the output platform.
 

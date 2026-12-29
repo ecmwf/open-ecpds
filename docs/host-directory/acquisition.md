@@ -4,7 +4,7 @@
     All options use the `acquisition.` prefix in the host *Properties* field. Most options can also be set per directory line in the `[options]` prefix block, in which case they override the global host setting for that line only.
 
 !!! info
-    For **Acquisition** hosts the Directory field is a listing specification: each line describes one remote directory to scan for files to retrieve. The entire field may also be a **JavaScript** or **Python** script that returns the listing lines dynamically at runtime. The script runs on a DataMover via `TransferScheduler.execution()`.
+    For **Acquisition** hosts the Directory field is a listing specification: each line describes one remote directory to scan for files to retrieve. The entire field may also be a **JavaScript** or **Python** script that returns the listing lines dynamically at runtime. The script runs on a Data Mover.
 
 ## How it works
 
@@ -46,7 +46,7 @@ See [File-transfer connection limits](index.md#file-transfer-connection-limits).
 
 ### Plain text mode
 
-Each non-empty line describes one remote directory to scan. All parts except the path are optional. Blank lines are ignored.
+Write one line for each remote directory to scan. Blank lines are ignored.
 
 ### Line syntax
 
@@ -191,7 +191,7 @@ When the resolved output contains one or more file paths/URIs, a **Preview File 
 
 ### Wildcard filter
 
-The `acquisition.wildcardFilter` option appends a glob-style wildcard to the path sent to the remote server before listing. This lets the transfer module filter server-side, reducing the number of entries returned. The `acquisition.regexPattern` option applies an additional regex filter at the listing call, on the Data Mover, before the Master receives the entries.
+The `acquisition.wildcardFilter` option appends a glob-style wildcard to the path sent to the remote server before listing. This lets the transfer module filter server-side, reducing the number of entries returned. The `acquisition.regexPattern` option applies an additional regex filter at the listing call, on the Data Mover, before the Master receives the entries. Both options accept the `$date` token. In `acquisition.regexPattern`, the token `$namePattern` is replaced by the `{regex}` of the directory line.
 
 ## File selection
 
@@ -295,8 +295,8 @@ If a file already exists in the database, the scheduler evaluates whether it sho
 
 | Option | Default | Description |
 |---|---|---|
-| `acquisition.wildcardFilter` | *(empty)* | Glob-style string appended to the path before sending the list request to the remote server. Reduces the number of entries the DataMover returns. E.g. `*.nc` sends `/data/feed/20240101/*.nc` to the server. |
-| `acquisition.regexPattern` | *(empty)* | Regex passed to the DataMover to filter entries at the listing call level (before the AcquisitionThread receives them). Complements the per-line `{regex}` filter. |
+| `acquisition.wildcardFilter` | *(empty)* | Glob-style string appended to the path before sending the list request to the remote server. Reduces the number of entries the Data Mover returns. E.g. `*.nc` sends `/data/feed/20240101/*.nc` to the server. |
+| `acquisition.regexPattern` | *(empty)* | Regex passed to the Data Mover to filter entries at the listing call level (before the AcquisitionThread receives them). Complements the per-line `{regex}` filter. May contain `$date` and `$namePattern` (the `{regex}` of the line). |
 | `acquisition.skipPostRetrievalSizeCheckPattern` | — | Full-source-filename regex. Matching normal (non-index) files bypass the remote size query and expected-size validation. Download until EOF and record the actual downloaded length, even if no catalogue size is available. Transport errors still fail retrieval, but an incomplete response ending cleanly cannot be detected by size. Takes precedence over `allowSourceSizeMismatchPattern`. |
 | `acquisition.allowSourceSizeMismatchPattern` | — | Full-source-filename regex. Allow a mismatch between the stored/catalogue size and the source-reported size. The remote query still runs, and the downloaded length is checked against that size when known. Query errors/timeouts still fail retrieval. |
 

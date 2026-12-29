@@ -18,7 +18,7 @@ The group is resolved through a fixed priority chain:
 | Priority | Source | Detail |
 |----------|--------|--------|
 | 1 | **Explicit group name** | For example, the `scheduler.transfergroup` option in a Destination's properties. The name must identify an existing group. |
-| 2a | **Destination's dissemination host** | If no explicit name is given but a destination name is provided, the Transfer Group is taken from the first active dissemination host associated with that destination. |
+| 2a | **Destination's dissemination host** | If no explicit name is given but a destination name is provided, the Transfer Group is taken from the first dissemination Host associated with that destination (the one with the highest priority). Allocation fails if that Host has no Transfer Group. |
 | 2b | **Destination's own Transfer Group** | If the destination has no dissemination hosts, the Transfer Group selected in its edit form is used instead. |
 | 3 | **Global default** | Falls back to `Server.defaultTransferGroup` from the system configuration. Allocation fails if this setting is missing or refers to a nonexistent group. |
 
@@ -211,6 +211,15 @@ otherwise noted.
 ```
 
 ---
+
+## Where to set these values in the Monitor
+
+| Setting | Where |
+|---|---|
+| Transfer Groups, their members, **Cluster Name** and **Cluster Weight** | Monitor → Data Storage → Transfer Groups |
+| Data Movers and the Transfer Group of each | Monitor → Data Storage → Data Movers |
+| Transfer Group of a Dissemination Host | The Host's edit page |
+| Transfer Group of a Destination | The Destination's edit page |
 
 ## Related
 

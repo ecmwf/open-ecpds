@@ -6,21 +6,35 @@ available to users with administrator privileges.
 
 ## Administration
 
-The administration menu is organised into two categories:
+The administration pages are in two entries of the navigation menu, **Administrative Tools** and **System Configuration**
+(they open `/do/admin?category=tools` and `/do/admin?category=configuration`). Each entry, and each page in it, is shown only to Web Users whose categories grant the page path
+(see [Users & Access Control](users.md#web-resources)); in the default setup these are the administrators.
+Some menu icons turn yellow or red to warn that an action is needed: **Outstanding Transfers** (red when transfers are outstanding),
+**User Feedback** (yellow when feedback has not been reviewed), **TLS Certificates** (yellow or red for expiring or invalid
+certificates), **Critical Password** (yellow when it is not set) and **Origin Location** (yellow when the location is not resolved).
 
-- **Administrative Tools**: Outstanding Transfers, Scheduler Traffic, Network Weather,
-  Upload Files, Compress Files, User Feedback and [Purge All Data](../administration/purge.md).
-- **System Configuration**: [Metadata Fields](../administration/destination-metadata.md),
-  [Storage Lifecycle Policies](../administration/storage-lifecycle-policies.md),
-  [TLS Certificates](../administration/certificates.md),
-  [Critical Password](../administration/critical-password.md), Origin Location,
-  [Product Descriptions](../administration/product-descriptions.md),
-  [Product Messages](../administration/product-status-messages.md), Monitoring Status
-  Colors, Operational Event Routing, [System Messages](../administration/system-messages.md)
-  and [Login Page Content](../administration/login-page-content.md).
+| Menu | Page | Path | Purpose |
+|---|---|---|---|
+| Administrative Tools | [Outstanding Transfers](#outstanding-transfers) | `/do/admin/requeue` | Transfers in error or retry, with bulk requeue and delete. |
+| Administrative Tools | [Scheduler Traffic](#scheduler-traffic) | `/do/admin/schedulertraffic` | Current Proxy, Backup and Replication workers of the Master. |
+| Administrative Tools | [Network Weather](#network-weather) | `/do/admin/networkweather` | Delivery-condition collection and probes shown on Live Earth. |
+| Administrative Tools | [Upload Files](#upload-files) | `/do/admin/upload` | Writes a test file to a Host. |
+| Administrative Tools | [Compress Files](#compress-files) | `/do/admin/filter` | Simulates compression of the files of a destination. |
+| Administrative Tools | [User Feedback](#user-feedback) | `/do/admin/feedback` | Feedback sent by users. |
+| Administrative Tools | [Purge All Data](../administration/purge.md) | `/do/admin/purge` | Deletes all transfer data (needs the Critical Password). |
+| System Configuration | [Metadata Fields](../administration/destination-metadata.md) | `/do/admin/metafields` | Defines the fields of the destination metadata form. |
+| System Configuration | [Storage Lifecycle Policies](../administration/storage-lifecycle-policies.md) | `/do/admin/storagepolicies` | Retention of replicas on the Data Movers. |
+| System Configuration | [TLS Certificates](../administration/certificates.md) | `/do/admin/certificates` | Certificates of the Monitor and the Data Movers. Needs the paths `/do/admin/certificates` and `/do/admin/`. |
+| System Configuration | [Critical Password](../administration/critical-password.md) | `/do/admin/criticalpassword` | The second password that protects destructive actions. |
+| System Configuration | [Origin Location](#origin-location) | `/do/admin/origin` | Position of this installation on Live Earth. |
+| System Configuration | [Product Descriptions](../administration/product-descriptions.md) | `/do/admin/productdescriptions` | Descriptions of the monitored products. |
+| System Configuration | [Product Messages](../administration/product-status-messages.md) | `/do/admin/productmessages` | Text of the delay and resumed e-mails. |
+| System Configuration | [Monitoring Status Colors](#monitoring-status-colors) | `/do/admin/monitoringcolors` | Colours of the monitoring statuses. |
+| System Configuration | [Operational Event Routing](#operational-event-routing) | `/do/admin/eventrouting` | Splunk and OpenTelemetry output for each event category. |
+| System Configuration | [System Messages](../administration/system-messages.md) | `/do/admin/systemmessages` | Maintenance banners for all users. |
+| System Configuration | [Login Page Content](../administration/login-page-content.md) | `/do/admin/logincontent` | Phrases and links on the login pages. |
 
-Entries are shown according to the administrator's permissions.
-
+The page **OpenTelemetry Journal** belongs to the **Operations** menu and is described at the end of this page.
 
 ![Administration](img/admin.png)
 
@@ -112,7 +126,7 @@ See [Storage Lifecycle Policies](../administration/storage-lifecycle-policies.md
 
 ## Operational Event Routing
 
-Open **System Configuration / Operational Event Routing**
+Open **System Configuration → Operational Event Routing**
 (`/do/admin/eventrouting`) to select Splunk and OpenTelemetry independently for
 each operational event category. Settings are saved centrally and apply to new
 events without restarting the Master. Global output settings still apply.

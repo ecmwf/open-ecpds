@@ -9,6 +9,23 @@ ready to use. No build step, no manual database setup, no separate compose file 
     It is not intended for production use. For a full deployment, see
     [Installation](installation.md) and [First Run](first-run.md).
 
+## Quick start
+
+1. Install Docker (see [System Requirements](requirements.md)) and check that
+   `docker version` works.
+2. Run the command in [Start](#start). It creates the folder `ecpds-data` in the
+   current directory to hold all data.
+3. Wait about a minute, until the command in [Check startup](#check-startup)
+   prints `state=running health=healthy`.
+4. Read the generated passwords with
+   `docker exec standalone cat /data/lib/standalone/initial-accounts`.
+5. Open `https://localhost:8443` in a browser, accept the self-signed certificate
+   warning and sign in as `admin` with the password from step 4.
+6. Follow [Populate some data](#populate-some-data) to start a first Destination,
+   then [Try the protocols](#try-the-protocols).
+7. To submit a file from a terminal, install the command-line client with
+   [Getting the ecpds CLI](ecpds-cli.md).
+
 ## Architecture at a glance
 
 ![Data flows from providers to the Data Mover for acquisition and from the Mover to customers for dissemination. The Mover includes the Data Portal. Users connect to one container holding the Master, Mover, Monitor, MariaDB and OpenBao, with /data mounted on persistent host storage.](../img/Figure28.png)
@@ -827,7 +844,7 @@ curl -sk -H "Authorization: Bearer $TOKEN" -H "$H" -H "$A" -H "Mcp-Session-Id: $
 ```
 
 The matches come from the documentation packaged in this image, for example the Data
-Portal **Map viewer** section. A `tools/list` request lists all forty-eight tools:
+Portal **Map viewer** section. A `tools/list` request lists all forty-nine tools:
 `ecpds_list_destinations`, `ecpds_get_capabilities`, `ecpds_get_assistant_config`, `ecpds_get_overview`, `ecpds_get_destination_status`,
 `ecpds_get_queue`, `ecpds_search_transfers`, `ecpds_get_transfer`,
 `ecpds_get_hosts`, `ecpds_analyze_failures`, `ecpds_get_delivery_trace`,

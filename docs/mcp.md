@@ -19,6 +19,15 @@ other server and needs no model provider: the model is the one of the client you
 choose. Terms such as destination, host, Data Mover and delivery trace are
 explained in the [glossary](glossary.md).
 
+Where to go on this page:
+
+| You are... | Read |
+|---|---|
+| An operator who wants to use an AI client | [Start in five minutes](#start-in-five-minutes), then [Connect a client](#connect-a-client) and [What you can ask](#what-you-can-ask) |
+| An administrator who switches the service on | [Quick start](#quick-start-personal-tokens-only), [Limits of a web user](#limits-of-a-web-user), [Several Monitors](#several-monitors) and [Troubleshooting](#troubleshooting) |
+| An administrator who lets users pair the iPhone application | [Pairing a mobile application](#pairing-a-mobile-application) (the users' guide is [OpenECPDS mobile application](mobile-app.md)) |
+| A developer of a script or an application | [Tools](#tools), the [REST routes](#connect-a-client) and the [OpenAPI file](operations-api.openapi.json) |
+
 ## What you can ask
 
 | You want to know | Example question | What the service reads |
@@ -40,7 +49,7 @@ questions to ask and how to read the answers.
 
 ## What you get
 
-The service offers 48 read-only tools, grouped here by the question they
+The service offers 49 read-only tools, grouped here by the question they
 answer. The [tool reference](#tools) lists them one by one.
 
 | Theme | What it covers |
@@ -242,7 +251,7 @@ field changes, and `ecpds_get_capabilities` reports it as `assistant.configVersi
 until then. The REST route is `GET /api/operations/v1/assistant-config`.
 
 `ecpds_get_capabilities` takes no argument and tells a client what to offer. `features` has one entry for each
-family of tools (`overview`, `destinations`, `failures`, `traffic`, `dataUsers`, `webUsers`, `apiClients`,
+family of tools (`overview`, `destinations`, `hosts`, `failures`, `traffic`, `dataUsers`, `webUsers`, `apiClients`,
 `webUserEvents`, `dataEvents`, `apiEvents`, `products`, `dataMovers`, `transferGroups`, `topology`,
 `transferMethods`, `transferModules`, `policies`, `categories` and `dataFile`) and is `true` only if a call can
 succeed now: the token has the scope, and the owner may open the Monitor page the tools need (the same check each
@@ -445,15 +454,9 @@ the Monitor pages and use the same permissions.
   for each. A section is `null` if the user may not open the matching page
   (`/do/datafile/datarates`, `/do/datafile/portaltraffic`).
 
-The last three are not about one destination, so there is no destination
-to check: each needs the permission to open the matching Monitor page (see
-[Permissions](#permissions-of-each-tool)). They are audited as `destination.traffic.read`, `destination.changes.read`,
-`destination.acquisition.read`, `portal.traffic.read`, `data.user.read`,
-`traffic.global.read`, `data.users.read`, `data.user.properties.read`,
-`web.users.read`, `web.user.read`, `api.clients.read`, `api.client.read`,
-`web.user.events.read`, `web.user.events.ranking.read`, `data.events.read`,
-`data.events.ranking.read`, `api.events.read`, `api.events.ranking.read`, `product.summary.read` and
-`product.steps.read`.
+`ecpds_get_portal_traffic`, `ecpds_get_data_user` and `ecpds_get_global_traffic` are not about one
+destination, so there is no destination to check: each needs the permission to open the matching Monitor page (see
+[Permissions](#permissions-of-each-tool)). Every call is audited; the [usage report](#usage-report) lists the operation names.
 
 The account tools list and show the data users, web users and API clients:
 
@@ -651,7 +654,7 @@ The optional settings of `mcp.properties` have these defaults:
 | `assistantConfig.systemPromptFile` | none | path of a text file, at most 8192 characters | Replaces the built-in system prompt served by `ecpds_get_assistant_config`. The Monitor does not start if the file cannot be read. |
 | `assistantConfig.toolCallsPerReply` | `8` | 1 to 20 | The number of tool calls one assistant reply may make, as advised to applications. |
 | `assistantConfig.resultBytes` | `32768` | 1024 to 131072 | The largest tool result an application should pass to a model, in bytes. |
-| `minimumApp.ios`, `minimumApp.android` | `1.0.0` | up to three numbers, such as `1.2.0` | The oldest version of the iOS and Android apps that this Monitor accepts, shown by `GET /api/operations/v1/server`. |
+| `minimumApp.ios`, `minimumApp.android` | `1.0.0` | up to three numbers, such as `1.2.0` | The oldest version of the [mobile application](mobile-app.md) that this Monitor accepts, per platform, shown by `GET /api/operations/v1/server`. Only the iPhone application exists, so `minimumApp.ios` is the one that matters. |
 
 The Master's `[OperationalApi]` section has these settings:
 
@@ -756,6 +759,50 @@ The word after `http` is the name your client shows for this server. The **Acces
 Token Guide** of the Monitor uses the Monitor's nickname in lowercase (letters,
 digits and dashes; `ecpds` when there is none), so that several Monitors can be
 added side by side.
+
+Step by step, for a first connection with Claude Code:
+
+1. Generate a token as described in [Personal access tokens](#personal-access-tokens)
+   and keep it in an environment variable instead of typing it each time:
+
+    ```bash
+    export ECPDS_TOKEN='<personal-access-token>'
+    ```
+
+2. Add the server. Replace `monitor.example` by the address of your Monitor, exactly as you
+   open it in your browser:
+
+    ```bash
+    claude mcp add --transport http ecpds https://monitor.example/mcp/ \
+      --header "Authorization: Bearer $ECPDS_TOKEN"
+    ```
+
+3. Check that it is registered: `claude mcp list` shows `ecpds`, and the `/mcp` command
+   inside Claude Code shows whether it is connected.
+4. Ask a first question, for example "Use the ecpds tools to call ecpds_get_capabilities and tell
+   me what I can read". If the answer lists tools, the connection works. If not, see
+   [Troubleshooting](#troubleshooting).
+
+A project can also declare the server in a `.mcp.json` file. Claude Code replaces `${ECPDS_TOKEN}` by
+the environment variable, so the file holds no secret:
+
+```json
+{
+  "mcpServers": {
+    "ecpds": {
+      "type": "http",
+      "url": "https://monitor.example/mcp/",
+      "headers": { "Authorization": "Bearer ${ECPDS_TOKEN}" }
+    }
+  }
+}
+```
+
+To test the token without an AI client, call the REST adapter described below:
+
+```bash
+curl --fail -H "Authorization: Bearer $ECPDS_TOKEN" https://monitor.example/api/operations/v1/capabilities
+```
 
 Other clients use their own configuration for a remote HTTP server with a
 header; consult the client's documentation for the exact syntax. Keep the
@@ -863,8 +910,8 @@ server offers:
 ```
 
 It shows no destination, user or deployment data and is limited to 120 calls a minute for each remote address
-(`RATE_LIMITED` beyond that). `minimumApp` is the oldest version of the OpenECPDS mobile apps that this Monitor
-accepts; set it with `minimumApp.ios` and `minimumApp.android` in `mcp.properties`. `pairing.available` is `true` when pairing is switched on (`methods` is then `["deviceCode"]`, and an empty list when it is off).
+(`RATE_LIMITED` beyond that). `minimumApp` is the oldest version of the OpenECPDS [mobile application](mobile-app.md) that this Monitor
+accepts, per platform; set it with `minimumApp.ios` and `minimumApp.android` in `mcp.properties`. `pairing.available` is `true` when pairing is switched on (`methods` is then `["deviceCode"]`, and an empty list when it is off).
 
 ```bash
 curl --fail -H "Authorization: Bearer $TOKEN" \
@@ -1017,8 +1064,9 @@ constraint check; missing or incompatible storage fails closed without repair.
 
 ## Pairing a mobile application
 
-Pairing connects the OpenECPDS mobile application on a phone to a web user account, without typing the password into
-the application and without copying a token by hand. The application then reads the Monitor data as that user, with the
+Pairing connects the OpenECPDS [mobile application](mobile-app.md) (iPhone) to a web user account, without typing the
+password into the application and without copying a token by hand. This section is for administrators; the users'
+guide, with the screens and the troubleshooting of the application, is [OpenECPDS mobile application](mobile-app.md). The application then reads the Monitor data as that user, with the
 same permissions the user has in the Monitor, and nothing more.
 
 ### Switch it on
@@ -1052,8 +1100,9 @@ Before telling users to install the application, check each point. Most failures
    page. A lost phone should be revoked at once. Tokens also stop by themselves after `pairingTokenDays`.
 8. **The assistant tab** needs nothing from you on the server. It reads the system prompt and the suggested questions
    from `/api/operations/v1/assistant-config`, so a change there reaches every phone without a new release. A user who
-   chooses their own model provider sends questions and the data the tools read to that provider; say so in your
-   data-protection rules if it matters.
+   chooses their own model provider (Claude, ChatGPT, Mistral or another compatible server) sends questions and the data
+   the tools read to that provider, after allowing it in the application; say so in your data-protection rules if it
+   matters. The application can also use the model built into the iPhone, which sends nothing to a provider.
 
 ### How a user pairs a phone
 
@@ -1061,14 +1110,15 @@ Before telling users to install the application, check each point. Most failures
    access tokens page); the menu entry appears only when pairing is on. The address is
    `<MONITOR_PUBLIC_URL>/do/mobilepairing`. The page shows a **QR code** with
    the address of the Monitor (and nothing else) and, below it, a field for the code.
-2. In the application, choose **Add a server** and scan the QR code, or type the address. The application checks the
-   server, asks it for a pairing request and shows an eight-character code, for example `K7QM-4XPD`. The code is valid
-   for `pairingSeconds` (five minutes by default). A phone that scans the QR code with its camera app opens the
-   application with the address filled in, and asks before it connects.
-3. **Type** the code on the page. The page never takes the code from a link, so nobody can send you a link that
+2. In the application, choose **Add a server** and scan the QR code with **Scan a QR code**, or type the address. The
+   application checks the server, asks it for a pairing request and shows an eight-character code, for example
+   `K7QM-4XPD`. The code is valid for `pairingSeconds` (five minutes by default). A phone that scans the QR code with its
+   camera app opens the application with the address filled in (the QR code holds the link
+   `openecpds://connect?server=<address of the Monitor>`, never a secret).
+3. **Type** the code on the page, in the **Enter the code shown in the application** box, and choose **Continue**. The page never takes the code from a link, so nobody can send you a link that
    approves their device.
-4. The page shows the device name, the platform, the application version, and the time and network address of the
-   request. Check that it is your own device, then choose **Approve** or **Deny**.
+4. The page shows the device name (the application sends `iPhone`), the platform, the application version, and the time
+   and network address of the request. Check that it is your own device, then choose **Approve** or **Deny**.
 5. After approval the application collects its access by itself and shows the data. The user does nothing more.
 
 Approve only a device you have just started pairing on yourself. Anyone can choose the device name that is shown. If
@@ -1184,7 +1234,7 @@ The assistant widget uses the same tools. In the model-based assistant the
 model may call the search and read tools for questions about how OpenECPDS
 works; the passages are shown as evidence with their path and section. A
 dedicated assistant without a model (`knowledge.only=true`) is described in
-`ecpds-ai-assistant/knowledge-only.md`.
+[Documentation-only mode](assistant.md#documentation-only-mode).
 
 ## Optional build
 
@@ -1289,14 +1339,16 @@ The operations are `destination.list.read`, `destination.overview.read`,
 `destination.status.read`, `destination.queue.read`, `transfer.search.read`,
 `transfer.read`, `destination.failures.read`, `destination.failure-analysis.read`,
 `destination.delivery-trace.read`, `destination.hosts.read`,
-`destination.properties.read`, `host.properties.read`,
+`destination.properties.read`, `host.properties.read`, `destination.metadata.read`,
 `destination.traffic.read`, `destination.changes.read`,
 `destination.acquisition.read`, `portal.traffic.read`, `data.user.read`,
 `traffic.global.read`, `data.users.read`, `data.user.properties.read`,
 `web.users.read`, `web.user.read`, `api.clients.read`, `api.client.read`,
 `web.user.events.read`, `web.user.events.ranking.read`, `data.events.read`,
-`data.events.ranking.read`, `api.events.read`, `api.events.ranking.read`, `product.summary.read` and
-`product.steps.read`.
+`data.events.ranking.read`, `api.events.read`, `api.events.ranking.read`, `product.summary.read`,
+`product.steps.read`, `hosts.read`, `movers.read`, `transfer.groups.read`,
+`transfer.methods.read`, `transfer.modules.read`, `policies.read`, `categories.read`,
+`topology.read`, `data.file.read` and `capabilities.read`.
 Many `TIMEOUT` or `UNAVAILABLE` results on one operation show that its queries
 are too heavy for the load; many `FORBIDDEN` results show users asking for
 destinations they cannot read. The same counts are exported as the

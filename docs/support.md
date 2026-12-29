@@ -2,6 +2,18 @@
 
 A range of resources is available to help you work with OpenECPDS.
 
+## Getting help
+
+- **Questions, bugs and feature requests:** open an issue in the
+  [OpenECPDS issue tracker](https://github.com/ecmwf/open-ecpds/issues). See
+  [Reporting issues](contributing.md#reporting-issues) for what to include.
+- **Security vulnerabilities:** do not use the public issue tracker. Report them
+  privately with a
+  [GitHub Security Advisory](https://github.com/ecmwf/open-ecpds/security/advisories/new).
+- **Releases:** the latest release is listed at
+  [github.com/ecmwf/open-ecpds/releases](https://github.com/ecmwf/open-ecpds/releases).
+  Security fixes are made on `master` and published in the latest release.
+
 ## Javadoc API documentation
 
 You can access the Javadoc API documentation for OpenECPDS at the following link:
@@ -11,9 +23,10 @@ serving as a valuable resource for developers.
 
 ## Editor options
 
-You can find the OpenECPDS options for various editors in the project's `Options.md`. This
-documentation outlines the configurable options available in the OpenECPDS editors,
-helping users customise their experience and optimise their workflow effectively.
+The file `Options.md` at the root of the repository lists every option that can be written
+in the **Properties** field of a Host, a Destination, a Data User or a Web User, with a
+description, grouped by transfer module or feature. The same descriptions appear in the
+option guides of the Monitor.
 
 The [Transfer Modules](transfer-modules/index.md) reference in this site documents the
 per-module options (e.g. FTP, SFTP, S3) extracted from the in-app configuration guides.

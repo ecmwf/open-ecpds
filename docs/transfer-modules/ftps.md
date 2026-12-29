@@ -3,6 +3,18 @@
 !!! info
     All options use the `ftps.` prefix. The module supports plain **FTP**, implicit **FTPS** (TLS from the start) and explicit **FTPES** (STARTTLS). Choose the mode with `ftps.connectionType`. Options are written one `key=value` pair per line in the Host's option editor (see [Option syntax](index.md#option-syntax) for the notation of durations, byte sizes and booleans). The module also accepts the [ECtrans common options](ectrans.md) (`ectrans.*`). The Host *Login* and *Password* provide the default credentials but can be overridden with `ftps.login` / `ftps.password`.
 
+## Minimal configuration
+
+**Required (set in the Host form, not in the Properties):** *Hostname/IP*, *Login*, *Password* and a *Directory*. The
+Host's **Transfer Method** must use the `ftps` module. Set `ftps.connectionType` to `FTPES` (explicit TLS) or `FTPS`
+(implicit TLS, usually port 990); the default `FTP` sends data without encryption. For implicit TLS:
+
+```properties
+ftps.connectionType = "FTPS"
+ftps.port = "990"
+ftps.passive = "true"
+```
+
 ## Connection
 
 ### Basic connection

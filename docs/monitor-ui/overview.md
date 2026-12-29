@@ -34,6 +34,21 @@ The monitor is accessible at `https://<host>:8443`.
     Unless noted otherwise, they use the `admin` account. Stopped destinations
     and standby uploads are intentional; they do not represent failed transfers.
 
+## Start page
+
+After you sign in, the start page (`/do/start`, also reached with the OpenECPDS logo) shows a short description of the service,
+the account you are signed in with and one card for each section of the menu: **Data Storage**, **Transmission**, **Access Control**,
+**Operations**, and, for administrators, **Administrative Tools** and **System Configuration**. Each card lists the pages of the section that you may
+open. In the **Transmission** card, **Dissemination** and **Acquisition** open the [destination list](destinations.md#destination-list)
+limited to all dissemination destinations or to all acquisition destinations. The page also shows banners when an action is needed:
+
+| Banner | Meaning | Where to act |
+|---|---|---|
+| **Critical Password not configured.** | The password that protects irreversible administrative actions is not set. | **System Configuration → Critical Password** |
+| **One or more TLS certificates have expired.** or **TLS certificate attention required.** | A certificate has expired, is self-signed or expires within 30 days. | **System Configuration → TLS Certificates** |
+| Operational event journal messages | The OpenTelemetry journal is unavailable, degraded or has recorded failures. | **Operations → OpenTelemetry Journal** |
+| System messages | A maintenance or service notice written by an administrator. | **System Configuration → System Messages** |
+
 ## Navigation structure
 
 The start page and navigation menu provide these main areas:
@@ -49,21 +64,42 @@ The start page and navigation menu provide these main areas:
 | **Assistant** | Chat assistant, shown only when it is enabled and you may open the **Operations** section (see [Assistant](../assistant.md)) |
 
 Each section appears in the menu only if the signed-in user may open at least one of its pages.
-The user menu in the page header offers **My access**, which shows your account, your profiles, the areas of the Monitor you may open and the destinations you can see, and **Access tokens (AI & API)**, which let external AI
-tools and scripts read destinations (status, queues, transfers, hosts, traffic, changes) and the OpenECPDS documentation (see [MCP](../mcp.md)). The **Access tokens** entry appears only when personal tokens are configured. **Sign Out** ends your session.
+On every page, the list icon at the left of the page header opens the **Navigation** panel. It shows
+the entries of the current section (for example **Transmission** with Data Transfers, Destinations and
+the other pages) and a **Home** link to the start page.
+
+The user menu in the page header (your name and login) contains these entries:
+
+| Entry | What it does | When it is shown |
+|---|---|---|
+| **My access** (`/do/myaccess`) | Shows your account, your profiles, the areas of the Monitor you may open and the destinations you can see. Send this page to an administrator when something is missing. | Always, once you are signed in. |
+| **Access tokens (AI & API)** (`/do/mcptokens`) | Creates and revokes the tokens that let external AI tools and scripts read destinations (status, queues, transfers, hosts, traffic, changes) and the OpenECPDS documentation (see [MCP](../mcp.md)). | Only when personal tokens are configured and your account is active and not anonymous. |
+| **Pair a mobile app** (`/do/mobilepairing`) | Connects the OpenECPDS mobile application to your account (see below). | Only when the **Access tokens** entry is shown and pairing is switched on. |
+| **Sign Out** | Ends your session. | Always. |
 
 The buttons at the right of the page header are:
 
 | Button | Purpose |
 |---|---|
-| Moon/sun icon | Switches between the light and dark theme. |
+| Moon/sun icon | Switches between the light and dark theme. The choice is remembered in your browser. |
 | Book icon (first) | Opens this documentation (the copy embedded in the Monitor when available, otherwise the online one). |
-| Speech-bubble icon | **Share feedback**. Shown only to signed-in users for whom feedback is enabled; an administrator can hide it for a Web User with the option [`monitor.shareFeedback`](../concepts/web-user-options.md). |
+| Speech-bubble icon | **Share Feedback**: opens a panel with an overall rating (1 to 5 stars, required), comments, the one thing that would improve OpenECPDS, how you use it (Evaluation, Production, Research or Other), the component you use most (Data dissemination, Data acquisition, Data portal or Monitoring), whether you would recommend it, and permission to quote you anonymously. **Submit anonymously** is on by default; switch it off to add an optional contact email. The button is shown only to signed-in users for whom feedback is enabled; an administrator can hide it for a Web User with the option [`monitor.shareFeedback`](../concepts/web-user-options.md). Administrators read the answers in **Administrative Tools → User Feedback**. |
 | Book icon (second) | Opens the **Interface Guide**, a side panel that explains the current page. Shown only when you are signed in. |
-| Information icon | Opens the **About OpenECPDS** window. |
+| Information icon | Opens the **About OpenECPDS** window with the OpenECPDS and Java versions. |
 
-To connect the OpenECPDS mobile application to your account, open the pairing page
-`/do/mobilepairing` of the Monitor and type the code shown by the application. The steps are in
+### Pairing the mobile application
+
+To connect the OpenECPDS mobile application to your account:
+
+1. Open **Pair a mobile app** in the user menu (or use the **Pair a mobile app** link on the access tokens page).
+2. In the application, choose **Add a server** and scan the QR code shown on the page. If you have no camera,
+   type the server address shown below the code.
+3. The application shows a code. Type it in the **Code** box of the page and select **Continue**.
+4. Check the device name, the platform and where the request came from. Select **Approve** only if you started the
+   pairing yourself, on your own phone, a moment ago. Select **Deny** otherwise. The request expires after a few minutes.
+
+The device then reads the Monitor as you, and nothing else. It appears on the access tokens page as
+`Mobile: <device>`, where you can revoke it. Administrators switch pairing on in the Master configuration; see
 [Pairing a mobile application](../mcp.md#pairing-a-mobile-application).
 
 The Operations page is a useful starting point for investigating live status:
