@@ -4,7 +4,10 @@ import SwiftUI
 /// The connection: which server, whether this phone is connected, and a few technical tools.
 struct SettingsScreen: View {
     let model: AppModel
+    let assistant: AssistantModel
     let manage: () -> Void
+
+    @State private var confirmDisconnect = false
 
     var body: some View {
         NavigationStack {
@@ -18,11 +21,20 @@ struct SettingsScreen: View {
                     Button("Add a server…", systemImage: "plus") { model.openConnect() }
                     if !model.book.instances.isEmpty { Button("Edit servers…", systemImage: "pencil", action: manage) }
                 }
+                Section {
+                    NavigationLink {
+                        AssistantSettingsScreen(model: model, assistant: assistant)
+                    } label: {
+                        LabeledContent("Assistant", value: assistant.setupProblem == nil ? assistant.statusLine : "Not set up")
+                    }
+                } footer: {
+                    Text("Which model answers your questions, and the API key if you use your own.")
+                }
                 if let server = model.active {
                     Section {
                         if model.hasToken {
                             Label("Connected", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
-                            Button("Disconnect from this server", role: .destructive) { model.forget() }
+                            Button("Disconnect from this server", role: .destructive) { confirmDisconnect = true }
                         } else {
                             Label("Not connected", systemImage: "link.badge.plus").foregroundStyle(.secondary)
                             Button("Connect") { model.openConnect(address: server.address, autoStart: true) }
@@ -49,6 +61,13 @@ struct SettingsScreen: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { InstanceToolbar(model: model, manage: manage) }
+            .confirmationDialog("Disconnect from “\(model.active?.name ?? "this server")”?",
+                                isPresented: $confirmDisconnect, titleVisibility: .visible) {
+                Button("Disconnect", role: .destructive) { model.forget() }
+                Button("Cancel", role: .cancel) { }
+            } message: {
+                Text("This phone forgets its access and you will have to pair it again. The access itself stays valid on the server until it is revoked on the access tokens page.")
+            }
         }
     }
 }
