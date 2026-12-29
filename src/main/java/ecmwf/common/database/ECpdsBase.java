@@ -345,7 +345,7 @@ public final class ECpdsBase extends DataBase {
             "getOperationalDataEventRanking", "getOperationalApiEvents", "getOperationalApiEventRanking",
             "getOperationalProductSteps", "getOperationalProductSummary", "getOperationalFailureHosts",
             "getOperationalFailurePatterns", "getOperationalFailureServers", "getOperationalDeliveryTraces",
-            "getOperationalMovers", "getOperationalTransferGroups", "getOperationalTransferMethods",
+            "getOperationalMovers", "getOperationalHostList", "getOperationalHostErrors", "getOperationalTransferGroups", "getOperationalTransferMethods",
             "getOperationalTransferModules", "getOperationalPolicies", "getOperationalCategories",
             "getOperationalDestinationMetadata", "getOperationalDataFile", "getOperationalDataFileMetadata",
             "getOperationalDataFileTransfers");

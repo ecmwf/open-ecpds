@@ -161,6 +161,7 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_get_product_summary` | Personal tokens | One row per run of a product (a product at a cycle time for a product time): steps, completed, started, expected, late and not received, the worst delay and the first and last arrival. |
 | `ecpds_get_product_steps` | Personal tokens | The steps of the products with their status, scheduled and arrival times, minutes ahead of the schedule and Monitor colour band, the latest scheduled first, a page at a time. |
 | `ecpds_get_system_topology` | Personal tokens | The system as the System Topology page shows it, read live: Master, connected Monitors, database nodes and Data Movers with host, network services, connection state and physical location. |
+| `ecpds_list_hosts` | Personal tokens | The hosts the user may open, a page at a time: name, type, enabled, address, network, transfer method, cloud provider, comment, number of destinations, place and coordinates (null if unknown) and the history entries and errors of the last 24 hours. Filter by name or address, type, network, enabled or `hasLocation`. |
 | `ecpds_list_data_movers` | Personal tokens | The Data Movers, a page at a time: transfer group, host and port, enabled, replicate and check flags, the transfer limit, last update, whether it is available now and the share of the last 24 hours. |
 | `ecpds_get_data_file` | Personal tokens | One data file as its Data File page shows it (source, size, checksum, arrival, product metadata, retrieval) and its transfers to the destinations the user may read, with the number of the others. |
 | `ecpds_get_destination_metadata` | Personal tokens | The metadata of a destination as its Metadata page shows it: contract, contacts, comments and notes by field. Password-type values are always hidden. |
@@ -803,6 +804,7 @@ GET /api/operations/v1/transfer-modules?search=...&enabled=...&limit=...&offset=
 GET /api/operations/v1/policies?search=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/categories?search=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/data-files/{id}
+GET /api/operations/v1/hosts?search=...&type=...&network=...&enabled=...&hasLocation=...&limit=...&offset=...
 GET /api/operations/v1/movers?search=...&group=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/transfer-groups?search=...&enabled=...&disk=...&limit=...&offset=...
 ```
@@ -831,7 +833,7 @@ the tools `ecpds_get_capabilities` (route `capabilities`, no parameters), `ecpds
 `ecpds_rank_web_user_events`, `ecpds_list_data_events`, `ecpds_rank_data_events`,
 `ecpds_list_api_events`, `ecpds_rank_api_events`, `ecpds_get_product_summary`,
 `ecpds_get_product_steps`, `ecpds_get_system_topology` (route `topology`, no parameters),
-`ecpds_list_data_movers` (route `movers`), `ecpds_list_transfer_groups` (route `transfer-groups`),
+`ecpds_list_hosts` (route `hosts`), `ecpds_list_data_movers` (route `movers`), `ecpds_list_transfer_groups` (route `transfer-groups`),
 `ecpds_list_transfer_methods` (route `transfer-methods`), `ecpds_list_transfer_modules` (route `transfer-modules`),
 `ecpds_list_policies` (route `policies`), `ecpds_list_categories` (route `categories`) and
 `ecpds_get_destination_metadata` (route `destinations/{destination}/metadata`) and `ecpds_get_data_file` (route
@@ -957,6 +959,7 @@ page permission; there is nothing to change on the token.
 | `ecpds_get_destination_metadata` | The destination Metadata page, `/do/transfer/destination/metadata/<destination>`, and access to the destination. |
 | `ecpds_list_policies` | The Policies page, `/do/user/policy`. |
 | `ecpds_list_categories` | The Categories page, `/do/user/category`. |
+| `ecpds_list_hosts` | The page of each host, `/do/transfer/host/<id>`: a host is listed only if the user may open it, and then its address is shown too. |
 | `ecpds_list_data_movers` | The Data Movers page, `/do/datafile/transferserver`. |
 | `ecpds_list_transfer_groups` | The Transfer Groups page, `/do/datafile/transfergroup`; the storage volumes also need the disk usage page the Monitor uses, `/do/datafile/diskusage`, and are left out without it. |
 | `ecpds_get_global_traffic` | `/do/datafile/datarates` for the delivery totals and `/do/datafile/portaltraffic` for the Data Portal totals; a section that is not open comes back as `null`. |
@@ -1026,7 +1029,9 @@ when it is on.
 
 ### How a user pairs a phone
 
-1. On a computer, open `<MONITOR_PUBLIC_URL>/do/mobilepairing` and sign in as usual. The page shows a **QR code** with
+1. On a computer, sign in to the Monitor and choose **Pair a mobile app** in the user menu (or the button on the
+   access tokens page); the menu entry appears only when pairing is on. The address is
+   `<MONITOR_PUBLIC_URL>/do/mobilepairing`. The page shows a **QR code** with
    the address of the Monitor (and nothing else) and, below it, a field for the code.
 2. In the application, choose **Add a server** and scan the QR code, or type the address. The application checks the
    server, asks it for a pairing request and shows an eight-character code, for example `K7QM-4XPD`. The code is valid

@@ -60,6 +60,7 @@ public final class McpBootstrap {
             "/api/operations/v1/api-events/*",
             "/api/operations/v1/products/*",
             "/api/operations/v1/movers/*",
+            "/api/operations/v1/hosts/*",
             "/api/operations/v1/topology/*",
             "/api/operations/v1/transfer-methods/*",
             "/api/operations/v1/transfer-modules/*",

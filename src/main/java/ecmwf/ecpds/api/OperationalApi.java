@@ -186,6 +186,7 @@ public interface OperationalApi {
     String PRODUCT_STEPS = "productSteps";
     String PRODUCT_SUMMARY = "productSummary";
     String MOVERS = "movers";
+    String HOST_LIST = "hostList";
     String TOPOLOGY = "topology";
     String TRANSFER_METHODS = "transferMethods";
     String TRANSFER_MODULES = "transferModules";

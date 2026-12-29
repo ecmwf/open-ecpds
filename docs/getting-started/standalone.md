@@ -839,7 +839,7 @@ Portal **Map viewer** section. A `tools/list` request lists all forty-eight tool
 `ecpds_list_api_clients`, `ecpds_get_api_client`, `ecpds_list_web_user_events`,
 `ecpds_rank_web_user_events`, `ecpds_list_data_events`, `ecpds_rank_data_events`,
 `ecpds_list_api_events`, `ecpds_rank_api_events`, `ecpds_get_product_summary`,
-`ecpds_get_product_steps`, `ecpds_get_system_topology`, `ecpds_list_data_movers`, `ecpds_list_transfer_groups`, `ecpds_list_transfer_methods`, `ecpds_list_transfer_modules`,
+`ecpds_get_product_steps`, `ecpds_get_system_topology`, `ecpds_list_hosts`, `ecpds_list_data_movers`, `ecpds_list_transfer_groups`, `ecpds_list_transfer_methods`, `ecpds_list_transfer_modules`,
 `ecpds_list_policies`, `ecpds_list_categories`, `ecpds_get_destination_metadata`, `ecpds_get_data_file`, `ecpds_get_recent_failures`, `ecpds_diagnose_destination` and
 the four documentation tools.
 

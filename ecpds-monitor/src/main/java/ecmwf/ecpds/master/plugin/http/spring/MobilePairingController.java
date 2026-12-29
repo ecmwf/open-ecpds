@@ -40,6 +40,51 @@ public final class MobilePairingController {
     private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager
             .getLogger(MobilePairingController.class);
 
+    /**
+     * Whether the Master accepts pairing now, kept for a minute: the menu of every page asks. Any failure counts as
+     * not available, so a menu entry never leads to a page that cannot work.
+     */
+    static final class Availability {
+        interface Source {
+            boolean get() throws Exception;
+        }
+
+        private final Source source;
+        private final long keepMillis;
+        private final java.util.function.LongSupplier clock;
+        private volatile long checkedAt = Long.MIN_VALUE;
+        private volatile boolean value;
+
+        Availability(final Source source, final long keepMillis, final java.util.function.LongSupplier clock) {
+            this.source = source;
+            this.keepMillis = keepMillis;
+            this.clock = clock;
+        }
+
+        boolean get() {
+            final var now = clock.getAsLong();
+            if (checkedAt != Long.MIN_VALUE && now - checkedAt < keepMillis)
+                return value;
+            boolean fresh;
+            try {
+                fresh = source.get();
+            } catch (final Exception e) {
+                fresh = false;
+            }
+            value = fresh;
+            checkedAt = now;
+            return fresh;
+        }
+    }
+
+    private static final Availability AVAILABLE = new Availability(() -> MasterManager.getDB().pairingAvailable(),
+            60_000, System::currentTimeMillis);
+
+    /** True when the Master accepts pairing: used by the menu and the access tokens page to offer the link. */
+    public static boolean pairingAvailable() {
+        return AVAILABLE.get();
+    }
+
     interface Backend {
         PersonalTokens.Policy policy(User actor) throws Exception;
 

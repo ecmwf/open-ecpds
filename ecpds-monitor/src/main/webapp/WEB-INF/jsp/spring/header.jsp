@@ -62,6 +62,11 @@
                         <li><a class="dropdown-item" href="<c:out value='${pageContext.request.contextPath}'/>/do/mcptokens">
                             <i class="bi bi-key me-2"></i>Access tokens (AI &amp; API)
                         </a></li>
+                        <% if (ecmwf.ecpds.master.plugin.http.spring.MobilePairingController.pairingAvailable()) { %>
+                        <li><a class="dropdown-item" href="<c:out value='${pageContext.request.contextPath}'/>/do/mobilepairing">
+                            <i class="bi bi-phone me-2"></i>Pair a mobile app
+                        </a></li>
+                        <% } %>
                         <% } %>
                         <li><hr class="dropdown-divider"></li>
                         <li><a class="dropdown-item" href="<c:out value='${pageContext.request.contextPath}'/>/do/logout">

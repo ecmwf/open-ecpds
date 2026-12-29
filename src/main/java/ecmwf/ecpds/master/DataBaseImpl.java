@@ -291,6 +291,10 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
                                 return ecpds.getOperationalDestinationCount(subject, filter, now);
                             }
 
+                            public java.util.List<HostMapData> hostLocations() throws Exception {
+                                return DataBaseImpl.this.getHostsForMap("All", "All", "All", "All", "");
+                            }
+
                             public java.util.List<java.util.Map<String, Object>> rows(final String query,
                                     final java.util.Map<String, Object> values) throws Exception {
                                 return ecpds.getOperationalRows(query, values);
