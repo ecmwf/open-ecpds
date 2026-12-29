@@ -18,6 +18,8 @@ final class AssistantModel {
     private static let keyAccount = "anthropic-api-key"
 
     var answer = ""
+    var asked = ""
+    var config: AssistantConfig?
     var busy = false
     var hasKey: Bool
     let log = ToolLog()
@@ -77,6 +79,7 @@ final class AssistantModel {
     }
 
     func resetConversation() {
+        asked = ""
         session = nil
         apiConversation = AnthropicConversation()
         instanceID = nil
@@ -84,9 +87,21 @@ final class AssistantModel {
         log.entries = []
     }
 
-    func ask(_ question: String, using model: AppModel) async {
+    /// The server's prompt and suggested questions; the app falls back to its own prompt when they cannot be read.
+    func loadConfig(using model: AppModel) async {
+        config = nil
+        guard let (_, tokens) = model.tokenContext(), model.hasToken else { return }
+        config = try? await tokens.load(APIPaths.assistantConfig, as: AssistantConfig.self)
+    }
+
+    /// The suggested questions this source can answer with its tools.
+    var suggestions: [AssistantConfig.Suggestion] {
+        config?.suggestions(usingOnly: source == .onDevice ? ToolCatalogue.onDevice : ToolCatalogue.names) ?? []
+    }
+
+    func ask(_ question: String, label: String? = nil, using model: AppModel) async {
         guard let (instance, tokens) = model.tokenContext() else {
-            answer = "Pair with an instance first."
+            answer = "Connect to a server first."
             return
         }
         // One conversation belongs to one instance: a switch starts a new one.
@@ -94,6 +109,7 @@ final class AssistantModel {
             resetConversation()
             instanceID = instance.id
         }
+        asked = label ?? question
         busy = true
         defer { busy = false }
         switch source {
@@ -105,7 +121,7 @@ final class AssistantModel {
     private func askOnDevice(_ question: String, tokens: TokenSession) async {
         let current = session ?? LanguageModelSession(
             tools: [OverviewTool(tokens: tokens, log: log), DestinationsTool(tokens: tokens, log: log)],
-            instructions: AnthropicSettings.instructions)
+            instructions: config?.systemPrompt ?? AnthropicSettings.instructions)
         session = current
         do {
             answer = try await current.respond(to: question).content
@@ -126,7 +142,8 @@ final class AssistantModel {
         let logger = log
         do {
             answer = try await apiConversation.ask(
-                question, apiKey: key, model: name.isEmpty ? AnthropicSettings.defaultModel : name, tokens: tokens
+                question, apiKey: key, model: name.isEmpty ? AnthropicSettings.defaultModel : name, tokens: tokens,
+                config: config
             ) { entry in await logger.add(entry) }
         } catch {
             answer = "Error: \(error.localizedDescription)"
@@ -139,6 +156,7 @@ struct AssistantView: View {
     @State private var assistant = AssistantModel()
     @State private var question = ""
     @State private var keyField = ""
+    @State private var chosen: AssistantConfig.Suggestion?
 
     var body: some View {
         Form {
@@ -151,8 +169,29 @@ struct AssistantView: View {
                 }
             }
             if assistant.source == .apiProvider { providerSection }
-            Section("Instance") {
+            Section("Server") {
                 Text(model.active?.name ?? "None")
+            }
+            if !assistant.suggestions.isEmpty {
+                Section("Suggested questions") {
+                    ForEach(assistant.suggestions) { suggestion in
+                        Button {
+                            if suggestion.arguments.isEmpty, let text = suggestion.question([:]) {
+                                Task { await assistant.ask(text, label: suggestion.title, using: model) }
+                            } else {
+                                chosen = suggestion
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(suggestion.title).foregroundStyle(.primary)
+                                if let text = suggestion.description {
+                                    Text(text).font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                        .disabled(assistant.busy || !assistant.canAsk)
+                    }
+                }
             }
             Section("Question") {
                 TextField("For example: what is the overall state?", text: $question, axis: .vertical)
@@ -166,6 +205,7 @@ struct AssistantView: View {
                 Button("New conversation", role: .destructive) { assistant.resetConversation() }
             }
             Section("Answer") {
+                if !assistant.asked.isEmpty { Text(assistant.asked).font(.footnote).foregroundStyle(.secondary).lineLimit(3) }
                 if assistant.busy { ProgressView() }
                 Text(assistant.answer).textSelection(.enabled)
             }
@@ -176,7 +216,14 @@ struct AssistantView: View {
             }
         }
         .navigationTitle("Assistant")
+        .task(id: model.active?.id) { await assistant.loadConfig(using: model) }
         .onChange(of: model.active?.id) { assistant.resetConversation() }
+        .sheet(item: $chosen) { suggestion in
+            SuggestionForm(suggestion: suggestion) { text in
+                chosen = nil
+                Task { await assistant.ask(text, label: suggestion.title, using: model) }
+            }
+        }
     }
 
     @ViewBuilder private var providerSection: some View {
@@ -184,8 +231,8 @@ struct AssistantView: View {
             if !assistant.consent {
                 Text("""
                     With the API provider, your questions and what the tools read from \
-                    “\(model.active?.name ?? "this instance")” (destination names, counts, states) are sent over the \
-                    internet to Anthropic. Do not use it for an instance whose data must stay inside your \
+                    “\(model.active?.name ?? "this server")” (destination names, counts, states) are sent over the \
+                    internet to Anthropic. Do not use it for a server whose data must stay inside your \
                     organisation, and check that your administrator allows it. The API key stays on this phone, in \
                     the Keychain.
                     """)
@@ -210,5 +257,45 @@ struct AssistantView: View {
                 Button("Withdraw consent") { assistant.consent = false }
             }
         }
+    }
+}
+
+/// Asks for the values a suggested question needs (a destination name, a file name) and fills them in.
+struct SuggestionForm: View {
+    let suggestion: AssistantConfig.Suggestion
+    let ask: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var values: [String: String] = [:]
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(suggestion.arguments) { argument in
+                        TextField(argument.name.capitalized, text: binding(argument.name))
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                    }
+                } header: {
+                    Text(suggestion.title)
+                } footer: {
+                    Text(suggestion.arguments.compactMap(\.description).joined(separator: "\n"))
+                }
+            }
+            .navigationTitle("Question")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Ask") { if let text = suggestion.question(values) { ask(text) } }
+                        .disabled(suggestion.question(values) == nil)
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func binding(_ name: String) -> Binding<String> {
+        Binding(get: { values[name] ?? "" }, set: { values[name] = $0 })
     }
 }

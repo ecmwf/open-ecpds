@@ -49,15 +49,19 @@ public actor AnthropicConversation {
     public var messageCount: Int { messages.count }
 
     /// Asks one question. On any failure the conversation goes back to where it was before the question.
+    /// `config` is the server's assistant configuration (prompt and limits); without it the built-in prompt is used.
     public func ask(_ question: String, apiKey: String, model: String, tokens: TokenSession,
-             log: @Sendable (String) async -> Void) async throws -> String {
+                    config: AssistantConfig? = nil, log: @Sendable (String) async -> Void) async throws -> String {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !key.isEmpty else { throw AssistantError.noKey }
         let checkpoint = messages.count
         messages.append(["role": "user", "content": question])
+        let system = config?.systemPrompt ?? AnthropicSettings.instructions
+        let rounds = max(1, min(config?.limits?.toolCallsPerReply ?? AnthropicSettings.maxToolRounds, 20))
+        let resultLimit = max(1000, min(config?.limits?.resultBytes ?? 32_768, 100_000))
         do {
-            for _ in 0..<AnthropicSettings.maxToolRounds {
-                let reply = try await roundTrip(apiKey: key, model: model)
+            for _ in 0..<rounds {
+                let reply = try await roundTrip(apiKey: key, model: model, system: system)
                 guard let content = reply["content"] as? [[String: Any]] else { throw AssistantError.malformed }
                 messages.append(["role": "assistant", "content": content])
                 let stop = reply["stop_reason"] as? String
@@ -68,10 +72,9 @@ public actor AnthropicConversation {
                         let id = block["id"] as? String ?? ""
                         let name = block["name"] as? String ?? ""
                         let input = block["input"] as? [String: Any] ?? [:]
-                        let limit = (input["limit"] as? Int) ?? (input["limit"] as? Double).map { Int($0) }
                         do {
-                            let text = try await ReadOnlyTools.run(name: name, contains: input["contains"] as? String,
-                                                                   limit: limit, tokens: tokens)
+                            let path = try ToolCatalogue.path(forTool: name, input: input)
+                            let text = try await ToolCatalogue.fetch(path, tokens: tokens, limit: resultLimit)
                             await log("\(name): \(text.count) characters")
                             results.append(["type": "tool_result", "tool_use_id": id, "content": text])
                         } catch PairingError.revoked {
@@ -99,14 +102,14 @@ public actor AnthropicConversation {
         }
     }
 
-    private func roundTrip(apiKey: String, model: String) async throws -> [String: Any] {
+    private func roundTrip(apiKey: String, model: String, system: String) async throws -> [String: Any] {
         for attempt in 0..<2 {
             var body: [String: Any] = [
                 "model": model,
                 "max_tokens": AnthropicSettings.maxTokens,
-                "system": AnthropicSettings.instructions,
+                "system": system,
                 "messages": messages,
-                "tools": ReadOnlyTools.apiDefinitions(),
+                "tools": ToolCatalogue.apiDefinitions(),
             ]
             if useFallbacks { body["fallbacks"] = "default" }
             var request = URLRequest(url: AnthropicSettings.endpoint, timeoutInterval: 180)

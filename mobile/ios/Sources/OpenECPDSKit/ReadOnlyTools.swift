@@ -1,71 +1,181 @@
 import Foundation
 
 public enum ToolText {
-    /// The models have a limited context window: long answers are cut, and the model is told so.
+    /// The on-device model has a small context window: long answers are cut, and the model is told so.
     public static let limit = 3000
 
-    public static func limited(_ text: String) -> String {
+    public static func limited(_ text: String, limit: Int = ToolText.limit) -> String {
         text.count <= limit ? text : String(text.prefix(limit)) + "\n[cut: \(text.count) characters in all]"
     }
 }
 
 public enum ToolError: Error, LocalizedError {
     case unknown(String)
+    case invalid(String)
     public var errorDescription: String? {
         switch self {
         case let .unknown(name): "Unknown tool “\(name)”."
+        case let .invalid(why): "Invalid tool input: \(why)"
         }
     }
 }
 
-/// The two read-only tools, described once for every model backend (on-device and API provider).
-public enum ReadOnlyTools {
-    public static let overviewDescription =
-        "Gives the current overall state of the data-transfer system: counts and health of destinations, hosts and transfers."
-    public static let destinationsDescription =
-        "Lists destinations (the places data is delivered to), optionally only those whose name contains some text."
-    public static let containsDescription = "Text the destination name must contain. Leave empty for all destinations."
-    public static let limitDescription = "How many destinations to return, 1 to 20."
+/// One parameter of a read-only tool. Every tool is a GET of one route of the operational API.
+public struct ToolParameter: Sendable {
+    public enum Kind: String, Sendable { case string, integer, boolean }
+    public let name: String
+    public let kind: Kind
+    public let description: String
+    public let inPath: Bool
+    public let required: Bool
+    /// The server's limits for a whole number, and its list of allowed text values.
+    public var range: ClosedRange<Int>? = nil
+    public var allowed: [String]? = nil
+}
 
-    public static let overviewPath = "/api/operations/v1/overview"
+public struct ToolSpec: Sendable {
+    public let name: String
+    public let description: String
+    /// The route, with `{name}` for path parameters.
+    public let route: String
+    public let parameters: [ToolParameter]
+}
 
-    public static func destinationsPath(contains: String?, limit: Int?) -> String {
-        var path = "/api/operations/v1/destinations?limit=\(min(max(limit ?? 10, 1), 20))"
-        if let text = contains?.trimmingCharacters(in: .whitespaces), !text.isEmpty,
-           let encoded = String(text.prefix(60)).addingPercentEncoding(withAllowedCharacters: .alphanumerics) {
-            path += "&contains=\(encoded)"
-        }
-        return path
+/// The read-only tools, named like the server's MCP tools so the server's suggested questions work unchanged.
+/// Both model backends (on-device and API provider) run them through the same code.
+public enum ToolCatalogue {
+    private static let base = "/api/operations/v1"
+
+    private static func q(_ name: String, _ kind: ToolParameter.Kind, _ description: String, required: Bool = false,
+                          range: ClosedRange<Int>? = nil, allowed: [String]? = nil) -> ToolParameter {
+        ToolParameter(name: name, kind: kind, description: description, inPath: false, required: required,
+                      range: range, allowed: allowed)
     }
+    private static let days = q("days", .integer, "How many days back, 1 to 365 (default 30).", range: 1...365)
+    private static let time = "ISO 8601 time, for example 2026-12-29T08:00:00Z."
+
+
+    private static let destination = ToolParameter(name: "destination", kind: .string,
+        description: "The destination name (letters, digits and . _ - / only).", inPath: true, required: true)
+
+    public static let all: [ToolSpec] = [
+        ToolSpec(name: "ecpds_get_overview",
+                 description: "Current overall state: counts of destinations, bad and stuck destinations, queued and running transfers.",
+                 route: "/overview", parameters: []),
+        ToolSpec(name: "ecpds_list_destinations",
+                 description: "Lists the destinations the user may read, with status, queue and bad transfer counts. Filter and sort to find the ones that need attention.",
+                 route: "/destinations", parameters: [
+                    q("contains", .string, "Text the destination name must contain."),
+                    q("badTransfers", .boolean, "Only destinations with bad transfers."),
+                    q("stuckMinutes", .integer, "Only destinations whose oldest due queued transfer waited at least this many minutes.", range: 1...525_600),
+                    q("minQueued", .integer, "Only destinations with at least this many queued transfers.", range: 1...10_000_000),
+                    q("sort", .string, "Sort order, worst first: name (default), bad, queued or stuck.", allowed: ["name", "bad", "queued", "stuck"]),
+                    q("status", .string, "Only this scheduler status code, for example EXEC or STOP.", allowed: nil),
+                    q("active", .boolean, "Only enabled (true) or disabled (false) destinations."),
+                    q("country", .string, "Only this two-letter country code."),
+                    q("limit", .integer, "How many destinations to return, 1 to 500.", range: 1...500),
+                    q("cursor", .string, "The nextCursor of the previous page."),
+                 ]),
+        ToolSpec(name: "ecpds_get_destination_status", description: "Whether one destination is enabled and its scheduler status.",
+                 route: "/destinations/{destination}", parameters: [destination]),
+        ToolSpec(name: "ecpds_get_queue", description: "Queued and running transfers of a destination, how long the oldest due one waited, and what finished in the last 24 hours.",
+                 route: "/destinations/{destination}/queue", parameters: [destination]),
+        ToolSpec(name: "ecpds_get_hosts", description: "The hosts of a destination in priority order with the last connection check and recent errors.",
+                 route: "/destinations/{destination}/hosts", parameters: [destination]),
+        ToolSpec(name: "ecpds_get_recent_failures", description: "Recent failed transfers of a destination. The window is at most 24 hours within the last seven days.",
+                 route: "/destinations/{destination}/failures", parameters: [destination,
+                    q("from", .string, "Start of the window. " + time, required: true), q("until", .string, "End of the window. " + time, required: true),
+                    q("limit", .integer, "How many entries, 1 to 100.", required: true, range: 1...100), q("cursor", .string, "The nextCursor of the previous page.")]),
+        ToolSpec(name: "ecpds_get_change_log", description: "Who changed what on a destination and when (settings, hosts, enabling, addresses).",
+                 route: "/destinations/{destination}/changes", parameters: [destination,
+                    days, q("limit", .integer, "How many entries, 1 to 50.", range: 1...50)]),
+        ToolSpec(name: "ecpds_get_destination_properties", description: "The settings of a destination.",
+                 route: "/destinations/{destination}/properties", parameters: [destination]),
+        ToolSpec(name: "ecpds_get_host_properties", description: "The settings of the hosts of a destination (addresses, limits, options).",
+                 route: "/destinations/{destination}/host-properties", parameters: [destination]),
+        ToolSpec(name: "ecpds_get_transfer", description: "One transfer of a destination by its number.",
+                 route: "/destinations/{destination}/transfers/{transfer}", parameters: [destination,
+                    ToolParameter(name: "transfer", kind: .integer, description: "The transfer number.", inPath: true, required: true, range: 1...Int.max)]),
+        ToolSpec(name: "ecpds_search_transfers", description: "Searches the transfers of a destination, by target name text, status and time window.",
+                 route: "/destinations/{destination}/transfers", parameters: [destination,
+                    q("target", .string, "Text of the file name or path."), q("status", .string, "Transfer status code of four letters."),
+                    q("from", .string, "Start of the window. " + time), q("until", .string, "End of the window. " + time),
+                    q("limit", .integer, "How many entries, 1 to 100.", range: 1...100), q("cursor", .string, "The nextCursor of the previous page.")]),
+        ToolSpec(name: "ecpds_get_destination_traffic", description: "Traffic of a destination over the last days.",
+                 route: "/destinations/{destination}/traffic", parameters: [destination, days]),
+        ToolSpec(name: "ecpds_get_global_traffic", description: "Traffic totals of the whole system over the last days.",
+                 route: "/traffic", parameters: [days]),
+        ToolSpec(name: "ecpds_get_acquisition", description: "Recent acquisition (data arriving from a source) of a destination.",
+                 route: "/destinations/{destination}/acquisition", parameters: [destination, q("limit", .integer, "How many entries, 1 to 100.", range: 1...100)]),
+    ]
+
+    public static func spec(named name: String) -> ToolSpec? { all.first { $0.name == name } }
+    public static var names: Set<String> { Set(all.map(\.name)) }
+
+    /// The two tools the small on-device model gets: its context window is too small for more.
+    public static let onDevice: Set<String> = ["ecpds_get_overview", "ecpds_list_destinations"]
 
     /// Tool definitions in the Messages API format.
-    public static func apiDefinitions() -> [[String: Any]] {
-        [
-            ["name": "overview",
-             "description": overviewDescription,
-             "input_schema": ["type": "object", "properties": [String: Any](), "additionalProperties": false] as [String: Any]],
-            ["name": "destinations",
-             "description": destinationsDescription,
-             "input_schema": [
-                "type": "object",
-                "properties": [
-                    "contains": ["type": "string", "description": containsDescription],
-                    "limit": ["type": "integer", "description": limitDescription, "minimum": 1, "maximum": 20],
-                ] as [String: Any],
-                "additionalProperties": false,
-             ] as [String: Any]],
-        ]
+    public static func apiDefinitions(_ specs: [ToolSpec] = all) -> [[String: Any]] {
+        specs.map { spec in
+            var properties: [String: Any] = [:]
+            for p in spec.parameters { properties[p.name] = ["type": p.kind.rawValue, "description": p.description] }
+            return ["name": spec.name, "description": spec.description,
+                    "input_schema": ["type": "object", "properties": properties,
+                                     "required": spec.parameters.filter(\.required).map(\.name),
+                                     "additionalProperties": false] as [String: Any]]
+        }
     }
 
-    /// Runs a tool on the active instance. Only plain values go in, so this can be called from any isolation.
-    public static func run(name: String, contains: String?, limit: Int?, tokens: TokenSession) async throws -> String {
-        switch name {
-        case "overview":
-            return ToolText.limited(try await tokens.get(overviewPath, pretty: false))
-        case "destinations":
-            return ToolText.limited(try await tokens.get(destinationsPath(contains: contains, limit: limit), pretty: false))
-        default:
-            throw ToolError.unknown(name)
+    /// The route to call, from what the model sent. Unknown parameters, wrong types and unsafe values are refused,
+    /// so a model (or text it was fed) can only ask for what the tool declares.
+    public static func path(for spec: ToolSpec, input: [String: Any]) throws -> String {
+        let known = Set(spec.parameters.map(\.name))
+        if let stray = input.keys.first(where: { !known.contains($0) }) { throw ToolError.invalid("unknown parameter “\(stray)”") }
+        var route = spec.route
+        var query: [URLQueryItem] = []
+        for p in spec.parameters {
+            guard let raw = input[p.name], !(raw is NSNull) else {
+                if p.required { throw ToolError.invalid("“\(p.name)” is required") }
+                continue
+            }
+            let value: String
+            switch p.kind {
+            case .integer:
+                guard let number = (raw as? Int) ?? (raw as? Double).flatMap({ $0 == $0.rounded() ? Int($0) : nil }), (p.range ?? 0...1_000_000_000).contains(number)
+                else { throw ToolError.invalid("“\(p.name)” must be a whole number from \((p.range ?? 0...1_000_000_000).lowerBound)" + ((p.range?.upperBound).map { $0 == Int.max ? "" : " to \($0)" } ?? "")) }
+                value = String(number)
+            case .boolean:
+                guard let flag = raw as? Bool else { throw ToolError.invalid("“\(p.name)” must be true or false") }
+                value = flag ? "true" : "false"
+            case .string:
+                guard let text = (raw as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty, text.count <= 200,
+                      !text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
+                else { throw ToolError.invalid("“\(p.name)” must be short text") }
+                if let allowed = p.allowed, !allowed.contains(text.lowercased()) { throw ToolError.invalid("“\(p.name)” must be one of \(allowed.joined(separator: ", "))") }
+                if p.name == "status" || p.name == "country", !text.allSatisfy({ $0.isASCII && $0.isLetter }) || text.count > 16 { throw ToolError.invalid("“\(p.name)” must be letters only") }
+                if p.inPath, !AssistantConfig.isPlain(text) { throw ToolError.invalid("“\(p.name)” may only hold letters, digits and . _ - /") }
+                value = p.allowed != nil ? text.lowercased() : text
+            }
+            if p.inPath { route = route.replacingOccurrences(of: "{\(p.name)}", with: APIPaths.segment(value)) } else { query.append(URLQueryItem(name: p.name, value: value)) }
         }
+        guard !query.isEmpty else { return base + route }
+        var parts = URLComponents()
+        parts.queryItems = query
+        // URLComponents leaves "+", "&" and "=" alone inside values; they must be escaped.
+        let encoded = (parts.percentEncodedQuery ?? "").replacingOccurrences(of: "+", with: "%2B")
+        return base + route + "?" + encoded
+    }
+
+    /// The route of a tool call, from the tool name and what the model sent.
+    public static func path(forTool name: String, input: [String: Any]) throws -> String {
+        guard let spec = spec(named: name) else { throw ToolError.unknown(name) }
+        return try path(for: spec, input: input)
+    }
+
+    /// Calls a route and cuts the answer to `limit` characters (the server allows up to `resultBytes`). Only a
+    /// string goes in, so this can be called from any isolation.
+    public static func fetch(_ path: String, tokens: TokenSession, limit: Int = ToolText.limit) async throws -> String {
+        ToolText.limited(try await tokens.get(path, pretty: false), limit: limit)
     }
 }

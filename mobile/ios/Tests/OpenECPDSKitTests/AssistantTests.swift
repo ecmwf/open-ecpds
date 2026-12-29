@@ -40,7 +40,7 @@ import Testing
     }
 
     @Test func toolRoundEchoesBlocksAndAnswersAllToolsInOneMessage() async throws {
-        let provider = FakeNetwork(script: [(200, toolUse([("a", "get_overview"), ("b", "get_overview"), ("c", "nope")])), (200, text("Done."))])
+        let provider = FakeNetwork(script: [(200, toolUse([("a", "ecpds_get_overview"), ("b", "ecpds_get_overview"), ("c", "nope")])), (200, text("Done."))])
         let conversation = AnthropicConversation(send: provider.sender)
         let result = await ask(conversation, tokens: monitor([(200, "{}"), (200, "{}")]))
         #expect(try result.get() == "Done.")
@@ -75,7 +75,7 @@ import Testing
     }
 
     @Test func endlessToolRequestsStop() async {
-        let looping = (0..<20).map { _ in (200, toolUse([("a", "get_overview")])) }
+        let looping = (0..<20).map { _ in (200, toolUse([("a", "ecpds_get_overview")])) }
         let provider = FakeNetwork(script: looping)
         let result = await ask(AnthropicConversation(send: provider.sender), tokens: monitor((0..<20).map { _ in (200, "{}") }))
         guard case let .failure(error) = result else { Issue.record("should fail"); return }
@@ -89,5 +89,28 @@ import Testing
         #expect(try result.get() == "ok")
         #expect(FakeNetwork.body(provider.requests[1])["fallbacks"] == nil)
         #expect(provider.requests[1].value(forHTTPHeaderField: "anthropic-beta") == nil)
+    }
+
+    @Test func theServersPromptAndLimitsAreUsed() async throws {
+        let config = try JSONDecoder().decode(AssistantConfig.self, from: Data(#"""
+        {"version":"v","systemPrompt":"SERVER PROMPT","suggestions":[],"limits":{"toolCallsPerReply":2,"resultBytes":1000}}
+        """#.utf8))
+        let net = FakeNetwork { _ in (200, #"{"d":"\#(String(repeating: "x", count: 5000))"}"#) }
+        let now = Date()
+        let tokens = TokenSession(baseURL: testBase, store: MemoryStore(Credentials(token: "pat", issuedAt: now, expiresAt: now.addingTimeInterval(9999))),
+                                  transport: net.sender)
+        let call = #"{"stop_reason":"tool_use","content":[{"type":"tool_use","id":"t","name":"ecpds_get_queue","input":{"destination":"d1"}}]}"#
+        let provider = FakeNetwork(script: [(200, call), (200, call), (200, call), (200, text("never"))])
+        let conversation = AnthropicConversation(send: provider.sender)
+        do {
+            _ = try await conversation.ask("q", apiKey: "k", model: "m", tokens: tokens, config: config, log: { _ in })
+            Issue.record("two rounds of tools are the limit")
+        } catch { #expect(String(describing: error) == "tooManyToolRounds") }
+        #expect(provider.requests.count == 2, "the server's limit of tool rounds")
+        #expect(FakeNetwork.body(provider.requests[0])["system"] as? String == "SERVER PROMPT")
+        #expect(net.requests.first?.url?.path == "/api/operations/v1/destinations/d1/queue")
+        let messages = try #require(FakeNetwork.body(provider.requests[1])["messages"] as? [[String: Any]])
+        let result = try #require((messages.last?["content"] as? [[String: Any]])?.first?["content"] as? String)
+        #expect(result.hasPrefix("{\"d\":\"xxx") && result.contains("[cut:") && result.count < 1100, "cut to the server's limit")
     }
 }
