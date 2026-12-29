@@ -6,7 +6,7 @@
 committed, so no extra tool is needed; after changing `project.yml`, run `xcodegen generate` and commit the result).
 
 Tabs: **Overview**, **Destinations** (search and a filter menu, done by the server), **Hosts** (a list, or a map with
-the Map, Satellite and 3D styles), **Assistant** and **Settings**. The Hosts view needs a server that has
+the Map, Satellite and 3D styles), **Assistant** (suggested questions, then a conversation) and **Settings** (servers, the connection, and the assistant's model and API key). The Hosts view needs a server that has
 `GET /api/operations/v1/hosts` (a release with `ecpds_list_hosts`); hosts without a known location are only in the list.
 The map uses Apple Maps and needs no location permission, because it shows the hosts, not the phone.
 

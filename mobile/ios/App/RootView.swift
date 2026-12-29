@@ -5,6 +5,7 @@ struct RootView: View {
     enum Tab: Hashable { case overview, destinations, hosts, assistant, settings }
 
     @State private var model = AppModel()
+    @State private var assistant = AssistantModel()
     @State private var selection = Tab.overview
     @State private var showInstances = false
 
@@ -22,17 +23,16 @@ struct RootView: View {
             NavigationStack {
                 Group {
                     if model.hasToken {
-                        AssistantView(model: model)
+                        AssistantView(model: model, assistant: assistant, openSettings: { selection = .settings })
                     } else {
                         NotPairedView(model: model)
                     }
                 }
-                .navigationBarTitleDisplayMode(.inline)
                 .toolbar { InstanceToolbar(model: model) { showInstances = true } }
             }
             .tabItem { Label("Assistant", systemImage: "sparkles") }
             .tag(Tab.assistant)
-            SettingsScreen(model: model, manage: { showInstances = true })
+            SettingsScreen(model: model, assistant: assistant, manage: { showInstances = true })
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(Tab.settings)
         }

@@ -17,8 +17,8 @@ final class AssistantModel {
     private static let modelKey = "assistant.apiModel"
     private static let keyAccount = "anthropic-api-key"
 
-    var answer = ""
-    var asked = ""
+    /// The conversation, oldest first: each question with its answer and the tool calls made for it.
+    var turns: [AssistantTurn] = []
     var config: AssistantConfig?
     var busy = false
     var hasKey: Bool
@@ -79,12 +79,45 @@ final class AssistantModel {
     }
 
     func resetConversation() {
-        asked = ""
+        turns = []
         session = nil
         apiConversation = AnthropicConversation()
         instanceID = nil
-        answer = ""
         log.entries = []
+    }
+
+    /// Why a question cannot be asked yet, in words for the person; nil when the assistant is ready.
+    var setupProblem: String? {
+        switch source {
+        case .onDevice:
+            guard let problem = onDeviceProblem else { return nil }
+            return "\(problem) Choose the API provider in the settings of the assistant."
+        case .apiProvider:
+            if !consent {
+                return "The API provider sends your questions over the internet. Allow it in the settings of the assistant."
+            }
+            if !hasKey { return "Add your API key in the settings of the assistant." }
+            return nil
+        }
+    }
+
+    /// What answers the questions, in one short line.
+    var statusLine: String {
+        switch source {
+        case .onDevice:
+            return "On this iPhone"
+        case .apiProvider:
+            let name = apiModel.trimmingCharacters(in: .whitespacesAndNewlines)
+            return "Claude · \(name.isEmpty ? AnthropicSettings.defaultModel : name)"
+        }
+    }
+
+    /// The tool calls made for one turn (all calls so far, for the turn being answered).
+    func tools(of turn: AssistantTurn) -> [String] {
+        let all = log.entries
+        let start = min(turn.toolStart, all.count)
+        let end = min(turn.toolEnd ?? all.count, all.count)
+        return Array(all[start..<max(start, end)])
     }
 
     /// The server's prompt and suggested questions; the app falls back to its own prompt when they cannot be read.
@@ -100,77 +133,130 @@ final class AssistantModel {
     }
 
     func ask(_ question: String, label: String? = nil, using model: AppModel) async {
-        guard let (instance, tokens) = model.tokenContext() else {
-            answer = "Connect to a server first."
-            return
-        }
+        guard let (instance, tokens) = model.tokenContext() else { return }
         // One conversation belongs to one instance: a switch starts a new one.
         if instanceID != instance.id {
             resetConversation()
             instanceID = instance.id
         }
-        asked = label ?? question
+        let turn = AssistantTurn(question: label ?? question, toolStart: log.entries.count)
+        turns.append(turn)
         busy = true
         defer { busy = false }
+        let text: String
         switch source {
-        case .onDevice: await askOnDevice(question, tokens: tokens)
-        case .apiProvider: await askProvider(question, tokens: tokens)
+        case .onDevice: text = await askOnDevice(question, tokens: tokens)
+        case .apiProvider: text = await askProvider(question, tokens: tokens)
+        }
+        if let index = turns.firstIndex(where: { $0.id == turn.id }) {
+            turns[index].answer = text
+            turns[index].toolEnd = log.entries.count
         }
     }
 
-    private func askOnDevice(_ question: String, tokens: TokenSession) async {
+    private func askOnDevice(_ question: String, tokens: TokenSession) async -> String {
         let current = session ?? LanguageModelSession(
             tools: [OverviewTool(tokens: tokens, log: log), DestinationsTool(tokens: tokens, log: log)],
             instructions: config?.systemPrompt ?? AnthropicSettings.instructions)
         session = current
         do {
-            answer = try await current.respond(to: question).content
+            return try await current.respond(to: question).content
         } catch let error as LanguageModelError {
-            answer = "The model could not answer: \(error.localizedDescription)"
             if case .contextSizeExceeded = error { session = nil }
+            return "The model could not answer: \(error.localizedDescription)"
         } catch {
-            answer = "Error: \(error.localizedDescription)"
+            return "Error: \(error.localizedDescription)"
         }
     }
 
-    private func askProvider(_ question: String, tokens: TokenSession) async {
+    private func askProvider(_ question: String, tokens: TokenSession) async -> String {
         guard let key = KeychainSecret(account: Self.keyAccount).load() else {
-            answer = AssistantError.noKey.localizedDescription
-            return
+            return AssistantError.noKey.localizedDescription
         }
         let name = apiModel.trimmingCharacters(in: .whitespacesAndNewlines)
         let logger = log
         do {
-            answer = try await apiConversation.ask(
+            return try await apiConversation.ask(
                 question, apiKey: key, model: name.isEmpty ? AnthropicSettings.defaultModel : name, tokens: tokens,
                 config: config
             ) { entry in await logger.add(entry) }
         } catch {
-            answer = "Error: \(error.localizedDescription)"
+            return "Error: \(error.localizedDescription)"
         }
     }
 }
 
+/// One question of the conversation and its answer (nil while it is being answered).
+struct AssistantTurn: Identifiable {
+    let id = UUID()
+    let question: String
+    var answer: String?
+    /// The part of the tool log that belongs to this turn.
+    let toolStart: Int
+    var toolEnd: Int?
+}
+
+/// Using the assistant: suggestions, then a conversation with the question box at the bottom. Setting it up (model,
+/// key, consent) is in the Settings tab.
 struct AssistantView: View {
     let model: AppModel
-    @State private var assistant = AssistantModel()
+    let assistant: AssistantModel
+    let openSettings: () -> Void
+
     @State private var question = ""
-    @State private var keyField = ""
     @State private var chosen: AssistantConfig.Suggestion?
 
     var body: some View {
-        Form {
-            Section("Model") {
-                Picker("Source", selection: $assistant.source) {
-                    ForEach(AssistantSource.allCases) { Text($0.title).tag($0) }
+        Group {
+            if let problem = assistant.setupProblem {
+                ContentUnavailableView {
+                    Label("Assistant not set up", systemImage: "sparkles")
+                } description: {
+                    Text(problem)
+                } actions: {
+                    Button("Open settings", action: openSettings).buttonStyle(.borderedProminent)
                 }
-                if assistant.source == .onDevice, let problem = assistant.onDeviceProblem {
-                    Text("\(problem) Choose “API provider” instead.").foregroundStyle(.red)
-                }
+            } else if assistant.turns.isEmpty {
+                suggestionList
+            } else {
+                thread
             }
-            if assistant.source == .apiProvider { providerSection }
-            Section("Server") {
-                Text(model.active?.name ?? "None")
+        }
+        .navigationTitle("Assistant")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if !assistant.turns.isEmpty {
+                        Button("New conversation", systemImage: "square.and.pencil") { assistant.resetConversation() }
+                    }
+                    Button("Assistant settings", systemImage: "gearshape", action: openSettings)
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
+                .accessibilityLabel("Assistant options")
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if assistant.setupProblem == nil { inputBar }
+        }
+        .task(id: model.active?.id) { await assistant.loadConfig(using: model) }
+        .onChange(of: model.active?.id) { assistant.resetConversation() }
+        .sheet(item: $chosen) { suggestion in
+            SuggestionForm(suggestion: suggestion) { text in
+                chosen = nil
+                Task { await assistant.ask(text, label: suggestion.title, using: model) }
+            }
+        }
+    }
+
+    // MARK: Suggestions (empty conversation)
+
+    private var suggestionList: some View {
+        List {
+            Section {
+            } footer: {
+                Text(assistant.statusLine)
             }
             if !assistant.suggestions.isEmpty {
                 Section("Suggested questions") {
@@ -189,74 +275,94 @@ struct AssistantView: View {
                                 }
                             }
                         }
-                        .disabled(assistant.busy || !assistant.canAsk)
+                        .disabled(assistant.busy)
                     }
                 }
-            }
-            Section("Question") {
-                TextField("For example: what is the overall state?", text: $question, axis: .vertical)
-                    .lineLimit(1...4)
-                Button("Ask") {
-                    let text = question
-                    Task { await assistant.ask(text, using: model) }
-                }
-                .disabled(assistant.busy || !assistant.canAsk
-                          || question.trimmingCharacters(in: .whitespaces).isEmpty)
-                Button("New conversation", role: .destructive) { assistant.resetConversation() }
-            }
-            Section("Answer") {
-                if !assistant.asked.isEmpty { Text(assistant.asked).font(.footnote).foregroundStyle(.secondary).lineLimit(3) }
-                if assistant.busy { ProgressView() }
-                Text(assistant.answer).textSelection(.enabled)
-            }
-            Section("Tool calls") {
-                ForEach(Array(assistant.log.entries.enumerated()), id: \.offset) { _, entry in
-                    Text(entry).font(.system(.footnote, design: .monospaced))
-                }
-            }
-        }
-        .navigationTitle("Assistant")
-        .task(id: model.active?.id) { await assistant.loadConfig(using: model) }
-        .onChange(of: model.active?.id) { assistant.resetConversation() }
-        .sheet(item: $chosen) { suggestion in
-            SuggestionForm(suggestion: suggestion) { text in
-                chosen = nil
-                Task { await assistant.ask(text, label: suggestion.title, using: model) }
+            } else {
+                Section { Text("Ask a question about this server below.").foregroundStyle(.secondary) }
             }
         }
     }
 
-    @ViewBuilder private var providerSection: some View {
-        Section("API provider") {
-            if !assistant.consent {
-                Text("""
-                    With the API provider, your questions and what the tools read from \
-                    “\(model.active?.name ?? "this server")” (destination names, counts, states) are sent over the \
-                    internet to Anthropic. Do not use it for a server whose data must stay inside your \
-                    organisation, and check that your administrator allows it. The API key stays on this phone, in \
-                    the Keychain.
-                    """)
-                Button("I understand, allow it") { assistant.consent = true }
-            } else {
-                if assistant.hasKey {
-                    Label("API key saved", systemImage: "checkmark.seal")
-                    Button("Remove key", role: .destructive) { assistant.removeKey() }
-                } else {
-                    SecureField("API key", text: $keyField)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("Save key") {
-                        assistant.saveKey(keyField)
-                        keyField = ""
+    // MARK: Conversation
+
+    private var thread: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    Text(assistant.statusLine).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    ForEach(assistant.turns) { turn in
+                        TurnView(turn: turn, tools: assistant.tools(of: turn))
                     }
-                    .disabled(keyField.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    Color.clear.frame(height: 1).id("bottom")
                 }
-                TextField("Model", text: $assistant.apiModel)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                Button("Withdraw consent") { assistant.consent = false }
+                .padding()
+            }
+            .onChange(of: assistant.turns.count) { scrollDown(proxy) }
+            .onChange(of: assistant.turns.last?.answer) { scrollDown(proxy) }
+        }
+    }
+
+    private func scrollDown(_ proxy: ScrollViewProxy) {
+        withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }
+    }
+
+    // MARK: Question box
+
+    private var inputBar: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField("Ask about this server", text: $question, axis: .vertical)
+                .lineLimit(1...4)
+                .textFieldStyle(.roundedBorder)
+            Button {
+                let text = question
+                question = ""
+                Task { await assistant.ask(text, using: model) }
+            } label: {
+                Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
+            }
+            .disabled(assistant.busy || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityLabel("Ask")
+        }
+        .padding(.horizontal).padding(.vertical, 8)
+        .background(.bar)
+    }
+}
+
+/// A question, its answer (or a progress wheel) and, folded away, the tool calls used for it.
+private struct TurnView: View {
+    let turn: AssistantTurn
+    let tools: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(turn.question)
+                .padding(10)
+                .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            if let answer = turn.answer {
+                Text(Self.formatted(answer))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                HStack(spacing: 8) { ProgressView(); if !tools.isEmpty { Text("Reading… \(tools.count)").font(.footnote).foregroundStyle(.secondary) } }
+            }
+            if turn.answer != nil, !tools.isEmpty {
+                DisclosureGroup("Used \(tools.count) \(tools.count == 1 ? "tool" : "tools")") {
+                    ForEach(Array(tools.enumerated()), id: \.offset) { _, entry in
+                        Text(entry).font(.system(.footnote, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// The answers are often Markdown: show bold, lists and code instead of the symbols.
+    private static func formatted(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
     }
 }
 
