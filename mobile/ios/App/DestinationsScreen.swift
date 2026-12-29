@@ -91,17 +91,17 @@ struct DestinationsScreen: View {
 
     private var list: some View {
         List {
-            if finishedFirstLoad {
-                Section { } footer: {
-                    Text("\(rows.count) of \(total) shown" + (filter.isActive ? " · filtered" : ""))
-                }
-            }
             Section {
                 ForEach(rows) { row in
                     NavigationLink(value: row) { DestinationRowView(row: row) }
                         .task { if row.id == rows.last?.id { await loadMore() } }
                 }
                 if loading { HStack { Spacer(); ProgressView(); Spacer() } }
+            } footer: {
+                // At the bottom, as in the host list.
+                if finishedFirstLoad {
+                    Text("\(rows.count) of \(total) destinations shown" + (filter.isActive ? " · filtered" : ""))
+                }
             }
             if finishedFirstLoad && rows.isEmpty && !loading {
                 ContentUnavailableView.search
@@ -226,12 +226,22 @@ struct DestinationDetailScreen: View {
                     ForEach(hosts) { HostRow(host: $0) }
                 }
             }
-            if let queue, let done = queue.doneLast24Hours {
-                Section("Done in the last 24 hours") {
-                    Metric(title: "Transfers", symbol: "checkmark.circle", value: "\(done.transfers ?? 0)", tint: .green)
-                    if let bytes = done.bytes { Metric(title: "Data", symbol: "internaldrive", value: Format.bytes(bytes), tint: .secondary) }
-                    if let latest = Format.observed(done.latestFinishedAt) {
-                        Metric(title: "Latest finished", symbol: "clock", value: latest, tint: .secondary)
+            if let queue {
+                Section("Standby and done") {
+                    Metric(title: queue.standby.name, symbol: "pause.circle.fill", value: "\(queue.standby.transfers)",
+                           tint: queue.standby.transfers > 0 ? .orange : .secondary)
+                    if let bytes = queue.standby.bytes, queue.standby.transfers > 0 {
+                        Metric(title: "\(queue.standby.name) data", symbol: "internaldrive", value: Format.bytes(bytes), tint: .secondary)
+                    }
+                    ForEach(queue.otherStatuses.filter { $0.status != "HOLD" }) { item in
+                        Metric(title: item.name, symbol: "circle.dashed", value: "\(item.transfers)", tint: .secondary)
+                    }
+                    if let done = queue.doneLast24Hours {
+                        Metric(title: "Done in the last 24 hours", symbol: "checkmark.circle.fill", value: "\(done.transfers ?? 0)", tint: .green)
+                        if let bytes = done.bytes { Metric(title: "Done data", symbol: "internaldrive", value: Format.bytes(bytes), tint: .secondary) }
+                        if let latest = Format.observed(done.latestFinishedAt) {
+                            Metric(title: "Latest finished", symbol: "clock", value: latest, tint: .secondary)
+                        }
                     }
                 }
             } else if let problem {
@@ -268,13 +278,12 @@ struct HostRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if host.enabled {
-                Image(systemName: "circle.fill").foregroundStyle(.green)
-                    .font(.system(size: 10)).frame(width: 20).accessibilityLabel("Host is activated")
-            } else {
-                Image(systemName: "slash.circle.fill").foregroundStyle(.red)
-                    .frame(width: 20).accessibilityLabel("Host is disabled")
-            }
+            // Same size for both icons, so the names line up.
+            Image(systemName: host.enabled ? "circle.fill" : "slash.circle.fill")
+                .foregroundStyle(host.enabled ? Color.green : Color.red)
+                .font(.system(size: 14))
+                .frame(width: 20)
+                .accessibilityLabel(host.enabled ? "Host is activated" : "Host is disabled")
             VStack(alignment: .leading, spacing: 2) {
                 Text(host.name ?? "Host \(host.hostId)").font(.body)
                     .strikethrough(!host.enabled)

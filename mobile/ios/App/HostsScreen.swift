@@ -33,6 +33,7 @@ struct HostsScreen: View {
     @State private var loaded = false
     @State private var filter = HostFilter()
     @State private var layout = Layout.list
+    @State private var mapStyle = HostMapStyle.standard
     @State private var selected: String?
 
     private var shown: [HostEntry] { filter.apply(to: hosts) }
@@ -48,21 +49,14 @@ struct HostsScreen: View {
                     ContentUnavailableView("No hosts", systemImage: "server.rack",
                                            description: Text("This account cannot open any host."))
                 } else {
-                    VStack(spacing: 0) {
-                        Picker("View", selection: $layout) {
-                            ForEach(Layout.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
-                        }
-                        .pickerStyle(.segmented)
-                        .padding(.horizontal)
-                        .padding(.bottom, 8)
-                        switch layout {
-                        case .list: list
-                        case .map: map
-                        }
+                    switch layout {
+                    case .list: list
+                    case .map: map
                     }
-                    .modifier(SearchInList(active: layout == .list, text: $filter.text))
                 }
             }
+            // The list is the screen's own scrolling view, so the search box hides when scrolling, as on Destinations.
+            .modifier(SearchInList(active: layout == .list && model.hasToken, text: $filter.text))
             .navigationTitle("Hosts")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -74,26 +68,38 @@ struct HostsScreen: View {
         .task(id: model.active?.id) { await reload() }
     }
 
-    /// The filter menu, in the top right of the screen.
+    /// The top right menu: List or Map, the map style on the map, then the filters.
     @ToolbarContentBuilder private var tools: some ToolbarContent {
         ToolbarItem(placement: .topBarTrailing) {
             if model.hasToken && !hosts.isEmpty {
                 Menu {
-                    Picker("Show", selection: $filter.state) {
-                        ForEach(HostFilter.State.allCases) { Text($0.title).tag($0) }
+                    Picker("View", selection: $layout) {
+                        ForEach(Layout.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
                     }
-                    Picker("Type", selection: $filter.type) {
-                        Text("All types").tag(String?.none)
-                        ForEach(HostFilter.types(in: hosts), id: \.self) { Text($0).tag(String?.some($0)) }
+                    if layout == .map {
+                        // Names only: there is no good icon for 3D.
+                        Section("Map style") {
+                            Picker("Map style", selection: $mapStyle) {
+                                ForEach(HostMapStyle.allCases) { Text($0.rawValue).tag($0) }
+                            }
+                        }
                     }
-                    if filtering {
-                        Divider()
-                        Button("Clear filters", systemImage: "xmark.circle") { filter = HostFilter(text: filter.text) }
+                    Section("Filter") {
+                        Picker("Show", selection: $filter.state) {
+                            ForEach(HostFilter.State.allCases) { Text($0.title).tag($0) }
+                        }
+                        Picker("Type", selection: $filter.type) {
+                            Text("All types").tag(String?.none)
+                            ForEach(HostFilter.types(in: hosts), id: \.self) { Text($0).tag(String?.some($0)) }
+                        }
+                        if filtering {
+                            Button("Clear filters", systemImage: "xmark.circle") { filter = HostFilter(text: filter.text) }
+                        }
                     }
                 } label: {
-                    Image(systemName: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                    Image(systemName: filtering ? "ellipsis.circle.fill" : "ellipsis.circle")
                 }
-                .accessibilityLabel("Filter")
+                .accessibilityLabel("View and filter")
             }
         }
     }
@@ -122,30 +128,33 @@ struct HostsScreen: View {
 
     private var map: some View {
         let placed = shown.filter { $0.coordinate != nil }
-        return ZStack(alignment: .bottom) {
-            HostMapView(hosts: placed, selection: $selected)
+        return ZStack {
+            HostMapView(hosts: placed, style: mapStyle, selection: $selected)
             VStack(spacing: 8) {
+                legend(placed: placed.count, of: shown.count)
+                Spacer()
                 if let host = shown.first(where: { $0.id == selected }) {
                     NavigationLink(value: host) { SelectedHostCard(host: host) }.buttonStyle(.plain)
                 }
-                legend(placed: placed.count, of: shown.count)
             }
             .padding(.horizontal)
-            .padding(.bottom, 8)
+            .padding(.top, 8)
+            // Leaves room under the card for Apple's logo and legal link, which must stay visible.
+            .padding(.bottom, 44)
         }
     }
 
     /// One line: what the colours mean, and how many of the hosts are on the map (the others are only in the list).
     private func legend(placed: Int, of count: Int) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 16) {
             Label("OK", systemImage: "circle.fill").foregroundStyle(.green)
             Label("Errors", systemImage: "circle.fill").foregroundStyle(.red)
             Label("Disabled", systemImage: "circle.fill").foregroundStyle(.secondary)
             Text("· \(placed) of \(count) on map").foregroundStyle(.secondary)
         }
         .labelStyle(LegendLabelStyle())
-        .font(.caption)
-        .padding(.horizontal, 12).padding(.vertical, 6)
+        .font(.subheadline)
+        .padding(.horizontal, 18).padding(.vertical, 11)
         .background(.regularMaterial, in: Capsule())
     }
 
@@ -167,8 +176,8 @@ struct HostsScreen: View {
 
 private struct LegendLabelStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 4) {
-            configuration.icon.font(.system(size: 8))
+        HStack(spacing: 6) {
+            configuration.icon.font(.system(size: 11))
             configuration.title.foregroundStyle(.secondary)
         }
     }

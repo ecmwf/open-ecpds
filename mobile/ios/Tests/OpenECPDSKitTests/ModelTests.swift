@@ -137,3 +137,22 @@ import Testing
         #expect(APIPaths.hosts(of: "a b") == "/api/operations/v1/destinations/a%20b/hosts")
     }
 }
+
+@Suite("DestinationQueue")
+struct DestinationQueueTests {
+    private let live = #"{"destination":"demo_columnar","queued":0,"oldestDueQueuedSeconds":null,"statuses":[{"status":"HOLD","label":"StandBy","transfers":4,"bytes":12578,"oldestScheduledAt":"2026-12-29T16:08:28.574Z"},{"status":"WAIT","label":"Queued","transfers":2,"bytes":10}],"doneLast24Hours":{"transfers":0,"bytes":0,"latestFinishedAt":null},"observedAt":"2026-12-29T16:23:40Z"}"#
+
+    @Test func standbyIsReadFromTheStatuses() throws {
+        let queue = try JSONDecoder().decode(DestinationQueue.self, from: Data(live.utf8))
+        #expect(queue.standby.transfers == 4 && queue.standby.bytes == 12578 && queue.standby.name == "StandBy")
+        #expect(queue.otherStatuses.map(\.status) == ["HOLD"], "queued and running are in the other card")
+    }
+
+    @Test func noStandbyIsZeroNotMissing() throws {
+        let json = #"{"destination":"D","queued":0,"statuses":[]}"#
+        let queue = try JSONDecoder().decode(DestinationQueue.self, from: Data(json.utf8))
+        #expect(queue.standby.transfers == 0 && queue.otherStatuses.isEmpty)
+        let bare = try JSONDecoder().decode(DestinationQueue.self, from: Data(#"{"destination":"D"}"#.utf8))
+        #expect(bare.statuses.isEmpty && bare.queued == 0)
+    }
+}

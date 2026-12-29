@@ -4,18 +4,10 @@ import SwiftUI
 
 /// The three ways to look at the hosts: a plain map, satellite imagery, and a tilted 3D view with terrain.
 enum HostMapStyle: String, CaseIterable, Identifiable {
-    case standard = "Map"
+    case standard = "Standard"
     case satellite = "Satellite"
     case threeD = "3D"
     var id: String { rawValue }
-
-    var symbol: String {
-        switch self {
-        case .standard: "map"
-        case .satellite: "globe.europe.africa"
-        case .threeD: "view.3d"
-        }
-    }
 
     var style: MapStyle {
         switch self {
@@ -28,9 +20,10 @@ enum HostMapStyle: String, CaseIterable, Identifiable {
 
 struct HostMapView: View {
     let hosts: [HostEntry]
+    /// Chosen in the screen's top right menu.
+    let style: HostMapStyle
     @Binding var selection: String?
 
-    @State private var style = HostMapStyle.standard
     @State private var position = MapCameraPosition.automatic
     @State private var framing: Task<Void, Never>?
 
@@ -59,21 +52,6 @@ struct HostMapView: View {
         .mapControls {
             MapCompass()
             MapScaleView()
-            MapPitchToggle()
-        }
-        .overlay(alignment: .topTrailing) {
-            Menu {
-                Picker("Map style", selection: $style) {
-                    ForEach(HostMapStyle.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
-                }
-            } label: {
-                Image(systemName: "square.2.layers.3d")
-                    .font(.title3)
-                    .frame(width: 44, height: 44)
-                    .background(.regularMaterial, in: Circle())
-            }
-            .accessibilityLabel("Map style")
-            .padding(.trailing, 12).padding(.top, 8)
         }
         .onChange(of: style) { _, _ in frameAll() }
         .onChange(of: hosts.map(\.id)) { _, _ in frameAll() }

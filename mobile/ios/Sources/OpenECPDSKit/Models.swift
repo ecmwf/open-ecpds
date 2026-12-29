@@ -79,10 +79,47 @@ public struct DestinationQueue: Decodable, Sendable, Equatable {
         public let latestFinishedAt: String?
     }
 
+    /// Transfers that are not final, per status (StandBy, Queued, Transferring...), as the Monitor names them.
+    public struct Status: Decodable, Sendable, Equatable, Identifiable {
+        public let status: String
+        public let label: String?
+        public let transfers: Int
+        public let bytes: Int64?
+        public var id: String { status }
+        public var name: String { label ?? status }
+
+        public init(status: String, label: String?, transfers: Int, bytes: Int64?) {
+            self.status = status; self.label = label; self.transfers = transfers; self.bytes = bytes
+        }
+    }
+
     public let destination: String
     public let queued: Int
     public let oldestDueQueuedSeconds: Int?
+    public let statuses: [Status]
     public let doneLast24Hours: Done?
+
+    /// The statuses the "Transfers now" card does not show already (queued and running): StandBy and the others.
+    public var otherStatuses: [Status] { statuses.filter { $0.status != "WAIT" && $0.status != "EXEC" } }
+
+    /// Transfers in StandBy (HOLD): 0 when there are none.
+    public var standby: Status { statuses.first { $0.status == "HOLD" } ?? Status(status: "HOLD", label: "StandBy", transfers: 0, bytes: nil) }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Keys.self)
+        destination = try c.decode(String.self, forKey: .destination)
+        queued = try c.decodeIfPresent(Int.self, forKey: .queued) ?? 0
+        oldestDueQueuedSeconds = try c.decodeIfPresent(Int.self, forKey: .oldestDueQueuedSeconds)
+        statuses = try c.decodeIfPresent([Status].self, forKey: .statuses) ?? []
+        doneLast24Hours = try c.decodeIfPresent(Done.self, forKey: .doneLast24Hours)
+        note = try c.decodeIfPresent(String.self, forKey: .note)
+        observedAt = try c.decodeIfPresent(String.self, forKey: .observedAt)
+    }
+
+    private enum Keys: String, CodingKey {
+        case destination, queued, oldestDueQueuedSeconds, statuses, doneLast24Hours, note, observedAt
+    }
+
     public let note: String?
     public let observedAt: String?
 }
