@@ -2,114 +2,215 @@ import OpenECPDSKit
 import FoundationModels
 import SwiftUI
 
-enum AssistantSource: String, CaseIterable, Identifiable {
-    case onDevice, apiProvider
-
-    var id: String { rawValue }
-    var title: String { self == .onDevice ? "On this iPhone" : "API provider (Claude)" }
-}
-
 @MainActor
 @Observable
 final class AssistantModel {
     private static let sourceKey = "assistant.source"
-    private static let consentKey = "assistant.apiConsent.v1"
-    private static let modelKey = "assistant.apiModel"
-    private static let keyAccount = "anthropic-api-key"
+    private static let baseURLKey = "assistant.customBaseURL"
+    private static let customHostKey = "assistant.consentHost.custom"
 
     /// The conversation, oldest first: each question with its answer and the tool calls made for it.
     var turns: [AssistantTurn] = []
     var config: AssistantConfig?
     var busy = false
-    var hasKey: Bool
     let log = ToolLog()
 
     var source: AssistantSource {
         didSet { UserDefaults.standard.set(source.rawValue, forKey: Self.sourceKey); resetConversation() }
     }
-    var consent: Bool {
-        didSet { UserDefaults.standard.set(consent, forKey: Self.consentKey) }
-    }
-    var apiModel: String {
-        didSet { UserDefaults.standard.set(apiModel, forKey: Self.modelKey) }
+    /// The address of the API of the "other" provider, up to its version (for example https://host/v1).
+    var customBaseURL: String {
+        didSet { UserDefaults.standard.set(customBaseURL, forKey: Self.baseURLKey) }
     }
 
+    /// The host of the own server the person allowed; another host asks again.
+    private var customConsentHost = ""
+
+    // Consent, model name and whether a key is saved are kept for each provider apart.
+    private var consents: [AssistantProvider: Bool] = [:]
+    private var models: [AssistantProvider: String] = [:]
+    private var keys: [AssistantProvider: Bool] = [:]
+
     private var session: LanguageModelSession?
-    private var apiConversation = AnthropicConversation()
+    private var claude = AnthropicConversation()
+    private var compatible = OpenAICompatibleConversation()
     private var instanceID: UUID?
 
     init() {
         let defaults = UserDefaults.standard
-        consent = defaults.bool(forKey: Self.consentKey)
-        apiModel = defaults.string(forKey: Self.modelKey) ?? AnthropicSettings.defaultModel
-        hasKey = KeychainSecret(account: Self.keyAccount).load() != nil
-        // On a phone that cannot run the on-device model, start with the API provider.
-        source = defaults.string(forKey: Self.sourceKey).flatMap(AssistantSource.init(rawValue:))
-            ?? (Self.deviceProblem() == nil ? .onDevice : .apiProvider)
+        var savedConsents: [AssistantProvider: Bool] = [:]
+        var savedModels: [AssistantProvider: String] = [:]
+        var savedKeys: [AssistantProvider: Bool] = [:]
+        for provider in AssistantProvider.allCases {
+            savedConsents[provider] = defaults.bool(forKey: Self.consentKey(provider))
+            savedModels[provider] = defaults.string(forKey: Self.modelKey(provider)) ?? provider.defaultModel
+            savedKeys[provider] = KeychainSecret(account: provider.keyAccount).load() != nil
+        }
+        consents = savedConsents
+        models = savedModels
+        keys = savedKeys
+        customBaseURL = defaults.string(forKey: Self.baseURLKey) ?? ""
+        customConsentHost = defaults.string(forKey: Self.customHostKey) ?? ""
+        source = AssistantSource.initial(
+            saved: defaults.string(forKey: Self.sourceKey),
+            hasClaudeSetup: savedKeys[.claude] == true || savedConsents[.claude] == true,
+            onDeviceAvailable: Self.deviceProblem() == nil)
+    }
+
+    // Claude keeps the setting names it always had, so what people saved still counts.
+    private static func consentKey(_ provider: AssistantProvider) -> String {
+        provider == .claude ? "assistant.apiConsent.v1" : "assistant.consent.v1.\(provider.rawValue)"
+    }
+
+    private static func modelKey(_ provider: AssistantProvider) -> String {
+        provider == .claude ? "assistant.apiModel" : "assistant.model.\(provider.rawValue)"
     }
 
     /// nil when the on-device model can be used.
     private static func deviceProblem() -> String? {
         switch SystemLanguageModel.default.availability {
         case .available: nil
-        case .unavailable(let reason): "The on-device model is not available: \(String(describing: reason))."
+        case .unavailable(let reason): plain(reason)
+        }
+    }
+
+    /// What Apple's reason means for the person, without the technical name.
+    private static func plain(_ reason: SystemLanguageModel.Availability.UnavailableReason) -> String {
+        switch reason {
+        case .deviceNotEligible:
+            "This iPhone cannot run the built-in Apple model: it needs a device that supports Apple Intelligence."
+        case .appleIntelligenceNotEnabled:
+            "Apple Intelligence is turned off. You can turn it on in the iPhone Settings, under Apple Intelligence & Siri."
+        case .modelNotReady:
+            "The built-in Apple model is still being downloaded or prepared. Try again in a few minutes."
+        @unknown default:
+            "The built-in Apple model is not available on this iPhone."
         }
     }
 
     var onDeviceProblem: String? { Self.deviceProblem() }
 
-    var canAsk: Bool {
-        switch source {
-        case .onDevice: onDeviceProblem == nil
-        case .apiProvider: consent && hasKey
+    // MARK: The provider chosen now
+
+    var provider: AssistantProvider? { source.provider }
+
+    /// Whether the person allowed sending questions to this provider. For the own server it holds for one host only.
+    func isAllowed(_ provider: AssistantProvider) -> Bool {
+        if provider == .custom {
+            guard let host = ProviderEndpoint.host(of: customBaseURL) else { return false }
+            return !customConsentHost.isEmpty && customConsentHost == host
+        }
+        return consents[provider] ?? false
+    }
+
+    func setAllowed(_ provider: AssistantProvider, _ allowed: Bool) {
+        let defaults = UserDefaults.standard
+        if provider == .custom {
+            customConsentHost = allowed ? (ProviderEndpoint.host(of: customBaseURL) ?? "") : ""
+            defaults.set(customConsentHost, forKey: Self.customHostKey)
+        } else {
+            consents[provider] = allowed
+            defaults.set(allowed, forKey: Self.consentKey(provider))
+        }
+        if !allowed && provider == self.provider { resetConversation() }
+    }
+
+    /// The providers the person allowed, for the list in the settings.
+    var allowedProviders: [AssistantProvider] { AssistantProvider.allCases.filter(isAllowed) }
+
+    /// Allowed for the chosen provider (used by the settings section and the checks before a question).
+    var consent: Bool {
+        get { provider.map(isAllowed) ?? false }
+        set { if let provider { setAllowed(provider, newValue) } }
+    }
+
+    var apiModel: String {
+        get { provider.flatMap { models[$0] } ?? "" }
+        set {
+            guard let provider else { return }
+            models[provider] = newValue
+            UserDefaults.standard.set(newValue, forKey: Self.modelKey(provider))
         }
     }
 
+    var hasKey: Bool { provider.flatMap { keys[$0] } ?? false }
+
+    /// The address of the chat completions call of the chosen provider, or why it cannot be used.
+    var endpointProblem: String? {
+        guard let provider, provider.isOpenAICompatible else { return nil }
+        do { _ = try endpoint(provider); return nil } catch { return error.localizedDescription }
+    }
+
+    private func endpoint(_ provider: AssistantProvider) throws -> URL {
+        try ProviderEndpoint.chatCompletions(base: provider == .custom ? customBaseURL : (provider.defaultBaseURL ?? ""))
+    }
+
+    /// Where the questions go, for the consent text: the company, or the address of the server entered.
+    var recipient: String {
+        guard let provider else { return "" }
+        if provider == .custom, let host = URL(string: customBaseURL.trimmingCharacters(in: .whitespaces))?.host { return host }
+        return provider.company
+    }
+
+    private var modelName: String {
+        let name = apiModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? (provider?.defaultModel ?? "") : name
+    }
+
+    var canAsk: Bool { setupProblem == nil }
+
     func saveKey(_ text: String) {
         let key = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty else { return }
-        KeychainSecret(account: Self.keyAccount).save(key)
-        hasKey = true
+        guard let provider, !key.isEmpty else { return }
+        KeychainSecret(account: provider.keyAccount).save(key)
+        keys[provider] = true
     }
 
     func removeKey() {
-        KeychainSecret(account: Self.keyAccount).delete()
-        hasKey = false
+        guard let provider else { return }
+        KeychainSecret(account: provider.keyAccount).delete()
+        keys[provider] = false
         resetConversation()
     }
 
     func resetConversation() {
         turns = []
         session = nil
-        apiConversation = AnthropicConversation()
+        claude = AnthropicConversation()
+        compatible = OpenAICompatibleConversation()
         instanceID = nil
         log.entries = []
     }
 
     /// Why a question cannot be asked yet, in words for the person; nil when the assistant is ready.
     var setupProblem: String? {
-        switch source {
-        case .onDevice:
-            guard let problem = onDeviceProblem else { return nil }
-            return "\(problem) Choose the API provider in the settings of the assistant."
-        case .apiProvider:
-            if !consent {
-                return "The API provider sends your questions over the internet. Allow it in the settings of the assistant."
-            }
-            if !hasKey { return "Add your API key in the settings of the assistant." }
-            return nil
+        if source == .unchosen {
+            return "Choose what answers your questions: the model on this iPhone, or a provider with your own key."
         }
+        guard let provider else {
+            guard let problem = onDeviceProblem else { return nil }
+            return "\(problem) Choose another source in the settings of the assistant."
+        }
+        if provider == .custom, let problem = endpointProblem { return problem + " Enter it in the settings of the assistant." }
+        if !consent {
+            return "Your questions would be sent over the internet to \(recipient). Allow it in the settings of the assistant."
+        }
+        if provider.keyRequired && !hasKey { return "Add your API key in the settings of the assistant." }
+        if modelName.isEmpty { return "Enter the name of the model in the settings of the assistant." }
+        return nil
     }
 
     /// What answers the questions, in one short line.
     var statusLine: String {
-        switch source {
-        case .onDevice:
-            return "On this iPhone"
-        case .apiProvider:
-            let name = apiModel.trimmingCharacters(in: .whitespacesAndNewlines)
-            return "Claude · \(name.isEmpty ? AnthropicSettings.defaultModel : name)"
+        if source == .unchosen { return "No source chosen" }
+        guard let provider else { return "On this iPhone" }
+        let name: String = switch provider {
+        case .claude: "Claude"
+        case .openAI: "ChatGPT"
+        case .mistral: "Mistral"
+        case .custom: recipient.isEmpty ? "Other" : recipient
         }
+        return modelName.isEmpty ? name : "\(name) · \(modelName)"
     }
 
     /// The tool calls made for one turn (all calls so far, for the turn being answered).
@@ -133,7 +234,7 @@ final class AssistantModel {
     }
 
     func ask(_ question: String, label: String? = nil, using model: AppModel) async {
-        guard let (instance, tokens) = model.tokenContext() else { return }
+        guard canAsk, let (instance, tokens) = model.tokenContext() else { return }
         // One conversation belongs to one instance: a switch starts a new one.
         if instanceID != instance.id {
             resetConversation()
@@ -146,7 +247,7 @@ final class AssistantModel {
         let text: String
         switch source {
         case .onDevice: text = await askOnDevice(question, tokens: tokens)
-        case .apiProvider: text = await askProvider(question, tokens: tokens)
+        default: text = await askProvider(question, tokens: tokens)
         }
         if let index = turns.firstIndex(where: { $0.id == turn.id }) {
             turns[index].answer = text
@@ -170,16 +271,18 @@ final class AssistantModel {
     }
 
     private func askProvider(_ question: String, tokens: TokenSession) async -> String {
-        guard let key = KeychainSecret(account: Self.keyAccount).load() else {
-            return AssistantError.noKey.localizedDescription
-        }
-        let name = apiModel.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let provider else { return "Error: no provider chosen." }
+        let key = KeychainSecret(account: provider.keyAccount).load() ?? ""
+        if key.isEmpty && provider.keyRequired { return AssistantError.noKey.localizedDescription }
         let logger = log
         do {
-            return try await apiConversation.ask(
-                question, apiKey: key, model: name.isEmpty ? AnthropicSettings.defaultModel : name, tokens: tokens,
-                config: config
-            ) { entry in await logger.add(entry) }
+            if provider == .claude {
+                return try await claude.ask(question, apiKey: key, model: modelName, tokens: tokens, config: config) { entry in
+                    await logger.add(entry)
+                }
+            }
+            return try await compatible.ask(question, url: try endpoint(provider), apiKey: key, model: modelName,
+                                            tokens: tokens, config: config) { entry in await logger.add(entry) }
         } catch {
             return "Error: \(error.localizedDescription)"
         }
@@ -212,9 +315,13 @@ struct AssistantView: View {
                 ContentUnavailableView {
                     Label("Assistant not set up", systemImage: "sparkles")
                 } description: {
-                    Text(problem)
+                    // Nothing is named until the person has chosen a source.
+                    Text(assistant.source == .unchosen
+                         ? problem + "\n\nYou can use Claude, ChatGPT, Mistral or any OpenAI-compatible server."
+                         : problem + "\n\nThe questions can be answered on this iPhone, or by a provider with your own key: Claude, ChatGPT, Mistral or any OpenAI-compatible server.")
                 } actions: {
-                    Button("Open settings", action: openSettings).buttonStyle(.borderedProminent)
+                    Button(assistant.source == .unchosen ? "Choose a source" : "Open settings", action: openSettings)
+                        .buttonStyle(.borderedProminent)
                 }
             } else if assistant.turns.isEmpty {
                 suggestionList

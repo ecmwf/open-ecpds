@@ -247,9 +247,6 @@ struct DestinationDetailScreen: View {
             } else if let problem {
                 Section { Text(problem).foregroundStyle(.secondary) }
             }
-            if let when = Format.observed(queue?.observedAt) {
-                Section { } footer: { Text("Read \(when)") }
-            }
         }
         .navigationTitle(row.destination)
         .navigationBarTitleDisplayMode(.inline)
@@ -261,6 +258,7 @@ struct DestinationDetailScreen: View {
         guard let (_, tokens) = model.tokenContext() else { return }
         do {
             queue = try await tokens.load(APIPaths.queue(of: row.destination), as: DestinationQueue.self)
+            model.noteReading(build: nil)
             problem = nil
         } catch {
             model.refreshToken()

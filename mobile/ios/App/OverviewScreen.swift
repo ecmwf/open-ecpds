@@ -60,13 +60,6 @@ struct OverviewScreen: View {
                     }
                 }
             }
-            Section {
-            } footer: {
-                VStack(alignment: .leading) {
-                    if let when = Format.observed(o.observedAt) { Text("Read \(when)") }
-                    if let build = o.build { Text("OpenECPDS \(build)") }
-                }
-            }
         }
         .refreshable { await load() }
     }
@@ -76,7 +69,9 @@ struct OverviewScreen: View {
         loading = true
         defer { loading = false }
         do {
-            overview = try await tokens.load(APIPaths.overview, as: Overview.self)
+            let loaded = try await tokens.load(APIPaths.overview, as: Overview.self)
+            overview = loaded
+            model.noteReading(build: loaded.build)
             problem = nil
         } catch {
             model.refreshToken()

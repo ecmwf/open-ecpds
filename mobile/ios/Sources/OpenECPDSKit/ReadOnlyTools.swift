@@ -137,6 +137,15 @@ public enum ToolCatalogue {
         }
     }
 
+    /// The same definitions in the chat completions format (OpenAI, Mistral, compatible servers).
+    public static func openAIDefinitions(_ specs: [ToolSpec] = all) -> [[String: Any]] {
+        apiDefinitions(specs).map { definition in
+            ["type": "function",
+             "function": ["name": definition["name"] ?? "", "description": definition["description"] ?? "",
+                          "parameters": definition["input_schema"] ?? [:]] as [String: Any]]
+        }
+    }
+
     /// The route to call, from what the model sent. Unknown parameters, wrong types and unsafe values are refused,
     /// so a model (or text it was fed) can only ask for what the tool declares.
     public static func path(for spec: ToolSpec, input: [String: Any]) throws -> String {

@@ -18,12 +18,13 @@ public enum AnthropicSettings {
 }
 
 public enum AssistantError: Error, LocalizedError {
-    case noKey, keyRejected, refused, tooManyToolRounds, malformed
+    case noKey, noModel, keyRejected, refused, tooManyToolRounds, malformed
     case api(Int, String)
 
     public var errorDescription: String? {
         switch self {
         case .noKey: "Enter an API key first."
+        case .noModel: "Enter the name of the model first."
         case .keyRejected: "The provider rejected the API key."
         case .refused: "The model declined to answer this request."
         case .tooManyToolRounds: "The model kept asking for tools; stopped after \(AnthropicSettings.maxToolRounds) rounds."
