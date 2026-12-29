@@ -1026,13 +1026,17 @@ when it is on.
 
 ### How a user pairs a phone
 
-1. In the application, choose to sign in. The application asks the Monitor for a pairing request and shows an
-   eight-character code, for example `K7QM-4XPD`. The code is valid for `pairingSeconds` (five minutes by default).
-2. On a computer or the phone's browser, open `<MONITOR_PUBLIC_URL>/do/mobilepairing`, sign in as usual and **type**
-   the code. The page never takes the code from a link, so nobody can send you a link that approves their device.
-3. The page shows the device name, the platform, the application version, and the time and network address of the
+1. On a computer, open `<MONITOR_PUBLIC_URL>/do/mobilepairing` and sign in as usual. The page shows a **QR code** with
+   the address of the Monitor (and nothing else) and, below it, a field for the code.
+2. In the application, choose **Add a server** and scan the QR code, or type the address. The application checks the
+   server, asks it for a pairing request and shows an eight-character code, for example `K7QM-4XPD`. The code is valid
+   for `pairingSeconds` (five minutes by default). A phone that scans the QR code with its camera app opens the
+   application with the address filled in, and asks before it connects.
+3. **Type** the code on the page. The page never takes the code from a link, so nobody can send you a link that
+   approves their device.
+4. The page shows the device name, the platform, the application version, and the time and network address of the
    request. Check that it is your own device, then choose **Approve** or **Deny**.
-4. After approval the application collects its access by itself and shows the data. The user does nothing more.
+5. After approval the application collects its access by itself and shows the data. The user does nothing more.
 
 Approve only a device you have just started pairing on yourself. Anyone can choose the device name that is shown. If
 someone sent you a code, or asked you to type one, deny it: they would get read access to the Monitor as you.
