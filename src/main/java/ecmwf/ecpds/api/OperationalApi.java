@@ -45,10 +45,11 @@ public interface OperationalApi {
      * {@code badTransferCount} counts the transfers the Monitor lists as bad (waiting after a start, requeued, stopped
      * or failed) and is always 0 when the failures are not readable. {@code queued} and {@code transferring} count the
      * waiting and the running transfers; {@code oldestDueSeconds} is the age of the oldest waiting transfer whose
-     * scheduled time has passed (-1 if there is none).
+     * scheduled time has passed (-1 if there is none). {@code userStatus} is the label an operator set by hand (null if
+     * none); the Monitor shows it after the status name, for example "Stopped-admin".
      */
-    record DestinationEntry(String destination, boolean active, String schedulerStatus, String country,
-            boolean failuresReadable, long badTransferCount, long queued, long transferring, long oldestDueSeconds)
+    record DestinationEntry(String destination, boolean active, String schedulerStatus, String userStatus,
+            String country, boolean failuresReadable, long badTransferCount, long queued, long transferring, long oldestDueSeconds)
             implements Serializable {
         public boolean badTransfers() {
             return badTransferCount > 0;
@@ -186,6 +187,7 @@ public interface OperationalApi {
     String PRODUCT_STEPS = "productSteps";
     String PRODUCT_SUMMARY = "productSummary";
     String MOVERS = "movers";
+    String HOST_LIST = "hostList";
     String TOPOLOGY = "topology";
     String TRANSFER_METHODS = "transferMethods";
     String TRANSFER_MODULES = "transferModules";

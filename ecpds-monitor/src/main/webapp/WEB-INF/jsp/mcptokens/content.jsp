@@ -6,6 +6,13 @@
     <span><strong>Access tokens</strong> &mdash; let an AI assistant (MCP) or a script (REST API) read ECPDS on your behalf</span>
     <a href="#" class="btn btn-sm btn-outline-info ms-auto flex-shrink-0" onclick="var el=document.getElementById('tokenGuideOffcanvas');if(el)bootstrap.Offcanvas.getOrCreateInstance(el).show();return false;" title="Open the Access Token Guide" aria-label="Open the Access Token Guide"><i class="bi bi-book"></i><span class="d-none d-sm-inline ms-1">Access Token Guide</span></a>
   </div>
+  <% if (ecmwf.ecpds.master.plugin.http.spring.MobilePairingController.pairingAvailable()) { %>
+  <div class="d-flex align-items-center gap-2 mb-3 px-3 py-2 rounded border">
+    <i class="bi bi-phone flex-shrink-0" aria-hidden="true"></i>
+    <span>Use the OpenECPDS mobile app? <strong>Pair a phone</strong> with your account, without copying a token. It appears in the list below and you can revoke it here.</span>
+    <a class="btn btn-sm btn-outline-primary ms-auto flex-shrink-0" href="<c:out value='${pageContext.request.contextPath}'/>/do/mobilepairing">Pair a mobile app</a>
+  </div>
+  <% } %>
   <p>Tokens use your current permissions and the MCP client policy. They remain valid after signing out until they expire or are revoked.</p>
   <c:if test="${not empty tokenNotice}"><div class="alert alert-info" role="status"><c:out value="${tokenNotice}"/></div></c:if>
   <c:if test="${not empty tokenIssued}">

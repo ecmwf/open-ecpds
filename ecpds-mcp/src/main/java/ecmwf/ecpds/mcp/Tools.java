@@ -410,6 +410,26 @@ final class Tools implements AutoCloseable {
                                                                 + "false for the ones that are not late"),
                                 "from", timestamp, "until", timestamp, "limit", page, "cursor", cursor),
                         List.of(), annotations, this::productSteps),
+                tool("ecpds_list_hosts",
+                        "List the hosts the user may open in the Monitor (the remote systems that data is delivered to "
+                                + "or acquired from), by name, a page at a time: name, type, whether enabled, address, "
+                                + "network, transfer method, cloud provider, comment, the number of destinations that use "
+                                + "it, its place and coordinates (null if unknown) and the history entries and errors of "
+                                + "the last 24 hours over all destinations (null if they could not be counted in time). "
+                                + "Filter by part of the name or address, type, network, enabled, or hasLocation=true for "
+                                + "the hosts that can be put on a map. hasMore tells whether another page follows (use "
+                                + "offset). Use it for 'which hosts are disabled or failing?' or 'where are the hosts?'. "
+                                + "To see one destination's hosts in priority order use ecpds_get_hosts.",
+                        Map.of("search", search, "type",
+                                Map.of("type", "string", "pattern", "^[A-Za-z]{1,32}$", "description",
+                                        "Host type: Dissemination, Acquisition, Replication, Source, Backup or Proxy"),
+                                "network",
+                                Map.of("type", "string", "maxLength", 64, "description", "Name of the network"),
+                                "enabled", enabled, "hasLocation",
+                                Map.of("type", "boolean", "description",
+                                        "true for the hosts with a known location, false for the others"),
+                                "limit", page, "offset", offset),
+                        List.of(), annotations, this::hostList),
                 tool("ecpds_list_data_movers",
                         "List the Data Movers (the servers that receive, store and send the data files), by "
                                 + "transfer group and name, a page at a time: transfer group, host and port, whether "
@@ -602,6 +622,7 @@ final class Tools implements AutoCloseable {
             Map.entry("dataEvents", List.of("ecpds_list_data_events", "ecpds_rank_data_events")),
             Map.entry("apiEvents", List.of("ecpds_list_api_events", "ecpds_rank_api_events")),
             Map.entry("products", List.of("ecpds_get_product_summary", "ecpds_get_product_steps")),
+            Map.entry("hosts", List.of("ecpds_list_hosts")),
             Map.entry("dataMovers", List.of("ecpds_list_data_movers")),
             Map.entry("transferGroups", List.of("ecpds_list_transfer_groups")),
             Map.entry("topology", List.of("ecpds_get_system_topology")),
@@ -765,6 +786,10 @@ final class Tools implements AutoCloseable {
         return list(exchange, request, Set.of(), OperationalApi.TOPOLOGY);
     }
 
+    private McpSchema.CallToolResult hostList(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return list(exchange, request, HOST_KEYS, OperationalApi.HOST_LIST);
+    }
+
     private McpSchema.CallToolResult dataMovers(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
         return list(exchange, request, MOVER_KEYS, OperationalApi.MOVERS);
     }
@@ -812,6 +837,7 @@ final class Tools implements AutoCloseable {
     static final Set<String> API_EVENT_KEYS = Set.of("client", "success", "service", "search", "from", "until", "limit",
             "cursor");
     static final Set<String> CONFIGURATION_KEYS = Set.of("search", "enabled", "limit", "offset");
+    static final Set<String> HOST_KEYS = Set.of("search", "type", "network", "enabled", "hasLocation", "limit", "offset");
     static final Set<String> MOVER_KEYS = Set.of("search", "group", "enabled", "limit", "offset");
     static final Set<String> TRANSFER_GROUP_KEYS = Set.of("search", "enabled", "disk", "limit", "offset");
     static final Set<String> PRODUCT_STEP_KEYS = Set.of("product", "time", "type", "step", "status", "late", "from",
@@ -839,7 +865,7 @@ final class Tools implements AutoCloseable {
             if (!args.containsKey(key))
                 continue;
             switch (key) {
-            case "enabled", "failed", "upload", "success", "late", "disk" -> query.put(key, bool(args, key));
+            case "enabled", "failed", "upload", "success", "late", "disk", "hasLocation" -> query.put(key, bool(args, key));
             case "step" -> query.put(key, bounded(args, key, 0, 1_000_000));
             case "limit" -> query.put(key, bounded(args, key, 1, 100));
             case "offset" -> query.put(key, bounded(args, key, 0, 100_000));
@@ -1116,6 +1142,7 @@ final class Tools implements AutoCloseable {
             item.put("destination", entry.destination());
             item.put("active", entry.active());
             item.put("schedulerStatus", entry.schedulerStatus() == null ? "" : entry.schedulerStatus());
+            item.put("userStatus", entry.userStatus() == null ? "" : entry.userStatus());
             item.put("country", entry.country() == null ? "" : entry.country());
             item.put("queued", entry.queued());
             item.put("transferring", entry.transferring());

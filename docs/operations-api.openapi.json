@@ -355,6 +355,7 @@
                       "destination": "DEST1",
                       "active": true,
                       "schedulerStatus": "EXEC",
+                      "userStatus": "",
                       "country": "FR",
                       "queued": 5,
                       "transferring": 1,
@@ -367,6 +368,7 @@
                       "destination": "DEST2",
                       "active": false,
                       "schedulerStatus": "",
+                      "userStatus": "",
                       "country": "",
                       "queued": 0,
                       "transferring": 0,
@@ -2952,6 +2954,109 @@
         }
       }
     },
+    "/hosts": {
+      "get": {
+        "summary": "Hosts the user may open",
+        "x-ecpds-tool": "ecpds_list_hosts",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "enabled",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "hasLocation",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "network",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
     "/topology": {
       "get": {
         "summary": "System topology",
@@ -3858,6 +3963,9 @@
               "products": {
                 "type": "boolean"
               },
+              "hosts": {
+                "type": "boolean"
+              },
               "dataMovers": {
                 "type": "boolean"
               },
@@ -4330,6 +4438,7 @@
                 "destination",
                 "active",
                 "schedulerStatus",
+                "userStatus",
                 "country",
                 "queued",
                 "transferring",
@@ -4350,6 +4459,10 @@
                   "nullable": true,
                   "type": "string",
                   "description": "Scheduler status code of the destination (for example EXEC, STOP)"
+                },
+                "userStatus": {
+                  "type": "string",
+                  "description": "Label an operator set by hand, empty when none. The Monitor shows it after the status name (Stopped-admin)"
                 },
                 "country": {
                   "type": "string",

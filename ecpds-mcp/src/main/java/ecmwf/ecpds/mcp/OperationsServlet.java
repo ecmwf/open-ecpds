@@ -113,6 +113,10 @@ final class OperationsServlet extends HttpServlet {
             accounts(request, response, Tools.MOVER_KEYS, OperationalApi.MOVERS);
             return;
         }
+        if (request.getServletPath().endsWith("/hosts")) {
+            accounts(request, response, Tools.HOST_KEYS, OperationalApi.HOST_LIST);
+            return;
+        }
         if (request.getServletPath().endsWith("/transfer-groups")) {
             accounts(request, response, Tools.TRANSFER_GROUP_KEYS, OperationalApi.TRANSFER_GROUPS);
             return;
@@ -292,7 +296,7 @@ final class OperationsServlet extends HttpServlet {
             var value = entry.getValue()[0];
             try {
                 switch (entry.getKey()) {
-                case "enabled", "failed", "upload", "success", "late", "disk" -> {
+                case "enabled", "failed", "upload", "success", "late", "disk", "hasLocation" -> {
                     if (!value.equals("true") && !value.equals("false"))
                         throw new IllegalArgumentException();
                     args.put(entry.getKey(), Boolean.valueOf(value));

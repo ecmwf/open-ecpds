@@ -301,7 +301,8 @@ public final class ECpdsBase extends DataBase {
                 final var permitted = rows.getBoolean("FAILURES_PERMITTED");
                 final var oldest = rows.getObject("OLDEST_DUE");
                 result.add(new ecmwf.ecpds.api.OperationalApi.DestinationEntry(rows.getString("DES_NAME"),
-                        rows.getBoolean("DES_ACTIVE"), rows.getString("STA_CODE"), rows.getString("COU_ISO"), permitted,
+                        rows.getBoolean("DES_ACTIVE"), rows.getString("STA_CODE"), rows.getString("DES_USER_STATUS"),
+                        rows.getString("COU_ISO"), permitted,
                         permitted ? rows.getLong("BAD_COUNT") : 0, rows.getLong("QUEUED"), rows.getLong("TRANSFERRING"),
                         oldest == null ? -1 : Math.max(0, (now - ((Number) oldest).longValue()) / 1000)));
             }
@@ -345,7 +346,7 @@ public final class ECpdsBase extends DataBase {
             "getOperationalDataEventRanking", "getOperationalApiEvents", "getOperationalApiEventRanking",
             "getOperationalProductSteps", "getOperationalProductSummary", "getOperationalFailureHosts",
             "getOperationalFailurePatterns", "getOperationalFailureServers", "getOperationalDeliveryTraces",
-            "getOperationalMovers", "getOperationalTransferGroups", "getOperationalTransferMethods",
+            "getOperationalMovers", "getOperationalHostList", "getOperationalHostErrors", "getOperationalTransferGroups", "getOperationalTransferMethods",
             "getOperationalTransferModules", "getOperationalPolicies", "getOperationalCategories",
             "getOperationalDestinationMetadata", "getOperationalDataFile", "getOperationalDataFileMetadata",
             "getOperationalDataFileTransfers");

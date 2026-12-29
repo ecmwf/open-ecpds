@@ -71,6 +71,11 @@ public final class OperationalService implements OperationalApi {
 
         long destinationCount(String subject, DestinationFilter filter, long now) throws Exception;
 
+        /** The hosts that have a location, as the Monitor's host map shows them. */
+        default List<ecmwf.common.database.HostMapData> hostLocations() throws Exception {
+            return List.of();
+        }
+
         /** Runs one of the fixed operational queries; see {@code ECpdsBase.getOperationalRows}. */
         List<Map<String, Object>> rows(String query, Map<String, Object> values) throws Exception;
 
@@ -359,6 +364,7 @@ public final class OperationalService implements OperationalApi {
                 "destination.metadata.read", caller -> destinationMetadata(caller, destination(args)));
         case TOPOLOGY -> executeAll(bearer, correlation, "topology.read", caller -> topology(caller));
         case MOVERS -> executeAll(bearer, correlation, "movers.read", caller -> movers(caller, args));
+        case HOST_LIST -> executeAll(bearer, correlation, "hosts.read", caller -> hostList(caller, args));
         case TRANSFER_GROUPS -> executeAll(bearer, correlation, "transfer.groups.read",
                 caller -> transferGroups(caller, args));
         default -> throw new ApiException(Error.INVALID_ARGUMENT);
@@ -663,6 +669,8 @@ public final class OperationalService implements OperationalApi {
         // Per destination: the list only shows the destinations the user may open.
         features.put("overview", everything);
         features.put("destinations", everything);
+        // The list shows only the hosts the user may open, as the host pages do.
+        features.put("hosts", everything);
         features.put("failures", caller.scopes().contains(FAILURE_SCOPE));
         features.put("traffic", everything
                 && (permitted(caller, PAGE_DATA_RATES) || permitted(caller, PAGE_PORTAL_TRAFFIC)));
@@ -1521,6 +1529,112 @@ public final class OperationalService implements OperationalApi {
                 + "per minute: true when the Mover was connected to it) at availabilityAt, with the share of the last "
                 + "24 hours it was available. A Mover that is enabled but not available cannot receive transfers.");
         return body;
+    }
+
+    /** How many hosts one call looks at; the hosts the caller may not open are skipped among them. */
+    private static final int HOST_CANDIDATES = 5000;
+
+    /** What the Master knows about all hosts at one time, kept for a minute: places and the errors of the day. */
+    private record HostFacts(long at, Map<String, ecmwf.common.database.HostMapData> places,
+            Map<String, Map<String, Object>> recent) {
+    }
+
+    private volatile HostFacts hostFacts;
+
+    private HostFacts hostFacts() {
+        final var known = hostFacts;
+        final var now = clock.millis();
+        if (known != null && now - known.at() < 60_000)
+            return known;
+        final var places = new HashMap<String, ecmwf.common.database.HostMapData>();
+        try {
+            for (final var place : backend.hostLocations())
+                places.put(place.id(), place);
+        } catch (final Exception e) {
+            // Without places the list is still useful: the hosts just have no coordinates.
+        }
+        Map<String, Map<String, Object>> recent = null;
+        try {
+            final var found = new HashMap<String, Map<String, Object>>();
+            for (final var row : backend.rows("getOperationalHostErrors",
+                    Map.of("since", clock.instant().minus(Duration.ofHours(24)).toEpochMilli())))
+                found.put(String.valueOf(number(row, "HOST_ID")), fields("historyEntries", number(row, "ENTRIES"),
+                        "errors", number(row, "ERRORS"), "lastErrorAt", instant(row, "LAST_ERROR_TIME")));
+            recent = found;
+        } catch (final Exception e) {
+            // The count of a busy day can take too long: the list then says nothing about errors.
+        }
+        final var facts = new HostFacts(now, places, recent);
+        hostFacts = facts;
+        return facts;
+    }
+
+    /**
+     * The hosts the caller may open in the Monitor, a page at a time: the same rule as the host properties, so a host
+     * that is listed has its address shown. Hosts without a location are listed too, with no coordinates.
+     */
+    private Map<String, Object> hostList(final Caller caller, final Map<String, Object> args) {
+        final var limit = number(args, "limit", 50, 1, 100);
+        final var offset = number(args, "offset", 0, 0, 100_000);
+        final var located = triState(args, "hasLocation");
+        final var values = new HashMap<String, Object>();
+        values.put("search", search(args, "search"));
+        values.put("type", code(args, "type", "[A-Za-z]{1,32}"));
+        values.put("network", search(args, "network"));
+        values.put("enabled", enabled(args));
+        values.put("limit", HOST_CANDIDATES);
+        return unavailable(() -> {
+            final var rows = backend.rows("getOperationalHostList", values);
+            final var facts = hostFacts();
+            final var items = new ArrayList<Map<String, Object>>();
+            var skipped = 0;
+            var more = false;
+            for (final var row : rows) {
+                final var id = String.valueOf(number(row, "HOST_ID"));
+                final var place = facts.places().get(id);
+                if (located >= 0 && (place != null) != (located == 1))
+                    continue;
+                if (!backend.permitted(caller.subject(), "/do/transfer/host/" + id))
+                    continue;
+                if (skipped < offset) {
+                    skipped++;
+                    continue;
+                }
+                if (items.size() == limit) {
+                    more = true;
+                    break;
+                }
+                final var host = new LinkedHashMap<String, Object>();
+                host.put("hostId", id);
+                host.put("name", text(row.get("HOS_NICKNAME"), 64));
+                host.put("type", text(row.get("HOS_TYPE"), 32));
+                host.put("enabled", flag(row, "HOS_ACTIVE"));
+                host.put("address", text(row.get("HOS_HOST"), 255));
+                host.put("network", text(row.get("HOS_NETWORK_NAME"), 128));
+                host.put("transferMethod", text(row.get("TME_NAME"), 128));
+                host.put("cloud", place == null || place.cloud() == null || place.cloud().isBlank() ? null
+                        : text(place.cloud(), 64));
+                host.put("comment", block(row.get("HOS_COMMENT"), 200));
+                host.put("destinations", count(row, "DESTINATIONS"));
+                host.put("latitude", place == null ? null : place.lat());
+                host.put("longitude", place == null ? null : place.lon());
+                host.put("place", place == null ? null : text(place.geo(), 200));
+                final var recent = facts.recent() == null ? null
+                        : facts.recent().getOrDefault(id,
+                                fields("historyEntries", 0L, "errors", 0L, "lastErrorAt", null));
+                host.put("last24Hours", recent);
+                items.add(host);
+            }
+            final var body = new LinkedHashMap<String, Object>(
+                    fields("items", items, "offset", offset, "limit", limit, "hasMore", more));
+            body.put("note", "The hosts the user may open in the Monitor, by name; a host the user may not open is not "
+                    + "listed. latitude, longitude and place are those of the Monitor's host map and are null for a "
+                    + "host without a known location. last24Hours counts the history entries of the host over all "
+                    + "destinations, and is null when the count could not be made in time. destinations is the "
+                    + "number of destinations the host is allocated to. Use hasLocation to list only the hosts "
+                    + "that can be put on a map.");
+            return observed(body);
+        });
     }
 
     private Map<String, Object> transferGroups(final Caller caller, final Map<String, Object> args) {
