@@ -261,26 +261,30 @@ struct DestinationDetailScreen: View {
     }
 }
 
-/// One host of a destination: its type, whether it answered the last connection check, and recent errors.
+/// One host of a destination, as in the Monitor's list: a green dot before the name when the host is activated, a red
+/// crossed circle (and a struck-through name) when it is disabled, then its type and priority.
 struct HostRow: View {
     let host: HostList.Host
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: hostSymbol(host.type)).frame(width: 28).foregroundStyle(host.enabled ? Color.accentColor : .secondary)
+        HStack(spacing: 10) {
+            if host.enabled {
+                Image(systemName: "circle.fill").foregroundStyle(.green)
+                    .font(.system(size: 10)).frame(width: 20).accessibilityLabel("Host is activated")
+            } else {
+                Image(systemName: "slash.circle.fill").foregroundStyle(.red)
+                    .frame(width: 20).accessibilityLabel("Host is disabled")
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(host.name ?? "Host \(host.hostId)").font(.body)
-                Text([host.type, host.enabled ? nil : "disabled"].compactMap { $0 }.joined(separator: " · "))
+                    .strikethrough(!host.enabled)
+                    .foregroundStyle(host.enabled ? Color.primary : Color.secondary)
+                Text([host.type, host.priority.map { "priority \($0)" }].compactMap { $0 }.joined(separator: " · "))
                     .font(.footnote).foregroundStyle(.secondary)
             }
             Spacer()
             if let errors = host.last24Hours?.errors, errors > 0 {
-                Label("\(errors)", systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.red)
-            }
-            switch host.connectionCheck?.reachable {
-            case true?: Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
-            case false?: Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
-            default: Image(systemName: "questionmark.circle").foregroundStyle(.secondary)
+                Text("\(errors) \(errors == 1 ? "error" : "errors") in 24 h").font(.footnote).foregroundStyle(.red)
             }
         }
     }
