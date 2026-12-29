@@ -22,7 +22,7 @@ extension Data {
 }
 
 public enum PairingError: Error, LocalizedError {
-    case malformedSealedToken, notFound, denied, expired, notPaired, tooEarly, revoked, server(Int, String)
+    case malformedSealedToken, notFound, denied, expired, notPaired, tooEarly, revoked, unreadable, server(Int, String)
 
     public var errorDescription: String? {
         switch self {
@@ -32,6 +32,7 @@ public enum PairingError: Error, LocalizedError {
         case .expired: "The code expired before it was approved."
         case .notPaired: "This phone is not paired yet."
         case .tooEarly: "Too early to renew."
+        case .unreadable: "The server answered in a form this app cannot read. It may need a newer version of the app."
         case .revoked: "Access was revoked or has ended. Pair this iPhone again."
         case let .server(status, text): "Server answered \(status): \(text)"
         }
@@ -39,7 +40,8 @@ public enum PairingError: Error, LocalizedError {
 }
 
 /// Keys of one pairing attempt. They live in memory only: if the app is closed, start again.
-public struct PairingKeys {
+// Immutable values only (the key is a value type); swift-crypto on Linux does not mark its key Sendable, CryptoKit does.
+public struct PairingKeys: @unchecked Sendable {
     public static let info = "ecpds-pairing-v1"
 
     let privateKey: P256.KeyAgreement.PrivateKey
