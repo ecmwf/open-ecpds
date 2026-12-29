@@ -355,6 +355,7 @@
                       "destination": "DEST1",
                       "active": true,
                       "schedulerStatus": "EXEC",
+                      "userStatus": "",
                       "country": "FR",
                       "queued": 5,
                       "transferring": 1,
@@ -367,6 +368,7 @@
                       "destination": "DEST2",
                       "active": false,
                       "schedulerStatus": "",
+                      "userStatus": "",
                       "country": "",
                       "queued": 0,
                       "transferring": 0,
@@ -4436,6 +4438,7 @@
                 "destination",
                 "active",
                 "schedulerStatus",
+                "userStatus",
                 "country",
                 "queued",
                 "transferring",
@@ -4456,6 +4459,10 @@
                   "nullable": true,
                   "type": "string",
                   "description": "Scheduler status code of the destination (for example EXEC, STOP)"
+                },
+                "userStatus": {
+                  "type": "string",
+                  "description": "Label an operator set by hand, empty when none. The Monitor shows it after the status name (Stopped-admin)"
                 },
                 "country": {
                   "type": "string",

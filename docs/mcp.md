@@ -219,6 +219,8 @@ or "which ones have problems?", and they combine with each other and with
 The list also answers questions about queues and about "the worst first":
 
 - `country` (two letters) keeps one country. Each entry shows its `country`.
+- Each entry shows `schedulerStatus` (the internal code, such as `STOP`) and `userStatus`, the label an operator
+  set by hand (empty when none). The Monitor writes them together, for example "Stopped-admin".
 - `minQueued` keeps destinations with at least that many queued (`WAIT`)
   transfers; `stuckMinutes` keeps those whose oldest *due* queued transfer
   (scheduled time already passed) has waited at least that many minutes.
@@ -872,7 +874,7 @@ curl --fail -H "Authorization: Bearer $TOKEN" \
 ```json
 {
   "destinations": [
-    { "destination": "example-destination", "active": true, "schedulerStatus": "WAIT", "country": "FR", "queued": 12, "transferring": 1, "oldestDueQueuedSeconds": 900, "badTransferCount": 2, "badTransfers": true, "failuresReadable": true },
+    { "destination": "example-destination", "active": true, "schedulerStatus": "WAIT", "userStatus": "", "country": "FR", "queued": 12, "transferring": 1, "oldestDueQueuedSeconds": 900, "badTransferCount": 2, "badTransfers": true, "failuresReadable": true },
     { "destination": "example-other", "active": false, "schedulerStatus": "", "country": "DE", "queued": 0, "transferring": 0, "oldestDueQueuedSeconds": -1, "badTransferCount": 0, "badTransfers": false, "failuresReadable": false }
   ],
   "returned": 2,

@@ -1142,6 +1142,7 @@ final class Tools implements AutoCloseable {
             item.put("destination", entry.destination());
             item.put("active", entry.active());
             item.put("schedulerStatus", entry.schedulerStatus() == null ? "" : entry.schedulerStatus());
+            item.put("userStatus", entry.userStatus() == null ? "" : entry.userStatus());
             item.put("country", entry.country() == null ? "" : entry.country());
             item.put("queued", entry.queued());
             item.put("transferring", entry.transferring());
