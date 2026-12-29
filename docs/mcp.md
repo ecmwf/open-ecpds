@@ -1024,6 +1024,32 @@ Pairing also needs the operational API and personal tokens to be enabled, and th
 configured public address (`MONITOR_PUBLIC_URL`). `GET /api/operations/v1/server` shows `"pairing": {"available": true}`
 when it is on.
 
+### Checklist for the operator
+
+Before telling users to install the application, check each point. Most failures come from one of the first four.
+
+1. **`MONITOR_PUBLIC_URL` is the address users really open** (scheme and host, plus the port if it is not 443, no path).
+   The QR code and the application use exactly this address. A name that only works inside your network works only
+   for phones on that network.
+2. **The certificate is trusted by phones.** The application accepts a normal public or corporate certificate. A
+   self-signed or private-CA certificate works only on phones where that authority has been installed **and** enabled
+   as trusted; otherwise the application says it cannot make a secure connection. Plain `http://` is refused.
+3. **The operational API and personal tokens are on** (`enabled=yes` and `personalTokensEnabled=yes`, the defaults),
+   and **`pairingEnabled=yes`** is set in `[OperationalApi]` on the Master, which has been restarted.
+4. **Check it from outside:** `curl https://<your address>/api/operations/v1/server` answers without signing in and
+   shows `"pairing": {"available": true}`. If it does not, the application cannot pair either.
+5. **Reverse proxy:** if there is one, it must pass `/api/operations/` and `/do/mobilepairing` to the Monitor
+   unchanged, keep the `Authorization` header, and not cache the answers.
+6. **Users need the permissions they already have.** Pairing adds none: the application shows only what the account may
+   read in the Monitor. An account with the API disabled cannot pair.
+7. **Tell users how to remove a phone:** **Access tokens (AI & API)** lists each pairing as `Mobile: <device name>`;
+   **Revoke** stops that phone at its next call, and an administrator can revoke the tokens of a user from the web user's
+   page. A lost phone should be revoked at once. Tokens also stop by themselves after `pairingTokenDays`.
+8. **The assistant tab** needs nothing from you on the server. It reads the system prompt and the suggested questions
+   from `/api/operations/v1/assistant-config`, so a change there reaches every phone without a new release. A user who
+   chooses their own model provider sends questions and the data the tools read to that provider; say so in your
+   data-protection rules if it matters.
+
 ### How a user pairs a phone
 
 1. On a computer, open `<MONITOR_PUBLIC_URL>/do/mobilepairing` and sign in as usual. The page shows a **QR code** with
