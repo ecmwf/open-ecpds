@@ -1,0 +1,104 @@
+import MapKit
+import OpenECPDSKit
+import SwiftUI
+
+/// The three ways to look at the hosts: a plain map, satellite imagery, and a tilted 3D view with terrain.
+enum HostMapStyle: String, CaseIterable, Identifiable {
+    case standard = "Map"
+    case satellite = "Satellite"
+    case threeD = "3D"
+    var id: String { rawValue }
+
+    var style: MapStyle {
+        switch self {
+        case .standard: .standard(pointsOfInterest: .excludingAll)
+        case .satellite: .hybrid
+        case .threeD: .hybrid(elevation: .realistic)
+        }
+    }
+}
+
+struct HostMapView: View {
+    let hosts: [HostEntry]
+    @Binding var selection: String?
+
+    @State private var style = HostMapStyle.standard
+    @State private var position = MapCameraPosition.automatic
+
+    /// A host with the position it is shown at, so the map content needs no conditions.
+    private struct Placed: Identifiable {
+        let host: HostEntry
+        let coordinate: CLLocationCoordinate2D
+        var id: String { host.id }
+    }
+
+    private var placed: [Placed] {
+        hosts.compactMap { host in
+            host.coordinate.map { Placed(host: host, coordinate: CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)) }
+        }
+    }
+
+    var body: some View {
+        Map(position: $position, selection: $selection) {
+            ForEach(placed) { item in
+                Marker(item.host.name, systemImage: hostSymbol(item.host.type), coordinate: item.coordinate)
+                    .tint(hostTint(item.host))
+                    .tag(item.host.id)
+            }
+        }
+        .mapStyle(style.style)
+        .mapControls {
+            MapCompass()
+            MapScaleView()
+            MapPitchToggle()
+        }
+        .overlay(alignment: .top) {
+            Picker("Map style", selection: $style) {
+                ForEach(HostMapStyle.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .padding(6)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            .padding(.horizontal).padding(.top, 8)
+            .frame(maxWidth: 360)
+        }
+        .onChange(of: style) { _, _ in frameAll() }
+        .onChange(of: hosts.map(\.id)) { _, _ in frameAll() }
+        .onChange(of: selection) { _, id in
+            // In 3D, flying to the chosen host shows its surroundings; the other styles keep the view.
+            guard style == .threeD, let host = hosts.first(where: { $0.id == id }), let place = host.coordinate else { return }
+            withAnimation {
+                position = .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude),
+                                             distance: 40_000, heading: 0, pitch: 60))
+            }
+        }
+    }
+
+    /// Shows every host: fitted for the flat styles, from a distance with a tilt for 3D.
+    private func frameAll() {
+        withAnimation {
+            guard style == .threeD, let frame = MapFraming.around(hosts) else {
+                position = .automatic
+                return
+            }
+            position = .camera(MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: frame.latitude, longitude: frame.longitude),
+                                         distance: frame.distance, heading: 0, pitch: 45))
+        }
+    }
+}
+
+/// A small map of one host, for its detail page. It does not move, so it never fights the page's scrolling.
+struct HostLocationMap: View {
+    let host: HostEntry
+    let latitude: Double
+    let longitude: Double
+
+    var body: some View {
+        let centre = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+        Map(initialPosition: .camera(MapCamera(centerCoordinate: centre, distance: 2_500_000, heading: 0, pitch: 0)),
+            interactionModes: []) {
+            Marker(host.name, systemImage: hostSymbol(host.type), coordinate: centre).tint(hostTint(host))
+        }
+        .mapStyle(.hybrid)
+    }
+}

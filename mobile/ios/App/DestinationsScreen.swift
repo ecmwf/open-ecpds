@@ -3,7 +3,6 @@ import SwiftUI
 
 struct DestinationsScreen: View {
     let model: AppModel
-    let manage: () -> Void
 
     /// Everything that decides which list is shown; a change starts a new search.
     private struct Query: Equatable {
@@ -21,24 +20,16 @@ struct DestinationsScreen: View {
     @State private var finishedFirstLoad = false
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if !model.hasToken {
-                    NotPairedView(model: model)
-                } else if let problem, rows.isEmpty {
-                    ProblemView(text: problem) { Task { await reload() } }
-                } else {
-                    list
-                }
-            }
-            .searchable(text: $query.text, prompt: "Search destinations")
-            .navigationTitle("Destinations")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { InstanceToolbar(model: model, manage: manage) }
-            .navigationDestination(for: DestinationRow.self) { row in
-                DestinationDetailScreen(model: model, row: row)
+        Group {
+            if !model.hasToken {
+                NotPairedView(model: model)
+            } else if let problem, rows.isEmpty {
+                ProblemView(text: problem) { Task { await reload() } }
+            } else {
+                list
             }
         }
+        .searchable(text: $query.text, prompt: "Search destinations")
         .task(id: Query(instance: model.active?.id, text: query.text, onlyBad: query.onlyBad)) {
             guard model.hasToken else { return }
             // Wait a moment while the person is still typing; a new keystroke cancels this task.

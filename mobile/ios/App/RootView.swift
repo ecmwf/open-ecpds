@@ -2,7 +2,7 @@ import OpenECPDSKit
 import SwiftUI
 
 struct RootView: View {
-    enum Tab: Hashable { case overview, destinations, assistant, settings }
+    enum Tab: Hashable { case overview, browse, assistant, settings }
 
     @State private var model = AppModel()
     @State private var selection = Tab.overview
@@ -13,9 +13,9 @@ struct RootView: View {
             OverviewScreen(model: model, manage: { showInstances = true })
                 .tabItem { Label("Overview", systemImage: "gauge.with.dots.needle.67percent") }
                 .tag(Tab.overview)
-            DestinationsScreen(model: model, manage: { showInstances = true })
-                .tabItem { Label("Destinations", systemImage: "externaldrive.connected.to.line.below") }
-                .tag(Tab.destinations)
+            BrowseScreen(model: model, manage: { showInstances = true })
+                .tabItem { Label("Browse", systemImage: "externaldrive.connected.to.line.below") }
+                .tag(Tab.browse)
             NavigationStack {
                 Group {
                     if model.hasToken {

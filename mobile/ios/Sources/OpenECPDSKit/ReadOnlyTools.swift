@@ -76,6 +76,16 @@ public enum ToolCatalogue {
                     q("limit", .integer, "How many destinations to return, 1 to 500.", range: 1...500),
                     q("cursor", .string, "The nextCursor of the previous page."),
                  ]),
+        ToolSpec(name: "ecpds_list_hosts", description: "Lists the hosts the user may open (remote systems that data goes to or comes from): type, enabled, address, network, place and the errors of the last 24 hours. Use hasLocation for the hosts that can be put on a map.",
+                 route: "/hosts", parameters: [
+                    q("search", .string, "Part of the host name or address."),
+                    q("type", .string, "Host type: Dissemination, Acquisition, Replication, Source, Backup or Proxy."),
+                    q("network", .string, "Name of the network."),
+                    q("enabled", .boolean, "Only enabled (true) or disabled (false) hosts."),
+                    q("hasLocation", .boolean, "Only hosts with a known location (true) or without (false)."),
+                    q("limit", .integer, "How many hosts to return, 1 to 100.", range: 1...100),
+                    q("offset", .integer, "How many hosts to skip.", range: 0...100_000),
+                 ]),
         ToolSpec(name: "ecpds_get_destination_status", description: "Whether one destination is enabled and its scheduler status.",
                  route: "/destinations/{destination}", parameters: [destination]),
         ToolSpec(name: "ecpds_get_queue", description: "Queued and running transfers of a destination, how long the oldest due one waited, and what finished in the last 24 hours.",
@@ -153,7 +163,7 @@ public enum ToolCatalogue {
                       !text.unicodeScalars.contains(where: { $0.properties.generalCategory == .control })
                 else { throw ToolError.invalid("“\(p.name)” must be short text") }
                 if let allowed = p.allowed, !allowed.contains(text.lowercased()) { throw ToolError.invalid("“\(p.name)” must be one of \(allowed.joined(separator: ", "))") }
-                if p.name == "status" || p.name == "country", !text.allSatisfy({ $0.isASCII && $0.isLetter }) || text.count > 16 { throw ToolError.invalid("“\(p.name)” must be letters only") }
+                if p.name == "status" || p.name == "country" || p.name == "type", !text.allSatisfy({ $0.isASCII && $0.isLetter }) || text.count > 16 { throw ToolError.invalid("“\(p.name)” must be letters only") }
                 if p.inPath, !AssistantConfig.isPlain(text) { throw ToolError.invalid("“\(p.name)” may only hold letters, digits and . _ - /") }
                 value = p.allowed != nil ? text.lowercased() : text
             }

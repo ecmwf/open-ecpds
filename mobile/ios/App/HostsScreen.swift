@@ -1,0 +1,256 @@
+import OpenECPDSKit
+import SwiftUI
+
+/// Every host the user may open, as a list or on a map, with search and filters done on the phone.
+struct HostsScreen: View {
+    enum Layout: String, CaseIterable, Identifiable {
+        case list = "List"
+        case map = "Map"
+        var id: String { rawValue }
+    }
+
+    let model: AppModel
+
+    @State private var hosts: [HostEntry] = []
+    @State private var truncated = false
+    @State private var problem: String?
+    @State private var loaded = false
+    @State private var filter = HostFilter()
+    @State private var layout = Layout.list
+    @State private var selected: String?
+
+    private var shown: [HostEntry] { filter.apply(to: hosts) }
+
+    var body: some View {
+        Group {
+            if let problem, hosts.isEmpty {
+                ProblemView(text: problem) { Task { await reload() } }
+            } else if loaded && hosts.isEmpty {
+                ContentUnavailableView("No hosts", systemImage: "server.rack",
+                                       description: Text("This account cannot open any host."))
+            } else {
+                switch layout {
+                case .list: list
+                case .map: map
+                }
+            }
+        }
+        .searchable(text: $filter.text, prompt: "Search hosts")
+        .toolbar { tools }
+        .task(id: model.active?.id) { await reload() }
+    }
+
+    /// The filter menu and the list/map switch, in the top right of the screen.
+    @ToolbarContentBuilder private var tools: some ToolbarContent {
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            if !hosts.isEmpty {
+                Menu {
+                    Picker("Show", selection: $filter.state) {
+                        ForEach(HostFilter.State.allCases) { Text($0.title).tag($0) }
+                    }
+                    Picker("Type", selection: $filter.type) {
+                        Text("All types").tag(String?.none)
+                        ForEach(HostFilter.types(in: hosts), id: \.self) { Text($0).tag(String?.some($0)) }
+                    }
+                } label: {
+                    Image(systemName: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                }
+                .accessibilityLabel("Filter")
+                Button {
+                    layout = layout == .list ? .map : .list
+                } label: {
+                    Image(systemName: layout == .list ? "map" : "list.bullet")
+                }
+                .accessibilityLabel(layout == .list ? "Show on a map" : "Show as a list")
+            }
+        }
+    }
+
+    private var filtering: Bool { filter.state != .all || filter.type != nil }
+
+    private var list: some View {
+        List {
+            Section {
+                ForEach(shown) { host in
+                    NavigationLink(value: host) { HostRowView(host: host) }
+                }
+            } footer: {
+                if loaded {
+                    Text("\(shown.count) of \(hosts.count) hosts shown"
+                         + (truncated ? ". Only the first \(hosts.count) are loaded." : ""))
+                }
+            }
+            if loaded && shown.isEmpty {
+                ContentUnavailableView.search
+            }
+        }
+        .listStyle(.insetGrouped)
+        .refreshable { await reload() }
+    }
+
+    private var map: some View {
+        let placed = shown.filter { $0.coordinate != nil }
+        return ZStack(alignment: .bottom) {
+            HostMapView(hosts: placed, selection: $selected)
+            VStack(spacing: 8) {
+                if let host = shown.first(where: { $0.id == selected }) {
+                    NavigationLink(value: host) { SelectedHostCard(host: host) }.buttonStyle(.plain)
+                }
+                legend(unplaced: shown.count - placed.count)
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 8)
+        }
+    }
+
+    private func legend(unplaced: Int) -> some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 14) {
+                Label("OK", systemImage: "circle.fill").foregroundStyle(.green)
+                Label("Errors", systemImage: "circle.fill").foregroundStyle(.red)
+                Label("Disabled", systemImage: "circle.fill").foregroundStyle(.secondary)
+            }
+            .labelStyle(LegendLabelStyle())
+            if unplaced > 0 {
+                Text("\(unplaced) host\(unplaced == 1 ? " has" : "s have") no known location: see the list.")
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(.regularMaterial, in: Capsule())
+    }
+
+    private func reload() async {
+        guard let (_, tokens) = model.tokenContext() else { return }
+        do {
+            let result = try await tokens.loadHosts()
+            hosts = result.hosts
+            truncated = result.truncated
+            problem = nil
+            if let selected, !hosts.contains(where: { $0.id == selected }) { self.selected = nil }
+        } catch {
+            model.refreshToken()
+            problem = error.localizedDescription
+        }
+        loaded = true
+    }
+}
+
+private struct LegendLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon.font(.system(size: 8))
+            configuration.title.foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct HostRowView: View {
+    let host: HostEntry
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: hostSymbol(host.type)).frame(width: 28).foregroundStyle(hostTint(host))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(host.name).font(.headline)
+                HStack(spacing: 6) {
+                    if let flag = CountryFlag.emoji(for: host.countryCode) { Text(flag) }
+                    Text([host.type, host.place ?? host.address].compactMap { $0 }.joined(separator: " · "))
+                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
+            Spacer()
+            if !host.enabled {
+                Text("Disabled").font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.15), in: Capsule()).foregroundStyle(.secondary)
+            } else if host.hasErrors {
+                Label("\(host.errorsLast24Hours)", systemImage: "exclamationmark.triangle.fill")
+                    .font(.footnote.bold()).foregroundStyle(.red)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// The host chosen on the map: a short summary that opens the detail.
+struct SelectedHostCard: View {
+    let host: HostEntry
+
+    var body: some View {
+        HStack {
+            HostRowView(host: host)
+            Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+        }
+        .padding(12)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+    }
+}
+
+struct HostDetailScreen: View {
+    let host: HostEntry
+
+    var body: some View {
+        List {
+            Section("Status") {
+                Metric(title: "Enabled", symbol: host.enabled ? "checkmark.circle.fill" : "nosign",
+                       value: host.enabled ? "Yes" : "No", tint: host.enabled ? .green : .secondary)
+                if let type = host.type {
+                    Metric(title: "Type", symbol: hostSymbol(type), value: type)
+                }
+                if let recent = host.last24Hours {
+                    Metric(title: "Errors, last 24 h", symbol: "exclamationmark.triangle.fill",
+                           value: "\(recent.errors ?? 0) of \(recent.historyEntries ?? 0)",
+                           tint: host.hasErrors ? .red : .secondary, emphasised: host.hasErrors)
+                    if let last = Format.observed(recent.lastErrorAt) {
+                        Metric(title: "Latest error", symbol: "clock", value: last, tint: .secondary)
+                    }
+                } else {
+                    Text("The errors of the last 24 hours could not be counted.").font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            if let coordinate = host.coordinate {
+                Section("Where") {
+                    HostLocationMap(host: host, latitude: coordinate.latitude, longitude: coordinate.longitude)
+                        .frame(height: 200)
+                        .listRowInsets(EdgeInsets())
+                    if let place = host.place {
+                        LabeledContent {
+                            Text(place).multilineTextAlignment(.trailing)
+                        } label: {
+                            Label { Text("Place") } icon: {
+                                if let flag = CountryFlag.emoji(for: host.countryCode) { Text(flag) } else { Image(systemName: "mappin") }
+                            }
+                        }
+                    }
+                    Link(destination: Self.mapsURL(host, coordinate.latitude, coordinate.longitude)) {
+                        Label("Open in Maps", systemImage: "arrow.up.right.square")
+                    }
+                }
+            }
+            Section("Connection") {
+                if let address = host.address, !address.isEmpty {
+                    LabeledContent("Address") { Text(address).textSelection(.enabled).multilineTextAlignment(.trailing) }
+                }
+                if let network = host.network, !network.isEmpty { LabeledContent("Network", value: network) }
+                if let method = host.transferMethod, !method.isEmpty { LabeledContent("Transfer method", value: method) }
+                if let cloud = host.cloud { LabeledContent("Cloud", value: cloud) }
+                if let count = host.destinations {
+                    LabeledContent("Used by", value: count == 1 ? "1 destination" : "\(count) destinations")
+                }
+            }
+            if let comment = host.comment, !comment.isEmpty {
+                Section("Comment") { Text(comment).textSelection(.enabled) }
+            }
+        }
+        .navigationTitle(host.name)
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    static func mapsURL(_ host: HostEntry, _ latitude: Double, _ longitude: Double) -> URL {
+        var parts = URLComponents(string: "https://maps.apple.com/")!
+        parts.queryItems = [URLQueryItem(name: "ll", value: "\(latitude),\(longitude)"),
+                            URLQueryItem(name: "q", value: host.name)]
+        return parts.url ?? URL(string: "https://maps.apple.com/")!
+    }
+}

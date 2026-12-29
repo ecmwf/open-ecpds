@@ -125,6 +125,13 @@ func hostSymbol(_ type: String?) -> String {
     }
 }
 
+/// Colour of a host: red when it had errors in the last 24 hours, grey when disabled, green otherwise. A host whose
+/// errors could not be counted is not shown as failing.
+func hostTint(_ host: HostEntry) -> Color {
+    if !host.enabled { return .secondary }
+    return host.hasErrors ? .red : .green
+}
+
 /// The flag of a destination's country, or a globe when the code is missing or not a country.
 struct CountryBadge: View {
     let code: String?
