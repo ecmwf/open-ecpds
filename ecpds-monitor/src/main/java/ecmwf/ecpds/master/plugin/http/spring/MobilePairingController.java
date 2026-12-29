@@ -36,6 +36,7 @@ public final class MobilePairingController {
     private static final String CSRF = MobilePairingController.class.getName() + ".csrf";
     private static final String NONCE = MobilePairingController.class.getName() + ".nonce";
     private static final String FLASH = MobilePairingController.class.getName() + ".flash";
+    private static final String SERVER = MobilePairingController.class.getName() + ".server";
     private static final org.apache.logging.log4j.Logger LOG = org.apache.logging.log4j.LogManager
             .getLogger(MobilePairingController.class);
 
@@ -111,10 +112,12 @@ public final class MobilePairingController {
             final var allowed = backend.policy(user);
             if (!PersonalTokensController.validPolicy(allowed) || !allowed.enabled())
                 return PersonalTokensController.refuse(request, response, 404);
-            if (PersonalTokensController.sameOrigin(request, allowed, post) == null) {
+            final var narrowed = PersonalTokensController.sameOrigin(request, allowed, post);
+            if (narrowed == null) {
                 PersonalTokensController.wrongAddress(request, response, allowed);
                 return null;
             }
+            request.setAttribute(SERVER, serverAddress(narrowed.resource()));
             if (!post) {
                 String flash;
                 synchronized (session) {
@@ -183,6 +186,18 @@ public final class MobilePairingController {
         }
     }
 
+    /** The public address of this Monitor taken from the MCP resource URL of the policy (".../mcp/"), or empty. */
+    static String serverAddress(final String resource) {
+        if (resource == null)
+            return "";
+        var address = resource.trim();
+        while (address.endsWith("/"))
+            address = address.substring(0, address.length() - 1);
+        if (address.endsWith("/mcp"))
+            address = address.substring(0, address.length() - "/mcp".length());
+        return address.startsWith("https://") ? address : "";
+    }
+
     private static Boolean sameAddress(final HttpServletRequest request, final Pairing.Description description) {
         return description.address() != null && description.address().equals(request.getRemoteAddr());
     }
@@ -193,6 +208,12 @@ public final class MobilePairingController {
         final var view = new ModelAndView(name);
         view.addObject("title", "Pair a mobile application");
         view.addObject("pairNotice", notice);
+        if (request.getAttribute(SERVER) instanceof String server && !server.isEmpty()) {
+            view.addObject("pairServer", server);
+            // What the QR code carries: only the address of this Monitor, never a secret. The app asks before it connects.
+            view.addObject("pairLink", "openecpds://connect?server="
+                    + java.net.URLEncoder.encode(server, java.nio.charset.StandardCharsets.UTF_8));
+        }
         if (description != null) {
             view.addObject("pairDevice", description);
             view.addObject("pairCode", code);

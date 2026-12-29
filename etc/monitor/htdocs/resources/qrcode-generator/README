@@ -1,0 +1,4 @@
+qrcode-generator 2.0.4 (dist/qrcode.js) by Kazuhiko Arase, MIT license (see the header of qrcode.js).
+Source: https://www.npmjs.com/package/qrcode-generator
+Used by the mobile pairing page to show the address of this Monitor as a QR code that the OpenECPDS app can scan.
+"QR Code" is a registered trademark of DENSO WAVE INCORPORATED.
