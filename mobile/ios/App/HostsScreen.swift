@@ -1,6 +1,20 @@
 import OpenECPDSKit
 import SwiftUI
 
+/// Search in the navigation bar, only while the list is shown: on the map it would be one more box in the way.
+private struct SearchInList: ViewModifier {
+    let active: Bool
+    @Binding var text: String
+
+    func body(content: Content) -> some View {
+        if active {
+            content.searchable(text: $text, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search hosts")
+        } else {
+            content
+        }
+    }
+}
+
 /// Every host the user may open, as a list or on a map, with search and filters done on the phone.
 struct HostsScreen: View {
     enum Layout: String, CaseIterable, Identifiable {
@@ -11,6 +25,7 @@ struct HostsScreen: View {
     }
 
     let model: AppModel
+    let manage: () -> Void
 
     @State private var hosts: [HostEntry] = []
     @State private var truncated = false
@@ -23,36 +38,46 @@ struct HostsScreen: View {
     private var shown: [HostEntry] { filter.apply(to: hosts) }
 
     var body: some View {
-        Group {
-            if let problem, hosts.isEmpty {
-                ProblemView(text: problem) { Task { await reload() } }
-            } else if loaded && hosts.isEmpty {
-                ContentUnavailableView("No hosts", systemImage: "server.rack",
-                                       description: Text("This account cannot open any host."))
-            } else {
-                VStack(spacing: 0) {
-                    Picker("View", selection: $layout) {
-                        ForEach(Layout.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
+        NavigationStack {
+            Group {
+                if !model.hasToken {
+                    NotPairedView(model: model)
+                } else if let problem, hosts.isEmpty {
+                    ProblemView(text: problem) { Task { await reload() } }
+                } else if loaded && hosts.isEmpty {
+                    ContentUnavailableView("No hosts", systemImage: "server.rack",
+                                           description: Text("This account cannot open any host."))
+                } else {
+                    VStack(spacing: 0) {
+                        Picker("View", selection: $layout) {
+                            ForEach(Layout.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
+                        }
+                        .pickerStyle(.segmented)
+                        .padding(.horizontal)
+                        .padding(.bottom, 8)
+                        switch layout {
+                        case .list: list
+                        case .map: map
+                        }
                     }
-                    .pickerStyle(.segmented)
-                    .padding(.horizontal)
-                    .padding(.bottom, 8)
-                    switch layout {
-                    case .list: list
-                    case .map: map
-                    }
+                    .modifier(SearchInList(active: layout == .list, text: $filter.text))
                 }
             }
+            .navigationTitle("Hosts")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                InstanceToolbar(model: model, manage: manage)
+                tools
+            }
+            .navigationDestination(for: HostEntry.self) { HostDetailScreen(host: $0) }
         }
-        .searchable(text: $filter.text, prompt: "Search hosts")
-        .toolbar { tools }
         .task(id: model.active?.id) { await reload() }
     }
 
     /// The filter menu, in the top right of the screen.
     @ToolbarContentBuilder private var tools: some ToolbarContent {
-        ToolbarItemGroup(placement: .topBarTrailing) {
-            if !hosts.isEmpty {
+        ToolbarItem(placement: .topBarTrailing) {
+            if model.hasToken && !hosts.isEmpty {
                 Menu {
                     Picker("Show", selection: $filter.state) {
                         ForEach(HostFilter.State.allCases) { Text($0.title).tag($0) }
@@ -60,6 +85,10 @@ struct HostsScreen: View {
                     Picker("Type", selection: $filter.type) {
                         Text("All types").tag(String?.none)
                         ForEach(HostFilter.types(in: hosts), id: \.self) { Text($0).tag(String?.some($0)) }
+                    }
+                    if filtering {
+                        Divider()
+                        Button("Clear filters", systemImage: "xmark.circle") { filter = HostFilter(text: filter.text) }
                     }
                 } label: {
                     Image(systemName: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
@@ -99,33 +128,29 @@ struct HostsScreen: View {
                 if let host = shown.first(where: { $0.id == selected }) {
                     NavigationLink(value: host) { SelectedHostCard(host: host) }.buttonStyle(.plain)
                 }
-                legend(unplaced: shown.count - placed.count)
+                legend(placed: placed.count, of: shown.count)
             }
             .padding(.horizontal)
             .padding(.bottom, 8)
         }
     }
 
-    private func legend(unplaced: Int) -> some View {
-        VStack(spacing: 2) {
-            HStack(spacing: 14) {
-                Label("OK", systemImage: "circle.fill").foregroundStyle(.green)
-                Label("Errors", systemImage: "circle.fill").foregroundStyle(.red)
-                Label("Disabled", systemImage: "circle.fill").foregroundStyle(.secondary)
-            }
-            .labelStyle(LegendLabelStyle())
-            if unplaced > 0 {
-                Text("\(unplaced) host\(unplaced == 1 ? " has" : "s have") no known location: see the list.")
-            }
+    /// One line: what the colours mean, and how many of the hosts are on the map (the others are only in the list).
+    private func legend(placed: Int, of count: Int) -> some View {
+        HStack(spacing: 12) {
+            Label("OK", systemImage: "circle.fill").foregroundStyle(.green)
+            Label("Errors", systemImage: "circle.fill").foregroundStyle(.red)
+            Label("Disabled", systemImage: "circle.fill").foregroundStyle(.secondary)
+            Text("· \(placed) of \(count) on map").foregroundStyle(.secondary)
         }
+        .labelStyle(LegendLabelStyle())
         .font(.caption)
-        .foregroundStyle(.secondary)
-        .padding(.horizontal, 10).padding(.vertical, 6)
+        .padding(.horizontal, 12).padding(.vertical, 6)
         .background(.regularMaterial, in: Capsule())
     }
 
     private func reload() async {
-        guard let (_, tokens) = model.tokenContext() else { return }
+        guard model.hasToken, let (_, tokens) = model.tokenContext() else { return }
         do {
             let result = try await tokens.loadHosts()
             hosts = result.hosts

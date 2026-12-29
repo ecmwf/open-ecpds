@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DestinationsScreen: View {
     let model: AppModel
+    let manage: () -> Void
 
     /// Everything that decides which list is shown; a change starts a new search.
     private struct Query: Equatable {
@@ -19,20 +20,28 @@ struct DestinationsScreen: View {
     @State private var finishedFirstLoad = false
     /// Countries and scheduler statuses seen so far, for the menu: the server has no list of them.
     @State private var countries: Set<String> = []
-    @State private var statuses: Set<String> = ["EXEC", "STOP"]
+    @State private var statuses = Set(SchedulerStatus.codes)
 
     var body: some View {
-        Group {
-            if !model.hasToken {
-                NotPairedView(model: model)
-            } else if let problem, rows.isEmpty {
-                ProblemView(text: problem) { Task { await reload() } }
-            } else {
-                list
+        NavigationStack {
+            Group {
+                if !model.hasToken {
+                    NotPairedView(model: model)
+                } else if let problem, rows.isEmpty {
+                    ProblemView(text: problem) { Task { await reload() } }
+                } else {
+                    list
+                }
             }
+            .searchable(text: $filter.text, prompt: "Search destinations")
+            .navigationTitle("Destinations")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                InstanceToolbar(model: model, manage: manage)
+                if model.hasToken { filterMenu }
+            }
+            .navigationDestination(for: DestinationRow.self) { DestinationDetailScreen(model: model, row: $0) }
         }
-        .searchable(text: $filter.text, prompt: "Search destinations")
-        .toolbar { if model.hasToken { filterMenu } }
         .task(id: Query(instance: model.active?.id, filter: filter)) {
             guard model.hasToken else { return }
             // Wait a moment while the person is still typing; a new keystroke cancels this task.
@@ -40,7 +49,7 @@ struct DestinationsScreen: View {
             if Task.isCancelled { return }
             await reload()
         }
-        .onChange(of: model.active?.id) { filter = DestinationFilter(); countries = []; statuses = ["EXEC", "STOP"] }
+        .onChange(of: model.active?.id) { filter = DestinationFilter(); countries = []; statuses = Set(SchedulerStatus.codes) }
     }
 
     @ToolbarContentBuilder private var filterMenu: some ToolbarContent {
@@ -54,7 +63,9 @@ struct DestinationsScreen: View {
                 }
                 Picker("Scheduler", selection: $filter.status) {
                     Text("Any status").tag(String?.none)
-                    ForEach(statuses.sorted(), id: \.self) { Text($0).tag(String?.some($0)) }
+                    ForEach(statuses.sorted { SchedulerStatus.name($0) < SchedulerStatus.name($1) }, id: \.self) {
+                        Text(SchedulerStatus.name($0)).tag(String?.some($0))
+                    }
                 }
                 if !countries.isEmpty {
                     Picker("Country", selection: $filter.country) {
@@ -150,15 +161,12 @@ struct DestinationRowView: View {
         HStack(spacing: 12) {
             CountryBadge(code: row.country).frame(width: 34)
             VStack(alignment: .leading, spacing: 4) {
-                HStack {
+                HStack(spacing: 6) {
+                    if !row.active { DisabledMark() }
                     Text(row.destination).font(.headline)
-                    Spacer()
-                    Label(row.active ? row.schedulerStatus : "Disabled",
-                          systemImage: statusSymbol(row.schedulerStatus, active: row.active))
-                        .font(.caption.bold())
-                        .padding(.horizontal, 8).padding(.vertical, 2)
-                        .background(statusColor(row.schedulerStatus, active: row.active).opacity(0.15), in: Capsule())
-                        .foregroundStyle(statusColor(row.schedulerStatus, active: row.active))
+                        .strikethrough(!row.active)
+                        .foregroundStyle(row.active ? Color.primary : Color.secondary)
+                        .lineLimit(1)
                 }
                 HStack(spacing: 12) {
                     if row.queued > 0 { Label("\(row.queued) queued", systemImage: "tray.full") }
@@ -167,11 +175,14 @@ struct DestinationRowView: View {
                         Label("\(row.badTransferCount) bad", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
                     }
                     if row.queued == 0 && row.transferring == 0 && !row.hasBadTransfers {
-                        Text("Idle").foregroundStyle(.secondary)
+                        Text("No transfers").foregroundStyle(.secondary)
                     }
                 }
                 .font(.footnote)
             }
+            Spacer(minLength: 4)
+            // Centred on the row, level with the disclosure chevron.
+            StatusPill(code: row.schedulerStatus, user: row.userStatus, active: row.active)
         }
         .padding(.vertical, 2)
     }
@@ -188,10 +199,9 @@ struct DestinationDetailScreen: View {
     var body: some View {
         List {
             Section("Status") {
-                Metric(title: "Scheduler", symbol: statusSymbol(row.schedulerStatus, active: row.active),
-                       value: row.schedulerStatus, tint: statusColor(row.schedulerStatus, active: row.active))
-                Metric(title: "Enabled", symbol: row.active ? "checkmark.circle.fill" : "nosign",
-                       value: row.active ? "Yes" : "No", tint: row.active ? .green : .secondary)
+                LabeledContent("Status") { StatusPill(code: row.schedulerStatus, user: row.userStatus, active: row.active) }
+                Metric(title: "Enabled", symbol: row.active ? "checkmark.circle.fill" : "xmark.circle.fill",
+                       value: row.active ? "Yes" : "No", tint: row.active ? .green : .red)
                 LabeledContent {
                     Text(row.country?.uppercased() ?? "Unknown")
                 } label: {

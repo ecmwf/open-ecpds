@@ -51,3 +51,48 @@ struct DestinationFilterTests {
         #expect(!path.contains("#") && !path.contains("&b=") && path.contains("limit=100"), Comment(rawValue: path))
     }
 }
+
+@Suite("SchedulerStatus")
+struct SchedulerStatusTests {
+    @Test func namesAreTheMonitorsNames() {
+        #expect(SchedulerStatus.name("EXEC") == "Running" && SchedulerStatus.name("STOP") == "Stopped")
+        #expect(SchedulerStatus.name("stop") == "Stopped", "case does not matter")
+        #expect(SchedulerStatus.name("HOLD") == "Failed" && SchedulerStatus.name("FAIL") == "NoHosts")
+        #expect(SchedulerStatus.name("WAIT") == "Idle" && SchedulerStatus.name("IDLE") == "Sleeping")
+        #expect(SchedulerStatus.table.count == 12 && Set(SchedulerStatus.codes).count == 12)
+        #expect(Set(SchedulerStatus.table.map(\.name)).count == 12, "no two codes share a name")
+    }
+
+    @Test func aCodeWeDoNotKnowIsShownAsSent() {
+        #expect(SchedulerStatus.name("ZZZZ") == "ZZZZ")
+        #expect(SchedulerStatus.tone("ZZZZ") == .quiet)
+        #expect(SchedulerStatus.name("") == "")
+    }
+
+    @Test func coloursFollowTheMonitorsGroups() {
+        #expect(SchedulerStatus.tone("EXEC") == .running)
+        for code in ["RSTR", "DONE"] { #expect(SchedulerStatus.tone(code) == .working, Comment(rawValue: code)) }
+        for code in ["SCHE", "RETR", "INTR"] { #expect(SchedulerStatus.tone(code) == .waiting, Comment(rawValue: code)) }
+        for code in ["INIT", "STOP", "FAIL", "HOLD", "IDLE"] { #expect(SchedulerStatus.tone(code) == .problem, Comment(rawValue: code)) }
+        #expect(SchedulerStatus.tone("WAIT") == .quiet, "Idle is grey; Sleeping, the pause between retries, is red")
+    }
+
+    @Test func theUserStatusFollowsTheNameLikeInTheMonitor() {
+        #expect(SchedulerStatus.label("STOP", user: "admin", active: true) == "Stopped-admin")
+        #expect(SchedulerStatus.label("STOP", user: "admin", active: false) == "Stopped-admin")
+        #expect(SchedulerStatus.label("STOP", user: nil, active: true) == "Stopped")
+        #expect(SchedulerStatus.label("STOP", user: "", active: true) == "Stopped")
+        #expect(SchedulerStatus.label("STOP", user: "  ", active: true) == "Stopped")
+        // The Monitor hides it for a disabled destination that is only waiting or idle.
+        #expect(SchedulerStatus.label("WAIT", user: "admin", active: false) == "Idle")
+        #expect(SchedulerStatus.label("SCHE", user: "admin", active: false) == "Waiting")
+        #expect(SchedulerStatus.label("WAIT", user: "admin", active: true) == "Idle-admin")
+    }
+
+    @Test func aRowDecodesTheUserStatusAndToleratesItsAbsence() throws {
+        let with = #"{"destination":"D","active":true,"schedulerStatus":"STOP","userStatus":"admin"}"#
+        let without = #"{"destination":"D","active":true,"schedulerStatus":"STOP"}"#
+        #expect(try JSONDecoder().decode(DestinationRow.self, from: Data(with.utf8)).userStatus == "admin")
+        #expect(try JSONDecoder().decode(DestinationRow.self, from: Data(without.utf8)).userStatus == nil)
+    }
+}

@@ -27,6 +27,8 @@ public struct DestinationRow: Decodable, Sendable, Hashable, Identifiable {
     public let destination: String
     public let active: Bool
     public let schedulerStatus: String
+    /// Who set the status by hand (shown after the name, as in the Monitor), if anyone.
+    public let userStatus: String?
     public let country: String?
     public let queued: Int
     public let transferring: Int
@@ -42,6 +44,7 @@ public struct DestinationRow: Decodable, Sendable, Hashable, Identifiable {
         destination = try c.decode(String.self, forKey: .destination)
         active = try c.decodeIfPresent(Bool.self, forKey: .active) ?? false
         schedulerStatus = try c.decodeIfPresent(String.self, forKey: .schedulerStatus) ?? "?"
+        userStatus = try c.decodeIfPresent(String.self, forKey: .userStatus)
         country = try c.decodeIfPresent(String.self, forKey: .country)
         queued = try c.decodeIfPresent(Int.self, forKey: .queued) ?? 0
         transferring = try c.decodeIfPresent(Int.self, forKey: .transferring) ?? 0
@@ -53,7 +56,7 @@ public struct DestinationRow: Decodable, Sendable, Hashable, Identifiable {
     }
 
     private enum Keys: String, CodingKey {
-        case destination, active, schedulerStatus, country, queued, transferring
+        case destination, active, schedulerStatus, userStatus, country, queued, transferring
         case oldestDueQueuedSeconds, badTransferCount, failuresReadable
     }
 }

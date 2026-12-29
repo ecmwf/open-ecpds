@@ -96,19 +96,39 @@ enum Format {
     }
 }
 
-/// Colour of a scheduler status. Only EXEC (running) is documented as an example in the contract, so every other
-/// code stays neutral and is shown as the server sent it.
-func statusColor(_ status: String, active: Bool) -> Color {
-    active && status.uppercased() == "EXEC" ? .green : .secondary
+/// Colour of a destination status, in the groups the Monitor uses: green running, blue restarting or resending, orange
+/// waiting or retrying, red stopped, failed or sleeping (the pause between retries), grey otherwise (and for a code this app does not know).
+func statusColor(_ code: String) -> Color {
+    switch SchedulerStatus.tone(code) {
+    case .running: .green
+    case .working: .blue
+    case .waiting: .orange
+    case .problem: .red
+    case .quiet: .secondary
+    }
 }
 
-/// SF Symbol for a scheduler status. Disabled destinations get their own symbol; unknown codes a neutral one.
-func statusSymbol(_ status: String, active: Bool) -> String {
-    if !active { return "nosign" }
-    switch status.uppercased() {
-    case "EXEC": return "play.circle.fill"
-    case "STOP": return "pause.circle"
-    default: return "circle.dashed"
+/// A destination status as the Monitor shows it: just the name on a solid colour ("Stopped" in red), no icon.
+struct StatusPill: View {
+    let code: String
+    var user: String?
+    var active = true
+
+    var body: some View {
+        Text(SchedulerStatus.label(code, user: user, active: active))
+            .font(.caption.bold())
+            .lineLimit(1).fixedSize()
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(statusColor(code), in: Capsule())
+            // The Monitor writes dark text on its orange badge and white text on the others.
+            .foregroundStyle(SchedulerStatus.tone(code) == .waiting ? Color.black : Color.white)
+    }
+}
+
+/// The marker the Monitor puts before the name of a disabled destination: a red crossed circle.
+struct DisabledMark: View {
+    var body: some View {
+        Image(systemName: "slash.circle.fill").foregroundStyle(.red).accessibilityLabel("Disabled")
     }
 }
 

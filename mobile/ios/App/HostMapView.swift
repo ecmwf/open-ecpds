@@ -9,6 +9,14 @@ enum HostMapStyle: String, CaseIterable, Identifiable {
     case threeD = "3D"
     var id: String { rawValue }
 
+    var symbol: String {
+        switch self {
+        case .standard: "map"
+        case .satellite: "globe.europe.africa"
+        case .threeD: "view.3d"
+        }
+    }
+
     var style: MapStyle {
         switch self {
         case .standard: .standard(pointsOfInterest: .excludingAll)
@@ -53,15 +61,19 @@ struct HostMapView: View {
             MapScaleView()
             MapPitchToggle()
         }
-        .overlay(alignment: .top) {
-            Picker("Map style", selection: $style) {
-                ForEach(HostMapStyle.allCases) { Text($0.rawValue).tag($0) }
+        .overlay(alignment: .topTrailing) {
+            Menu {
+                Picker("Map style", selection: $style) {
+                    ForEach(HostMapStyle.allCases) { Label($0.rawValue, systemImage: $0.symbol).tag($0) }
+                }
+            } label: {
+                Image(systemName: "square.2.layers.3d")
+                    .font(.title3)
+                    .frame(width: 44, height: 44)
+                    .background(.regularMaterial, in: Circle())
             }
-            .pickerStyle(.segmented)
-            .padding(6)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .padding(.horizontal).padding(.top, 8)
-            .frame(maxWidth: 360)
+            .accessibilityLabel("Map style")
+            .padding(.trailing, 12).padding(.top, 8)
         }
         .onChange(of: style) { _, _ in frameAll() }
         .onChange(of: hosts.map(\.id)) { _, _ in frameAll() }
