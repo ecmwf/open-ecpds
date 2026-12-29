@@ -1,6 +1,6 @@
 import Foundation
 
-/// One OpenECPDS Monitor the user can use. The app uses one instance at a time, chosen in the top menu.
+/// One OpenECPDS server (Monitor) the user can use. The app uses one at a time, chosen in the top menu.
 public struct Instance: Codable, Identifiable, Equatable, Sendable {
     public var id: UUID
     public var name: String
@@ -20,10 +20,10 @@ public enum InstanceError: Error, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .nameRequired: "Give the instance a name (up to 40 characters)."
+        case .nameRequired: "Give the server a name (up to 40 characters)."
         case .invalidAddress: "Use an https address such as https://monitor.example.org (no path, no user name)."
-        case .duplicateAddress: "Another instance already uses this address."
-        case .tooMany: "The app keeps up to \(InstanceRules.maximum) instances. Remove one first."
+        case .duplicateAddress: "This server is already in the list."
+        case .tooMany: "The app keeps up to \(InstanceRules.maximum) servers. Remove one first."
         }
     }
 }
@@ -46,6 +46,13 @@ public enum InstanceRules {
         var result = "https://" + (bare.contains(":") ? "[\(bare)]" : bare)
         if let port = parts.port { result += ":\(port)" }
         return result
+    }
+
+    /// A name to propose for a new server: its host name without "www.".
+    public static func suggestedName(for address: String) -> String {
+        guard let host = (try? normalizedAddress(address)).flatMap({ URL(string: $0)?.host }) else { return "Server" }
+        let bare = host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        return String(bare.prefix(40))
     }
 
     public static func cleanedName(_ text: String) throws -> String {

@@ -48,7 +48,7 @@ public struct Renewed: Decodable {
 
 /// A small client for the OpenECPDS operational REST API. The Monitor's certificate must be trusted by the
 /// phone (private test CA installed and enabled), so the default URL session is enough.
-public struct ECPDSClient {
+public struct ECPDSClient: Sendable {
     public let baseURL: URL
     public var token: String?
     private let transport: HTTPSender
@@ -116,6 +116,13 @@ public struct ECPDSClient {
         let (status, data) = try await send(request("POST", "/api/operations/v1/pairing/requests", body: body))
         guard status == 201 else { throw fail(status, data) }
         return try JSONDecoder().decode(PairingStart.self, from: data)
+    }
+
+    /// Gives up a pairing request that nobody approved, so its code stops working. Failures do not matter: the code
+    /// expires on its own.
+    public func cancelPairing(requestId: String, keys: PairingKeys) async {
+        let path = "/api/operations/v1/pairing/requests/\(requestId)/cancel"
+        _ = try? await send(request("POST", path, body: ["secret": keys.secretText]))
     }
 
     /// nil while the request still waits for approval.
