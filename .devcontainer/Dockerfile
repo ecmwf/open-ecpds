@@ -62,6 +62,29 @@ RUN if [ "$(uname -m)" = "aarch64" ]; then \
     fi && \
     chmod +x /usr/local/bin/kubectl
 
+# Install the Swift toolchain (used to check the Swift code of the mobile application outside Xcode). There is no
+# Rocky Linux build, so use the Amazon Linux 2023 one, which has the same C library version. The archive is verified
+# against the Swift project's release keys before it is unpacked.
+ENV SWIFT_VERSION=6.4.4
+
+RUN dnf install -y --enablerepo=crb libcurl-devel libedit libuuid libxml2-devel ncurses-compat-libs libbsd sqlite \
+        zlib-devel tzdata glibc-static libstdc++-static && \
+    if [ "$(uname -m)" = "aarch64" ]; then SWIFT_PLATFORM=amazonlinux2023-aarch64; else SWIFT_PLATFORM=amazonlinux2023; fi && \
+    SWIFT_URL=https://download.swift.org/swift-${SWIFT_VERSION}-release/${SWIFT_PLATFORM}/swift-${SWIFT_VERSION}-RELEASE/swift-${SWIFT_VERSION}-RELEASE-${SWIFT_PLATFORM}.tar.gz && \
+    export GNUPGHOME="$(mktemp -d)" && chmod 700 "$GNUPGHOME" && \
+    curl -fsSL "$SWIFT_URL" -o /tmp/swift.tar.gz && \
+    curl -fsSL "$SWIFT_URL.sig" -o /tmp/swift.tar.gz.sig && \
+    curl -fsSL https://www.swift.org/keys/all-keys.asc -o /tmp/swift-keys.asc && \
+    gpg --quiet --import /tmp/swift-keys.asc && \
+    gpg --verify /tmp/swift.tar.gz.sig /tmp/swift.tar.gz && \
+    mkdir -p /opt/swift && tar -xzf /tmp/swift.tar.gz -C /opt/swift --strip-components=1 && \
+    for tool in swift swiftc swift-build swift-package swift-test sourcekit-lsp; do \
+        ln -sfn /opt/swift/usr/bin/$tool /usr/local/bin/$tool; \
+    done && \
+    rm -rf "$GNUPGHOME" /tmp/swift.tar.gz /tmp/swift.tar.gz.sig /tmp/swift-keys.asc && \
+    swift --version && \
+    dnf clean all
+
 # Set VS Code dev container environment variable
 ENV IN_DEV_CONTAINER=true
 
