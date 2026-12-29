@@ -1,5 +1,16 @@
 # Standalone vault modes
 
+The `ECPDS_OPENBAO_ENABLED` environment variable of the standalone container
+selects the vault mode:
+
+| Value | Meaning |
+|---|---|
+| `embedded` (default) | The container starts and unseals its own OpenBao automatically. For evaluation only. |
+| `auto` | Embedded OpenBao unsealed by a key file that you supply. See [Automatic unsealing](#automatic-unsealing-with-an-external-key). |
+| `manual` | Embedded OpenBao unsealed by an operator after every restart. See [Manual unsealing](#manual-unsealing). |
+| `true` | A separate OpenBao container. See [Standalone OpenBao credential rotation](standalone-openbao.md). |
+| `false` | No vault. |
+
 The default `embedded` mode starts and unseals OpenBao automatically for
 evaluation. Its root token and unseal material are stored on `/data`, so
 anyone with a copy of that volume can unlock the vault. Do not use this mode

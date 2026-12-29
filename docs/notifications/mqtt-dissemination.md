@@ -93,11 +93,21 @@ mqtt.retain      = "yes"
 The QoS defaults to `1` (`mqtt.qos`); other options such as `mqtt.clientId` and `mqtt.payload` are
 listed in [`mqtt.*` — MQTT Publishing Options](../concepts/destination-options.md#mqtt-mqtt-publishing-options).
 
-By default the topic is `destinationName/targetFileName`. Override it with `mqtt.topic`:
+By default the topic is `destinationName/targetFileName`. For example, the file
+`data/file1.grib` sent to the Destination `weather` is announced on the topic
+`weather/data/file1.grib`. When the Destination groups its files by date, the topic is
+`destinationName/date/fileName` instead. Override the topic with `mqtt.topic`:
 
 ```properties
 mqtt.topic = "my/custom/topic/"   # trailing slash -> target name is appended
+mqtt.topic = "my/custom/topic"    # no trailing slash -> used exactly as written
 ```
+
+A notification is only sent when both a topic and a payload are available. The
+payload comes from `mqtt.payload` or from the Destination's JavaScript (Step 2). If the
+payload is empty, nothing is published and the publication is recorded as `SKIPPED`.
+When `mqtt.expiryInterval` is not set, the message expires when the transfer itself
+expires.
 
 ### Step 2 — Build a rich JSON payload with JavaScript
 
@@ -202,12 +212,18 @@ stores message bodies or embedded content.
 
 ### Step 3 — Grant subscribe access to a data user
 
-Set `portal.mqttPermission` on the data user's account (in their **Properties** field):
+A data user connects to the broker with the same user name and password as for the Data
+Portal. Set `portal.mqttPermission` on the data user's account (in their **Properties**
+field) to list the topic filters the user may subscribe to. Separate several filters
+with commas. The user can only subscribe, never publish. A user without this option is
+refused when connecting, and a user name containing `#` or `+` is also refused.
 
 ```properties
-portal.mqttPermission = "#"           # all topics
+portal.mqttPermission = "#"                       # all topics
 # or restrict to a subtree:
 portal.mqttPermission = "hourly_aq/#"
+# or several filters:
+portal.mqttPermission = "hourly_aq/#,weather/+/forecast"
 ```
 
 ## Testing MQTT notifications

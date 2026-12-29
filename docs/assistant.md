@@ -4,20 +4,26 @@ title: Model and chat assistant
 
 # Model and chat assistant
 
+This page describes the assistant of the **Monitor** (web interface). The
+[iPhone application](mobile-app.md#the-assistant) has its own assistant, which runs in the
+application and needs nothing from this page.
+
 The optional assistant is a **separate JVM service** that the Monitor shows as
 an **Assistant** page and a widget. It is used only inside the Monitor, by a
 signed-in web user. Spring AI connects to an explicitly approved
 OpenAI-compatible, tool-calling model. All operational observations pass
 through [read-only MCP](mcp.md), using a short-lived token that is linked to
 the user's Monitor session. There is no direct database or Master connection,
-no model execution inside the Monitor, and no separate assistant login. Ordinary
-builds and service launches do not include the assistant.
+no model execution inside the Monitor, and no separate assistant login. The
+assistant is not part of the standard builds and images: you build it separately
+(see [Setup](#setup)).
 
 To use MCP from an external client such as Claude Code, use a
-[personal access token](mcp.md#personal-access-tokens) instead.
+[personal access token](mcp.md#personal-access-tokens) instead. To follow the
+system from a phone, see the [mobile application](mobile-app.md).
 
-The assistant can consult destination status and bounded recent transfer
-failures. It can also search and read the OpenECPDS documentation packaged with
+The assistant can consult the status of a destination, its recent transfer
+failures (a bounded list) and a deterministic diagnosis. It can also search and read the OpenECPDS documentation packaged with
 the running version (the [documentation tools](mcp.md#documentation-tools)), to
 explain how a feature, option or message works. Documentation passages are
 reference text, not evidence about how your installation is configured. Generated interpretation is displayed separately from the original
@@ -34,8 +40,8 @@ buttons fill a draft only; the user reviews it and selects **Send**. See the
 [widget description](mcp.md#optional-monitor-assistant-widget).
 
 The assistant supports a narrow request form for diagnosis: `Diagnose destination
-ID from <ISO-8601 timestamp> until <ISO-8601 timestamp>, limit N.` (or `between
-... and ...`). It requires an explicit single destination, window and maximum;
+ID from <ISO-8601 timestamp> until <ISO-8601 timestamp>, limit N.` (or `Diagnose destination
+ID between <timestamp> and <timestamp>, limit N.`). It requires an explicit single destination, window and maximum;
 it will not infer a cursor or substitute arguments. For this request the
 assistant calls the diagnostic tool directly and generates its answer from
 validated evidence, without consulting the model. The answer reports each
@@ -63,11 +69,11 @@ to the web session of the Monitor user who opens it:
    ends. A request that is already running can continue until cancellation or
    its short deadline.
 
-The token authorizes only three destination tools (status, recent failures and
-diagnosis) for the destinations the user can access, and the read-only
-[documentation tools](mcp.md#documentation-tools). The other tools of
-[read-only MCP](mcp.md) are for MCP clients with a personal token. It
-cannot be used for anything else, and a Monitor restart invalidates all
+The token authorizes only three destination tools (`ecpds_get_destination_status`,
+`ecpds_get_recent_failures` and `ecpds_diagnose_destination`) for the destinations
+the user can access, and the read-only [documentation tools](mcp.md#documentation-tools).
+The other tools of [read-only MCP](mcp.md) are for MCP clients with a personal
+token. The token cannot be used for anything else, and a Monitor restart invalidates all
 assistant sessions. Conversations exist only in bounded process memory, belong
 to the user and Monitor session, and disappear on expiry, sign-out or restart.
 **New conversation** starts a separate history.
@@ -274,6 +280,27 @@ For remote providers, use authenticated, certificate-verified HTTPS and the
 general assistant configuration above, with an approved data policy. This
 local setup does not send operational data or change the request deadline.
 
+## Documentation-only mode
+
+With `knowledge.only=true` in the assistant properties, the assistant answers only
+from the packaged documentation and source, and calls no model. It needs the usual
+HTTPS origins, listener and TLS settings, but no `model.baseUrl`, `model.name`,
+`model.apiKeyFile` or `model.dataPolicy`, because no provider is contacted. One
+assistant instance runs one mode: changing it needs a restart.
+
+The documentation is the one packaged into the Monitor's MCP runtime at build time
+(see [Documentation tools](mcp.md#documentation-tools)), so nothing has to be
+provisioned. It needs `assistant.enabled=true` in `mcp.properties` and
+`knowledge.enabled` not set to `false`.
+
+In the chat, type `Search documentation for: <text>` or `Search source for: <text>`.
+The assistant shows one page of at most five ranked passages. Each passage carries
+the software version, the file path, the page title, the section and the line range.
+There is no link to a destination and no continuation: when the answer says the
+results are truncated, use an MCP client to read further pages. The text is displayed
+as text, never passed to a model, and is reference material, not proof of how your
+installation is configured.
+
 ## Limits and streaming API
 
 Defaults, configurable within the hard startup bounds shown in the Range column:
@@ -349,7 +376,7 @@ read-only, with permissions that make them readable only by that identity (for e
 explicitly for container networking. Do not bake credentials into an image.
 
 Documentation-only assistant mode is separate from the model-based mode; see
-[Documentation tools](mcp.md#documentation-tools).
+[Documentation-only mode](#documentation-only-mode).
 
 ## Troubleshooting
 

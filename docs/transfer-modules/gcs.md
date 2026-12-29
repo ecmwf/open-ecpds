@@ -4,6 +4,13 @@
     All options use the `gcs.` prefix. Authentication uses a Google Cloud **Service Account**. The Host *Login* is used as the service account client ID and the Host *Password* as the private key ID. When the Host *Login* or *Password* is empty, the value of `gcs.clientId` or `gcs.privateKeyId` is used instead.
     Options are written one `key=value` pair per line in the Host's option editor (see [Option syntax](index.md#option-syntax) for the notation of durations, byte sizes and booleans). The module also accepts the [ECtrans common options](ectrans.md) (`ectrans.*`).
 
+## Minimal configuration
+
+**Required:** the service account fields `gcs.projectId`, `gcs.clientEmail` and `gcs.privateKey`, plus the client ID
+and private key ID (either in the Host *Login* and *Password* or in `gcs.clientId` and `gcs.privateKeyId`), and the
+bucket (set with `gcs.bucketName` or taken from the Host *Directory*, see [Bucket selection](#bucket-selection)). The Host's **Transfer Method** must use the `gcs` module. The
+full example is in [Service Account credentials](#service-account-credentials); everything else has a default.
+
 ## Connection
 
 ### Endpoint & URL

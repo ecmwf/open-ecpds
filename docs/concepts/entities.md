@@ -7,6 +7,8 @@ capabilities:
 - **data transfers**
 - **destinations** and **aliases**
 - **dissemination** and **acquisition hosts**
+- **Data Movers** and **Transfer Groups**
+- **Web Users** and **Data Users**
 
 A user connecting to the OpenECPDS web interface will come across each of these entities,
 which are related to each other through the different services.
@@ -135,7 +137,21 @@ The **Directory** field of a host controls *where* on the remote system data is 
 or written to. Its behaviour is host-type-specific — see
 [Host Directory Field](../host-directory/index.md).
 
-## Web Users
+## Data Movers and Transfer Groups
+
+A **Data Mover** is a registered server that stores and moves file content (see
+[Components](../architecture/components.md#mover-server-data-mover)). Data Movers are
+organised in **Transfer Groups**: a Transfer Group is a named set of Data Movers that share a
+storage pool and can replicate files between them. A Destination or a Host points to a
+Transfer Group, and the Master uses it to choose the Data Mover for each transfer (see
+[Data Mover allocation](../architecture/datamover-allocation.md)). A Transfer Group can also
+name a Backup host (see [Host Types](host-types.md#backup)).
+
+## Web Users and Data Users
+
+OpenECPDS has two kinds of user accounts, with different purposes.
+
+### Web Users
 
 A **Web User** is an account that signs in to the Monitor web interface. Its permissions
 decide which destinations, data and actions it can see (see [Web Users](../use-cases/web-users.md)).
@@ -143,6 +159,14 @@ A Web User can also create personal **access tokens** so that an AI command-line
 paired mobile application can read operational data with the same permissions. An administrator can
 refuse or limit these tokens for each Web User; see [Web User Options](web-user-options.md#access-tokens-ai-cli-and-rest-api)
 and [Operate with an AI client](../mcp.md).
+
+### Data Users
+
+A **Data User** (also called an incoming user) is an account that uploads or downloads files
+through the [Data Portal](../use-cases/data-portal.md) with FTP/FTPS, SFTP, SCP, HTTPS,
+WebDAV or S3. It is linked to Destinations either directly or through a **Data Policy** (a
+named group of Destinations). See [Data Users](../use-cases/data-users.md) and
+[Data User Options](../use-cases/data-portal-user-options.md).
 
 ## Related
 

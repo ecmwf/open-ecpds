@@ -33,10 +33,10 @@ A few key points about the MQTT Broker and Client:
 ## Connecting to the broker (default setup)
 
 In the multi-container development setup, the embedded MQTT Broker is available
-at `mqtt://127.0.0.1:4883` with the evaluation credentials documented in
-[First Run](../getting-started/first-run.md). The standalone container instead
-uses [generated credentials](../getting-started/standalone.md#access) and MQTTS
-on port `8883`.
+over TLS at `mqtts://127.0.0.1:4883` (the plain `mqtt://` port is `4183`) with the
+evaluation credentials documented in [First Run](../getting-started/first-run.md).
+The standalone container instead uses
+[generated credentials](../getting-started/standalone.md#access) and MQTTS on port `8883`.
 
 ## Related
 

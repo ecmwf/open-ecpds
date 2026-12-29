@@ -29,6 +29,63 @@ In a multi-mover setup:
 
 Thus, the User Data Mover and Target Data Mover may not be the same.
 
+## Set up and use the Data Portal: step by step
+
+### For the administrator
+
+1. **Create the Destination.** Open Monitor → Transmission → Destinations and click **Create**. Fill in
+   **Name**, **Type**, **Transfer Group**, **Country** and **Owner**, tick **Enabled**, and save. A Destination
+   that users read from the Data Portal needs no Dissemination Host: its files stay in the queue until they
+   expire (see [Destinations](../concepts/entities.md#destinations-and-aliases)).
+2. **Create the Data User.** Open Monitor → Access Control → Data Users and click **Create**. Enter a
+   **Data Login** (letters, digits, `.` and `_`), choose the **Portal Service**
+   ([Standard Login, Open Access or Self-Service](data-users.md#portal-service-modes)), use **Generate** to
+   create the password, tick **Enabled**, and save.
+3. **Give the Data User access to the Destination.** In the **Destinations** card, add the Destination. To give
+   the same access to many users, add a **Data Policy** instead (Monitor → Access Control → Data Policies).
+4. **Give the Data User permissions.** In the **Permissions** card, open the **Presets** menu and choose
+   **Read Only** (`dir`, `get`, `mtime`, `size`: list and download) or **Add All** (also `put`, `delete`,
+   `mkdir`, `rmdir`, `rename`: upload and change). A user with no permission cannot log in.
+5. **Optional settings.** Add **Authorized SSH Keys** for key-based SFTP, set an S3 secret for S3 clients, and
+   set `portal.*` limits and appearance in **Properties** ([Data User Options](data-portal-user-options.md)).
+6. **Send the user** the address of the portal, the login and the password (through separate channels). The
+   **Access Guide** in the portal shows the user the exact commands for each protocol that is enabled.
+
+### For the user
+
+The examples use `portal.example.org` for the portal address and `DESTINATION` for the Destination name. Ask the
+administrator for the real address and for the port of each protocol. Use `-u LOGIN` and enter the password when
+the tool asks; do not write it on the command line.
+
+| Task | Command or action |
+|---|---|
+| Browse in a browser | Open `https://portal.example.org/`, sign in, open the Destination and its directories. The page lists the files and lets you download them, and upload them when you have the `put` permission. |
+| List with HTTPS | `curl -u LOGIN -H "Accept: application/json" https://portal.example.org/ecpds/data/list/DESTINATION/` |
+| Download with HTTPS | `curl -u LOGIN -O https://portal.example.org/ecpds/data/file/DESTINATION/FILE` |
+| Upload with HTTPS | `curl -u LOGIN -X POST --data-binary @FILE https://portal.example.org/ecpds/data/file/DESTINATION/FILE` |
+| SFTP | `sftp -P PORT LOGIN@portal.example.org`, then `cd DESTINATION`, `ls`, `get FILE`, `put FILE` |
+| FTPS | `curl --ssl-reqd --user LOGIN ftp://portal.example.org/DESTINATION/FILE --output FILE` |
+| S3 | `aws s3 ls s3:// --endpoint-url https://portal.example.org/s3` with the Data Login as access key and the S3 secret |
+| WebDAV | `curl -u LOGIN -X PROPFIND https://portal.example.org/webdav/` |
+
+After an upload, the Master registers the file in the Destination. The administrator can see it in
+Monitor → Transmission → Data Transfers. If a command fails, read [Troubleshooting](#troubleshooting-the-data-portal).
+
+The full list of HTTPS routes, with their status codes, is in [Data Portal REST Routes](data-portal-rest-api.md).
+Working commands for each protocol against the standalone container are in
+[Run the standalone container](../getting-started/standalone.md).
+
+### Troubleshooting the Data Portal
+
+| Symptom | Cause and action |
+|---|---|
+| `401 Unauthorized` or login refused | The login or password is wrong, the Data User is not **Enabled**, or it has no permission. Check the Data User page in the Monitor, and the [DEA event fields](../event-logging/dea-fields.md) records of denied access. |
+| The Destination is not listed | The Data User has no association with the Destination, directly or through a Data Policy (the user list flags such users **Unassigned**). |
+| `403 Forbidden` on upload or delete | The user lacks the `put` or `delete` permission, or the path does not match `portal.putPathPermRegex` / `portal.deletePathPermRegex`. |
+| `429 Too Many Requests` | A download quota or the number of connections is exceeded (`portal.maxDownloadBytes`, `portal.maxConnections`). |
+| `503 Service Unavailable` on download | The file copy is not available yet or no Data Mover can serve it. Try again later and ask the administrator to check the Data Movers. |
+| A protocol does not connect | The protocol may be disabled for the user (`portal.disabledProtocols`, `portal.excludeProtocols`) or by `portal.geoblocking`. |
+
 ## Inspecting files
 
 The eye icon beside a recognized filename opens a server-side inspector. The

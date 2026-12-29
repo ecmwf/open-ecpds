@@ -4,6 +4,19 @@
     All options use the `azure.` prefix. Options are written one `key=value` pair per line in the Host's option editor (see [Option syntax](index.md#option-syntax) for the notation of durations, byte sizes and booleans). The module also accepts the [ECtrans common options](ectrans.md) (`ectrans.*`).
     Four authentication modes are supported: **Shared Key** (host Login/Password = account name/key), **SAS Token** (`azure.sasUrl` + `azure.sasSubscriptionKey`), **Managed Identity** (`azure.userAssignedClientId`) and a **Microsoft Entra ID service principal** (`azure.tenantId`). Prefer a SAS token or a service principal limited to one container over the account key, which gives access to the whole storage account.
 
+## Minimal configuration
+
+**Required:** one authentication mode (see [Authentication](#authentication)) and a container. The simplest setup is
+Shared Key: set the Host *Login* to the storage account name and the Host *Password* to the account key, then name the
+container in **Options → Properties**:
+
+```properties
+azure.containerName = "ecpds-data"
+```
+
+The Host's **Transfer Method** must use the `azure` module. Every other `azure.*` option has a default. Instead of
+`azure.containerName`, the container can be embedded in the path (see the container naming rules below).
+
 ## Connection
 
 ### Endpoint URL

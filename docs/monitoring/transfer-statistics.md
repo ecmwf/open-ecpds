@@ -52,7 +52,7 @@ Each section has independent navigation, timelines and totals.
 ### Multiple Sending Attempts (Requeues)
 
 If a transfer fails completely and is requeued — either automatically by the scheduler
-or manually by an operator — each restart is a new attempt. The portal labels these
+or manually by an operator — each restart is a new attempt. The Monitor labels these
 **Attempt N** based on the stored attempt index, not a count of operator requeues.
 Indices can have gaps because they are shared across recorded transfer executions.
 An orange badge in

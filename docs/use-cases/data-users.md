@@ -113,8 +113,10 @@ inherit it automatically.
 5. **Visitor** clicks the link in the email (`/ecpds/verify?token=…`).
    - If `portal.registrationAutoApprove = "true"` → subscriber is immediately activated and receives
      a second email containing their login credentials (username + personal password).
-   - If `portal.registrationAutoApprove = "false"` (default) → the administrator is notified and must manually
-     activate the subscriber in the admin interface before credentials are sent.
+   - If `portal.registrationAutoApprove = "false"` (default) → the subscriber is put in the
+     **Awaiting Approval** state, the administrator is notified (when `portal.registrationAdminEmail`
+     is set) and must activate the subscriber on the [Portal Subscribers page](#portal-subscribers)
+     before credentials are sent.
 6. **Visitor** logs into the data portal using:
    - **Username:** the Data User's login (e.g. `myorg_data`)
    - **Password:** their personal auto-generated password
@@ -181,6 +183,31 @@ Navigate to `/do/user/incoming/edit/update_form/<login>`. Changes are saved imme
 on clicking **Save**. The external-authentication and password fields are hidden
 when the Portal Service is set to Open Access or Self-Service. An existing
 password cannot be displayed; leave the field blank to keep it unchanged.
+
+### Portal Subscribers
+
+For a Self-Service Data User, the Monitor offers a **Portal Subscribers** page. Open it from
+the Data User's view page (Monitor → Access Control → Data Users, then select the user) with the
+**Portal Subscribers** button (people icon), which only appears for Self-Service users. The URL is
+`/do/user/incoming/subscribers/<data-login>`.
+
+The page lists every visitor who registered under this Data User, with a search box (email, name)
+and a **Filter** on the subscriber status:
+
+| Status | Meaning |
+|---|---|
+| **Pending Email** | The visitor registered but has not yet clicked the verification link. |
+| **Awaiting Approval** | The email address is verified and an administrator must activate the subscriber. |
+| **Active** | The subscriber can log in. |
+| **Deactivated** | The subscriber was active and has been deactivated manually. |
+
+Use the icons in the **Actions** column to activate or deactivate a subscriber, or the trash icon
+to remove one permanently. **Create** adds a subscriber directly, without the email verification step.
+
+### Portal traffic
+
+The button with the graph icon on the Data User's view page opens `/do/user/incoming/portaltraffic/<data-login>`,
+which shows the traffic of that Data User on the Data Portal.
 
 ### Viewing a user
 

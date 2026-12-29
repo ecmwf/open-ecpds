@@ -75,10 +75,12 @@ serve multiple related DataTransfers; their RET events share the same trace and
 
 ## Fields
 
+The fields are listed in the order in which they appear in the record.
+
 | Field | Description |
 |-------|-------------|
-| **TimeStamp** | Time the Master records the event. |
 | **Monitored** | A flag indicating whether the destination responsible for processing the data transfer is monitored in the top monitoring display. |
+| **TimeStamp** | Time the Master records the event. |
 | **DataTransferId** | A unique identifier for the data transfer request. Used to track and manage the progress of the transfer. |
 | **DestinationName** | The name of the OpenECPDS destination for this data transfer request. |
 | **DestinationType** | The type of destination for the data transfer. |

@@ -65,7 +65,7 @@ information about the product's status and related attributes.
 | **Type** | The type of the product. Helps categorise the product, often reflecting its role or the type of data it represents (e.g. forecast, observation, analysis). |
 | **ScheduleTime** | The scheduled time when the data files related to the product are expected to be available in OpenECPDS for dissemination. Typically set based on the timing of data generation or readiness. |
 | **LastUpdate** | The last time the status of the product was updated — the most recent timestamp when any change occurred in the processing of the product. |
-| **ErrorMessage** | Contains a descriptive message when an error or unexpected condition is encountered during product status processing. Present only on ignored notifications: a product status that is not found when `-at` was not supplied (and the Master is configured to ignore missing schedule times), or a status that is already expected, not expected, or already completed. In the not-found case `ScheduleTime` and `LastUpdate` are absent. Otherwise the field is omitted. |
+| **ErrorMessage** | Contains a descriptive message when an error or unexpected condition is encountered during product status processing. Present only on ignored notifications: a product status that is not found when `-at` was not supplied (and the Master ignores missing schedule times, which is the default of `[ECpdsPlugin] ignoreMissingScheduleTime`), or a status that is already expected, not expected, or already completed. In the not-found case `ScheduleTime` and `LastUpdate` are absent. Otherwise the field is omitted. |
 
 ## Related
 

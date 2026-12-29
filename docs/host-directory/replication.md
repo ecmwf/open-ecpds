@@ -11,6 +11,13 @@ Enter the path exactly as it should be used — plain text only, no `$variables`
 /ecpds/data/store/
 ```
 
+Rules applied when the field is read:
+
+- Only the **first line** is used. Any further lines are ignored.
+- The path is cut at the first `$` character. `/data/$date/` is therefore used as `/data/`.
+- A first line that starts with `(` (the selector syntax of [Dissemination Directory](dissemination.md)) is ignored, so no base path is set.
+- Leave the field empty when no base path is needed.
+
 ## Related
 
 - [Host Directory Field](index.md)

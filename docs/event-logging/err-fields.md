@@ -1,8 +1,9 @@
 # ERR (Error) Fields
 
-The **ERR** event is triggered when a data transfer fails in the context of
+The **ERR** event is triggered each time a dissemination attempt fails in the context of
 [dissemination](../use-cases/dissemination.md), providing detailed information about the
-failed operation. It records metadata about the transfer, including file details, network
+failed operation. An attempt that fails and is retried later produces one ERR event for
+each failed attempt. It records metadata about the transfer, including file details, network
 parameters, and user information, along with an error message describing the issue. This
 helps diagnose and troubleshoot dissemination failures within OpenECPDS.
 
@@ -68,10 +69,12 @@ helps diagnose and troubleshoot dissemination failures within OpenECPDS.
 
 ## Fields
 
+The fields are listed in the order in which they appear in the record.
+
 | Field | Description |
 |-------|-------------|
-| **TimeStamp** | Time the Master records the failure. |
 | **Monitored** | Indicates whether the destination responsible for the data transfer is tracked in the top-level monitoring display. |
+| **TimeStamp** | Time the Master records the failure. |
 | **DataTransferId** | Unique identifier of the data transfer request. |
 | **DestinationName** | Name of the OpenECPDS destination handling the data transfer request. |
 | **DestinationType** | Type of the destination. |

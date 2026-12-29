@@ -40,13 +40,13 @@ hold, is file-system based; no cloud platform is used as a Data Store backend.
   data integrity checks in the Data Store. When a file is acquired, its checksum is
   SHA-256 instead of ADLER32 if at least one destination that receives the file has
   `scheduler.gribIndex` enabled; the stored value then starts with `sha256:`.
-- **Data Compression** — supports lzma, zip, gzip, bzip2, lbzip2, lz4, snappy and zstd.
+- **Data Compression** — supports lzma, zip, gzip, lbzip2, lz4, snappy and zstd. It is selected per Destination or Host and can be limited to files by name pattern and minimum size (`ectrans.filterpattern`, `ectrans.filterMinimumSize`).
 - **Garbage Collection** — automatically removes expired data. Each Data Transfer has an
   expiry time; once it has passed, the Data Transfer is marked as deleted, and a Data File
   is removed when none of its Data Transfers remains. An operator can extend the expiry
   time of a Data Transfer.
-- **Data Backup** — can be configured to map data sets in OpenECPDS to existing archiving
-  systems.
+- **Data Backup** — a [Backup host](host-types.md#backup) can hold an extra copy of the
+  files of a Transfer Group on separate storage.
 
 See [Additional Features](additional-features.md) for more on these capabilities.
 

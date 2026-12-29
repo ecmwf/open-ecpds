@@ -257,7 +257,7 @@ Built-in modules cover:
 | `S3` | Amazon S3 | [s3](../transfer-modules/s3.md) |
 | `Azure` | Azure Blob Storage | [azure](../transfer-modules/azure.md) |
 | `GCS` | Google Cloud Storage | [gcs](../transfer-modules/gcs.md) |
-| `ECauth` | SSH/Telnet via ECaccess | [ecauth](../transfer-modules/ecauth.md) |
+| `ECauth` | SSH/Telnet session to a remote `ecauth` service | [ecauth](../transfer-modules/ecauth.md) |
 | `ECaccess` | External ECaccess gateway (optional extension) | [ecaccess](../transfer-modules/ecaccess.md) |
 | `FDB` | Remote FDB GRIB archive | [fdb](../transfer-modules/fdb.md) |
 | `Portal` | Local Data Portal staging | [portal](../transfer-modules/portal.md) |
@@ -406,7 +406,10 @@ Built-in server plugins on the Data Mover:
 | `ecmwf.ecpds.mover.plugin.mqtt.MqttPlugin` | MQTTS | `mqtts` |
 | `ecmwf.ecpds.mover.plugin.ecproxy.ECproxyPlugin` | ECproxy (internal) | `ecproxy` |
 
-Plugins are registered in `ecmwf.properties` under `[PluginList]`:
+Plugins are registered in the Data Mover's `ecmwf.properties` under `[PluginList]`
+(the Master has its own `[PluginList]` with the `ecpds` plugin, which serves the
+[`ecpds` command-line client](../use-cases/ecpds-cli.md), and the `ftp` plugin, the
+virtual FTP server of the Master):
 
 ```properties
 [PluginList]

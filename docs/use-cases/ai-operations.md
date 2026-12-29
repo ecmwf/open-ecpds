@@ -9,6 +9,10 @@ the facts, and the person reads the answer and decides what to do.
 The service only reads. Changes to destinations, hosts and transfers are made in
 the Monitor or with the [command-line tool](ecpds-cli.md), as usual.
 
+Other ways to ask the same questions: the optional [assistant of the Monitor](../assistant.md) (a chat page
+inside the Monitor) and the [iPhone application](../mobile-app.md), which has its own assistant. They read the
+same data as the AI client.
+
 ## Before you start
 
 Terms such as destination, host, Data Mover, delivery trace and data user are
@@ -192,7 +196,8 @@ documentation for the version you run.
 ## Related pages
 
 - [Operate with an AI client (MCP)](../mcp.md): what you can ask, the tools, the
-  prompts, access tokens and limits.
+  prompts, access tokens and limits. The REST routes under `/api/operations/v1/` are described there and in the
+  [OpenAPI description](../operations-api.openapi.json).
 - [Data transfers](../monitor-ui/data-transfers.md): the status, history and
   delivery trace of one transfer in the Monitor.
 - [Web user options](../concepts/web-user-options.md): how administrators limit

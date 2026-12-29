@@ -86,6 +86,22 @@ Names are case-sensitive. Duration-reading options accept suffixes such as `s`,
 timeouts are milliseconds. Rates in `[TestModule]` are bytes per second;
 file-content settings take a path, while their fallback is content.
 
+### What an empty or invalid value does
+
+A key written without a value (for example `maxThreads=`) is not the same as an
+absent key.
+
+- **Text options:** the empty text is used, not the fallback. For options where
+  empty means "work it out automatically" (such as the empty public URLs in
+  `[DataPortal]`), this is the documented behaviour.
+- **Number and duration options:** an empty or unreadable value is ignored and
+  the fallback is used.
+- **Yes/no options:** only `yes` and `true` (any letter case, with or without
+  double quotes) mean yes. Any other value, including an empty one, `no`,
+  `false`, `on` and `1`, means no. An absent key uses the fallback.
+
+Delete the line to return to the fallback.
+
 ## Operational guidance
 
 Public listeners, portal links and control-channel authentication are separate:

@@ -57,7 +57,7 @@ Two further classes exist in the code. They are not registered by default and ar
 ## Option syntax
 
 Each module exposes a set of configuration options. Options are written as
-`key=value` pairs, one per line, in the Host's option editor (the *Properties* field of the Host). Every option is
+`key=value` pairs, one per line, in the Host's option editor: in the Monitor, open the Host and expand **Options → Properties**. Every option is
 namespaced with the module's prefix — for example `ftp.port`, `sftp.cipher`,
 `s3.bucketName`, `http.*`, `test.bytesPerSec`. Options that are not relevant to the
 selected module are ignored.

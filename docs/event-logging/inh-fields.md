@@ -75,12 +75,14 @@ later retrieval, so it does not have a portal-transfer span.
 
 ## Fields
 
-For portal uploads and downloads, an INH event is emitted only when the Data User's `portal.recordSplunk` option is enabled (default `yes`).
+The fields are listed in the order in which they appear in the record.
+
+For portal uploads and downloads, an INH event is emitted only when the Data User's `portal.recordSplunk` option is enabled (default `yes`). Events created by the `ecpds` command are not subject to that option. The example above shows a portal event; for events created by the `ecpds` command, `HostAddress` comes after `FileSystem` instead of before `Caller`.
 
 | Field | Description |
 |-------|-------------|
-| **TimeStamp** | Time the Master records the event. |
 | **Monitored** | Indicates whether the destination responsible for the data transfer is monitored in the top-level display (same as RET). |
+| **TimeStamp** | Time the Master records the event. |
 | **DataTransferId** | Unique identifier of the data transfer request (same as RET). |
 | **DestinationName** | Name of the OpenECPDS destination handling the data transfer request (same as RET). |
 | **DestinationType** | Type of the destination (same as RET). |

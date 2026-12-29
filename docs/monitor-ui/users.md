@@ -6,20 +6,74 @@ Access Control separates three kinds of identity:
 - **Web Users** — operators and administrators who access the monitoring interface
 - **API Clients** — applications using the Master REST API with service permissions
 
-Access is further controlled by **Categories**, **Policies**, and **Resources**.
+Access is further controlled by **Web Categories**, **Data Policies** and **Web Resources**.
+
+All pages of this chapter are in the **Access Control** section of the menu (`/do/user`). The section, and each
+entry in it, is shown only to Web Users whose categories grant the matching URL path (see
+[Web Resources](#web-resources)). The **Create**, **Edit** and **Delete** buttons of a page appear only when your
+categories also grant the path of the corresponding edit action (for example `/do/user/user/edit/`).
+
+| Menu entry | Path | Section of this page |
+|---|---|---|
+| **Web Users** | `/do/user/user` | [Web Users](#web-users) |
+| **Rotation Grants** | `/do/user/rotationGrants/` | [Rotation Grants](#rotation-grants) |
+| **Web Categories** | `/do/user/category` | [Web Categories](#web-categories) |
+| **Web Resources** | `/do/user/resource` | [Web Resources](#web-resources) |
+| **Web Events Log** | `/do/user/event` | [Event logs](#event-logs) |
+| **Data Users** | `/do/user/incoming` | [Data Users](#data-users) |
+| **Data Policies** | `/do/user/policy` | [Data Policies](#data-policies) |
+| **Data Events Log** | `/do/user/history` | [Event logs](#event-logs) |
+| **API Clients** | `/do/user/api` | [API Clients](#api-clients) |
+| **API Events Log** | `/do/user/api/events` | [Event logs](#event-logs) |
+
+The list pages share the same controls: a page-size menu (10, 25, 50, 100 or 250 rows), a **Cols** menu
+(**Auto**, **All**, **Compact** or **Custom**, to choose the columns), a search box and a **Create** button.
 
 
 ## Data Users
 
-Lists all Data Portal users. Each user has a login, associated destinations (their accessible data), a portal service mode (Standard Login, Open Access, or Self-Service Registration), and optional quotas and geo-blocking rules. Click a user to edit their properties and destination associations.
+Menu: **Access Control → Data Users** (`/do/user/incoming`). The page lists all Data Portal users. Each user has a
+login, associated destinations (their accessible data), a portal service mode (**Standard Login**, **Open Access**
+or **Self-Service**), and optional quotas and geo-blocking rules. For the meaning of the portal service modes and
+of the `portal.*` options, see [Data Users](../use-cases/data-users.md).
 
-The **Filter → Live session protocol** selector shows only users with at least one
+Columns: **Data Login** (a warning icon marks users whose Properties contain errors), **Comment**, **Country**,
+**Enabled**, **TOTP**, **Portal Service** and **Sessions** (the number of live sessions), then the action buttons.
+
+Controls above the table:
+
+- **Unassigned only**: shows only the users that cannot reach any destination (neither directly nor through a Data
+  Policy). When this filter is on and you may delete Data Users, a **Delete All (n)** button appears; it deletes
+  the listed users after confirmation.
+- **Pending Registrations** (with a counter): shows the disabled Self-Service users that wait for approval.
+- **Filter**: a query builder with the fields Destination, Policy, **Live session protocol**, Comment (wildcards
+  `*` and `?`), Country, Enabled, Portal Service, TOTP and **Properties editor** (users with errors). **Apply & Search**
+  runs the filter, **Clear** empties it, and a badge on the button shows how many conditions are set.
+- The search box filters the login names in the list.
+
+The **Live session protocol** selector shows only users with at least one
 current FTP, SFTP, HTTPS/Data Portal, MQTT/MQTTS, WebDAV or S3 session matching
 the selection. It combines with the other filters and is preserved in the page
 URL. It checks current connections, not connection history, subscriptions or
 protocol permissions. **Any** imposes no session requirement. Session counts
 still include all protocols; reload the list to refresh the session snapshot.
 
+To create a Data User, select **Create**, fill in the form and select **Process**:
+
+1. **Data Login**: a unique name that starts and ends with a letter or digit. The form checks whether it is free.
+2. **Portal Service**: **Standard Login**, **Open Access** or **Self-Service**.
+3. **Comment** and **Country** (the country only selects a flag).
+4. **Permissions**: **None** (the user cannot log in until permissions are added), **All** or **Read Only**.
+5. **Enabled**, and for Standard Login either **External authentication** (the Master authentication provider checks
+   the credentials) or **Or password** (a local password; **Generate** creates a random one). An existing password
+   is never displayed; leave the field empty to keep it.
+6. Under **S3 signing secret**, keep the current secret (**Leave unchanged**), set a separate S3 secret, or
+   **Disable signed S3 access**.
+7. Add **Data Policies**, **Permissions** and **Destinations** with the chooser lists (**Add**, **Add Selected**,
+   **Select All**, **Remove All**; the **Presets** menu of the permissions offers **Add All** and **Read Only**).
+   A user with no permission, or with no destination (direct or through a policy), is denied at login.
+8. Optionally set the upload and download limits, the **Properties** (`portal.*` options, **Format** tidies the
+   text, **Clear** empties it) and the **Authorized SSH Keys** for SFTP.
 
 ![Data Users](img/incoming-users.png)
 
@@ -27,7 +81,19 @@ still include all protocols; reload the list to refresh the session snapshot.
 
 ## Data User Detail
 
-The detail page shows the user's current portal settings, associated destinations, connection history, and subscriber list (for MQTT notification subscriptions). The Properties editor accepts `portal.*` options to configure quotas, CORS, branding, and path permissions.
+Click a login to open the detail page (`/do/user/incoming/<login>`). It shows the portal settings, the
+Data Policies, permissions and destinations of the user, the Properties and the authorized SSH keys, the live
+sessions, the connection history and, for Self-Service users, the subscribers. The **Portal Service Guide** button
+explains each portal service mode. The Properties editor accepts `portal.*` options to configure quotas, CORS,
+branding, and path permissions. The edit and delete buttons of the page lead to the form described above and to a
+delete confirmation page.
+
+**Portal subscribers** (`/do/user/incoming/subscribers/<login>`). For a Self-Service user, the subscriber page lists the visitors who registered with their email
+address, with their **Email**, **Name**, **Country**, **Status** and registration time (UTC). A subscriber is **Pending Email**
+(the verification link has not been opened), **Awaiting Approval** (email verified, waiting for an administrator),
+**Active** (can log in) or **Deactivated**. Use the activate and deactivate icons of the **Actions** column to change the
+status, the delete icon to remove a subscriber for good, and **Create Subscriber** (email address and full name
+required, country optional) to register a visitor yourself. **Back to Data User** returns to the user.
 
 
 ![Data User Detail](img/incoming-detail.png)
@@ -40,7 +106,7 @@ The Data User detail page includes a **Current Sessions** table showing all live
 | Column | Description |
 |--------|-------------|
 | **Session ID** | Internal session identifier |
-| **Protocol** | Connection protocol: `https`, `sftp`, `ftp`, `mqtt` or `webdav` |
+| **Protocol** | Connection protocol: `https`, `sftp`, `ftp`, `mqtt`, `webdav` or `s3` |
 | **Remote IP** | Client IP address |
 | **Data Mover** | Which Data Mover is serving the session |
 | **Subscriber** | Shown only for Self-Service Registration users. |
@@ -51,7 +117,7 @@ The Data User detail page includes a **Current Sessions** table showing all live
 | **Bytes In** | Accumulated bytes received from the client (uploads) |
 | **Bytes Out** | Accumulated bytes sent to the client (downloads) |
 | **Client** | Client software reported by the connection: `User-Agent` for HTTPS/WebDAV/S3, the SSH client version string for SFTP, the optional `CLNT` command value for FTP. Shown as a dash when not reported. |
-| **Action** | **Disconnect session** button (shown to users who may edit the Data User) |
+| **Action** | **Disconnect session** button (shown to users who may edit the Data User). **Close All** above the table disconnects every session of the user after confirmation. |
 
 #### Show Stuck filter
 
@@ -63,12 +129,38 @@ The **Show Stuck** button filters the table to show only sessions that are suspe
 
 ## Web Users
 
-Lists all monitoring interface users. Each user belongs to one or more categories that determine which destinations they can see and which management actions they can perform.
+Menu: **Access Control → Web Users** (`/do/user/user`). The page lists all monitoring interface users. Each user belongs to one or more categories that determine which destinations they can see and which management actions they can perform.
+
+Columns: **Web Login**, **Comment**, **Enabled**, **Categories** and **Monitor** (a classification described below), then the action buttons.
+Controls above the table:
+
+- **Filter**: a query builder with **Enabled** (Any, Yes, No), **Properties editor** (Any, Has errors) and **Monitor status**
+  (Any, Not a monitor user, Monitor - OK, Monitor - no destination). **Apply & Search** runs it and **Clear** empties it.
+  The choice is remembered in your browser.
+- **Monitor, no destination**: shows only the monitor users that have no destination category. A monitor user is a
+  user whose categories are all from the monitoring set (`mstate`, `monitoring`, `transfers`, `requirements`),
+  optionally with destination categories (`<destination> operations`). Such a user can open the monitoring pages but sees
+  no destination. When this filter is on and you may delete Web Users, a **Delete All (n)** button appears; it deletes
+  the listed users after confirmation.
 
 For a full reference including authentication options and access-control details, see [Web Users](../use-cases/web-users.md).
 
 
 ![Web Users](img/web-users.png)
+
+To create a Web User, select **Create** and fill in the form (**Process** saves it):
+
+1. **Web Login**: the unique user name. It must start and end with a letter or digit and may contain single `.`
+   separators (for example `john.doe`). The form tells you when the name is already taken.
+2. **Password** (**Generate** creates a random one). It is used for local sign-in when no external authentication
+   provider is active; when a provider is active, the provider checks the credentials and this password is not a fallback.
+   An existing password is never displayed; leave the field empty to keep it.
+3. **Comment** (free text, for example the full name) and **Enabled** (a disabled user cannot sign in).
+4. **Associated Web Categories**: pick categories from the list and select **Add**. The **Presets** menu offers
+   **Admin Users** and **Monitor Users** (the sets of categories of an administrator and of a monitoring-only user);
+   for monitor users, also add at least one destination: tick the destinations and select **Add Selected**.
+   **Remove All** empties the list. A user with no category cannot use the Monitor.
+5. Under **AI & API access** and **Properties**, set the optional limits and `monitor.*` options described below.
 
 Open a Web User (`/do/user/user/<uid>`) to inspect its assigned Web Categories.
 The **Properties** field of the user holds optional `monitor.*` settings, written
@@ -113,13 +205,27 @@ destinations and operations are available; a Web User is not a Data Portal accou
 
 ## API Clients
 
-The API Clients list shows application identities separately from human Web Users
-and Data Users. Open a client to inspect its active state, usage and service permissions.
+Menu: **Access Control → API Clients** (`/do/user/api`). The list shows application identities separately from human Web Users
+and Data Users: **Client ID**, **Comment**, **Country**, **Enabled**, **Created**, **Last Used** and **Last IP**. The
+**No permissions only** button shows the clients that have no service permission yet (they cannot call any service). A client
+authenticates to the [REST API](../rest-api.md) with HTTP Basic Authentication (`clientId:secret`). Clients that
+are defined in the `[API]` section of the Master configuration file are created in the database when the Master starts.
+
+To create a client, select **Create**, enter a **Client ID** (1 to 64 characters: letters, digits, `-` and `_`),
+optionally a **Comment** and **Country**, keep **Active** ticked and select **Create**. The Monitor shows the generated
+secret once: copy it immediately. Then open the client and add its service permissions, because a client without any
+permission cannot call any service.
 
 ![API Clients list](img/api-clients.png)
 
-The detail page groups identity, status and **Service Permissions**. The permission
-picker and guide explain which Master REST services each pattern grants.
+The detail page (`/do/user/api/<client>`) groups identity, status and **Service Permissions**.
+**Reset Secret** invalidates the current secret and shows a new one once. **View Events** opens the
+[API Events Log](#event-logs) for this client. In **Service Permissions**, tick the services the client may call
+(the quick buttons **Grant all** and **Revoke all**, and the **all** and **none** links of each group, change several at once),
+or add a **Custom regex pattern** (for example `.*` for full access or `datafile(.*)` for all datafile services) and
+select **Apply Changes**. A client is allowed when any permission matches the service name. A service covered by a
+custom pattern is shown ticked and greyed out; remove the pattern first to untick it. The **Permission Guide** button explains
+each pattern.
 The initial standalone client shown below has broad access; applications should
 receive only the permissions they need.
 
@@ -131,27 +237,37 @@ See [REST API authentication](../rest-api.md) for client usage.
 
 
 
-## Categories
+## Web Categories
 
-Opened from **Access Control → Web Categories**. Categories are the primary access-control mechanism for Web Users. A category grants access to a set of destinations and a set of resources (URL paths). Users assigned to a category inherit all its permissions.
+Menu: **Access Control → Web Categories** (`/do/user/category`). Categories are the primary access-control mechanism for Web Users. A category grants access to a set of destinations and a set of resources (URL paths). Users assigned to a category inherit all its permissions. The list shows **Name**, **Description** and **Resources**.
 
+To create a category, select **Create**, type a **Name** (the form checks that it is free) and a **Description**, add **Web Resources** from the
+chooser list (**Add**; **Remove All** empties the list) and select **Process**. The detail page of a category
+lists its **Associated Web Resources** and **Associated Web Users**.
 
 ![Categories](img/categories.png)
 
 
 
-## Policies
+## Data Policies
 
-Opened from **Access Control → Data Policies**. Policies group destinations for assignment to Data Portal users. Instead of assigning destinations one by one, an operator creates a policy and assigns it to a Data User.
+Menu: **Access Control → Data Policies** (`/do/user/policy`). Policies group destinations for assignment to Data Portal users. Instead of assigning destinations one by one, an operator creates a policy and assigns it to a Data User. The list shows **Name**, **Associated Destinations**, **Enabled** and **Comment**.
 
+To create a policy, select **Create**, type a **Name**, an optional **Comment**, tick **Enabled**, add the **Destinations**
+(**Add Selected**, **Select All**, **Remove All**) and optionally **Properties**, then select **Process**. A Data User that depends only on a
+policy without destinations is denied access. The detail page shows the destinations of the policy.
 
 ![Policies](img/policies.png)
 
 
 
-## Resources
+## Web Resources
 
-Opened from **Access Control → Web Resources**. Resources map URL path patterns to access-control entries. They are assigned to categories to grant Web Users access to specific monitoring pages or management actions.
+Menu: **Access Control → Web Resources** (`/do/user/resource`). Resources map URL path patterns to access-control entries. They are assigned to categories to grant Web Users access to specific monitoring pages or management actions. The list shows the **Resource Path** and its **Categories**.
+
+To create a resource, select **Create**, type the **Resource Path** (for example `/do/transfer/data`), choose the **Web Categories** that
+get it and select **Process**. The detail page of a resource has an **Access Detailer** button
+(`/do/user/detailer?page=<path>`) that lists the categories granting the path and the Web Users who therefore have access to it.
 
 The dedicated `/do/user/rotationGrants/` resource permits managing Host password
 rotation grants through **Rotation Grants**. Assign it only to trusted grant
@@ -179,10 +295,12 @@ at a time: use the date selector to move between days, the page-size selector
 
 | Menu entry | Content | Filters |
 |---|---|---|
-| **Web Events Log** | Audit log of the significant actions performed by Web Users (login and logout events are not listed). Columns: Time, Web User, Action, Status, Entity (the affected object, with a link while it exists), Detail and Ref. The last 14 days are kept, one day at a time. | **Web User** box and search box (Action, Status or Entity ID) |
-| **Data Events Log** | Data Portal and protocol transfers by Data Users. Columns: Data User, Destination, Transfer Server, Protocol, File Name, Start Time, Finish Time and Mbits/s. The last 14 days are kept, one day at a time. | Search box on the file name (case-sensitive) |
-| **API Events Log** | One row per access check made by an API client. Columns: Time, Client, Service, Host, Result (authorised or denied) and Message (the reason for a denial, empty on success). The last 14 days are kept, one day at a time. | **Client ID** box and search box (client, service, host or message) |
+| **Web Events Log** (`/do/user/event`) | Audit log of the significant actions performed by Web Users (login and logout events are not listed). Columns: Time, Web User, Action, Status, Entity (the affected object, with a link while it exists), Detail and Ref. The last 14 days are kept, one day at a time. | **Web User** box and search box (Action, Status or Entity ID) |
+| **Data Events Log** (`/do/user/history`) | Data Portal and protocol transfers by Data Users. Columns: Data User, Destination, Transfer Server, Protocol, File Name, Start Time, Finish Time and Mbits/s. The last 14 days are kept, one day at a time. | Search box on the file name (case-sensitive) |
+| **API Events Log** (`/do/user/api/events`) | One row per access check made by an API client. Columns: Time, Client, Service, Host, Result (authorised or denied) and Message (the reason for a denial, empty on success). The last 14 days are kept, one day at a time. | **Client ID** box and search box (client, service, host or message) |
 
+To see the events of one Web User only, open the user and select **Web Event Logs for <login>** (`/do/user/event/<login>`):
+the table shows **Time**, **Host**, **Action**, **Comment** and a link to the related object.
 
 ## Rotation Grants
 
@@ -194,7 +312,7 @@ grant, type a destination name in the **Destination** box and select **Grant**;
 **Revoke** removes a grant and **Revoke all** removes every grant of the user after confirmation. A grant does not give access to view a destination or to
 its Destination Operations. It requires at least one eligible dedicated SFTP Host (shared
 Hosts cannot be rotated). The **Rotation Grants Guide** button opens a longer reference.
-See also [Resources](#resources) for the permission that protects this page.
+See also [Web Resources](#web-resources) for the permission that protects this page.
 
 
 ## TOTP Authentication

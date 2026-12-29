@@ -49,6 +49,15 @@ For help finding a guide rather than a definition, see the [Documentation Guide]
 | **Data Policy** | A named group of Destinations that an operator assigns to a Data User, instead of associating the Destinations one by one. See [Data Users](use-cases/data-users.md). |
 | **Web Category** | A named group of Monitor permissions assigned to Web Users. See [Web Users](use-cases/web-users.md). |
 | **Rotation Grant** | A separate permission, given to one Web User for one Destination, to rotate the SFTP password of that Destination's dedicated Host. See [Credential rotation](deployment/kubernetes.md#credential-rotation-enablement). |
+| **Web Resource** | A URL path pattern of the Monitor, for example `/do/transfer/destination/MYDEST`. Web Resources are assigned to Web Categories and decide which Monitor pages a Web User can open. See [Web Users](use-cases/web-users.md#resources). |
+| **Portal Subscriber** | A visitor who registered through a Data User in Self-Service mode. Administrators review subscribers on the **Portal Subscribers** page of the Data User. See [Portal Subscribers](use-cases/data-users.md#portal-subscribers). |
+| **Transfer status** | The state of one Data Transfer, shown in the Monitor as a coloured button: Arriving, Preset, Fetching, StandBy, Queued, Transferring, Done, ReQueued, Stopped, Failed or Interrupted. See [Status tabs](monitor-ui/data-transfers.md#status-tabs). |
+| **Destination status** | The state of the scheduler of one Destination: Initialized, Running, Sleeping, Idle, Waiting, Resending, Retrying, Restarting, Interrupted, NoHosts, Failed or Stopped. It is separate from the status of its transfers. See [Destination statuses](architecture/data-transfer-lifecycle.md#destination-statuses). |
+| **StandBy** | The transfer status of a transfer that was submitted with the standby option. The Transfer Scheduler ignores it, so the file waits to be downloaded from the Data Portal. See [Status tabs](monitor-ui/data-transfers.md#status-tabs). |
+| **Test on Server** | A button of the Host editor that runs the current Directory content on a Data Mover, in the environment of a real transfer, and shows the result before you save. See [Acquisition Directory](host-directory/acquisition.md#test-on-server). |
+| **Acquisition Console** | The Monitor page of an Acquisition Host that shows the last acquisition run and whether the Host is running or idle. See [Transfer Hosts](monitor-ui/hosts.md). |
+| **Network Info** | The Monitor page of a Host that runs an MTR report (traceroute and packet loss per hop) from a Data Mover to the Host. See [Transfer Hosts](monitor-ui/hosts.md#network-report). |
+| **Memory Estimator** | A tool of the Host editor, for S3 and Azure Hosts, that estimates the peak memory that an upload needs with the current options. See [Transfer Hosts](monitor-ui/hosts.md). |
 
 ## Architecture, scheduling and storage
 
@@ -66,6 +75,11 @@ For help finding a guide rather than a definition, see the [Documentation Guide]
 | **Object Storage** | Storage that treats files as objects and uses metadata to present directory-like views. See [Object Storage](concepts/object-storage.md). |
 | **Proxy Host** | A Host that associates a Continental Data Mover with a Destination for pre-replication and delivery. See [Proxy Hosts](concepts/host-types.md#proxy). |
 | **Replication Host** | A Host that defines a location for additional copies of files. See [Replication Hosts](concepts/host-types.md#replication). |
+| **Source Host** | A Host from which the Data Retrieval Scheduler downloads the content of a file whose metadata was registered first (fetch mode). See [Source Hosts](concepts/host-types.md#source). |
+| **Backup Host** | A storage system outside the Data Movers that holds an extra copy of Data Files. It is set per Transfer Group. See [Backup Hosts](concepts/host-types.md#backup). |
+| **Standalone image** | The single Docker image that holds the Master, the Data Mover, the Monitor, the database and the vault, ready for evaluation. See [Standalone Container](getting-started/standalone.md). |
+| **Master** | Short name of the Master Server. |
+| **Monitor** | Short name of the Monitor Server, and the web interface it serves. |
 | **Retrieval Scheduler** | Scheduler that retrieves file content for registered transfers (fetch mode and acquisition). See [Lifecycle](architecture/data-transfer-lifecycle.md). |
 | **RMDCN** | Regional Meteorological Data Communication Network, a dedicated network used for institutional data exchange. See [Continental Data Movers](architecture/continental-data-movers.md). |
 | **Server Plugin** | A pluggable implementation of a service that accepts incoming connections, such as HTTP or SSH. See [Plugin Infrastructure](concepts/plugin-infrastructure.md#server-plugins-incoming). |

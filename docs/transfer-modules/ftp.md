@@ -6,6 +6,21 @@
     Options marked *DissFTPd extension* only work with a DissFTPd server, the FTP server shipped with OpenECPDS; other FTP servers refuse them.
     The module also accepts the [ECtrans common options](ectrans.md) (`ectrans.*`).
 
+## Minimal configuration
+
+**Required (set in the Host form, not in the Properties):** *Hostname/IP* (the FTP server), *Login* and *Password*
+(leave the password empty only together with `ftp.nopassword = "yes"`), and a *Directory* (the remote target path
+or, for an acquisition, the listing specification). No `ftp.*` option is required: every option has a default. The
+Host's **Transfer Method** must use the `ftp` module.
+
+Most servers behind a firewall need passive mode. A typical Host **Options → Properties** content is:
+
+```properties
+ftp.passive = "yes"
+ftp.commTimeOut = "2m"
+ftp.dataTimeOut = "5m"
+```
+
 ## Connection
 
 ### Diagnosing stalled uploads
@@ -97,8 +112,8 @@ Cached connections are not reused across different passwords or keys.
 
 There is **no password-only fallback** when a key is configured: missing,
 unreadable or invalid server key files deny login, as do missing or incorrect
-client keys. Existing accounts without `sharedKeyFile.<account>` and hosts
-without `ftp.sharedKey` retain password-only behaviour. Ordinary FTP clients
+client keys. Accounts without `sharedKeyFile.<account>` and hosts
+without `ftp.sharedKey` use the password only. Ordinary FTP clients
 cannot access key-protected accounts unless they implement this extension.
 
 **This is authentication, not encryption or two-factor authentication.** Plain

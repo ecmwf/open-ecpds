@@ -1,25 +1,42 @@
 # Host Options
 
+Host options are `key=value` lines written in the **Properties** field of the Host editor
+(Monitor → Hosts → edit a Host). Each option has a prefix that tells where it applies.
+
 !!! info
-    These options configure behaviour in the **Host editor** **Properties** field.
-    They apply to dissemination, acquisition and proxy hosts and use the `ecpds.`,
-    `master.`, `proxy.` and `upload.` prefixes.
+    This page covers the options with the `ecpds.`, `master.`, `proxy.` and `upload.`
+    prefixes. Other prefixes are described on their own pages:
+
+    | Prefix | Applies to | Where it is described |
+    |---|---|---|
+    | `ectrans.` and the module prefixes (`ftp.`, `sftp.`, `ftps.`, `http.`, `webdav.`, `s3.`, `azure.`, `gcs.`, `fdb.`, `ecauth.` ...) | The connection made by the Transfer Module of the Host | [ECtrans common options](../transfer-modules/ectrans.md) and the [Transfer Modules](../transfer-modules/index.md) pages |
+    | `acquisition.` and `retrieval.` | Acquisition Hosts (file selection and download) | [Acquisition options](../use-cases/acquisition-options.md) |
+
+    A value that is left empty, or an option that is not set, uses the default shown in the
+    tables below.
 
 ## `ecpds.*` — Data Mover Allocation
 
 These options select which OpenECPDS Data Movers should handle a given type of transfer.
-Each option accepts a value spanning multiple lines. Every line uses this format:
+Each option accepts a value spanning multiple lines. When an option is empty, the
+Master chooses the Data Movers itself (see [Data Mover allocation](../architecture/datamover-allocation.md)). Every line uses this format:
 
 ```text
 ({operator} transferGroupName) mover1,mover2,...
 ```
 
-Supported operators are `==`, `!=`, `.=` and `=.`.
+`transferGroupName` is the name of a Transfer Group and `mover1,mover2,...` is the list of
+Data Mover names to use when the condition is true. Supported operators are `==` (the group
+name is equal), `!=` (not equal), `.=` (the group name starts with the text) and `=.` (the
+group name ends with the text).
+The first line that matches the Transfer Group is used. One of its Data Movers is picked at
+random among those that are enabled and connected to the Master. If no listed Data Mover is available, the Data Mover chosen by the normal allocation is used. Names may contain letters,
+digits, `.` and `-`.
 
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `ecpds.moverListForSource` | Multi-line rule set | *none* | Select the list of data movers to use when downloading source files |
-| `ecpds.moverListForBackup` | Multi-line rule set | *none* | Select the list of data movers to use when backing up a destination |
+| `ecpds.moverListForBackup` | Multi-line rule set | *none* | Select the list of data movers to use when backing up a destination (see [Backup hosts](host-types.md#backup)) |
 | `ecpds.moverListForProcessing` | Multi-line rule set | *none* | Select the list of data movers to use when disseminating, retrieving data through acquisition, and generating network reports |
 
 ### Quick-start example

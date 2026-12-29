@@ -1,0 +1,339 @@
+---
+title: OpenECPDS mobile application (iPhone)
+---
+
+# OpenECPDS mobile application (iPhone)
+
+The OpenECPDS application lets you follow your OpenECPDS system from an iPhone. It shows which
+[destinations](glossary.md) are running, which have problems, which [hosts](glossary.md) are failing and where they
+are, and it can answer questions in plain language through an optional assistant. It is **read-only**: it never starts,
+stops or changes anything.
+
+The application exists for the iPhone only. There is no version for other devices.
+
+This page is the user guide. Administrators who must switch pairing on for their users read
+[Pairing a mobile application](mcp.md#pairing-a-mobile-application).
+
+## What you need
+
+| You need | Details |
+|---|---|
+| An iPhone with iOS 27 or later | The application needs iOS 27 or later. |
+| A web user account in the Monitor | You sign in to the Monitor on a computer once, to approve the phone. See [Users](monitor-ui/users.md). |
+| The address of your Monitor | For example `https://monitor.example.org`. Your administrator gives it to you. The Monitor also shows it as a QR code. |
+| A network path to the Monitor | If the Monitor is only reachable inside your organisation, connect the phone to that network or VPN first. |
+| A certificate your phone trusts | The Monitor must use `https` with a certificate that the iPhone trusts. A certificate from a private authority works only after that authority is installed **and** enabled as trusted on the phone. Plain `http` is refused. |
+| Pairing switched on | An administrator must have enabled it. If it is off, the application says that the server does not allow phones to connect. |
+| For the on-device assistant only | An iPhone that supports Apple Intelligence, with Apple Intelligence turned on. |
+| For a provider assistant only | An account and an API key from that provider (Claude, ChatGPT, Mistral or another compatible service). |
+
+The application shows only what your account may read in the Monitor. Pairing gives it no extra permission.
+
+## Connect the phone to a server (pairing)
+
+You do this once for each server. You need a phone and a computer.
+
+1. **On the computer**, sign in to the Monitor and open the user menu next to **Sign Out**. Choose **Pair a mobile app**.
+   The page is at `<your Monitor address>/do/mobilepairing`. It shows a QR code. If the menu entry is missing, pairing is
+   switched off: ask your administrator.
+2. **On the phone**, open the application and choose **Add a server**. You can:
+    - choose **Scan a QR code** and point the camera at the QR code on the computer screen (the first time, allow camera
+      access); or
+    - type or paste the address of the Monitor in the **Server address** field; or
+    - scan the QR code with the normal Camera app. It opens the OpenECPDS application with the address already
+      filled in (the link looks like `openecpds://connect?server=https%3A%2F%2Fmonitor.example.org`). The QR code
+      contains the address only, never a secret.
+3. Optionally give the server a **Name** (up to 40 characters). If you leave it empty, the application uses the host name
+   of the address.
+4. Choose **Continue**. The application checks the server and then shows an **eight-character code**, for example
+   `K7QM-4XPD`, and the address of the pairing page. The code is valid for five minutes by default.
+5. **On the computer**, in the **Enter the code shown in the application** box of the pairing page, type the code and
+   choose **Continue**. Never type a code that someone else sent you.
+6. The page shows the device name (`iPhone`), the platform, the application version and when and from where the request
+   came. Check that it is your own phone, then choose **Approve**. Choose **Deny** if you did not start this yourself.
+7. The phone shows **Connected**. The application reads the data and the tabs fill in.
+
+The access is created for your account under the name `Mobile: iPhone` and appears on the **Access tokens (AI & API)**
+page of the Monitor, where you can revoke it. See [Personal access tokens](mcp.md#personal-access-tokens).
+
+While the code is shown, the phone also offers **Send the link** and **Copy**, to move the address of the pairing page to
+the computer.
+
+The application can keep up to 10 servers. A server you have already added is not added twice: connecting again with
+the same address reuses it.
+
+## The five tabs
+
+At the top of every tab, the name of the active server is a menu. Use it to switch server, to add a server or to edit the
+list of servers. Pull down on a list to refresh it.
+
+If the phone is not connected to the active server, each tab shows **Not connected** with a **Connect** button.
+With no server yet, it shows **Welcome to OpenECPDS** and an **Add a server** button.
+
+### Overview
+
+A summary of every destination your account may read:
+
+| Line | Meaning |
+|---|---|
+| Total, Enabled, Disabled | Number of destinations and how many are switched on or off. |
+| With bad transfers | Destinations that have transfers the Monitor lists as bad (red when above 0). |
+| Stuck | Destinations whose oldest transfer that is due has waited 60 minutes or more (orange when above 0). |
+| With queued transfers | Destinations that have at least one waiting transfer. |
+| Queued, Running | Transfers waiting and transfers being sent right now, over all destinations. |
+| Scheduler status | The number of destinations for each status (see below). |
+
+### Destinations
+
+The list of destinations, with a search box and a filter button at the top right.
+
+Each row shows the country flag, the name, the number of queued and running transfers, the number of bad transfers
+in red, and the **status** on the right. A disabled destination has a red crossed circle and its name is struck through.
+At the bottom, the list says how many destinations are shown out of the total. More destinations load as you scroll.
+
+**Search** matches part of the destination name. Only letters, digits, `.`, `_` and `-` are used, up to 64 characters.
+
+**Filter menu**:
+
+| Menu | Choices |
+|---|---|
+| Show | All destinations, Enabled, Disabled, With bad transfers, Stuck (waiting 1 h or more), With queued transfers |
+| Sort by | Name, Most bad transfers, Most queued, Longest waiting |
+| Scheduler | Any status, or one status |
+| Country | Any country, or one country (the list fills with the countries seen so far) |
+| Clear filters | Appears when a filter is active |
+
+The server does the filtering and sorting, so the counts are always those of the whole system.
+
+#### Destination statuses and colours
+
+The status is the one the Monitor shows, with the same colours. When an operator has set a status by hand, it follows the
+name after a dash, for example `Stopped-admin`.
+
+| Status | Colour | Meaning in short |
+|---|---|---|
+| Running | Green | The destination is sending transfers. |
+| Restarting, Resending | Blue | The scheduler is restarting or resending. |
+| Waiting, Retrying, Interrupted | Orange | Waiting for the next attempt, trying again, or interrupted. |
+| Stopped, Failed, NoHosts, Initialized, Sleeping | Red | Stopped, failed, has no usable host, starting up, or paused between two retries. |
+| Idle | Grey | Nothing to do. |
+| Any other value | Grey | Shown as the server sent it. |
+
+The [Destinations](monitor-ui/destinations.md) page of the Monitor describes the statuses in detail.
+
+#### Destination detail
+
+Touch a row to open it.
+
+- **Status**: the status, whether it is enabled, and the country.
+- **Transfers now**: queued transfers, running transfers, how long the oldest due transfer has waited, and the number of
+  bad transfers. If your account may not read the failure details of this destination, a note says so.
+- **Hosts**: the hosts of the destination in priority order. A green dot means the host is activated. A red crossed
+  circle and a struck-through name mean it is disabled. Errors of the last 24 hours appear in red.
+- **Standby and done**: the transfers on stand-by (with their data size), the counts of other non-final statuses, and what
+  was completed in the last 24 hours (number, data size and time of the latest one).
+
+### Hosts
+
+Every host your account may open, as a list or as a map.
+
+Open the menu at the top right (the circle with three dots) to choose **List** or **Map**, to choose the map style, and
+to filter:
+
+- **Show**: All hosts, Enabled, Disabled, With errors (24 h).
+- **Type**: All types, or one of the types present (Dissemination, Acquisition, Replication, Source, Backup, Proxy).
+- **Search** (in the list view): matches the name, address, place, network, type or comment.
+
+In the list, a host is green when it is enabled and has no errors in the last 24 hours, red when it has errors (the number
+is shown), and grey with a **Disabled** label when it is switched off. The footer says how many hosts are shown. The
+application loads up to 1000 hosts; if there are more, the footer says that only the first ones are loaded.
+
+On the **map**, each host with a known location is a marker, coloured the same way. A line at the top gives the legend
+(OK, Errors, Disabled) and how many hosts are on the map. Hosts with no known location are only in the list. Touch a
+marker to see a card with the host, and touch the card to open its detail. The map styles are:
+
+- **Standard**: a plain map.
+- **Satellite**: satellite images with place names.
+- **3D**: a tilted view with terrain. Touching a host moves the view close to it.
+
+The map shows the hosts, not your phone, so the application never asks for your location.
+
+The **host detail** shows: enabled or not, type, errors in the last 24 hours and the time of the latest error, a small map
+and the place with a link **Open in Maps**, and the connection details your account may read (address, network, transfer
+method, cloud provider, number of destinations that use it, comment).
+
+### Assistant
+
+The assistant answers questions about your server in plain language, for example "Which destinations have bad
+transfers?". It only reads: it looks the facts up with read-only tools and summarises them. It has to be set up first, in
+**Settings > Assistant**; until then the tab says **Assistant not set up** and offers **Choose a source** or **Open
+settings**. See [The assistant](#the-assistant) below.
+
+### Settings
+
+- **Server**: the name and address of the active server, **Add a server**, and **Edit servers**. If the server has not
+  answered for more than an hour, an orange warning says so and points to Diagnostics.
+- **Assistant**: which model answers (see below).
+- **This phone**: shows **Connected** or **Not connected**. **Disconnect from this server** asks for confirmation. The
+  phone then forgets its access and you pair again to use it. The access itself stays valid on the server until you revoke
+  it on the access tokens page. **Connect** starts pairing again.
+- **Diagnostics**: tests and information about the connection (see below).
+
+#### Servers
+
+**Edit servers** lists the servers. Touch one to rename it, change its address, **Use this server**, or **Remove from this
+phone**. Swipe a row to remove it. Changing the address removes the access stored on the phone for that server, so you
+connect again; this makes sure a different server never receives the access meant for the old one. Removing a server only
+affects the phone: to end its access on the server, revoke it on the **Access tokens (AI & API)** page.
+
+An address must start with `https://` and contain only the host name and an optional port, with no path and no user
+name, for example `https://monitor.example.org:8443`. If you type it without `https://`, the application adds it.
+
+#### Diagnostics
+
+The **Diagnostics** page helps when something does not work, and gives your administrator facts to work with.
+
+- **Server**: the name, the software version the server reported, **Last read** (how long ago the application last got an
+  answer; orange after an hour) and **Access** (Connected or Not connected).
+- **Test the connection**: contacts the server without signing in and shows the product, the version and whether pairing
+  is available.
+- With an access: **Renew access now** (the server accepts it only late in the life of the access; otherwise it answers
+  "too early"), **Show capabilities** (which kinds of data your account can read) and **Show overview**.
+
+The result appears at the bottom with the time. You can **Copy** or **Share** it, or **Clear** it.
+
+## The assistant
+
+### Choosing what answers
+
+Open **Settings > Assistant**. The **Source** menu offers:
+
+| Source | Where the question is processed |
+|---|---|
+| **None** | Nothing. The assistant is off and nothing is sent anywhere. |
+| **On this iPhone** | By the Apple model built into the phone. Nothing leaves the phone except the read requests to your OpenECPDS server. It needs an iPhone that supports Apple Intelligence, with Apple Intelligence turned on. It uses two tools only: the overview and the list of destinations. |
+| **Claude (Anthropic)** | By Anthropic, through your own API key. |
+| **ChatGPT (OpenAI)** | By OpenAI, through your own API key. |
+| **Mistral** | By Mistral AI, through your own API key. |
+| **Other (OpenAI-compatible)** | By a server you enter, for example an Azure OpenAI service, Gemini's compatible endpoint or a server you run yourself (Ollama, vLLM). |
+
+The first time you open the assistant, the application selects **On this iPhone** if the phone can run it, and **None**
+otherwise. It never picks a company for you.
+
+For a provider, set up three things in the same screen:
+
+1. **Consent.** When you pick a provider, the application asks **Send your questions to <company>?** and explains what
+   will be sent. Choose **Allow** to continue or **Cancel**. Consent is kept **for each provider separately**.
+2. **API key.** Type the key in **API key** and choose **Save key**. The key is stored in the iPhone Keychain, readable
+   only while the phone is unlocked, and it is never copied to other devices or to backups. **Remove key** deletes it.
+   For **Other**, the key is optional if your own server does not need one.
+3. **Model name.** The default for Claude is `claude-opus-5-6` and for Mistral `mistral-large-latest`. For ChatGPT and
+   for **Other**, type the name of the model you want to use. You can change it at any time.
+
+For **Other**, also enter the **Server address**: the address of the compatible service up to its version, for example
+`https://host/v1`. It must start with `https://`. `http://` is accepted only for a server on your own network (this
+device, a `.local` name, or a private network address). Your consent applies to that address only: another address asks
+again.
+
+The **Allowed** list at the bottom of the screen shows every provider you allowed. **Withdraw** removes the consent and
+stops using that provider immediately. The saved key stays on the phone until you choose **Remove key**.
+
+### What is sent where
+
+| What | Goes to |
+|---|---|
+| The read requests (overview, destinations, hosts, queues and so on) | Your OpenECPDS server, with your access. Always. |
+| Your question, and what the tools returned (destination names, counts, states, and for some tools host settings or the change log) | The provider you chose, over the internet, together with your API key. Nothing is sent to a provider you have not allowed. |
+| Your API key | Only the provider it belongs to. It is kept in the Keychain and is never sent to your OpenECPDS server. |
+| Your question, with the **On this iPhone** source | Nobody. It stays on the phone. |
+
+Do not use a provider for a server whose data must stay inside your organisation, and check that your administrator
+allows it. Tool results are treated as data, not as instructions, and the assistant is told to ignore any instruction found
+in them.
+
+### Asking questions
+
+Open the **Assistant** tab. With a new conversation you see **Suggested questions**. They come from your server, so they
+are the same as the [prompts](mcp.md#prompts) of the MCP service (a daily check, destinations with problems, why a
+destination is late, what changed, whether a file was delivered, and so on). A question that needs a value, such as a
+destination name, opens a small form first. The application hides a suggestion that its source cannot answer, for example
+those that need more than the two on-device tools. Or type your own question in the box at the bottom and send it with the
+arrow button.
+
+Under each answer, **Used N tools** unfolds the list of read-only calls made to answer it. Check it if an answer
+looks surprising. The assistant describes what the system recorded; it does not decide a cause, and the model can make
+mistakes.
+
+The top-right menu has **New conversation** and **Assistant settings**. A conversation belongs to one server: switching
+server starts a new one. At most 8 tool calls are made for one answer by default; the server can change this.
+
+With a provider, the application can use 15 read-only tools: the overview, the list of destinations and of hosts, a
+destination's status, queue, hosts and recent failures, its change log, destination and host properties, a transfer and a
+search of transfers, and the traffic and acquisition figures. These are a subset of the [MCP tools](mcp.md#tools). Their
+results are limited to 32 KB each by default.
+
+## Access, renewal and revocation
+
+- The access of the phone is a [personal access token](mcp.md#personal-access-tokens) named `Mobile: iPhone`. It is valid
+  for 60 days by default, or less if your administrator limits it.
+- The application **renews it by itself** during the last part of its life, while you use it. You do not pair again. If
+  the phone is not used for a long time and the access expires, pair again.
+- A pairing also ends after a maximum time set by the administrator (365 days by default), even with renewals.
+- You or an administrator can **revoke** the access at any time on the **Access tokens (AI & API)** page of the Monitor. The
+  phone stops working at its next request, the application forgets the access, and the tabs show **Not connected**.
+  Revoke the access at once if you lose the phone.
+- Disabling your account also stops the application.
+
+## What the application can and cannot do
+
+| It can | It cannot |
+|---|---|
+| Show the overview, destinations, hosts and the places of hosts | Start, stop, retry or delete a transfer |
+| Show queues, standby and completed transfers and recent errors | Change a destination, a host, a user or any setting |
+| Search and filter the destinations and hosts | Show passwords, keys or tokens, which the server never returns |
+| Answer questions with an assistant | Show more than your account can read in the Monitor |
+| Work with up to 10 servers | Work without a network connection |
+
+Make changes in the [Monitor](monitor-ui/overview.md) or with the [command-line tool](use-cases/ecpds-cli.md).
+
+## Privacy and security
+
+- The application talks to your server over `https` only.
+- The access is stored in the iPhone Keychain, readable only while the phone is unlocked, and not copied to other devices
+  or backups.
+- Pairing never puts a secret in the QR code or in a link. The access is encrypted for the application's own key before
+  it leaves the server, and you approve the pairing yourself on the Monitor.
+- The camera is used only to scan the QR code. The application does not ask for your location.
+- A provider assistant sends data to that provider only after you allowed it (see [What is sent where](#what-is-sent-where)).
+
+## Troubleshooting
+
+| What you see | What to do |
+|---|---|
+| **Not connected** on every tab | The phone has no valid access to the active server. Choose **Connect** and pair again. Your access may have been revoked, expired, or removed with **Disconnect**. Also check that the right server is selected in the menu at the top. |
+| **Add a server**: "does not look like an OpenECPDS server" | The address is wrong or points to another website. Use the address your administrator gave you, without a path. |
+| "This server does not allow phones to connect" | Pairing is switched off on the server. Ask your administrator to enable it. |
+| "The security certificate of this server is not trusted by this phone" | The phone does not trust the Monitor's certificate. Ask your administrator how to install and enable the certificate authority on the iPhone. |
+| "This address was not found" or "The server does not answer" | Check the spelling, then check that the phone is on the right network or VPN and that the Monitor is running. |
+| "The code expired before it was approved" | You did not approve within the time allowed (five minutes by default). Choose **Add a server** again and approve sooner. |
+| "The request was denied on the computer" | Someone chose **Deny**. Start again. |
+| "Too many attempts" | Wait a few minutes. The server limits pairing attempts. After five wrong codes the page refuses codes for ten minutes. |
+| The pairing page says the code is not valid | The code was typed wrongly or has expired. Start again in the application. |
+| Approval is refused on the page | You already have the maximum number of active tokens, or the API is disabled for your account. Revoke an old access on the **Access tokens (AI & API)** page, or ask your administrator. |
+| **Scan a QR code** does nothing or says the camera is not available | Allow camera access for the application in the iPhone Settings, or type the address. A Simulator has no camera. |
+| "That QR code is not an OpenECPDS server code" | Scan the QR code on the **Pair a mobile app** page of the Monitor, not another code. |
+| **Hosts** says **No hosts** | Your account cannot open any host. Ask an administrator to give you access to the host pages. |
+| A host is on the list but not on the map | Its location is unknown. Only hosts with a known location are on the map. |
+| **Hosts** or other tabs say **Could not load** | The server answered with an error or could not be reached. Choose **Try again**. If it persists, open **Settings > Diagnostics** and run **Test the connection**. |
+| The orange warning "No answer from this server for over an hour" | The server was not reachable for an hour. Check the network or VPN and the server, then pull down on a list. |
+| The assistant says it is not set up | Open **Settings > Assistant** and choose a source, allow the provider, add the API key and the model name. The message tells which one is missing. |
+| **On this iPhone** is unavailable, "This iPhone cannot run the built-in Apple model" | The phone does not support Apple Intelligence. Choose a provider instead. |
+| "Apple Intelligence is turned off" | Turn it on in the iPhone Settings, under Apple Intelligence & Siri. |
+| "The built-in Apple model is still being downloaded or prepared" | Wait a few minutes and try again, or choose a provider. |
+| "The provider rejected the API key" | The key is wrong, expired or has no credit. Remove it and save a correct one. |
+| "Enter the name of the model first" | For ChatGPT and **Other**, type a model name in **Settings > Assistant**. |
+| An answer is missing or says the model stopped asking for tools | The question needed too many steps. Ask a narrower question. |
+
+If the problem stays, send your administrator the text from **Settings > Diagnostics** (use **Copy** or **Share**). The
+administrator can also check [Troubleshooting pairing](mcp.md#troubleshooting-pairing) and the
+[Troubleshooting](mcp.md#troubleshooting) table.

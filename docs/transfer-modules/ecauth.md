@@ -3,6 +3,14 @@
 !!! info
     The **ECauth** module transfers files over an interactive **SSH** or **Telnet** session to a remote system that runs `ecauth`, ECMWF's authentication and file-transfer service. The Data Mover opens the session with a shared ECauth service account (`ecauth.user` and `ecauth.pass`) and proves the identity of the Host *Login* with a token issued by the Master. All options use the `ecauth.` prefix and are written one `key=value` pair per line in the Host's option editor (see [Option syntax](index.md#option-syntax) for the notation of durations and booleans). The module also accepts the [ECtrans common options](ectrans.md) (`ectrans.*`). Defaults marked *from config* come from the `[ECauthModule]` section of the Mover configuration (see [Mover configuration](../configuration/mover.md)).
 
+## Minimal configuration
+
+**Required:** the Host *Hostname/IP* of the remote system and the Host *Login* (the identity that the Master vouches
+for with a token). The Host's **Transfer Method** must use the `ecauth` module, which you must first register
+(see [Transfer Methods and Modules](../monitor-ui/transfer-methods-modules.md)). The service account comes from the
+`[ECauthModule]` section of the Mover configuration, so no `ecauth.*` option is required for SSH. For Telnet, set
+`ecauth.protocol = "telnet"` and `ecauth.pass`.
+
 ## Connection
 
 ### Basic connection

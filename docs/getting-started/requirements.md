@@ -5,6 +5,15 @@ application across different environments. This allows for easy testing on lapto
 limited resources or scaling up for large deployments involving hundreds of systems and
 petabytes of data.
 
+## What you need
+
+| I want to... | I need |
+|---|---|
+| Try OpenECPDS quickly | Docker only: see the [standalone container](standalone.md) |
+| Submit files from a terminal | The [ecpds command-line client](ecpds-cli.md) (a download or a Docker image) |
+| Build and develop the software | Docker, Git or a ZIP download of the source, and the [installation steps](installation.md) |
+| Deploy on a cluster | A Kubernetes cluster and `kubectl`: see [Kubernetes](#kubernetes-optional) |
+
 ## Docker
 
 OpenECPDS requires **Docker** to be installed and fully functional, with the default

@@ -1,6 +1,6 @@
 # Host Types
 
-OpenECPDS defines six host types. Each type has a distinct role in the data lifecycle and
+OpenECPDS defines six host types (the **Type** field of a host). Each type has a distinct role in the data lifecycle and
 a different relationship with [Destinations](entities.md#destinations-and-aliases).
 
 ## Overview
@@ -10,9 +10,12 @@ a different relationship with [Destinations](entities.md#destinations-and-aliase
 | [Dissemination](#dissemination) | Push files to external recipients | Yes — many-to-many | Outbound |
 | [Acquisition](#acquisition) | Pull files from remote sources | Yes — many-to-many | Inbound |
 | [Proxy](#proxy) | Pre-replicate to a Continental Data Mover | Yes — many-to-many | Outbound pre-staging |
-| [Source](#source) | Re-fetch a file that is no longer in local storage | Yes — via Destination field | Recovery |
-| [Backup](#backup) | Secondary storage within a Transfer Group | Via Transfer Group only | Internal |
-| [Replication](#replication) | Replicate data between internal Data Movers | No | Internal |
+| [Source](#source) | Retrieve the content of files registered in fetch mode (and re-fetch a file that is missing) | Yes — via the Destination's **Host For Sources** field | Inbound retrieval |
+| [Backup](#backup) | Keep a backup copy of files outside the Data Movers | Via the Transfer Group's **Host For Backup** field | Internal |
+| [Replication](#replication) | Replicate data to an internal Data Mover | No — via each Data Mover's **Host For Replication** field | Internal |
+
+A host has exactly one type, chosen when the host is created in the Monitor
+(**Hosts** page). The type decides which fields apply and where the host can be used.
 
 ---
 
@@ -27,7 +30,8 @@ One or more Dissemination hosts are associated with a Destination through the
 **Association** table. A single Dissemination host can serve multiple Destinations with
 independently configurable priorities. When a transfer is dispatched, hosts are evaluated
 in ascending priority order (lower number = higher precedence). If the highest-priority
-host fails, the system automatically falls back to the next one.
+host fails, the system automatically falls back to the next one (see
+[Failover Mechanism](../architecture/failover.md)).
 
 This many-to-many relationship makes it possible to share a common host definition
 (e.g. an institutional FTP server) across many Destinations without duplication.
@@ -121,16 +125,19 @@ architectural description.
 
 ## Source
 
-A **Source** host provides a **recovery retrieval path**. If a file that needs to be
-re-sent is no longer available in local storage (e.g. it has been cleaned up), OpenECPDS
-contacts the Source host to re-fetch it before retrying the transfer.
+A **Source** host is the remote system from which OpenECPDS retrieves the content of a file
+whose metadata was registered first (see
+[Fetch Mode](../architecture/data-transfer-lifecycle.md#fetch-mode)). The Data Retrieval
+Scheduler connects to the Source host and downloads the file into the Data Store. The same
+host is used to re-fetch a file when its content has to be obtained again.
 
 ### Relationship with Destinations
 
 A Source host is referenced directly in the **Destination** record through the Destination's
-*Source Host* field — not through the Association table. A given Source host can
-therefore be referenced by one or more Destinations (multiple Destinations can point to
-the same Source host), but each Destination holds only one Source host reference at a time.
+**Host For Sources** field (Destination edit page) — not through the Association table. A
+given Source host can be referenced by several Destinations, but each Destination holds only
+one Source host reference at a time. Files registered by an Acquisition host are retrieved
+from that Acquisition host instead.
 
 ### Key configuration
 
@@ -138,27 +145,36 @@ the same Source host), but each Destination holds only one Source host reference
 - **Login / Password / Key** — credentials for the source system.
 - **Directory** — base path on the source system. See
   [Replication, Source, Backup & Proxy Directory](../host-directory/replication.md).
+- **Properties** — `ecpds.moverListForSource` selects the Data Movers that download the
+  files. See [Host Options](host-options.md).
 
 ### When to use
 
-Use a Source host when your Destination must be able to recover files from an upstream
-archive or staging area in the event that the local copy has been purged from the
-OpenECPDS Data Store.
+Use a Source host when a Destination receives files in fetch mode: the producer registers
+the file (name, size, metadata) and OpenECPDS downloads the content later from an upstream
+server.
 
 ---
 
 ## Backup
 
-A **Backup** host provides secondary storage within a **Transfer Group**. When the
-primary Data Movers in the Transfer Group are unavailable or at capacity, data can be
-written to the Backup host instead, ensuring continuity of service.
+A **Backup** host is a storage system, outside the Data Movers, that holds an extra copy of
+data files. It is configured per **Transfer Group**.
 
 ### Relationship with Destinations
 
-Backup hosts are **not** linked to Destinations directly. They are referenced by a
-Transfer Group via the Transfer Group's *Backup Host* field. A Destination is associated
-with a Transfer Group; the Backup host relationship is therefore indirect, at the
-infrastructure level rather than the dissemination level.
+Backup hosts are **not** linked to Destinations through the Association table. The
+relationship has two parts:
+
+1. The Transfer Group names the Backup host in its **Host For Backup** field and has
+   **Enable backup for this Transfer Group** switched on.
+2. Each Destination whose files should be copied has its **Backup** checkbox switched on
+   (Destination edit page; "request storage on the backup system if available for the
+   Transfer Group").
+
+When both are on, the Master's backup scheduler copies the files of that Destination to the
+Backup host. The copy can later be used as a source when the file content is needed again.
+The option `ecpds.moverListForBackup` selects the Data Movers that perform the copy.
 
 ### Key configuration
 
@@ -166,24 +182,27 @@ infrastructure level rather than the dissemination level.
 - **Login / Password / Key** — credentials for the backup system.
 - **Directory** — base path on the backup system. See
   [Replication, Source, Backup & Proxy Directory](../host-directory/replication.md).
+- **Properties** — `ecpds.moverListForBackup`. See [Host Options](host-options.md).
 
 ### When to use
 
-Use a Backup host to add resilience to a Transfer Group when a dedicated fallback storage
-target is available and you want automated failover within the group.
+Use a Backup host when you want an independent copy of the files of a Transfer Group, held
+on a separate storage system.
 
 ---
 
 ## Replication
 
-A **Replication** host is used internally to replicate data files between
-**OpenECPDS Data Movers**. It operates at the infrastructure level and is managed by the
-platform — not associated with any Destination or Transfer Group.
+A **Replication** host defines how files are copied **to one Data Mover**. It operates at
+the infrastructure level and is managed by platform administrators.
 
 ### Relationship with Destinations
 
-Replication hosts are **not linked to any Destination**. They are purely internal and
-managed at the Data Mover / platform level.
+Replication hosts are **not linked to any Destination**. Each Data Mover (Monitor → Data Storage >
+Data Movers > Edit) has a **Host For Replication** field. It selects the Replication host
+that another Data Mover uses to copy a file into this Data Mover's file repository.
+Copies between the Data Movers of a Transfer Group are made when the Transfer Group
+has **Replicate data across Data Movers in this group** switched on.
 
 ### Key configuration
 
@@ -206,8 +225,8 @@ multi-mover environments. They are not typically created or edited by end users.
 | Deliver files to an external FTP/SFTP/WebDAV/S3/Azure/GCS site | **Dissemination** |
 | Pull files from a remote server into the Data Store | **Acquisition** |
 | Speed up delivery to geographically distant users | **Proxy** (with a Continental Data Mover) |
-| Re-fetch lost files from an upstream archive | **Source** |
-| Provide fallback storage within a Transfer Group | **Backup** |
+| Download the content of files registered in fetch mode from an upstream server | **Source** |
+| Keep a backup copy of a Transfer Group's files on separate storage | **Backup** |
 | Replicate data between internal Data Movers | **Replication** |
 
 ---

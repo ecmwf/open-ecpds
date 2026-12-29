@@ -30,11 +30,19 @@ All endpoints are mounted under the `/ecpds/` context of the Monitor/Master serv
 
 All endpoints (except `GET /v1/version`) require HTTP **Basic Authentication**.
 
-Supply credentials in the `Authorization` header:
+The user name is the **Client ID** of an *API client* and the password is its **secret**. An API client is an
+account created for programs, not for people: it is neither a Web User nor a Data User. Create one before you
+call the API (see [Permission Configuration](#permission-configuration)).
+
+Supply the credentials in the `Authorization` header:
 
 ```
-Authorization: Basic <base64(username:password)>
+Authorization: Basic <base64(client-id:secret)>
 ```
+
+!!! note "Colons"
+    The Client ID and the secret are separated by a colon, so neither of them can contain a colon (`:`). A value
+    that contains one is not accepted and the call is answered with `401 Unauthorized`.
 
 === "curl"
 
@@ -63,16 +71,25 @@ Authorization: Basic <base64(username:password)>
     print(resp.json())
     ```
 
-If the `Authorization` header is missing or malformed, the API returns `401 Unauthorized`.
+If the `Authorization` header is missing or malformed, the API returns `401 Unauthorized` with the plain-text
+body `Operation only available to registered users`. If the Client ID is unknown, the secret is wrong, the client is
+disabled or the client may not use the service, the call is answered with HTTP `200` and a JSON error (see
+[Response Format](#response-format)).
 
 ---
 
 ## Permission Configuration
 
-Create and manage API clients on the **API Client Server Permissions** page
-(`/do/user/api`). A random secret is shown once; only its hash is stored in the
-database. Permissions can be changed per service, and secrets reset without a
-server restart.
+Create and manage API clients in the Monitor under Access Control > API Clients
+(`/do/user/api`). To create a client:
+
+1. Click **Create** and fill in **Client ID**, **Comment**, **Active** and **Country**. Save.
+2. Copy the secret that is shown. It is displayed only once; only its hash is stored in the database.
+   To get a new secret later, use **Reset Secret** on the client page.
+3. On the client page, tick the services the client may call (the **Permission Guide** button lists them),
+   or enter a permission pattern, then click **Apply Changes**.
+
+Permissions and secrets can be changed without a server restart; the change applies at once.
 
 API clients can also be defined in the `[API]` section of the Master's
 configuration file. These entries are imported into the database at startup.
@@ -84,7 +101,23 @@ through the Monitor UI.
 A permission written as a regular expression, such as `.*`, matches every service
 name that fits it. Review such patterns when you restrict access.
 
-**Service names** are the internal method names listed in each endpoint's description below.
+**Service names** are the internal method names listed in each endpoint's description below. A permission matches a
+service when its pattern matches the **whole** service name.
+
+| Service name | Endpoint(s) |
+|---|---|
+| *(none)* | `GET /v1/version`, `GET /v1/destination/type/list`, `GET /v1/destination/{name}` (any active API client) |
+| `incomingUserAdd`, `incomingUserAdd2`, `incomingUserList`, `incomingUserDel` | `incoming/user/*` |
+| `incomingCategoryAdd`, `incomingAssociationAdd`, `incomingAssociationDel`, `incomingAssociationList` | `incoming/category/add`, `incoming/association/*` |
+| `webUserAdd`, `webUserAdd2`, `webUserList`, `webUserDel` | `web/user/*` |
+| `hostPasswordGrantList`, `hostPasswordGrantAdd`, `hostPasswordGrantDelete` | `web/user/rotation-grants` |
+| `destinationList`, `destinationCountryList` | `destination/list`, `destination/country/list` |
+| `getDestinationMetaFields`, `getDestinationMetaValuesByDestination`, `setDestinationMetaValues` | `destination/metadata/fields`, `destination/{name}/metadata` |
+| `destinationBackupList`, `putDestinationBackup` | `destination/backup` |
+| `updateHostOption` | `host/option` |
+| `monitoringSummaryList`, `monitoringContactsList` | `monitoring/summary*`, `monitoring/contacts` |
+| `datafilePut`, `datafileSize`, `datafileDel` | `datafile/*` |
+| `showSensitiveInfo` | not an endpoint: see below |
 
 !!! note "No permissions = no access"
     A disabled client or a request that does not match an allowed service pattern is rejected.
@@ -113,6 +146,21 @@ Application errors include `"success": "no"` and an `"error"` field:
 Application errors can have HTTP status `200`, so check `success` as well as the
 HTTP status. Some HTTP-level errors, such as malformed authentication headers or
 missing parameters, return a non-2xx status with a plain-text body.
+
+Typical application errors (HTTP `200`, `success` is `no`):
+
+| `error` text | Cause |
+|---|---|
+| `User not authorized: Invalid credentials` | The Client ID exists but the secret is wrong. |
+| `User not authorized: Client disabled` | The API client is not **Active**. |
+| `User not authorized: Service not permitted` | No permission pattern of the client matches the service name of the endpoint. |
+| `User not authorized` | The Client ID is unknown. |
+| `User <id> not found` | The incoming user or web user does not exist. |
+| `Destination <name> not found` | The destination does not exist. |
+| `Country <iso> not found` | The ISO country code is unknown. |
+
+Other errors are explained with the endpoint they belong to. Every call is recorded in the **API Events Log**
+(Monitor → Access Control → API Events Log) with the client, the service and whether it was allowed.
 
 ---
 
@@ -156,7 +204,8 @@ These endpoints manage incoming user accounts (data consumers/publishers) and th
 
 #### `POST /v1/incoming/user/add`
 
-Creates a new incoming user with a password.
+Creates a new incoming user with a password, or updates an existing one. A new user receives the read
+permissions `dir`, `get`, `mtime` and `size`.
 
 !!! warning "Password in URL"
     `pass` is a query parameter, not a request-body field. URLs can be recorded
@@ -168,10 +217,10 @@ Creates a new incoming user with a password.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `id` | Yes | Username for the new incoming user |
-| `pass` | Yes | Password |
-| `email` | Yes | Email address |
-| `iso` | Yes | ISO country code (2-letter) |
+| `id` | Yes | Username of the incoming user. It must not be empty and must not contain `-`. If the user already exists, the call updates it |
+| `pass` | No (give it when creating) | Password. On update, an omitted value leaves the password unchanged |
+| `email` | No (give it when creating) | Email address, stored as the user's comment. On update, an omitted value leaves it unchanged |
+| `iso` | No (give it when creating) | ISO country code (2 letters). An unknown code is rejected with `Country <iso> not found` |
 | `portalService` | No | Data Portal access mode: `standard-login`, `open-access`, or `self-service`. Defaults to `standard-login` on creation; on update, an omitted/empty value leaves the existing mode unchanged. See [Data Users — Portal Service modes](use-cases/data-users.md#portal-service-modes) |
 | `active` | No | `true`/`false`. Whether the user is active (allowed to authenticate/be associated with destinations). Defaults to `false` on creation; on update, an omitted/empty value leaves the existing flag unchanged. Equivalent to (and overridden by) the `incoming/category/add` "ECPDS" marker convention described below |
 
@@ -193,13 +242,18 @@ rejected; this endpoint does not update users.
 
 | Parameter | Required | Description |
 |---|---|---|
-| `id` | Yes | Username |
-| `email` | Yes | Email address |
+| `id` | Yes | Username. Letters, digits, `_` and `.` only |
+| `email` | Yes | Email address, stored as the user's comment |
 | `iso` | Yes | ISO country code |
 | `portalService` | No | Data Portal access mode: `standard-login`, `open-access`, or `self-service`. Defaults to `standard-login` if omitted |
 | `active` | No | `true`/`false`. Whether the user is active. Defaults to `true` if omitted |
 
 **Service name:** `incomingUserAdd2`
+
+**Errors:** `Id <id> already exists (active)` or `Id <id> aready exists (inactive)` (sic) when the user exists;
+`Userid <id> not valid (only letters, digits, '_' and '.' are allowed)`; `Country <iso> not found`;
+`Portal service <value> not valid (expected one of [standard-login, open-access, self-service])`.
+A missing `id`, `email` or `iso` is answered with HTTP `412` and `Missing parameter: <name>`.
 
 **Response:** JSON containing the generated password in `pass`. Treat the
 response as a credential: protect it from logging or unauthorized access.
@@ -237,15 +291,19 @@ Passwords are never returned, even with the `showSensitiveInfo` permission.
 
 #### `DELETE /v1/incoming/user/del/{id}`
 
-Deactivates (soft-deletes) an incoming user.
+Deletes an incoming user. The account is deactivated and then removed from the database together with its
+destination associations, permissions, policy memberships, portal subscribers and portal traffic statistics.
+This cannot be undone.
 
 **Path parameters:**
 
 | Parameter | Description |
 |---|---|
-| `id` | Username of the incoming user to deactivate |
+| `id` | Username of the incoming user to delete |
 
 **Service name:** `incomingUserDel`
+
+**Errors:** `User <id> not found`.
 
 **Response:**
 ```json
@@ -434,7 +492,8 @@ Passwords are never returned, even with the `showSensitiveInfo` permission.
 
 #### `DELETE /v1/web/user/del/{id}`
 
-Deletes a web user account.
+Deletes a web user account, with its category assignments and its activity log. Destinations and Hosts owned by
+the user are given to the `anonymous` user.
 
 **Path parameters:**
 
@@ -444,10 +503,60 @@ Deletes a web user account.
 
 **Service name:** `webUserDel`
 
+**Errors:** `User <id> not found`.
+
 **Response:**
 ```json
 { "success": "yes" }
 ```
+
+---
+
+#### `GET /v1/web/user/rotation-grants`
+
+Lists the destinations for which a Web User may rotate the password of the destination's Host. Host password
+rotation is explained in [Transfer Hosts](monitor-ui/hosts.md#rotate-the-credential-of-a-host).
+
+**Query parameters:**
+
+| Parameter | Required | Description |
+|---|---|---|
+| `user` | Yes | Web User login |
+
+**Service name:** `hostPasswordGrantList`
+
+**Response** (sent with `Cache-Control: no-store`):
+```json
+{ "success": "yes", "destinations": ["dest_a", "dest_b"] }
+```
+
+#### `POST /v1/web/user/rotation-grants`
+
+Allows a Web User to rotate the Host password of a destination. Repeating a grant that exists is harmless.
+
+**Query parameters:** `user` (required, Web User login) and `destination` (required, destination name).
+
+**Service name:** `hostPasswordGrantAdd`
+
+**Response:** `{ "success": "yes" }`
+
+**Errors:** a missing parameter gives HTTP `412` (`Missing parameter: user`). The grant is refused, with HTTP `200`
+and `Host password grant failed; the destination must be visible to the user and have an eligible dedicated SFTP
+Host. Shared Hosts cannot be rotated.`, when the Web User or the destination does not exist, when the user cannot see
+the destination, or when the destination has no eligible dedicated SFTP Host.
+
+#### `DELETE /v1/web/user/rotation-grants`
+
+Revokes a grant. Revoking a grant that does not exist is harmless.
+
+**Query parameters:** `user` (required) and `destination` (required), as above.
+
+**Service name:** `hostPasswordGrantDelete`
+
+**Response:** `{ "success": "yes" }`
+
+These three permissions apply to all destinations and require an enabled API client that is stored in the
+database. They do not give access to Destination Operations and do not bypass the rotation safeguards.
 
 ---
 
@@ -776,6 +885,14 @@ Returns backup data for a set of destinations, optionally filtered.
 
 **Service name:** `destinationBackupList`
 
+**Response:** the `backup` object holds four lists: `destinations` (each destination with its host associations),
+`aliases`, `methods` (transfer methods) and `ecusers`. The same object is the body of `PUT /v1/destination/backup`,
+so a backup taken on one system can be restored on another.
+
+```json
+{ "success": "yes", "backup": { "destinations": [ ... ], "aliases": [ ... ], "methods": [ ... ], "ecusers": [ ... ] } }
+```
+
 Each host's `passwd` field is included only if the client also has the `showSensitiveInfo` permission
 (see [Sensitive Fields](#sensitive-fields)) — omitted otherwise.
 
@@ -811,9 +928,12 @@ Restores one or more destinations from a backup JSON structure.
 
 ```json
 {
-  "backup": { ... }
+  "backup": { "destinations": [ ... ], "aliases": [ ... ], "methods": [ ... ], "ecusers": [ ... ] }
 }
 ```
+
+Use the content of the `backup` field of a `GET /v1/destination/backup` response. A destination that already exists
+is not replaced.
 
 **Service name:** `putDestinationBackup`
 
@@ -1104,18 +1224,21 @@ Deletes a data file from the system by its internal ID.
 
 ## Host Password Rotation Grants
 
-`GET /v1/web/user/rotation-grants?user=<login>` lists destination names for a
-Web User and requires `hostPasswordGrantList`. `POST` to the same path with
-`user` and `destination` parameters grants access and requires
-`hostPasswordGrantAdd`. `DELETE` with both parameters revokes access and
-requires `hostPasswordGrantDelete`. Repeating an eligible grant or a revoke is harmless.
-The list response is `{"success": "yes", "destinations": [...]}`; grant and
-revoke return `{"success": "yes"}`. Responses are sent with
-`Cache-Control: no-store`. Both the Web User and destination must exist, and a new
-grant requires the user to see the destination and the destination to have at
-least one eligible, dedicated SFTP Host. Shared Hosts cannot be rotated. These permissions apply to all
-destinations and require an enabled database-managed API client; they do not
-grant Destination Operations access or bypass rotation safeguards.
+The endpoints `GET`, `POST` and `DELETE /v1/web/user/rotation-grants` are described under
+[Web Users](#get-v1webuserrotation-grants).
+
+## Other HTTP interfaces
+
+The API above is the only one that uses API clients. OpenECPDS has other HTTP interfaces, each described on its own page:
+
+| Interface | Base path | Served by | Credentials | Documentation |
+|---|---|---|---|---|
+| Management API (this page) | `/ecpds/v1/` | Monitor/Master | API client (Basic) | This page |
+| Data Portal routes: list, search, download, upload, delete, inspect | `/ecpds/data/…`, `/ecpds/file/…`, `/ecpds/home/<user>/…`, `/ecpds/inspect/…`, `/ecpds/grib-pairs/…` | Data Mover | Data User (Basic or portal session) | [Data Portal REST Routes](use-cases/data-portal-rest-api.md) |
+| Data Portal pages: sign in, sign out, self-service registration and email verification | `/ecpds/login`, `/ecpds/logout`, `/ecpds/register`, `/ecpds/verify` | Data Mover | none (browser forms) | [Data Users](use-cases/data-users.md#self-service) |
+| Aviso notification service | `/ecpds/aviso/api/v1/…` | Data Mover | see page | [One-way replication with Aviso](notifications/aviso-acquisition.md) |
+| Operations API for AI clients and the mobile application | `/api/operations/v1/…` and `/mcp/` | Monitor | personal access token | [Operate with an AI client](mcp.md) and the [OpenAPI description](operations-api.openapi.json) |
+| Control channel between the Master and the Data Movers (`/ecpds/mover/…`, `/ecpds/master/…`) | `/ecpds/mover/…`, `/ecpds/master/…` | Data Mover | shared secret | [Mover control channel security](administration/mover-control-channel-security.md). It is internal: do not call it. |
 
 ## Error Reference
 

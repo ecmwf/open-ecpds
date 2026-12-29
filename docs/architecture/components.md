@@ -11,9 +11,28 @@ The **Master Server** is the central coordinator of OpenECPDS. It:
 - Registers metadata and allocates a **Data File ID** for each file.
 - Assigns a **Data Mover** to receive or serve content, balancing load across available
   movers and source hosts.
-- Runs the schedulers that drive processing: the **Data Transfer Scheduler**, the **Data
-  Retrieval Scheduler**, and the **Acquisition Scheduler**.
+- Runs the schedulers that drive processing (see the table below).
 - Records the requests and tracks their [lifecycle](data-transfer-lifecycle.md).
+- Provides the virtual FTP server that gives access to the files of a host (see the `master.homeDir`
+  option in [Host Options](../concepts/host-options.md)).
+
+### Master schedulers
+
+Each scheduler runs inside the Master. Its interval and thread limits are set in the
+`[Scheduler]` section of the Master configuration (see [Master configuration](../configuration/master.md)).
+
+| Scheduler | What it does |
+|-----------|--------------|
+| **Data Transfer Scheduler** | One scheduler per Destination. Sends the queued transfers to the Dissemination Hosts, applying priorities, parallel transmissions, retries and [failover](failover.md). |
+| **Data Retrieval Scheduler** | Retrieves the content of files registered in [Fetch Mode](data-transfer-lifecycle.md#fetch-mode) and of acquired files into the Data Store. |
+| **Acquisition Scheduler** | Connects to the Acquisition Hosts, lists the remote directories and registers the files to retrieve. |
+| **Filter Scheduler** | Compresses files for Transfer Groups where filtering is enabled. |
+| **Replicate Scheduler** | Copies files between the Data Movers of a Transfer Group. |
+| **Backup Scheduler** | Copies files to the [Backup host](../concepts/host-types.md#backup) of a Transfer Group. |
+| **Proxy Scheduler** | Pre-replicates files to [Continental Data Movers](continental-data-movers.md) through Proxy Hosts. |
+| **Event Scheduler** | Runs the event script and publishes the MQTT notifications of completed transfers. |
+| **Host Check Scheduler** | Periodically tests that the Hosts can be reached. |
+| **Purge Scheduler** | Removes expired files from the Data Movers. |
 
 The Monitor and regular Movers communicate with the Master through internal RMI
 interfaces. The Monitor exposes the authenticated HTTPS REST API for external

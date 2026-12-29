@@ -6,6 +6,64 @@ several options to fine-tune transfer requests, monitor transfer statuses, and m
 scheduled transfers. This page examines the workflow for submitting a local file in both
 synchronous and asynchronous modes.
 
+## A first submission
+
+1. Get the `ecpds` command: see [Getting the ecpds CLI](../getting-started/ecpds-cli.md). Run `ecpds -v` to check
+   that it starts; it prints the version.
+2. Ask the OpenECPDS administrator for: the address of the Master Server, the **name of the Destination**, and a
+   [Data User](data-users.md) (login and password) that may write to that Destination.
+3. Submit a file:
+
+   ```bash
+   ecpds -echost master.example.com -user mylogin -pass mypassword \
+         -destination MY_DESTINATION -source /path/to/myfile.dat
+   ```
+
+4. On success the command prints a message that contains the **Data File ID**, and its exit status is `0`.
+   On failure it prints `error: ...` on the standard error and the exit status is not `0`.
+5. Check the result in the Monitor: Monitor → Transmission → Data Transfers (or the Destination page) lists the
+   transfer, and its detail page shows the history. See [Data transfers](../monitor-ui/data-transfers.md).
+
+If the command cannot reach the Master Server it retries (6 attempts, 10 seconds apart, 10 seconds connection
+timeout by default; see `-tryCount`, `-tryDelaySec` and `-connectTimeoutSec` below). Add `-verbose` to see the
+connection steps.
+
+### More examples
+
+```bash
+# Read the content from the standard input; -target is then required
+tar cf - mydir | ecpds -echost master.example.com -user mylogin -pass mypassword \
+    -destination MY_DESTINATION -target mydir.tar
+
+# Send the file in 2 hours, with priority 50, and keep it for 6 hours
+ecpds ... -destination MY_DESTINATION -source file.dat -delay 2h -priority 50 -lifetime 6h
+
+# Send the file at a given time (format yyyyMMddHHmmss)
+ecpds ... -destination MY_DESTINATION -source file.dat -at 20300101120000
+
+# Put the file in the Destination without sending it (StandBy), with metadata
+ecpds ... -destination MY_DESTINATION -source file.dat -standby -metadata stream=oper,type=fc
+
+# Register a group of files to be retrieved later by the Data Movers (asynchronous push),
+# then wait until the whole group is retrieved
+ecpds ... -destination MY_DESTINATION -source /data/a.grib -groupby batch42
+ecpds ... -destination MY_DESTINATION -source /data/b.grib -groupby batch42
+ecpds ... -waitfor batch42
+
+# Submit the same file again: the Master refuses a duplicate unless -requeue, -force or -purge is given
+ecpds ... -destination MY_DESTINATION -source file.dat -requeue
+
+# Remove a file and its transfers, using the Data File ID that was returned
+ecpds ... -destination MY_DESTINATION -purge -reqid 123456
+```
+
+!!! note "How the asynchronous groups work"
+    With `-groupby <name>` the command only registers the file; the content is retrieved afterwards from the
+    source host by the Data Movers. `-waitfor <name>` blocks until every file of the group is retrieved and exits with
+    status `0`. `-scheduler -start|-stop` starts or stops the retrieval of the preset files for the whole Master,
+    or for one Destination when `-destination` is given; `-scheduler -check [-streams <n>]` checks the retrieval
+    scheduler; `-streams` gives the maximum number of retrieval streams.
+
 ## Synchronous Push
 
 This is the default mode for submitting data files to OpenECPDS. It allows both file
@@ -63,9 +121,9 @@ Triggered by the **Transfer Scheduler**:
 3. After the retrieval is successfully completed, the Data Mover sends an acknowledgment
    to the Master Server.
 
-After submitting the request with the `ecpds` command, the status can be checked using
-the `ecpds` command and the Data File ID to track the data file retrieval. Tracking can
-also be done through the OpenECPDS monitoring interface.
+After submitting the request with the `ecpds` command, the retrieval can be followed in the
+Monitor (Monitor → Transmission → Data Transfers), or from the command line with
+`ecpds -waitfor <group>`, which returns when all the files of the group are retrieved.
 
 ## Retrieval mechanism at ECMWF
 
@@ -263,7 +321,7 @@ Run `ecpds -help` for the full option list. The most commonly used options are:
 | `-format <pattern>` | Java date format used by `-at` (default: `yyyyMMddHHmmss`) |
 | `-metadata <k=v,...>` | Metadata key/value pairs |
 | `-groupby <name>` | Organise transfers into a named group |
-| `-standby` | Spool the file only (do not trigger dispatch) |
+| `-standby` (or `-dontsend`) | Spool the file only (do not trigger dispatch) |
 | `-asap` | Send as soon as all files in the group are retrieved |
 | `-force` | Force a requeue when a duplicate DataFile is found |
 | `-requeue` | Requeue a DataFile and reset related transfers |
@@ -278,7 +336,15 @@ Run `ecpds -help` for the full option list. The most commonly used options are:
 | `-remove` | Remove the source file when the transfer is successful |
 | `-waitfor <groupby>` | Wait for a group of preset files to be retrieved |
 | `-scheduler [-start\|-stop\|-check] [-destination <name>] [-streams <n>]` | Start, stop or check the download of preset files; `-streams` sets the maximum number of retrieval streams |
-| `-buffsize <bytes>`, `-connectTimeoutSec`, `-tryCount`, `-tryDelaySec` | Buffer size and connection timeout/retry tuning |
+| `-buffsize <bytes>` | Buffer size for reading and writing (default: `65536`) |
+| `-connectTimeoutSec <n>` | Timeout when connecting to the Master or a Data Mover, in seconds (default: `10`) |
+| `-tryCount <n>` | Number of connection attempts (default: `6`) |
+| `-tryDelaySec <n>` | Pause between two connection attempts, in seconds (default: `10`) |
+| `-s <size>` / `-M <size>` | Check the size of the source file before sending: `-s` requires exactly this size, `-M` accepts at most this size. A `k` or `m` suffix means kilobytes or megabytes. They cannot be combined |
+| `-buffer <duration>` | Used with `-expected`, `-started`, `-completed` or `-reset`: duration recorded with the product status in the monitoring (`0` or more, same format as `-lifetime`) |
+| `-caller <text>` | Free text sent to the Master to identify the calling job. If not given, the `EC_job_stdout` environment variable is used |
+| `-original <name>` | Original name of the file recorded by the Master (default: the source file) |
+| `-debug` | Print debug information (includes `-verbose`) |
 | `-expected`, `-started`, `-completed`, `-reset` | Notify the monitoring module that the task identified by `-metadata` (and optionally `-at`) is expected, started or completed, or reset it. No file is sent |
 | `-opts <options>` | Send debug options to the Master Server; use it only when asked by the support team |
 | `-verbose` | Print verbose connection and transfer information |
@@ -290,6 +356,7 @@ combined with `-remove`; `-force` and `-requeue` cannot be combined, and neither
 `-scheduler` needs exactly one of `-start`, `-stop` or `-check`; `-streams` is only valid with `-scheduler -check`.
 When no `-source` is given the file is read from standard input, and `-target` is then required.
 Durations such as `-lifetime` and `-delay` are written in weeks, days, hours, minutes or seconds (for example `1w` or `2d`).
+The exit status is `0` when the request succeeded and non-zero otherwise (the message is on the standard error).
 
 ## Related
 

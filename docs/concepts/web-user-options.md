@@ -3,7 +3,7 @@
 !!! info
     These options customise the behaviour of the monitoring portal for individual **Web Users**.
     They are set in the user's **Properties** field in the monitoring interface
-    (`/do/user/user/<uid>`) using the `monitor.` prefix.
+    (`/do/user/user/edit/update_form/<uid>`) using the `monitor.` prefix.
 
 ## Portal Appearance
 

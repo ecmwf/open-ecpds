@@ -1,7 +1,7 @@
 # Dissemination Directory
 
 !!! info
-    For **Dissemination** hosts the Directory field is a **target-path template** applied to every transfer. Variable tokens (`$host[…]`, `$dataFile[…]`, `$dataTransfer[…]`, etc.) are substituted at transfer time by `TransferManagement.getTargetName()`. The field may also use a **selector syntax** to choose different paths based on conditions, or be a **script** that returns the path dynamically.
+    For **Dissemination** hosts the Directory field is a **target-path template** applied to every transfer. Variable tokens (`$host[…]`, `$dataFile[…]`, `$dataTransfer[…]`, etc.) are replaced by their values each time a transfer is prepared. The field may also use a **selector syntax** to choose different paths based on conditions, or be a **script** that returns the path dynamically.
 
 ## Path Template
 
@@ -17,12 +17,26 @@ Enter a path template. All substitution variables are replaced at transfer time.
 
 ## Selector Syntax
 
-Use `(condition) path` lines to select different target paths based on variable values. Several conditions can be combined in one line, separated by `;` or `,`; each condition that matches adds one point, and the line with the highest score wins (a line scoring zero is never selected). A bare line (no `(...)`) acts as the default, used when no conditional line matches. If two conditional lines tie for the highest score, or if nothing matches and there is no default line, the transfer fails with `Remote directory not set`.
+Use `(condition) path` lines to select different target paths based on variable values. The lines are read from top to bottom:
+
+- A line that starts with `(condition)` is a **conditional line**. Several conditions can be combined in one line, separated by `;` or `,`. Every condition that is true adds one point to the line. A line with zero points is ignored.
+- The conditional line with the most points wins. A conditional line replaces the previous choice only if it has at least as many points as the best line so far; two lines with the same best score are a tie (see below).
+- A line without `(...)` is a **default line**. It is used when no conditional line matches. Write the default line **first**: a default line placed after a matching conditional line replaces that line.
+- If two conditional lines tie for the highest score, the transfer fails with `Remote directory not set (duplicated score: N)`, where `N` is the tied score.
+- If no conditional line matches and there is no default line, the transfer fails with `Remote directory not set (no default)`.
 
 ```
+/default/$dataFile[original]
 ($destination[name]==ecpds) /high-priority/$dataFile[original]
 ($destination[name]==archive) /archive/$dataFile[metaStream]/$dataFile[original]
-/default/$dataFile[original]
+```
+
+Example with two conditions on one line. A Destination named `ecpds` and a stream `oper` gives the second conditional line 2 points, so it wins over the first (1 point):
+
+```
+/default/
+($destination[name]==ecpds) /ecpds/
+($destination[name]==ecpds; $dataFile[metaStream]==oper) /ecpds/oper/
 ```
 
 | Operator | Meaning | Example |
@@ -35,7 +49,7 @@ Use `(condition) path` lines to select different target paths based on variable 
 ## Script Mode
 
 !!! note
-    Select **JavaScript** or **Python** mode using the radio buttons above the editor — the wrapper is added automatically on save. The script is evaluated by `Format.choose()` via `ScriptManager`; its **returned string** is used as the resolved target path. Use an explicit `return` in both languages. JavaScript only auto-returns a single-line expression; Python's `print()` writes output and does not return the path. Variables are substituted before the script runs.
+    Select **JavaScript** or **Python** with the radio buttons above the editor. When you save, OpenECPDS stores the script wrapped as `$(js:...)` or `$(python:...)`; you do not type the wrapper yourself. The script **returns a string**, which is then read exactly like a plain-text Directory field: it can be a single path, or several `(condition) path` lines as described above. Use an explicit `return` in both languages. JavaScript only adds the `return` automatically for a single-line expression; Python's `print()` writes output and does not return the path. All `$...[...]` tokens are replaced by their values **before** the script runs, so write them inside quotes, for example `"$host[name]"`.
 
 ### JavaScript
 
@@ -61,7 +75,7 @@ The **Test on Server** button in the Directory card header sends the current edi
 **How it works:**
 
 - For **Plain Text** and selector-syntax modes: the template is evaluated with a representative set of runtime variables and the resulting path is returned.
-- For **JavaScript** and **Python** modes: the script is executed on an allocated DataMover; its returned string is used as the resolved path, exactly as at transfer time.
+- For **JavaScript** and **Python** modes: the script is executed and its returned string is shown as the resolved path.
 
 **Picking values for `$dataFile[…]`/`$dataTransfer[…]`/`$destination[…]`/`$country[…]`/`$transferServer[…]`/`$transferGroup[…]`/`$moverName`:**
 

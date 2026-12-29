@@ -18,6 +18,26 @@ Destination Metadata gives this information a proper home:
 
 ---
 
+## Field definition settings
+
+On **System Configuration → Metadata Field Definitions** (`/do/admin/metafields`), each field definition has these settings:
+
+| Setting | Meaning |
+|---|---|
+| **Name** | Unique identifier without spaces. It is the key used in JSON exports and XML imports. |
+| **Label** | The readable name shown on the Metadata tab of a Destination. |
+| **Type** | One of the [field types](#field-types) below. |
+| **Category** | Groups fields into sections on the Metadata tab. |
+| **Destination Types** | Restricts the field to Acquisition, Dissemination or Time Critical Destinations. Empty means that the field applies to all Destinations. |
+| **Max Occurrences** | Maximum number of values per Destination. `-1` means unlimited and `1` means a single value. |
+| **Position** | Display order inside the category. |
+| **Active** | An inactive field is hidden from the Metadata tabs. Values already saved are kept. |
+| **Default Value** and **Editable at destination level** | See [below](#default-value-and-the-editable-at-destination-level-flag). |
+
+The list has an **Unassigned only** filter (definitions that no Destination uses) and a **Delete All Unassigned** button to remove them in bulk.
+
+---
+
 ## Field types
 
 | Type | What it's for |
