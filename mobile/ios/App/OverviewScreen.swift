@@ -55,8 +55,8 @@ struct OverviewScreen: View {
             if !o.bySchedulerStatus.isEmpty {
                 Section("Scheduler status") {
                     ForEach(o.bySchedulerStatus) { item in
-                        Metric(title: item.status, symbol: statusSymbol(item.status, active: true),
-                               value: "\(item.destinations)", tint: statusColor(item.status, active: true))
+                        Metric(title: SchedulerStatus.name(item.status), symbol: "circle.fill",
+                               value: "\(item.destinations)", tint: statusColor(item.status))
                     }
                 }
             }

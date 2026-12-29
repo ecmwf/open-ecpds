@@ -88,12 +88,12 @@ import Testing
     }
 
     @Test func everyToolIsAReadOnlyGetOfTheOperationalApi() {
-        #expect(ToolCatalogue.all.count == 14)
-        #expect(Set(ToolCatalogue.all.map(\.name)).count == 14, "names are unique")
+        #expect(ToolCatalogue.all.count == 15)
+        #expect(Set(ToolCatalogue.all.map(\.name)).count == 15, "names are unique")
         #expect(ToolCatalogue.all.allSatisfy { $0.name.hasPrefix("ecpds_get_") || $0.name.hasPrefix("ecpds_list_") || $0.name.hasPrefix("ecpds_search_") })
         #expect(ToolCatalogue.onDevice.isSubset(of: ToolCatalogue.names))
         let definitions = ToolCatalogue.apiDefinitions()
-        #expect(definitions.count == 14 && definitions.allSatisfy { ($0["input_schema"] as? [String: Any])?["additionalProperties"] as? Bool == false })
+        #expect(definitions.count == 15 && definitions.allSatisfy { ($0["input_schema"] as? [String: Any])?["additionalProperties"] as? Bool == false })
     }
 
     @Test func pathsAreEncoded() {
@@ -135,5 +135,24 @@ import Testing
         #expect(list.hosts.count == 2 && list.hosts[0].type == "Dissemination" && list.hosts[0].last24Hours?.errors == 2)
         #expect(list.hosts[1].name == nil && list.hosts[1].connectionCheck == nil, "sparse hosts still decode")
         #expect(APIPaths.hosts(of: "a b") == "/api/operations/v1/destinations/a%20b/hosts")
+    }
+}
+
+@Suite("DestinationQueue")
+struct DestinationQueueTests {
+    private let live = #"{"destination":"demo_columnar","queued":0,"oldestDueQueuedSeconds":null,"statuses":[{"status":"HOLD","label":"StandBy","transfers":4,"bytes":12578,"oldestScheduledAt":"2026-12-29T16:08:28.574Z"},{"status":"WAIT","label":"Queued","transfers":2,"bytes":10}],"doneLast24Hours":{"transfers":0,"bytes":0,"latestFinishedAt":null},"observedAt":"2026-12-29T16:23:40Z"}"#
+
+    @Test func standbyIsReadFromTheStatuses() throws {
+        let queue = try JSONDecoder().decode(DestinationQueue.self, from: Data(live.utf8))
+        #expect(queue.standby.transfers == 4 && queue.standby.bytes == 12578 && queue.standby.name == "StandBy")
+        #expect(queue.otherStatuses.map(\.status) == ["HOLD"], "queued and running are in the other card")
+    }
+
+    @Test func noStandbyIsZeroNotMissing() throws {
+        let json = #"{"destination":"D","queued":0,"statuses":[]}"#
+        let queue = try JSONDecoder().decode(DestinationQueue.self, from: Data(json.utf8))
+        #expect(queue.standby.transfers == 0 && queue.otherStatuses.isEmpty)
+        let bare = try JSONDecoder().decode(DestinationQueue.self, from: Data(#"{"destination":"D"}"#.utf8))
+        #expect(bare.statuses.isEmpty && bare.queued == 0)
     }
 }

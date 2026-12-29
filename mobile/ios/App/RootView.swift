@@ -2,7 +2,7 @@ import OpenECPDSKit
 import SwiftUI
 
 struct RootView: View {
-    enum Tab: Hashable { case overview, destinations, assistant, settings }
+    enum Tab: Hashable { case overview, destinations, hosts, assistant, settings }
 
     @State private var model = AppModel()
     @State private var selection = Tab.overview
@@ -16,6 +16,9 @@ struct RootView: View {
             DestinationsScreen(model: model, manage: { showInstances = true })
                 .tabItem { Label("Destinations", systemImage: "externaldrive.connected.to.line.below") }
                 .tag(Tab.destinations)
+            HostsScreen(model: model, manage: { showInstances = true })
+                .tabItem { Label("Hosts", systemImage: "server.rack") }
+                .tag(Tab.hosts)
             NavigationStack {
                 Group {
                     if model.hasToken {
