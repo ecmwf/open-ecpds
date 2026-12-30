@@ -51,6 +51,9 @@ struct OverviewScreen: View {
             Section("Transfers") {
                 Metric(title: "Queued", symbol: "tray.full.fill", value: "\(o.queuedTransfers)", tint: .blue)
                 Metric(title: "Running", symbol: "arrow.up.arrow.down.circle.fill", value: "\(o.runningTransfers)", tint: .green)
+                if let standby = o.standbyTransfers {
+                    Metric(title: "Stand-by", symbol: "pause.circle.fill", value: "\(standby)", tint: .orange)
+                }
             }
             if !o.bySchedulerStatus.isEmpty {
                 Section("Scheduler status") {

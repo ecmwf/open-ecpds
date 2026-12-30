@@ -441,7 +441,7 @@ public final class OperationalService implements OperationalApi {
             final var now = clock.instant();
             final var rows = backend.rows("getOperationalOverview",
                     Map.of("subject", subject, "stuck", OVERVIEW_STUCK_MINUTES * 60_000L, "now", now.toEpochMilli()));
-            long total = 0, active = 0, bad = 0, withQueue = 0, stuck = 0, queued = 0, transferring = 0;
+            long total = 0, active = 0, bad = 0, withQueue = 0, stuck = 0, queued = 0, transferring = 0, standby = 0;
             final var byStatus = new ArrayList<Map<String, Object>>();
             for (final var row : rows) {
                 total += number(row, "TOTAL");
@@ -451,6 +451,7 @@ public final class OperationalService implements OperationalApi {
                 stuck += number(row, "STUCK");
                 queued += number(row, "QUEUED");
                 transferring += number(row, "TRANSFERRING");
+                standby += number(row, "STANDBY");
                 byStatus.add(
                         Map.of("status", String.valueOf(row.get("STA_CODE")), "destinations", number(row, "TOTAL")));
             }
@@ -465,6 +466,7 @@ public final class OperationalService implements OperationalApi {
                     "oldest due queued transfer waiting for at least " + OVERVIEW_STUCK_MINUTES + " minutes");
             body.put("queuedTransfers", queued);
             body.put("runningTransfers", transferring);
+            body.put("standbyTransfers", standby);
             body.put("bySchedulerStatus", byStatus);
             return observed(body);
         });

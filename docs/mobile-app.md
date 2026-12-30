@@ -87,7 +87,7 @@ A summary of every destination your account may read:
 | With bad transfers | Destinations that have transfers the Monitor lists as bad (red when above 0). |
 | Stuck | Destinations whose oldest transfer that is due has waited 60 minutes or more (orange when above 0). |
 | With queued transfers | Destinations that have at least one waiting transfer. |
-| Queued, Running | Transfers waiting and transfers being sent right now, over all destinations. |
+| Queued, Running, Stand-by | Transfers waiting, transfers being sent right now, and transfers on stand-by (held, as in the Monitor), over all destinations. Stand-by is shown when the server counts it; an older server leaves it out. |
 | Scheduler status | The number of destinations for each status (see below). |
 
 ### Destinations
