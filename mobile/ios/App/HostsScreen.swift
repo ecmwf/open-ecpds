@@ -292,7 +292,7 @@ struct HostDetailScreen: View {
 
     var body: some View {
         List {
-            Section("Status") {
+            Section("Host") {
                 Metric(title: "Enabled", symbol: host.enabled ? "checkmark.circle.fill" : "nosign",
                        value: host.enabled ? "Yes" : "No", tint: host.enabled ? .green : .secondary)
                 if let type = host.type {

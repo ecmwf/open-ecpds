@@ -30,6 +30,13 @@ struct AssistantSettingsScreen: View {
                 }
             }
             if let provider = assistant.provider { providerSection(provider) }
+            Section {
+                Toggle("Show evidence", isOn: $assistant.showEvidence)
+            } header: {
+                Text("Answers")
+            } footer: {
+                Text("The evidence is a pill under each answer; touch it to see which reads of your server the answer rests on.")
+            }
             allowedSection
         }
         .confirmationDialog("Send your questions to \(pending?.provider?.company ?? "this provider")?",

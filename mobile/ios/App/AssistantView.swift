@@ -13,6 +13,10 @@ final class AssistantModel {
     var turns: [AssistantTurn] = []
     var config: AssistantConfig?
     var busy = false
+    /// Whether each answer shows the evidence (the tools it used). Kept on the phone; on unless switched off.
+    var showEvidence: Bool = (UserDefaults.standard.object(forKey: "assistant.showEvidence") as? Bool) ?? true {
+        didSet { UserDefaults.standard.set(showEvidence, forKey: "assistant.showEvidence") }
+    }
     let log = ToolLog()
 
     var source: AssistantSource {
@@ -308,6 +312,11 @@ struct AssistantView: View {
 
     @State private var question = ""
     @State private var chosen: AssistantConfig.Suggestion?
+    @FocusState private var typing: Bool
+    /// The suggested questions, opened from the question box during a conversation.
+    @State private var showSuggestions = false
+    /// A suggestion that needs values: its form opens once the list has closed.
+    @State private var pendingForm: AssistantConfig.Suggestion?
 
     var body: some View {
         Group {
@@ -337,6 +346,10 @@ struct AssistantView: View {
                     if !assistant.turns.isEmpty {
                         Button("New conversation", systemImage: "square.and.pencil") { assistant.resetConversation() }
                     }
+                    if !assistant.suggestions.isEmpty {
+                        Button("Suggested questions", systemImage: "lightbulb") { typing = false; showSuggestions = true }
+                    }
+                    Toggle("Show evidence", systemImage: "checkmark.seal", isOn: Bindable(assistant).showEvidence)
                     Button("Assistant settings", systemImage: "gearshape", action: openSettings)
                 } label: {
                     Image(systemName: "ellipsis.circle")
@@ -347,10 +360,31 @@ struct AssistantView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if assistant.setupProblem == nil { inputBar }
         }
+        // The keyboard covers the tab bar: it goes away by pulling the conversation down, by touching it, or with the
+        // keyboard button in the question box (not an accessory bar above the keyboard, which hid the box).
+        .scrollDismissesKeyboard(.interactively)
         .task(id: model.active?.id) { await assistant.loadConfig(using: model) }
         .onChange(of: model.active?.id) { assistant.resetConversation() }
+        .sheet(isPresented: $showSuggestions, onDismiss: {
+            // A second sheet cannot open while the first is closing: the form waits for the list to be gone.
+            if let next = pendingForm { pendingForm = nil; chosen = next }
+        }) {
+            NavigationStack {
+                List {
+                    Section("Suggested questions") {
+                        ForEach(assistant.suggestions) { suggestion in
+                            SuggestionButton(suggestion: suggestion, disabled: assistant.busy) { pick(suggestion) }
+                        }
+                    }
+                }
+                .navigationTitle("Suggestions")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSuggestions = false } } }
+            }
+            .presentationDetents([.medium, .large])
+        }
         .sheet(item: $chosen) { suggestion in
-            SuggestionForm(suggestion: suggestion) { text in
+            SuggestionForm(model: model, suggestion: suggestion) { text in
                 chosen = nil
                 Task { await assistant.ask(text, label: suggestion.title, using: model) }
             }
@@ -368,27 +402,25 @@ struct AssistantView: View {
             if !assistant.suggestions.isEmpty {
                 Section("Suggested questions") {
                     ForEach(assistant.suggestions) { suggestion in
-                        Button {
-                            if suggestion.arguments.isEmpty, let text = suggestion.question([:]) {
-                                Task { await assistant.ask(text, label: suggestion.title, using: model) }
-                            } else {
-                                chosen = suggestion
-                            }
-                        } label: {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(suggestion.title).foregroundStyle(.primary)
-                                if let text = suggestion.description {
-                                    Text(text).font(.footnote).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                        .disabled(assistant.busy)
+                        SuggestionButton(suggestion: suggestion, disabled: assistant.busy) { pick(suggestion) }
                     }
                 }
             } else {
                 Section { Text("Ask a question about this server below.").foregroundStyle(.secondary) }
             }
         }
+    }
+
+    /// Asks a suggested question, or opens its form when it needs values.
+    private func pick(_ suggestion: AssistantConfig.Suggestion) {
+        if suggestion.arguments.isEmpty, let text = suggestion.question([:]) {
+            Task { await assistant.ask(text, label: suggestion.title, using: model) }
+        } else if showSuggestions {
+            pendingForm = suggestion
+        } else {
+            chosen = suggestion
+        }
+        showSuggestions = false
     }
 
     // MARK: Conversation
@@ -399,12 +431,13 @@ struct AssistantView: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     Text(assistant.statusLine).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                     ForEach(assistant.turns) { turn in
-                        TurnView(turn: turn, tools: assistant.tools(of: turn))
+                        TurnView(turn: turn, tools: assistant.tools(of: turn), showEvidence: assistant.showEvidence)
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
                 .padding()
             }
+            .onTapGesture { typing = false }
             .onChange(of: assistant.turns.count) { scrollDown(proxy) }
             .onChange(of: assistant.turns.last?.answer) { scrollDown(proxy) }
         }
@@ -418,9 +451,16 @@ struct AssistantView: View {
 
     private var inputBar: some View {
         HStack(alignment: .bottom, spacing: 8) {
+            if !assistant.suggestions.isEmpty {
+                Button { typing = false; showSuggestions = true } label: {
+                    Image(systemName: "lightbulb").font(.system(size: 24)).frame(height: 32)
+                }
+                .accessibilityLabel("Suggested questions")
+            }
             TextField("Ask about this server", text: $question, axis: .vertical)
                 .lineLimit(1...4)
                 .textFieldStyle(.roundedBorder)
+                .focused($typing)
             Button {
                 let text = question
                 question = ""
@@ -430,9 +470,85 @@ struct AssistantView: View {
             }
             .disabled(assistant.busy || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityLabel("Ask")
+            if typing {
+                Button { typing = false } label: {
+                    Image(systemName: "keyboard.chevron.compact.down").font(.system(size: 24)).frame(height: 32)
+                }
+                .accessibilityLabel("Hide the keyboard")
+            }
         }
         .padding(.horizontal).padding(.vertical, 8)
         .background(.bar)
+    }
+}
+
+/// The evidence of an answer: a pill saying how many reads of the server it rests on. Touching it shows which ones.
+private struct EvidencePill: View {
+    /// What the model wrote as its evidence, in plain words.
+    let evidence: String?
+    /// The reads of the server behind the answer, as the tool log records them.
+    let tools: [String]
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button {
+                withAnimation { open.toggle() }
+            } label: {
+                Label("Evidence", systemImage: open ? "chevron.down.circle.fill" : "checkmark.seal.fill")
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(.tint.opacity(0.15), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(open ? "Hides the reads of your server behind this answer" : "Shows the reads of your server behind this answer")
+            if open {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let evidence {
+                        Text(Self.formatted(evidence)).font(.footnote).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if !tools.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Technical details · \(tools.count) \(tools.count == 1 ? "read" : "reads") of your server")
+                                .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            ForEach(Array(tools.enumerated()), id: \.offset) { _, entry in
+                                Text(entry).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    }
+                }
+                .padding(10)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+            }
+        }
+    }
+}
+
+extension EvidencePill {
+    fileprivate static func formatted(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+}
+
+/// One suggested question: its title and, under it, what it asks.
+private struct SuggestionButton: View {
+    let suggestion: AssistantConfig.Suggestion
+    let disabled: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(suggestion.title).foregroundStyle(.primary)
+                if let text = suggestion.description {
+                    Text(text).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .disabled(disabled)
     }
 }
 
@@ -440,6 +556,7 @@ struct AssistantView: View {
 private struct TurnView: View {
     let turn: AssistantTurn
     let tools: [String]
+    let showEvidence: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -448,20 +565,16 @@ private struct TurnView: View {
                 .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 14))
                 .frame(maxWidth: .infinity, alignment: .trailing)
             if let answer = turn.answer {
-                Text(Self.formatted(answer))
+                // The evidence the model wrote after its answer goes into the pill, with the reads; the answer stays short.
+                let parts = AnswerEvidence.split(answer)
+                Text(Self.formatted(parts.answer))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                if showEvidence, parts.evidence != nil || !tools.isEmpty {
+                    EvidencePill(evidence: parts.evidence, tools: tools)
+                }
             } else {
                 HStack(spacing: 8) { ProgressView(); if !tools.isEmpty { Text("Reading… \(tools.count)").font(.footnote).foregroundStyle(.secondary) } }
-            }
-            if turn.answer != nil, !tools.isEmpty {
-                DisclosureGroup("Used \(tools.count) \(tools.count == 1 ? "tool" : "tools")") {
-                    ForEach(Array(tools.enumerated()), id: \.offset) { _, entry in
-                        Text(entry).font(.system(.footnote, design: .monospaced)).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .font(.footnote)
-                .foregroundStyle(.secondary)
             }
         }
     }
@@ -475,6 +588,7 @@ private struct TurnView: View {
 
 /// Asks for the values a suggested question needs (a destination name, a file name) and fills them in.
 struct SuggestionForm: View {
+    let model: AppModel
     let suggestion: AssistantConfig.Suggestion
     let ask: (String) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -485,9 +599,21 @@ struct SuggestionForm: View {
             Form {
                 Section {
                     ForEach(suggestion.arguments) { argument in
-                        TextField(argument.name.capitalized, text: binding(argument.name))
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
+                        if argument.name == "destination" {
+                            // Chosen from the destinations this account can see: no typing, no wrong name.
+                            NavigationLink {
+                                DestinationPicker(model: model) { values[argument.name] = $0 }
+                            } label: {
+                                LabeledContent("Destination") {
+                                    Text(values[argument.name].flatMap { $0.isEmpty ? nil : $0 } ?? "Choose…")
+                                        .foregroundStyle(values[argument.name]?.isEmpty == false ? Color.primary : Color.secondary)
+                                }
+                            }
+                        } else {
+                            TextField(argument.name.capitalized, text: binding(argument.name))
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                        }
                     }
                 } header: {
                     Text(suggestion.title)
@@ -505,7 +631,7 @@ struct SuggestionForm: View {
                 }
             }
         }
-        .presentationDetents([.medium])
+        .presentationDetents([.medium, .large])
     }
 
     private func binding(_ name: String) -> Binding<String> {

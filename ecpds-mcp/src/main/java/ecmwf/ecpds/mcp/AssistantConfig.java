@@ -31,7 +31,8 @@ final class AssistantConfig {
             Do not state a cause that the data does not show. If the evidence is insufficient, say so and name the tool or the documentation page that would help.
             A current transfer status can differ from its last failure: do not call a recovered transfer failing.
             For questions about how OpenECPDS works or is configured, use the documentation tools and cite the file path and section. Documentation does not show the current state of the system.
-            Keep answers short for a phone: lead with the answer, then the evidence as a short list.
+            Keep answers short for a phone and write them in plain words, without tool names or field names: lead with the answer.
+            Then, if the answer rests on data, end with a line that is exactly \"Evidence:\" followed by a short list of the facts it rests on (what, how many, when observed). Write nothing after that list.
             """;
 
     private static final int MAX_PROMPT_CHARS = 8192;
