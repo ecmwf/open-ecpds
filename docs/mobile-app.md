@@ -87,7 +87,7 @@ A summary of every destination your account may read:
 | With bad transfers | Destinations that have transfers the Monitor lists as bad (red when above 0). |
 | Stuck | Destinations whose oldest transfer that is due has waited 60 minutes or more (orange when above 0). |
 | With queued transfers | Destinations that have at least one waiting transfer. |
-| Queued, Running, Stand-by | Transfers waiting, transfers being sent right now, and transfers on stand-by (held, as in the Monitor), over all destinations. Stand-by is shown when the server counts it; an older server leaves it out. |
+| Queued, Running, Stand-by | Transfers waiting, transfers being sent right now, and transfers on stand-by (held, as in the Monitor), over all destinations. |
 | Scheduler status | The number of destinations for each status (see below). |
 
 ### Destinations
@@ -192,8 +192,7 @@ is reached from a destination too: touch a host in its **Hosts** section.
 The **Destinations** section of the host detail lists the destinations that use the host, as delivery host (with its
 priority) or as acquisition source, each with its status. Only the destinations your account may read are listed, and
 nothing says how many others there are. Touch one to open its page. The list comes from the server route
-`GET /api/operations/v1/hosts/{id}/destinations` (tool `ecpds_get_host_destinations`) and shows at most 200; a server
-that does not have the route yet shows no section.
+`GET /api/operations/v1/hosts/{id}/destinations` (tool `ecpds_get_host_destinations`) and shows at most 200.
 
 ### Assistant
 
@@ -316,8 +315,8 @@ The suggested questions are not lost once a conversation has started: touch the 
 The top-right menu has **New conversation**, **Suggested questions**, **Show evidence** and **Assistant settings**. A conversation belongs to one server: switching
 server starts a new one. At most 8 tool calls are made for one answer by default; the server can change this.
 
-With a provider, the application can use 16 read-only tools: the overview, the list of destinations and of hosts, the settings of a
-host, a destination's status, queue, hosts and recent failures, its change log, destination and host properties, a transfer and a
+With a provider, the application can use 18 read-only tools: the overview, the list of destinations and of hosts, the settings of a
+host and the destinations that use it, the explanation of an option, a destination's status, queue, hosts and recent failures, its change log, destination and host properties, a transfer and a
 search of transfers, and the traffic and acquisition figures. These are a subset of the [MCP tools](mcp.md#tools). Their
 results are limited to 32 KB each by default.
 

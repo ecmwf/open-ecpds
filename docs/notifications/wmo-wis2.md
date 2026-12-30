@@ -1,7 +1,8 @@
 # Integration with WMO WIS2 Using MQTT
 
-Thanks to its MQTT implementation, OpenECPDS has been successfully integrated with the
-**WMO WIS2** infrastructure, which also relies on MQTT.
+Thanks to its MQTT implementation, OpenECPDS integrates with the **WMO WIS2**
+infrastructure (the World Meteorological Organization Information System 2.0, the global
+network through which weather services exchange data), which also relies on MQTT.
 
 This allows OpenECPDS to function both as:
 

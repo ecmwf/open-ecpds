@@ -1,7 +1,9 @@
 # Delay Notification
 
 **Operations → Delay Notification** (`/do/monitoring/delaynotification`) lets operators send a single, consistent
-notice for all the products and cycles affected by a delay, then tell the same users when it is resolved. It is
+notice for all the products and cycles affected by a delay, then tell the same users when it is resolved.
+A *product* is a named data set that is produced regularly, and a *cycle* is one production run of it (for example
+the 00 UTC run); see the [Glossary](../glossary.md). It is
 available to users who can access the monitoring pages.
 
 ## Send a notice
@@ -81,8 +83,8 @@ Notification** disabled are never listed.
    as a fallback. If the BCC list is too long for an Outlook link, the product distribution lists are used and
    **Copy BCC emails** gives the explicit list.
 
-The product summary's **Products Delay** and **Products Resumed** buttons open Outlook only. They put the address always
-in Bcc and the contacts of the product (the list **Copy BCC Emails** copies) in Bcc. If that list makes the link too
+The product summary's **Products Delay** and **Products Resumed** buttons open Outlook only. They put the address that is always in Bcc (set in
+**Product Messages**) and the contacts of the product (the list that **Copy BCC Emails** copies) in Bcc. If that list makes the link too
 long, the product distribution list is used instead. Direct sending through the Master mail service is available on
 the Delay Notification page.
 

@@ -1501,7 +1501,7 @@ The operations are `destination.list.read`, `destination.overview.read`,
 `data.events.ranking.read`, `api.events.read`, `api.events.ranking.read`, `product.summary.read`,
 `product.steps.read`, `hosts.read`, `movers.read`, `transfer.groups.read`,
 `transfer.methods.read`, `transfer.modules.read`, `policies.read`, `categories.read`,
-`topology.read`, `data.file.read` and `capabilities.read`.
+`topology.read`, `host.settings.read`, `host.destinations.read`, `option.help.read`, `data.file.read` and `capabilities.read`.
 Many `TIMEOUT` or `UNAVAILABLE` results on one operation show that its queries
 are too heavy for the load; many `FORBIDDEN` results show users asking for
 destinations they cannot read. The same counts are exported as the
@@ -1511,7 +1511,8 @@ or transfer options.
 
 ## Security properties
 
-- Only personal access tokens are accepted. The token is a bearer secret of the
+- Personal access tokens are the credential of every client; OAuth 2.0 access tokens are
+  accepted too, only when an administrator has switched that on. A personal token is a bearer secret of the
   form `ecpds_pat_...`; the Master stores a one-way digest.
 - The Master verifies the token, the audience and the owner's current account
   and Monitor permissions on every call. Nothing is cached as authorization in

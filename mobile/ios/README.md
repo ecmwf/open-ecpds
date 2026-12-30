@@ -6,8 +6,8 @@
 committed, so no extra tool is needed; after changing `project.yml`, run `xcodegen generate` and commit the result).
 
 Tabs: **Overview**, **Destinations** (search and a filter menu, done by the server), **Hosts** (a list, or a map with
-the Map, Satellite and 3D styles), **Assistant** (suggested questions, then a conversation) and **Settings** (servers, the connection, and the assistant's model and API key). The assistant can run on the phone, or use Claude, ChatGPT (OpenAI), Mistral or any OpenAI-compatible server (Gemini's compatible endpoint, Azure OpenAI, Ollama, vLLM…), each with its own key, consent and model name; a custom address must be https, except on your own network. The Hosts view needs a server that has
-`GET /api/operations/v1/hosts` (a release with `ecpds_list_hosts`); hosts without a known location are only in the list.
+the Map, Satellite and 3D styles), **Assistant** (suggested questions, then a conversation) and **Settings** (servers, the connection, and the assistant's model and API key). The assistant can run on the phone, or use Claude, ChatGPT (OpenAI), Mistral or any OpenAI-compatible server (Gemini's compatible endpoint, Azure OpenAI, Ollama, vLLM…), each with its own key, consent and model name; a custom address must be https, except on your own network. The Hosts view reads
+`GET /api/operations/v1/hosts` (tool `ecpds_list_hosts`); hosts without a known location are only in the list.
 The map uses Apple Maps and needs no location permission, because it shows the hosts, not the phone.
 
 The Monitor must be reachable over HTTPS with a certificate the device trusts (for a private CA, install and enable it on

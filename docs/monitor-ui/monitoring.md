@@ -71,7 +71,8 @@ the **Scheduled** time, the **Last Update** and the **Arrival** time (UTC) of th
 lists the entries of the cycle with the columns **Prod** (product), **T** (time), **Step**, **Type**, **Notif.** (notification),
 the arrival time, **Sched.** (scheduled time) and **Before**. The marks **Didn't Arrive Yet** and **Notification Missing** show what is
 missing. **All cycles** and **All Cycles and Products** show the wider view. When no information exists the page says "No information
-about this product and cycle yet." 
+about this product and cycle yet."
+
 ### Email Notifications card
 
 The product summary page has an **Email Notifications** card with two inner cards: **Delay Notification** on the left and
@@ -82,8 +83,10 @@ email addresses are known for the product and cycle being displayed.
   [Delay Notification page](../monitoring/delay-notification.md) filtered to this product and, when a cycle is shown, to this cycle (saved model or
   generation-timing filters are not applied). **Register Resumed Notice** registers that the delay is resolved. The **Cycle** selector of that page
   can restore all cycles; row selection and bulk actions respect the visible cycle.
-- **Legacy Email Actions** are two buttons that open your mail program (Outlook) with a prepared message: **Products Delay** and **Products Resumed**.
-  Sending directly through the Master mail service is available on the Delay Notification page.
+- **Legacy Email Actions** (the label shown in the Monitor) are two buttons that open your own mail program (for example Outlook) with a
+  prepared message: **Products Delay** and **Products Resumed**. You review and send the message yourself. To send through the Master's
+  mail service instead, use the Delay Notification page. The text of the prepared messages is set in
+  [Product Messages](../administration/product-status-messages.md).
 - **Copy BCC Emails** copies the contact addresses, combined across cycles on all-cycles pages and across products on the all-products summary.
 
 The contacts are the destinations that were observed receiving the product and cycle during the last 35 days. For each one, the current

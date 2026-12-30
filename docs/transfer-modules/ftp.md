@@ -25,7 +25,7 @@ ftp.dataTimeOut = "5m"
 
 ### Diagnosing stalled uploads
 
-Enable `ectrans.debug = "yes"` on an affected Host and allow DEBUG logging for
+Enable `ectrans.debug = "yes"` on an affected Host (a Host whose uploads hang) and allow DEBUG logging for
 `ecmwf.common.ftp.FtpClient` on its Mover. FTP diagnostics include command reply
 codes and elapsed times, passive negotiation, control/data connection endpoints,
 active-mode fallback, and stream readiness. Command timing records contain the

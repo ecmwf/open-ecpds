@@ -4,6 +4,8 @@ OpenECPDS can display administrator-maintained SNMP `sysLocation.0`
 (`1.3.6.1.2.1.1.6.0`) on **System Topology** components and on the
 **Data Mover details** page, in its Connection card. It is plain text such as
 `Bonn, Hall 2, Rack 14`, not automatic physical discovery or geographic coordinates.
+SNMP (Simple Network Management Protocol) is the standard way for a server to report such information to a
+monitoring system, and `sysLocation` is the standard SNMP field that holds the location text of a machine.
 It does not replace Host Map/Live Earth locations or change topology host grouping.
 
 ## Architecture and persistence
