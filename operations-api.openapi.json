@@ -3057,6 +3057,56 @@
         }
       }
     },
+    "/hosts/{id}": {
+      "get": {
+        "summary": "Settings of one host",
+        "x-ecpds-tool": "ecpds_get_host_settings",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Host"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
     "/topology": {
       "get": {
         "summary": "System topology",
@@ -3810,7 +3860,7 @@
       "personalToken": {
         "type": "http",
         "scheme": "bearer",
-        "description": "A personal access token (ecpds_pat_...) of a Web User."
+        "description": "A personal access token (ecpds_pat_...) of a Web User. When the server accepts OAuth 2.0 (see the MCP guide), an access token (JWT) of its identity provider is accepted in the same Authorization header."
       }
     },
     "parameters": {
@@ -3863,6 +3913,14 @@
         }
       },
       "DataFile": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "Host": {
         "name": "id",
         "in": "path",
         "required": true,
