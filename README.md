@@ -21,6 +21,9 @@ Operators run these services from the
 [Monitor web interface](https://ecmwf.github.io/open-ecpds/monitor-ui/overview/) and can
 ask an [AI client](https://ecmwf.github.io/open-ecpds/mcp/) questions such as *"Which
 destinations have bad transfers?"* or *"Why is this destination late?"*, read-only.
+On the move, the [OpenECPDS iPhone application](https://ecmwf.github.io/open-ecpds/mobile-app/)
+shows the same view of destinations, hosts (with a map) and their settings, and has
+an assistant of its own.
 
 [Watch the introduction](https://www.youtube.com/watch?v=GQj0Q0Nd9to) ·
 [Why OpenECPDS?](https://ecmwf.github.io/open-ecpds/why-openecpds/) ·
@@ -35,7 +38,7 @@ https://github.com/user-attachments/assets/951b8fcf-59a8-4de8-b876-d73c2c99aec6
 
 ---
 
-### Operate it by asking questions
+### Operate it by asking questions, from your terminal or your phone
 
 Connect an AI command-line client, such as Claude Code, to the read-only
 [MCP service](https://ecmwf.github.io/open-ecpds/mcp/) and ask in plain language:
@@ -51,9 +54,18 @@ The service never changes anything and needs no model provider. A personal acces
 token gives exactly the view its owner has in the Monitor, and every call that reads
 operational data is audited.
 The same observations are available to scripts as read-only HTTP routes under
-`/api/operations/v1/`, described by an OpenAPI file, and a Web User can pair the
-OpenECPDS mobile application with their account (off by default; see
+`/api/operations/v1/`, described by an OpenAPI file.
+
+### In your pocket: the mobile application
+
+The [OpenECPDS iPhone application](https://ecmwf.github.io/open-ecpds/mobile-app/) is a
+read-only window on your servers: the overview, destinations and their queues, bad
+transfers, hosts on a list or a map, the settings of a destination or a host, and an
+assistant that answers questions in plain language. It can follow several servers.
+A Web User pairs the phone with their account in a few taps, and sees exactly what
+they see in the Monitor (pairing is off by default and on in the standalone image; see
 [pairing](https://ecmwf.github.io/open-ecpds/mcp/#pairing-a-mobile-application)).
+
 [What you can ask and how to start in five minutes](https://ecmwf.github.io/open-ecpds/mcp/) ·
 [Daily operations with an AI client](https://ecmwf.github.io/open-ecpds/use-cases/ai-operations/)
 

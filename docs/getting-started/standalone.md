@@ -693,7 +693,7 @@ results; use a different filename for another test upload.
     destination's JavaScript public endpoint settings so notification links use
     the subscriber-reachable hostname and externally mapped HTTPS/SFTP ports.
     Docker cannot infer those public URLs. Standalone defaults are **7443** for
-    HTTPS/S3, **7022** for SFTP and **8883** for MQTTS; Eclipse's ports differ.
+    HTTPS/S3, **7022** for SFTP and **8883** for MQTTS; the multi-container development setup uses other ports (see [First Run](first-run.md#logins)).
 
 ## Try Aviso watch and replay
 
@@ -846,7 +846,7 @@ curl -sk -H "Authorization: Bearer $TOKEN" -H "$H" -H "$A" -H "Mcp-Session-Id: $
 ```
 
 The matches come from the documentation packaged in this image, for example the Data
-Portal **Map viewer** section. A `tools/list` request lists all forty-nine tools:
+Portal **Map viewer** section. A `tools/list` request lists all fifty tools:
 `ecpds_list_destinations`, `ecpds_get_capabilities`, `ecpds_get_assistant_config`, `ecpds_get_overview`, `ecpds_get_destination_status`,
 `ecpds_get_queue`, `ecpds_search_transfers`, `ecpds_get_transfer`,
 `ecpds_get_hosts`, `ecpds_analyze_failures`, `ecpds_get_delivery_trace`,
@@ -858,7 +858,7 @@ Portal **Map viewer** section. A `tools/list` request lists all forty-nine tools
 `ecpds_list_api_clients`, `ecpds_get_api_client`, `ecpds_list_web_user_events`,
 `ecpds_rank_web_user_events`, `ecpds_list_data_events`, `ecpds_rank_data_events`,
 `ecpds_list_api_events`, `ecpds_rank_api_events`, `ecpds_get_product_summary`,
-`ecpds_get_product_steps`, `ecpds_get_system_topology`, `ecpds_list_hosts`, `ecpds_list_data_movers`, `ecpds_list_transfer_groups`, `ecpds_list_transfer_methods`, `ecpds_list_transfer_modules`,
+`ecpds_get_product_steps`, `ecpds_get_system_topology`, `ecpds_list_hosts`, `ecpds_get_host_settings`, `ecpds_list_data_movers`, `ecpds_list_transfer_groups`, `ecpds_list_transfer_methods`, `ecpds_list_transfer_modules`,
 `ecpds_list_policies`, `ecpds_list_categories`, `ecpds_get_destination_metadata`, `ecpds_get_data_file`, `ecpds_get_recent_failures`, `ecpds_diagnose_destination` and
 the four documentation tools.
 
@@ -881,6 +881,19 @@ The client must trust the container's self-signed certificate; see
 The assistant answers from the tools above. Other clients need their own
 configuration for a remote HTTP server with a header; see
 [Connect a client](../mcp.md#connect-a-client).
+
+## Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| `docker run` reports `port is already allocated` | Another program uses one of the published ports. Stop it, or change the left-hand number of the `-p` option (for example `-p 9443:8443`; then also set `-e MONITOR_PUBLIC_URL=https://localhost:9443`). |
+| `docker run` reports that the name `standalone` is in use | A container with that name exists. Run `docker start standalone` to reuse it, or `docker rm standalone` to remove it (the data in `ecpds-data` is kept). |
+| Health stays `starting` or becomes `unhealthy` | Wait a few minutes, then read `docker logs --tail 100 standalone`. Check that the host has at least 2 GB of free RAM and that `ecpds-data` is writable. |
+| The container exits and the logs mention the data directory or build marker | The `/data` folder was created by a different image build. Start with the image that created it, or with a new empty folder. Never edit the marker. |
+| The browser warns about the certificate | Expected: the certificate is self-signed. Accept it for a local test, or see [standalone TLS guidance](standalone-security.md). |
+| The Monitor login is refused | Read the current generated passwords again with `docker exec standalone cat /data/lib/standalone/initial-accounts`. The file is not updated when you change a password in the Monitor. |
+| A destination stays empty after you start it | The container needs outbound Internet access, and the first scan can take up to ten minutes. Check the destination's transfers in the Monitor and `docker exec standalone tail -f /data/log/master/master.log`. |
+| The MCP or `/api/operations/` call answers `401` | The token is missing, expired or revoked. Create a new one as described in [Try the MCP service](#try-mcp). |
 
 ## Logs
 

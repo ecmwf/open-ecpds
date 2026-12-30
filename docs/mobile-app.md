@@ -139,6 +139,14 @@ Touch a row to open it.
   circle and a struck-through name mean it is disabled. Errors of the last 24 hours appear in red.
 - **Standby and done**: the transfers on stand-by (with their data size), the counts of other non-final statuses, and what
   was completed in the last 24 hours (number, data size and time of the latest one).
+- **Setup**: opens the settings of the destination, read only, as its Parameters page shows them in the Monitor:
+  **General** (data user, comment, transfer group, filter, last update), **Delivery** (on host failure, if target
+  exists, delete from spool, group by date, force proxy, acquisition and the other switches), **Limits** (connections,
+  retry and start counts and frequencies, requeue, pending, file size, rate, reset and inactivity; durations are shown as
+  seconds, minutes or hours, and **Off** means the limit is switched off), **Notifications**, **Hosts**, **Options** and
+  the **Script**. Choose a host to see its address, login, directory, limits, connection check, options and script. A host
+  your account may not open is listed without settings. Passwords are never shown, and option values that look like
+  credentials appear as `********`. Pull down to refresh.
 
 ### Hosts
 
@@ -168,6 +176,13 @@ The map shows the hosts, not your phone, so the application never asks for your 
 The **host detail** shows: enabled or not, type, errors in the last 24 hours and the time of the latest error, a small map
 and the place with a link **Open in Maps**, and the connection details your account may read (address, network, transfer
 method, cloud provider, number of destinations that use it, comment).
+
+The **Setup** row on the host detail opens the settings of the host, read only: connection (type, address, network,
+login, directory), limits (connections, retries, transfer group, filter, acquisition frequency), connection check,
+notifications, options and script. It uses the server route `GET /api/operations/v1/hosts/{id}` (tool
+`ecpds_get_host_settings`) and needs the permission to open the host in the Monitor: if your account may not open it, the
+page says so. Passwords are never shown and option values that look like credentials appear as `********`. The same page
+opens from a host listed in the **Setup** of a destination.
 
 ### Assistant
 
@@ -280,8 +295,8 @@ mistakes.
 The top-right menu has **New conversation** and **Assistant settings**. A conversation belongs to one server: switching
 server starts a new one. At most 8 tool calls are made for one answer by default; the server can change this.
 
-With a provider, the application can use 15 read-only tools: the overview, the list of destinations and of hosts, a
-destination's status, queue, hosts and recent failures, its change log, destination and host properties, a transfer and a
+With a provider, the application can use 16 read-only tools: the overview, the list of destinations and of hosts, the settings of a
+host, a destination's status, queue, hosts and recent failures, its change log, destination and host properties, a transfer and a
 search of transfers, and the traffic and acquisition figures. These are a subset of the [MCP tools](mcp.md#tools). Their
 results are limited to 32 KB each by default.
 

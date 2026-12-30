@@ -335,7 +335,7 @@ public final class ECpdsBase extends DataBase {
     private static final java.util.Set<String> OPERATIONAL_ROWS = java.util.Set.of("getOperationalOverview",
             "getOperationalQueue", "getOperationalQueueDone", "getOperationalTransfers", "getOperationalTransfer",
             "getOperationalTransferHistory", "getOperationalHosts", "getOperationalDestinationProperties",
-            "getOperationalHostProperties", "getOperationalDestinationTraffic", "getOperationalGlobalTraffic",
+            "getOperationalHostProperties", "getOperationalHostSettings", "getOperationalDestinationTraffic", "getOperationalGlobalTraffic",
             "getOperationalPortalTraffic", "getOperationalGlobalPortalTraffic", "getOperationalChangeLog",
             "getOperationalAcquisition", "getOperationalAcquisitionFiles", "getOperationalDataUser",
             "getOperationalDataUserDestinations", "getOperationalDataUserPolicies", "getOperationalDataUserPermissions",

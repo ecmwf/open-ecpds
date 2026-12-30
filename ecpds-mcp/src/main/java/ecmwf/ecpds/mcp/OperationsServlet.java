@@ -114,7 +114,11 @@ final class OperationsServlet extends HttpServlet {
             return;
         }
         if (request.getServletPath().endsWith("/hosts")) {
-            accounts(request, response, Tools.HOST_KEYS, OperationalApi.HOST_LIST);
+            String hostPath = request.getPathInfo();
+            if (hostPath == null || hostPath.equals("/"))
+                accounts(request, response, Tools.HOST_KEYS, OperationalApi.HOST_LIST);
+            else
+                host(request, response);
             return;
         }
         if (request.getServletPath().endsWith("/transfer-groups")) {
@@ -220,6 +224,21 @@ final class OperationsServlet extends HttpServlet {
         else {
             write(response, status(result.error()), Map.of("error", Map.of("code", result.error())));
         }
+    }
+
+    private static final java.util.regex.Pattern HOST_ROUTE = java.util.regex.Pattern.compile("/([0-9]{1,15})");
+
+    /** {@code GET /api/operations/v1/hosts/{id}}: the settings of one host. */
+    private void host(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        var matcher = HOST_ROUTE.matcher(request.getPathInfo());
+        if (!matcher.matches() || !request.getParameterMap().isEmpty() || request.getContentLengthLong() > 0
+                || request.getHeader("Transfer-Encoding") != null) {
+            write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+            return;
+        }
+        var args = new HashMap<String, Object>();
+        args.put("host", Long.valueOf(matcher.group(1)));
+        respond(request, response, token -> tools.hostSettingsData(token, args));
     }
 
     private static final java.util.regex.Pattern FILE_ROUTE = java.util.regex.Pattern.compile("/([0-9]{1,10})");

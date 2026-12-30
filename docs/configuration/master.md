@@ -268,7 +268,7 @@ Values outside the stated range are silently moved to the nearest allowed value.
 | `personalTokenMaxActive` | `10` | Count, 1 to 100 | Maximum active tokens per user. |
 | `maxConcurrent` | `32` | Calls, 1 to 1024 | Calls handled at the same time by this Master. |
 | `maxWaitSeconds` | `3` | Seconds, 0 to 8 | How long a call waits for a free place before it is refused. |
-| `userMaxConcurrent` | `8` | Calls, 1 to 256 | Calls handled at the same time for one Web User. |
+| `userMaxConcurrent` | `8` | Calls, 1 to 256 | Calls handled at the same time for one Web User. A Web User can have its own value in its properties (`monitor.apiMaxConcurrent`). |
 | `pairingEnabled` | `no` | `yes` or `no` | Lets users pair the mobile application. Needs the API to be active. |
 | `pairingSeconds` | `300` | Seconds, 60 to 900 | How long a pairing request waits for the user to approve it. |
 | `pairingTokenDays` | `60` | Days, 1 to 365 | Lifetime of the token given to a paired application. |
@@ -1381,7 +1381,7 @@ The SSH/SFTP listener belongs to the Data Mover; see the [Data Mover reference](
 
 ### [StoragePolicy]
 
-Storage lifecycle worker. `batchSize` counts files, `maxRelatedTransfers` bounds related records and other timing settings are durations. `enabled` is opt-in; existing ENFORCE policies take effect when enabled. See the lifecycle policy guide before activation. `batchSize` is limited to 1 to 5000 and `maxRelatedTransfers` to at least 1. `stepBudget` is at least 1 second. `maxUsageAge` is the age after which a Mover's storage-volume usage report is no longer used. `enabled`, `batchSize`, `stepBudget` and `maxRelatedTransfers` are read at every worker step; `interval`, `jammedTimeout` and `timeRanges` are read once when the Master starts.
+Storage lifecycle worker. `batchSize` counts files, `maxRelatedTransfers` bounds related records and other timing settings are durations. `enabled` is off by default; the worker applies ENFORCE policies only when it is on. See the lifecycle policy guide before activation. `batchSize` is limited to 1 to 5000 and `maxRelatedTransfers` to at least 1. `stepBudget` is at least 1 second. `maxUsageAge` is the age after which a Mover's storage-volume usage report is no longer used. `enabled`, `batchSize`, `stepBudget` and `maxRelatedTransfers` are read at every worker step; `interval`, `jammedTimeout` and `timeRanges` are read once when the Master starts.
 
 | Option | Code fallback when absent | Shipped value | Reader |
 |--------|---------------------------|---------------|--------|

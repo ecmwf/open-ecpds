@@ -432,6 +432,18 @@ final class Tools implements AutoCloseable {
                                         "true for the hosts with a known location, false for the others"),
                                 "limit", hostPage, "offset", offset),
                         List.of(), annotations, this::hostList),
+                tool("ecpds_get_host_settings",
+                        "Show the settings of one host as the Monitor's host page does, for a host the user may "
+                                + "open: type, whether enabled, address, network, transfer method, login, remote "
+                                + "directory, connection and retry limits, connection check, notifications, filter, "
+                                + "transfer group, comment, options (hidden values show as ********), the script and "
+                                + "the number of destinations that use it. Never the password. Take the identifier "
+                                + "(hostId) from ecpds_list_hosts. Needs the permission to open the host, "
+                                + "/do/transfer/host/<id>. To see the hosts of one destination use "
+                                + "ecpds_get_host_properties.",
+                        Map.of("host", Map.of("type", "integer", "minimum", 1, "maximum", 999999999999999L,
+                                "description", "Host identifier (hostId in ecpds_list_hosts)")),
+                        List.of("host"), annotations, this::hostSettings),
                 tool("ecpds_list_data_movers",
                         "List the Data Movers (the servers that receive, store and send the data files), by "
                                 + "transfer group and name, a page at a time: transfer group, host and port, whether "
@@ -624,7 +636,7 @@ final class Tools implements AutoCloseable {
             Map.entry("dataEvents", List.of("ecpds_list_data_events", "ecpds_rank_data_events")),
             Map.entry("apiEvents", List.of("ecpds_list_api_events", "ecpds_rank_api_events")),
             Map.entry("products", List.of("ecpds_get_product_summary", "ecpds_get_product_steps")),
-            Map.entry("hosts", List.of("ecpds_list_hosts")),
+            Map.entry("hosts", List.of("ecpds_list_hosts", "ecpds_get_host_settings")),
             Map.entry("dataMovers", List.of("ecpds_list_data_movers")),
             Map.entry("transferGroups", List.of("ecpds_list_transfer_groups")),
             Map.entry("topology", List.of("ecpds_get_system_topology")),
@@ -790,6 +802,18 @@ final class Tools implements AutoCloseable {
 
     private McpSchema.CallToolResult hostList(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
         return list(exchange, request, HOST_KEYS, OperationalApi.HOST_LIST);
+    }
+
+    private McpSchema.CallToolResult hostSettings(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("host"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> hostSettingsData(token(exchange), request.arguments()));
+    }
+
+    Map<String, Object> hostSettingsData(String token, Map<String, Object> args) {
+        if (!(args.get("host") instanceof Number number) || number.doubleValue() != number.longValue()
+                || number.longValue() < 1 || number.longValue() > 999_999_999_999_999L)
+            throw new IllegalArgumentException();
+        return operations.query(token, OperationalApi.HOST_SETTINGS, Map.of("host", number.longValue()), correlation());
     }
 
     private McpSchema.CallToolResult dataMovers(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
