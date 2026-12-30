@@ -366,6 +366,8 @@ public final class OperationalService implements OperationalApi {
         case MOVERS -> executeAll(bearer, correlation, "movers.read", caller -> movers(caller, args));
         case HOST_LIST -> executeAll(bearer, correlation, "hosts.read", caller -> hostList(caller, args));
         case HOST_SETTINGS -> executeAll(bearer, correlation, "host.settings.read", caller -> hostSettings(caller, args));
+        case HOST_DESTINATIONS -> executeAll(bearer, correlation, "host.destinations.read",
+                caller -> hostDestinations(caller, args));
         case OPTION_HELP -> executeAny(bearer, correlation, "option.help.read", caller -> optionHelp(args));
         case TRANSFER_GROUPS -> executeAll(bearer, correlation, "transfer.groups.read",
                 caller -> transferGroups(caller, args));
@@ -610,6 +612,71 @@ public final class OperationalService implements OperationalApi {
         host.put("comment", block(row.get("HOS_COMMENT"), 1000));
         host.put("options", row.get("HOS_OPTIONS"));
         host.put("script", source(row.get("HOS_SCRIPT"), MAX_SCRIPT));
+    }
+
+    /** The destinations of one host that a user may read, kept a short while: each one costs a permission check. */
+    private record HostDestinationsKey(String subject, long host) {
+    }
+
+    private final Map<HostDestinationsKey, HostListKept> hostDestinationLists = new LinkedHashMap<>();
+
+    /** The most destinations of one host returned in one answer. */
+    static final int HOST_DESTINATIONS_MAX = 200;
+
+    /**
+     * The destinations that use one host (as a delivery host, with its priority, or as the acquisition source), only
+     * those the caller may read (/do/transfer/destination/&lt;name&gt;), and only for a host the caller may open
+     * (/do/transfer/host/&lt;id&gt;). It never tells how many destinations were left out.
+     */
+    private Map<String, Object> hostDestinations(final Caller caller, final Map<String, Object> args) {
+        if (!(args.get("host") instanceof Number number) || number.doubleValue() != number.longValue()
+                || number.longValue() < 1 || number.longValue() > 999_999_999_999_999L)
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        final var id = number.longValue();
+        requirePath(caller, "/do/transfer/host/" + id);
+        return unavailable(() -> {
+            final var key = new HostDestinationsKey(caller.subject(), id);
+            final var now = clock.millis();
+            List<Map<String, Object>> open = null;
+            synchronized (hostDestinationLists) {
+                final var known = hostDestinationLists.get(key);
+                if (known != null && now - known.at() < HOST_LIST_KEPT_MILLIS)
+                    open = known.rows();
+            }
+            if (open == null) {
+                final var kept = new ArrayList<Map<String, Object>>();
+                for (final var row : backend.rows("getOperationalHostDestinations", Map.of("host", String.valueOf(id)))) {
+                    if (backend.permitted(caller.subject(), "/do/transfer/destination/" + text(row.get("DES_NAME"), 64)))
+                        kept.add(row);
+                }
+                open = List.copyOf(kept);
+                synchronized (hostDestinationLists) {
+                    hostDestinationLists.values().removeIf(old -> now - old.at() >= HOST_LIST_KEPT_MILLIS);
+                    while (hostDestinationLists.size() >= HOST_LISTS_KEPT)
+                        hostDestinationLists.remove(hostDestinationLists.keySet().iterator().next());
+                    hostDestinationLists.put(key, new HostListKept(now, open));
+                }
+            }
+            final var items = new ArrayList<Map<String, Object>>();
+            for (final var row : open.subList(0, Math.min(HOST_DESTINATIONS_MAX, open.size()))) {
+                final var item = new LinkedHashMap<String, Object>();
+                item.put("destination", text(row.get("DES_NAME"), 64));
+                item.put("role", text(row.get("DEST_ROLE"), 16));
+                item.put("priority", row.get("PRIORITY") == null ? null : number(row, "PRIORITY"));
+                item.put("enabled", flag(row, "DES_ACTIVE"));
+                item.put("schedulerStatus", text(row.get("STA_CODE"), 16));
+                item.put("userStatus", text(row.get("DES_USER_STATUS"), 64));
+                items.add(item);
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("hostId", id);
+            body.put("destinations", items);
+            body.put("returned", items.size());
+            body.put("truncated", open.size() > HOST_DESTINATIONS_MAX);
+            body.put("note", "The destinations that use this host, as a delivery host (with its priority) or as the "
+                    + "acquisition source, that the user may read. Others are not shown or counted.");
+            return observed(body);
+        });
     }
 
     private static final java.util.regex.Pattern OPTION_NAME = java.util.regex.Pattern

@@ -3107,6 +3107,56 @@
         }
       }
     },
+    "/hosts/{id}/destinations": {
+      "get": {
+        "summary": "The destinations that use one host",
+        "x-ecpds-tool": "ecpds_get_host_destinations",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Host"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
     "/option-help/{option}": {
       "get": {
         "summary": "What one option of a destination or host means",

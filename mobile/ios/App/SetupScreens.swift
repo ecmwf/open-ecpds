@@ -20,10 +20,10 @@ private struct SetupRow: View {
 
 /// The options (name and value) of a destination or a host. Hidden values arrive as ******** and stay so.
 private struct OptionsSection: View {
-    let model: AppModel
     let options: [String: String]?
-
-    @State private var explained: SetupOption?
+    /// Called with the option whose explanation was asked for. The sheet itself belongs to the screen's list: a sheet
+    /// attached to a section of a list would be attached to each of its rows, and they would compete to show it.
+    let explain: (SetupOption) -> Void
 
     var body: some View {
         let sorted = SetupLabels.sortedOptions(options)
@@ -37,7 +37,7 @@ private struct OptionsSection: View {
                         }
                         Spacer(minLength: 0)
                         // A borderless button, so that touching it does not select the whole row.
-                        Button { explained = option } label: {
+                        Button { explain(option) } label: {
                             Image(systemName: "info.circle").imageScale(.large)
                         }
                         .buttonStyle(.borderless)
@@ -49,10 +49,14 @@ private struct OptionsSection: View {
             } footer: {
                 Text("Touch the information button of an option to read what it does.")
             }
-            .sheet(item: $explained) { option in
-                OptionHelpSheet(model: model, option: option)
-            }
         }
+    }
+}
+
+extension View {
+    /// Shows the explanation of an option as a sheet. It goes on the list itself, once.
+    fileprivate func optionHelpSheet(model: AppModel, item: Binding<SetupOption?>) -> some View {
+        sheet(item: item) { option in OptionHelpSheet(model: model, option: option) }
     }
 }
 
@@ -137,9 +141,9 @@ struct DestinationSetupScreen: View {
     let destination: String
 
     @State private var setup: DestinationSetup?
-    @State private var hosts: [DestinationHostSetups.Host]?
     @State private var problem: String?
     @State private var loaded = false
+    @State private var explained: SetupOption?
 
     var body: some View {
         List {
@@ -153,6 +157,7 @@ struct DestinationSetupScreen: View {
         }
         .navigationTitle("Setup")
         .navigationBarTitleDisplayMode(.inline)
+        .optionHelpSheet(model: model, item: $explained)
         .task { await load() }
         .refreshable { await load() }
     }
@@ -201,24 +206,7 @@ struct DestinationSetupScreen: View {
             SetupRow("On end", SetupLabels.yesNo(setup.notifications?.onEnd))
             SetupRow("On error", SetupLabels.yesNo(setup.notifications?.onError))
         }
-        if let hosts, !hosts.isEmpty {
-            Section {
-                ForEach(hosts) { host in
-                    if host.readable {
-                        NavigationLink { HostSetupScreen(model: model, host: host) } label: { HostSetupRow(host: host) }
-                    } else {
-                        HostSetupRow(host: host)
-                    }
-                }
-            } header: {
-                Text("Hosts")
-            } footer: {
-                if hosts.contains(where: { !$0.readable }) {
-                    Text("Your account cannot open the hosts without an arrow, so their settings are not shown.")
-                }
-            }
-        }
-        OptionsSection(model: model, options: setup.options)
+        OptionsSection(options: setup.options) { explained = $0 }
         if setup.script?.isEmpty == false {
             Section { ScriptLink(title: "Script", script: setup.script) }
         }
@@ -234,29 +222,7 @@ struct DestinationSetupScreen: View {
             model.requestFailed(error)
             if setup == nil { problem = error.localizedDescription }
         }
-        // The hosts are extra detail: if they cannot be read, the rest of the page still shows.
-        if let list = try? await tokens.load(APIPaths.hostSetups(of: destination), as: DestinationHostSetups.self) {
-            hosts = list.hosts
-        }
         loaded = true
-    }
-}
-
-private struct HostSetupRow: View {
-    let host: DestinationHostSetups.Host
-
-    var body: some View {
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
-                    Text(host.name).font(.headline)
-                    if host.enabled == false { Text("Disabled").font(.caption.bold()).foregroundStyle(.secondary) }
-                }
-                Text([host.role == "source" ? "Source" : host.priority.map { "Priority \($0)" }, host.type, host.address]
-                        .compactMap { $0 }.joined(separator: " · "))
-                    .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-            }
-        }
     }
 }
 
@@ -264,6 +230,8 @@ private struct HostSetupRow: View {
 struct HostSetupScreen: View {
     let model: AppModel
     let host: DestinationHostSetups.Host
+
+    @State private var explained: SetupOption?
 
     var body: some View {
         List {
@@ -300,13 +268,14 @@ struct HostSetupScreen: View {
                     SetupRow("On success", SetupLabels.yesNo(notifications.onSuccess))
                 }
             }
-            OptionsSection(model: model, options: host.options)
+            OptionsSection(options: host.options) { explained = $0 }
             if host.script?.isEmpty == false {
                 Section { ScriptLink(title: "Script", script: host.script) }
             }
         }
         .navigationTitle(host.name)
         .navigationBarTitleDisplayMode(.inline)
+        .optionHelpSheet(model: model, item: $explained)
     }
 }
 

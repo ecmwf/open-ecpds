@@ -136,16 +136,16 @@ Touch a row to open it.
 - **Transfers now**: queued transfers, running transfers, how long the oldest due transfer has waited, and the number of
   bad transfers. If your account may not read the failure details of this destination, a note says so.
 - **Hosts**: the hosts of the destination in priority order. A green dot means the host is activated. A red crossed
-  circle and a struck-through name mean it is disabled. Errors of the last 24 hours appear in red.
+  circle and a struck-through name mean it is disabled. Errors of the last 24 hours appear in red. A host your account
+  may open has an arrow: touch it to open the page of the host. The other hosts are shown for information only.
 - **Standby and done**: the transfers on stand-by (with their data size), the counts of other non-final statuses, and what
   was completed in the last 24 hours (number, data size and time of the latest one).
 - **Setup**: opens the settings of the destination, read only, as its Parameters page shows them in the Monitor:
   **General** (data user, comment, transfer group, filter, last update), **Delivery** (on host failure, if target
   exists, delete from spool, group by date, force proxy, acquisition and the other switches), **Limits** (connections,
   retry and start counts and frequencies, requeue, pending, file size, rate, reset and inactivity; durations are shown as
-  seconds, minutes or hours, and **Off** means the limit is switched off), **Notifications**, **Hosts**, **Options** and
-  the **Script**. Choose a host to see its address, login, directory, limits, connection check, options and script. A host
-  your account may not open is listed without settings. Passwords are never shown, and option values that look like
+  seconds, minutes or hours, and **Off** means the limit is switched off), **Notifications**, **Options** and the
+  **Script**. The hosts of the destination are on the destination page, not here. Passwords are never shown, and option values that look like
   credentials appear as `********`; options that the Monitor does not show at all (the values the system keeps itself)
   are left out. Touch the information button (an **i** in a circle) next to an option to read what it does: a sheet shows
   the option name, the explanation the Monitor's editors give, and the value it has here. The text comes from the server
@@ -186,7 +186,13 @@ login, directory), limits (connections, retries, transfer group, filter, acquisi
 notifications, options and script. It uses the server route `GET /api/operations/v1/hosts/{id}` (tool
 `ecpds_get_host_settings`) and needs the permission to open the host in the Monitor: if your account may not open it, the
 page says so. Passwords are never shown and option values that look like credentials appear as `********`. The same page
-opens from a host listed in the **Setup** of a destination.
+is reached from a destination too: touch a host in its **Hosts** section.
+
+The **Destinations** section of the host detail lists the destinations that use the host, as delivery host (with its
+priority) or as acquisition source, each with its status. Only the destinations your account may read are listed, and
+nothing says how many others there are. Touch one to open its page. The list comes from the server route
+`GET /api/operations/v1/hosts/{id}/destinations` (tool `ecpds_get_host_destinations`) and shows at most 200; a server
+that does not have the route yet shows no section.
 
 ### Assistant
 

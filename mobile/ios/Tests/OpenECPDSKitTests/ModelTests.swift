@@ -88,12 +88,12 @@ import Testing
     }
 
     @Test func everyToolIsAReadOnlyGetOfTheOperationalApi() {
-        #expect(ToolCatalogue.all.count == 17)
-        #expect(Set(ToolCatalogue.all.map(\.name)).count == 17, "names are unique")
+        #expect(ToolCatalogue.all.count == 18)
+        #expect(Set(ToolCatalogue.all.map(\.name)).count == 18, "names are unique")
         #expect(ToolCatalogue.all.allSatisfy { $0.name.hasPrefix("ecpds_get_") || $0.name.hasPrefix("ecpds_list_") || $0.name.hasPrefix("ecpds_search_") })
         #expect(ToolCatalogue.onDevice.isSubset(of: ToolCatalogue.names))
         let definitions = ToolCatalogue.apiDefinitions()
-        #expect(definitions.count == 17 && definitions.allSatisfy { ($0["input_schema"] as? [String: Any])?["additionalProperties"] as? Bool == false })
+        #expect(definitions.count == 18 && definitions.allSatisfy { ($0["input_schema"] as? [String: Any])?["additionalProperties"] as? Bool == false })
     }
 
     @Test func pathsAreEncoded() {

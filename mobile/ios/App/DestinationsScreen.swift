@@ -191,6 +191,8 @@ struct DestinationDetailScreen: View {
 
     @State private var queue: DestinationQueue?
     @State private var hosts: [HostList.Host]?
+    /// The hosts this account may open: only these can be touched to open their page.
+    @State private var openable: Set<Int> = []
     @State private var problem: String?
 
     var body: some View {
@@ -229,7 +231,15 @@ struct DestinationDetailScreen: View {
             }
             if let hosts, !hosts.isEmpty {
                 Section("Hosts") {
-                    ForEach(hosts) { HostRow(host: $0) }
+                    ForEach(hosts) { host in
+                        if openable.contains(host.hostId) {
+                            NavigationLink {
+                                HostLookupScreen(model: model, hostId: String(host.hostId), name: host.name ?? "Host")
+                            } label: { HostRow(host: host) }
+                        } else {
+                            HostRow(host: host)
+                        }
+                    }
                 }
             }
             if let queue {
@@ -272,6 +282,10 @@ struct DestinationDetailScreen: View {
         }
         // The hosts are extra detail: if they cannot be read, the rest of the screen still shows.
         hosts = try? await tokens.load(APIPaths.hosts(of: row.destination), as: HostList.self).hosts
+        // Which of them this account may open (the same permission as the Hosts tab): the others stay plain text.
+        if let setups = try? await tokens.load(APIPaths.hostSetups(of: row.destination), as: DestinationHostSetups.self) {
+            openable = Set(setups.hosts.filter(\.readable).map(\.hostId))
+        }
     }
 }
 
