@@ -32,7 +32,7 @@ in addition to OpenECPDS integrity controls.
 On each acquisition cycle of the Host, the HTTP transfer module:
 
 1. Connects to the remote MQTT broker. The broker address is built from the Host's **Host** field (the broker name), `http.mqttScheme` and `http.mqttPort`, or taken as is from `http.mqttUrl`. The Host's **Login** and **Password** are sent as the MQTT user name and password.
-2. Subscribes to the topic filter written in the Host's **Directory** field (for example `cache/+/data/core/weather/#`) with the quality of service set in `http.mqttQos`.
+2. Subscribes to the topic filter written in the Host's **Directory** field (for example `cache/+/data/core/weather/#`) with the quality of service (QoS: 0 = at most once, 1 = at least once, 2 = exactly once) set in `http.mqttQos`.
 3. Listens for `http.mqttAwait` (default 60 seconds), or until `http.mqttMaxFiles` messages have arrived, and then disconnects.
 4. Turns each message into a file entry, using the extraction script (or the selected profile), and gives the entries to the acquisition scheduler like any other directory listing.
 

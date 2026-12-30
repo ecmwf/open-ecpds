@@ -2,8 +2,8 @@
 
 OpenECPDS uses container technologies, which simplifies building and operating the
 application across different environments. This allows for easy testing on laptops with
-limited resources or scaling up for large deployments involving hundreds of systems and
-petabytes of data.
+limited resources or scaling up for large deployments, such as the multi-system, multi-petabyte
+setup described in [Infrastructure](../deployment/infrastructure.md).
 
 ## What you need
 

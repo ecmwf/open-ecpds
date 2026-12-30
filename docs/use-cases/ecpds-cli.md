@@ -9,7 +9,7 @@ synchronous and asynchronous modes.
 ## A first submission
 
 1. Get the `ecpds` command: see [Getting the ecpds CLI](../getting-started/ecpds-cli.md). Run `ecpds -v` to check
-   that it starts; it prints the version.
+   that it starts; it prints the version and exits with status `1`, which is normal for this option.
 2. Ask the OpenECPDS administrator for: the address of the Master Server, the **name of the Destination**, and a
    [Data User](data-users.md) (login and password) that may write to that Destination.
 3. Submit a file:
@@ -348,7 +348,7 @@ Run `ecpds -help` for the full option list. The most commonly used options are:
 | `-expected`, `-started`, `-completed`, `-reset` | Notify the monitoring module that the task identified by `-metadata` (and optionally `-at`) is expected, started or completed, or reset it. No file is sent |
 | `-opts <options>` | Send debug options to the Master Server; use it only when asked by the support team |
 | `-verbose` | Print verbose connection and transfer information |
-| `-v` | Print the version of the `ecpds` command and exit |
+| `-v` | Print the version of the `ecpds` command and exit (exit status `1`) |
 | `-help` | Print the full list of options |
 
 Option rules checked by the command: `-noretrieval` and `-index` need `-groupby`; `-groupby` cannot be

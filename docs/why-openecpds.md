@@ -151,8 +151,7 @@ The platform also treats data lifecycle,
 compression,
 checksums,
 and expiry as built-in operational concerns.
-That makes it a better fit for organisations that need to move large datasets repeatedly and
-predictably,
+That suits organisations that need to move large datasets repeatedly,
 not just complete isolated one-off transfers.
 See [Additional Features](concepts/additional-features.md)
 and [Data Transfer Lifecycle](architecture/data-transfer-lifecycle.md).
@@ -172,7 +171,7 @@ For organisations in meteorology,
 environmental monitoring,
 research dissemination,
 or other event-driven data ecosystems,
-this is a major advantage.
+this can be a useful advantage.
 It aligns the transfer platform with modern publish/subscribe workflows instead of forcing
 polling-only integration patterns.
 See [MQTT Overview](notifications/mqtt-overview.md)
@@ -366,7 +365,7 @@ and storage policy can remain consistent.
 You do not have to maintain one product for scheduled delivery and another for partner-facing
 portal exchange if your use case spans both.
 Users can also look inside files before downloading them: the server-side
-**File Inspector** reads about 25 formats (for example GRIB, NetCDF, Zarr, Parquet and
+**File Inspector** reads many formats (for example GRIB, NetCDF, Zarr, Parquet and
 GeoTIFF) and shows geospatial extents on a map, without sending the whole file to the
 browser.
 See [Data Portal](use-cases/data-portal.md),
@@ -481,7 +480,7 @@ Typical candidates include:
 OpenECPDS scales down as well as up — the standalone container runs comfortably on a
 laptop, and a minimal single-node deployment works well as a centralised file hub or
 personal data store. Whether the challenge is a small internal hub, a self-hosted file
-sharing service, or large-scale multi-node dissemination to thousands of destinations,
+sharing service, or large-scale multi-node dissemination to more than a thousand destinations,
 the same platform and the same operational model apply.
 
 ## Proven at Scale
@@ -489,21 +488,17 @@ the same platform and the same operational model apply.
 OpenECPDS is not positioned as a theoretical architecture.
 The documentation describes an **ECMWF operational deployment** and supporting infrastructure
 that illustrate the scale the platform is intended to handle.
-That is one of the strongest signals for evaluators who want evidence of operational maturity.
 
-Examples documented in this site include:
+Figures documented in this site include:
 
 - **more than 1,000 destinations** across **80+ countries**
-- deployments that scale to **hundreds of systems managing petabytes of data**
 - an illustrative ECMWF infrastructure of **80 bare-metal systems** with **2 petabytes** of
   storage
 - a geographically distributed model including a **Continental Data Mover** in the United
   States to support transatlantic distribution patterns
 
-These figures matter because they show that OpenECPDS is aimed at sustained,
-large operational estates rather than only lab-scale demonstrations.
-Even if your deployment is smaller,
-that design headroom can reduce the risk of outgrowing the platform later.
+These figures describe the ECMWF deployment; your own sizing depends on your
+data volumes, number of destinations and Data Movers.
 See [Global Reach](global-reach.md)
 and [Illustrative Physical Infrastructure](deployment/infrastructure.md).
 

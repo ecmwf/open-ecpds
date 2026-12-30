@@ -119,7 +119,7 @@ the trigger, so stale completions cannot overwrite a newer transfer state.
 `mqtt.cloudEvents=yes` remains an independent choice to create durable MQTT
 deliveries; strict history capture does not require MQTT.
 
-Each event is structured CloudEvents JSON with a unique ID, source
+Each event is structured CloudEvents JSON (CloudEvents is a standard format for describing events) with a unique ID, source
 (`urn:open-ecpds:notification`), type `org.openecpds.file.available.v1`, time,
 subject (the destination name) and the data fields below.
 Consumers can use `(source, id)` to identify a stored event; a repeated
@@ -164,7 +164,7 @@ the prefix. Destination MQTT and WIS2 publications are independent.
 History and pending MQTT deliveries are stored in one database transaction.
 Every configured Data Mover at capture time receives an independent pending
 delivery. The Master retries until each Mover confirms broker acceptance, using
-QoS 1 and the same CloudEvent ID and payload on retry. Broker acceptance does
+MQTT QoS 1 (at least once) and the same CloudEvent ID and payload on retry. Broker acceptance does
 not mean subscribers received or processed the event; uncertain outcomes can
 cause duplicates. The asynchronous capture limitations above still apply.
 Each Master uses four publisher workers and normally makes one concurrent call
@@ -260,7 +260,8 @@ curl --user "$DATA_USER" 'https://mover.example/ecpds/aviso/api/v1/cursor/DEST'
 # {"sequence":1234}
 ```
 
-The SSE stream uses Aviso frame names: `replay-control`, `replay`,
+The stream uses Server-Sent Events (SSE), a standard way for a server to keep an HTTP
+connection open and push events to the client. It uses Aviso frame names: `replay-control`, `replay`,
 `live-notification`, `heartbeat`, `error` and `connection-closing`. Notification
 frames contain Aviso CloudEvents (`type: int.ecmwf.aviso.file_available`) with
 globally unique sequence IDs, the Mover API URL as `source`, and

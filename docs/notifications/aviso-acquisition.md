@@ -151,7 +151,7 @@ Inventory JSON and event payloads include `dataFileId`,
 `fileInstance` (null instances represented as zero), and `etag`.
 Events also capture the portal download path. Version metadata is captured at
 publication, not looked up when an old event is replayed. Deduplication uses the
-logical source, remote destination, original target and ETag, independent of event
+logical source, remote destination, original target and ETag (entity tag, a string identifying one version of a file), independent of event
 timestamp or selected Mover URL. Reupload/requeue versions are distinct; an ETag
 is a version identifier, **not a content checksum**.
 

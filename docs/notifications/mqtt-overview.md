@@ -3,6 +3,12 @@
 OpenECPDS integrates both an **MQTT Broker** and an **MQTT Client** to enhance data
 dissemination and acquisition workflows.
 
+MQTT is a lightweight publish/subscribe messaging protocol. A *publisher* sends short
+messages (notifications) to a server called a *broker*, and the broker forwards each
+message to every *subscriber* that has asked to receive messages of that kind. A message
+is addressed with a *topic*, a path-like name such as `weather/data/file1.grib`. See the
+[glossary](../glossary.md) for the other terms used on these pages.
+
 - **The MQTT Broker** — enables users of the dissemination service to subscribe to
   notifications, ensuring they are alerted as soon as new products become available in the
   Data Store. This allows for efficient and automated downstream processing.
@@ -58,6 +64,9 @@ However, retained messages do **not** provide a history log; only the most recen
 retained message is stored. If a subscriber disconnects and multiple messages are
 published in the meantime, it will not receive all missed messages upon reconnecting. For
 true message history, persistent sessions with QoS 1 or QoS 2 should be used instead.
+QoS (Quality of Service) is the delivery guarantee requested for a message: 0 means at
+most once (the message can be lost), 1 means at least once (the message can arrive more
+than once), and 2 means exactly once.
 
 That said, if a topic includes a timestamp or unique identifier, it can function as a form
 of history log. Each message is stored under a distinct topic (e.g.,

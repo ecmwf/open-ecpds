@@ -24,8 +24,8 @@ The **Create**, **Edit** and **Delete** buttons appear only when your categories
 
 Opened from **Data Storage → Data Files** (`/do/datafile/datafile`). Lists data files known to the system. Each file can
 have multiple associated transfer requests across destinations. Select a date and use the original-name
-filter (wildcards `*` and `?`, button **Search**) to narrow the list. The **Field** and **Value** pickers of the page restrict the list to the files that carry a given metadata field and value. The columns are **Original**, **Product Time** (UTC), **Size** and
-**TS**; the **Cols** menu (**Auto**, **All**, **Compact**, **Custom**) chooses which are shown, and **Compact** hides
+filter (wildcards `*` and `?`, button **Search**) to narrow the list. The **Field** and **Value** pickers of the page restrict the list to the files that carry a given metadata field and value. The columns are **Original** (the original file name), **Product Time** (UTC), **Size** and
+**TS** (the time step of the file); the **Cols** menu (**Auto**, **All**, **Compact**, **Custom**) chooses which are shown, and **Compact** hides
 **Product Time** and **TS**.
 
 

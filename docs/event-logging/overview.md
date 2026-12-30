@@ -3,12 +3,12 @@
 OpenECPDS generates structured event logs that capture key activities and transitions
 within the system, including data retrieval, replication, and dissemination processes.
 These events are available through both structured file logging and native
-**OpenTelemetry** export, providing insight into operations and supporting
+**OpenTelemetry** export (a vendor-neutral standard for logs, metrics and traces), providing insight into operations and supporting
 troubleshooting at different stages of the workflow.
 
-At ECMWF, different platforms use **Splunk** and **Fluent Bit** pipelines.
+At ECMWF, different platforms use **Splunk** (a log search and analysis platform) and **Fluent Bit** (a log forwarder) pipelines.
 The structured file output supports Splunk collection and analysis,
-while native OpenTelemetry exports events over OTLP to compatible collectors,
+while native OpenTelemetry exports events over OTLP (the OpenTelemetry Protocol, the standard network format for sending telemetry) to compatible collectors,
 including Fluent Bit with an OTLP input configured. Both outputs can be enabled
 independently or used together. OpenTelemetry also supports correlation with
 application traces and metrics.
@@ -433,10 +433,10 @@ one configured export interval after activity before checking the Collector.
 
 Transfer completion counts, durations and bytes are recorded together in the
 Master's completion handler. If fresh `ecpds_transfer_bytes_*` data arrives
-but completion counts and non-negative durations remain absent, check the
-deployed software version, Collector metric filters/transforms and exporter
-name translation. Historical series alone do not prove that the
-current Master is still exporting that instrument.
+but completion counts and non-negative durations remain absent, check
+Collector metric filters/transforms and exporter name translation. Old
+series stored in the backend do not prove that the current Master is still
+exporting that instrument.
 
 ### Per-signal resource attributes
 

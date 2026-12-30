@@ -2,7 +2,7 @@
 
 !!! info
     These options apply to **every** transfer module (FTP, FTPS, SFTP, HTTP, WebDAV, S3, GCS, Azure, ECauth, FDB). They are
-    configured in the Host's option editor (one `key=value` pair per line) alongside the module-specific options, using the
+    configured in the Host's option editor (one `key=value` pair per line) alongside the module-specific options (the Data Mover is the service that runs the transfers, see the [glossary](../glossary.md)), using the
     `ectrans.` prefix. Settings here control connection retries, timeouts, stream buffering,
     compression, external handlers, notifications, and low-level TCP tuning. Value notation for durations and
     byte sizes (for example `30s`, `10MB`) is described in [Option syntax](index.md#option-syntax). An option that is

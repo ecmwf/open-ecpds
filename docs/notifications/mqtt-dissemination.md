@@ -90,7 +90,7 @@ mqtt.expiryInterval = "PT48H"
 mqtt.retain      = "yes"
 ```
 
-The QoS defaults to `1` (`mqtt.qos`); other options such as `mqtt.clientId` and `mqtt.payload` are
+The QoS (delivery guarantee: 0 = at most once, 1 = at least once, 2 = exactly once) defaults to `1` (`mqtt.qos`); other options such as `mqtt.clientId` and `mqtt.payload` are
 listed in [`mqtt.*` — MQTT Publishing Options](../concepts/destination-options.md#mqtt-mqtt-publishing-options).
 
 By default the topic is `destinationName/targetFileName`. For example, the file
@@ -142,7 +142,7 @@ var s3Endpoint = "https://localhost:7443/s3";
 var s3Bucket = "test";
 ```
 
-These are standalone defaults. Eclipse uses HTTPS **4443** and SFTP **4022**.
+These are the standalone container defaults. The multi-container development setup (Eclipse) uses HTTPS **4443** and SFTP **4022**.
 Replace `localhost` with a subscriber-reachable public hostname for remote clients.
 Base URLs have no trailing slash; `httpsBase` is the portal origin, not a listing URL.
 For example, `sample file.dat` uploaded into `mqtt_demo` produces:

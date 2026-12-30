@@ -71,7 +71,7 @@ to the web session of the Monitor user who opens it:
 
 The token authorizes only three destination tools (`ecpds_get_destination_status`,
 `ecpds_get_recent_failures` and `ecpds_diagnose_destination`) for the destinations
-the user can access, and the read-only [documentation tools](mcp.md#documentation-tools).
+the user can access, and the documentation search and read tools (`ecpds_search_documentation` and `ecpds_read_documentation`, see [documentation tools](mcp.md#documentation-tools); the list of pages is for personal tokens only).
 The other tools of [read-only MCP](mcp.md) are for MCP clients with a personal
 token. The token cannot be used for anything else, and a Monitor restart invalidates all
 assistant sessions. Conversations exist only in bounded process memory, belong
