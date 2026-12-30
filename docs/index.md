@@ -52,57 +52,63 @@ custom MQTT notifications, S3 access and the Monitor UI.
 
 - :material-cloud-sync: **Acquire from anywhere**
 
-    Automatically discover and retrieve data from providers over FTP, SFTP, FTPS,
-    HTTP/S, WebDAV, Amazon S3, Azure Blob Storage and Google Cloud Storage.
+    Automatically discover and retrieve data from providers over FTP, SFTP, FTPS, HTTP/S,
+    WebDAV, Amazon S3, Azure Blob Storage and Google Cloud Storage.
+    See [Data acquisition](host-directory/acquisition.md).
 
 - :material-share-variant: **Deliver everywhere**
 
     Disseminate products to more than 1,000 destinations across 80+ countries with a
-    fully customisable, retry-aware transfer scheduler.
+    fully customisable, retry-aware transfer scheduler. Each destination has its own hosts
+    and queue. See [Data dissemination](host-directory/dissemination.md).
 
 - :material-web: **Data Portal for all users**
 
-    A built-in portal lets anonymous, self-registered, or authorised users push and
-    pull data over FTP/FTPS, SFTP, SCP, HTTPS, WebDAV and S3 — no custom integration needed.
-    One platform handles both incoming and outgoing traffic.
+    A built-in portal lets anonymous, self-registered or authorised users push and pull
+    data over FTP/FTPS, SFTP, SCP, HTTPS, WebDAV and S3, with no custom integration.
+    See [Data Portal](use-cases/data-portal.md).
 
 - :material-bell-ring: **Real-time notifications**
 
-    An embedded MQTT broker and client enable instant notifications and integration
-    with the WMO WIS2 infrastructure.
+    An embedded MQTT broker and client send instant notifications, so other systems can
+    react as soon as data arrives, and connect OpenECPDS to the WMO WIS2 infrastructure.
+    See [MQTT notifications](notifications/mqtt-overview.md).
 
 - :material-monitor-dashboard: **See every transfer**
 
-    The Monitor shows destinations, hosts and transfers live, with a 2D/3D Earth view
-    of data flows. Each transfer keeps its history, and a delivery trace explains why
-    an attempt failed. See [Monitor UI](monitor-ui/overview.md).
+    The Monitor shows destinations, hosts and transfers live, with a 2D/3D Earth view of
+    data flows. Each transfer keeps its history, and a delivery trace explains why an
+    attempt failed. See [Monitor UI](monitor-ui/overview.md).
+
+- :material-chart-line: **Observe and audit**
+
+    Structured event logs record retrievals, replications and deliveries. They go to files
+    or to OpenTelemetry-compatible tools, and metrics are available through JMX.
+    See [Event logging](event-logging/overview.md).
 
 - :material-robot: **Operate with an AI client**
 
-    Connect an AI command-line client and ask in plain language which destinations need
-    attention, why a transfer is late or whether a file was delivered. The access is
-    read-only and limited to what the user can already see in the Monitor.
-    See [Operate with an AI client](mcp.md).
+    Ask an AI client in plain language which destinations need attention or whether a file
+    was delivered. Access is read-only and limited to what the user can see in the
+    Monitor. See [Operate with an AI client](mcp.md).
 
 - :material-cellphone: **Follow your servers from an iPhone**
 
-    The read-only [OpenECPDS iPhone application](mobile-app.md) shows the overview,
-    destinations and their queues, bad transfers, hosts on a list or a map, and the
-    settings of a destination or a host. An optional assistant answers questions in plain
-    language. A Web User pairs the phone with their account without typing the password.
+    The read-only iPhone application shows the overview, destinations, queues, hosts on a
+    list or a map and their settings, with an optional assistant. A Web User pairs it
+    without typing the password. See [iPhone application](mobile-app.md).
 
 - :material-docker: **Container-native**
 
-    The [standalone image](getting-started/standalone.md) runs the full stack on a
-    laptop for instant evaluation. For production, each component (Master, Data Mover,
-    Monitor) has its own container and can be deployed independently or orchestrated at
-    scale with [Kubernetes](deployment/kubernetes.md).
+    Run the full stack on a laptop with the standalone image. In production, each component
+    (Master, Data Mover, Monitor) has its own container, orchestrated at scale with
+    [Kubernetes](deployment/kubernetes.md). See [Standalone container](getting-started/standalone.md).
 
 - :material-source-branch: **Open and extensible**
 
-    New outgoing protocols plug into the [transfer module framework](transfer-modules/index.md);
-    new incoming protocols plug into the [server plugin framework](concepts/plugin-infrastructure.md)
-    (`SshPlugin`, `HttpPlugin`, `FtpPlugin`…). Open-source and actively developed by ECMWF.
+    New outgoing protocols plug into the [transfer module framework](transfer-modules/index.md)
+    and new incoming ones into the [server plugin framework](concepts/plugin-infrastructure.md).
+    Open-source and actively developed by ECMWF.
 
 </div>
 
