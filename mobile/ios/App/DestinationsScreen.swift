@@ -14,7 +14,7 @@ struct DestinationsScreen: View {
     @State private var filter = DestinationFilter()
     @State private var rows: [DestinationRow] = []
     @State private var total = 0
-    @State private var nextCursor: String?
+    @State private var truncated = false
     @State private var problem: String?
     @State private var loading = false
     @State private var finishedFirstLoad = false
@@ -47,7 +47,8 @@ struct DestinationsScreen: View {
             // Wait a moment while the person is still typing; a new keystroke cancels this task.
             if finishedFirstLoad { try? await Task.sleep(for: .milliseconds(350)) }
             if Task.isCancelled { return }
-            await reload()
+            // A new search or another server: the old list is not an answer to it, so it grows from the first page.
+            await reload(growing: true)
         }
         .onChange(of: model.active?.id) { filter = DestinationFilter(); countries = []; statuses = Set(SchedulerStatus.codes) }
     }
@@ -94,13 +95,13 @@ struct DestinationsScreen: View {
             Section {
                 ForEach(rows) { row in
                     NavigationLink(value: row) { DestinationRowView(row: row) }
-                        .task { if row.id == rows.last?.id { await loadMore() } }
                 }
                 if loading { HStack { Spacer(); ProgressView(); Spacer() } }
             } footer: {
                 // At the bottom, as in the host list.
                 if finishedFirstLoad {
-                    Text("\(rows.count) of \(total) destinations shown" + (filter.isActive ? " · filtered" : ""))
+                    Text("\(rows.count) of \(total) destinations shown" + (filter.isActive ? " · filtered" : "")
+                         + (truncated ? " · only the first \(DestinationPaging.maxDestinations) are loaded" : ""))
                 }
             }
             if finishedFirstLoad && rows.isEmpty && !loading {
@@ -117,40 +118,35 @@ struct DestinationsScreen: View {
         }
     }
 
-    private func reload() async {
+    /// Every destination of the filter is loaded page by page, without scrolling. With nothing on screen the list
+    /// grows as the pages arrive; otherwise it is replaced when it is complete, so that a list already shown does not
+    /// shrink to the first page and grow again.
+    private func reload(growing replaceNow: Bool = false) async {
         guard let (_, tokens) = model.tokenContext() else { return }
         loading = true
         defer { loading = false; finishedFirstLoad = true }
+        let server = model.active?.id
+        let growing = replaceNow || rows.isEmpty
         do {
-            let page = try await tokens.load(APIPaths.destinations(filter: filter), as: DestinationPage.self)
-            rows = page.destinations
-            total = page.total
-            nextCursor = page.truncated ? page.nextCursor : nil
-            problem = nil
-            model.noteReading(build: nil)
-            remember(page.destinations)
+            for try await step in await tokens.destinationPages(filter: filter) {
+                // The person may have switched server while this was loading: the answer is then for the wrong one.
+                guard server == model.active?.id else { return }
+                if growing || step.finished {
+                    rows = step.rows
+                    total = step.total
+                    remember(step.rows)
+                }
+                if step.finished {
+                    truncated = step.truncated
+                    problem = nil
+                    model.noteReading(build: nil)
+                }
+            }
         } catch {
+            // The consumer was cancelled (a newer search, or the screen went away): not a failure.
+            if Task.isCancelled { return }
             model.requestFailed(error)
             problem = error.localizedDescription
-        }
-    }
-
-    private func loadMore() async {
-        guard let cursor = nextCursor, !loading, let (_, tokens) = model.tokenContext() else { return }
-        loading = true
-        defer { loading = false }
-        do {
-            let page = try await tokens.load(
-                APIPaths.destinations(filter: filter, cursor: cursor),
-                as: DestinationPage.self)
-            let known = Set(rows.map(\.id))
-            rows += page.destinations.filter { !known.contains($0.id) }
-            remember(page.destinations)
-            nextCursor = page.truncated ? page.nextCursor : nil
-        } catch {
-            model.requestFailed(error)
-            problem = error.localizedDescription
-            nextCursor = nil
         }
     }
 }

@@ -97,6 +97,48 @@ public class ECtransOption<T> implements ECtransOptionDefinition {
     }
 
     /**
+     * Whether the options file lets the Monitor show a name: false only when it says {@code <name>.visible=false},
+     * which includes values the system stores itself (such as {@code ectrans.lastupdate}) that are no options.
+     *
+     * @param name
+     *            the full option name
+     *
+     * @return false if the name must never be shown
+     */
+    public static boolean isShown(final String name) {
+        return name == null || Boolean.parseBoolean(properties.getProperty(name + ".visible", "true"));
+    }
+
+    /**
+     * The help text of a built-in option as written in {@code ectrans-options.properties}, the same text the editors
+     * and the options reference show, or null if the option is unknown, hidden or has no text.
+     *
+     * @param name
+     *            the full option name, such as {@code acquisition.fileage}
+     *
+     * @return the text, or null
+     */
+    public static String tipsOf(final String name) {
+        if (name == null || !Boolean.parseBoolean(properties.getProperty(name + ".visible", "true")))
+            return null;
+        final var text = properties.getProperty(name + ".tips");
+        return text == null || text.isBlank() ? null : text.strip();
+    }
+
+    /**
+     * The description of a group of options (the part of the name before the first dot), or null.
+     *
+     * @param group
+     *            the group, such as {@code acquisition}
+     *
+     * @return the text, or null
+     */
+    public static String groupCommentOf(final String group) {
+        final var text = group == null ? null : properties.getProperty(group + ".comment");
+        return text == null || text.isBlank() ? null : text.strip();
+    }
+
+    /**
      * Instantiates a new ectrans option.
      *
      * @param group

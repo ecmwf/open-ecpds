@@ -432,6 +432,15 @@ final class Tools implements AutoCloseable {
                                         "true for the hosts with a known location, false for the others"),
                                 "limit", hostPage, "offset", offset),
                         List.of(), annotations, this::hostList),
+                tool("ecpds_get_option_help",
+                        "Explain one option of a destination or a host, as the Monitor's editors do: what it does, "
+                                + "the values it accepts and an example. Take the option name from the options of "
+                                + "ecpds_get_destination_properties or ecpds_get_host_settings, for example "
+                                + "acquisition.fileage. It is documentation, the same for every user, and needs "
+                                + "no permission beyond a valid token.",
+                        Map.of("option", Map.of("type", "string", "pattern", "^[A-Za-z][A-Za-z0-9._-]{0,99}$",
+                                "description", "Option name, such as acquisition.fileage")),
+                        List.of("option"), annotations, this::optionHelp),
                 tool("ecpds_get_host_settings",
                         "Show the settings of one host as the Monitor's host page does, for a host the user may "
                                 + "open: type, whether enabled, address, network, transfer method, login, remote "
@@ -656,6 +665,7 @@ final class Tools implements AutoCloseable {
         var names = new java.util.TreeSet<String>();
         names.add("ecpds_get_capabilities");
         names.add("ecpds_get_assistant_config");
+        names.add("ecpds_get_option_help");
         for (var entry : FEATURE_TOOLS.entrySet()) {
             if (Boolean.TRUE.equals(features.get(entry.getKey())))
                 names.addAll(entry.getValue());
@@ -802,6 +812,17 @@ final class Tools implements AutoCloseable {
 
     private McpSchema.CallToolResult hostList(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
         return list(exchange, request, HOST_KEYS, OperationalApi.HOST_LIST);
+    }
+
+    private McpSchema.CallToolResult optionHelp(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return call(exchange, request, Set.of("option"), Set.of(OperationalApi.DESTINATION_SCOPE),
+                () -> optionHelpData(token(exchange), request.arguments()));
+    }
+
+    Map<String, Object> optionHelpData(String token, Map<String, Object> args) {
+        if (!(args.get("option") instanceof String name) || !name.matches("[A-Za-z][A-Za-z0-9._-]{0,99}"))
+            throw new IllegalArgumentException();
+        return operations.query(token, OperationalApi.OPTION_HELP, Map.of("option", name), correlation());
     }
 
     private McpSchema.CallToolResult hostSettings(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {

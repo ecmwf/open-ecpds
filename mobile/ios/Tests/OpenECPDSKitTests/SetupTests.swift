@@ -93,4 +93,26 @@ import Testing
         #expect(throws: ToolError.self) { _ = try ToolCatalogue.path(forTool: "ecpds_get_host_settings", input: ["host": 0]) }
         #expect(throws: ToolError.self) { _ = try ToolCatalogue.path(forTool: "ecpds_get_host_settings", input: [:]) }
     }
+
+    @Test func theHelpRouteTakesOnlyOptionNames() {
+        #expect(APIPaths.optionHelp(of: "acquisition.fileage") == "/api/operations/v1/option-help/acquisition.fileage")
+        #expect(APIPaths.optionHelp(of: "http.multipartMode") != nil)
+        for bad in ["", "1abc", "a/b", "a b", "../x", "a?x=1", "a%2Fb", String(repeating: "a", count: 101)] {
+            #expect(APIPaths.optionHelp(of: bad) == nil, "\(bad)")
+        }
+    }
+
+    @Test func theHelpAnswerDecodes() throws {
+        let json = #"{"option":"acquisition.fileage","help":"Select files by age.","group":"acquisition","groupNote":"Fine tune the acquisition.","observedAt":"x"}"#
+        let help = try JSONDecoder().decode(OptionHelp.self, from: Data(json.utf8))
+        #expect(help.help == "Select files by age." && help.group == "acquisition")
+        let bare = try JSONDecoder().decode(OptionHelp.self, from: Data(#"{"option":"x"}"#.utf8))
+        #expect(bare.help == nil && bare.groupNote == nil)
+    }
+
+    @Test func theAssistantCanAskWhatAnOptionMeans() throws {
+        let path = try ToolCatalogue.path(forTool: "ecpds_get_option_help", input: ["option": "acquisition.fileage"])
+        #expect(path == "/api/operations/v1/option-help/acquisition.fileage")
+        #expect(throws: ToolError.self) { _ = try ToolCatalogue.path(forTool: "ecpds_get_option_help", input: [:]) }
+    }
 }

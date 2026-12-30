@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import ecmwf.common.ectrans.ECtransOption;
 import ecmwf.common.ectrans.ECtransOptionDefinition;
 import ecmwf.common.ectrans.ECtransOptionRegistry;
 import ecmwf.common.ectrans.ECtransGroups;
@@ -79,7 +80,7 @@ public final class OperationalMasking {
         final var text = new ECtransSetup(module == null ? "" : module, data).getProperties(true);
         for (final var line : text.split("\n")) {
             final var matcher = LINE.matcher(line.trim());
-            if (matcher.matches())
+            if (matcher.matches() && ECtransOption.isShown(matcher.group(1)))
                 result.put(matcher.group(1), value(matcher.group(1), matcher.group(2)));
         }
         return result;
@@ -95,6 +96,7 @@ public final class OperationalMasking {
         final var current = raw(module, after);
         final var names = new java.util.TreeSet<String>(old.keySet());
         names.addAll(current.keySet());
+        names.removeIf(name -> !ECtransOption.isShown(name));
         final var result = new ArrayList<Map<String, Object>>();
         for (final var name : names) {
             final var was = old.get(name);

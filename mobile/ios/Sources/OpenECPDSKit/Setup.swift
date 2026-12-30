@@ -112,6 +112,22 @@ extension APIPaths {
     }
 }
 
+/// What one option means, as the Monitor's editors explain it (`/option-help/{option}`).
+public struct OptionHelp: Decodable, Sendable, Equatable {
+    public let option: String
+    public let help: String?
+    public let group: String?
+    public let groupNote: String?
+}
+
+extension APIPaths {
+    /// The route that explains one option. Nil if the name could not be an option name, so nothing odd is sent.
+    public static func optionHelp(of name: String) -> String? {
+        guard name.range(of: "^[A-Za-z][A-Za-z0-9._-]{0,99}$", options: .regularExpression) != nil else { return nil }
+        return "/api/operations/v1/option-help/\(name)"
+    }
+}
+
 /// One option of a destination or a host.
 public struct SetupOption: Sendable, Equatable, Identifiable {
     public let name: String

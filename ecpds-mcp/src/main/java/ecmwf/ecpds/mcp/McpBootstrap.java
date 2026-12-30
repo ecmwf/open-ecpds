@@ -67,6 +67,7 @@ public final class McpBootstrap {
             "/api/operations/v1/policies/*",
             "/api/operations/v1/categories/*",
             "/api/operations/v1/data-files/*",
+            "/api/operations/v1/option-help/*",
             "/api/operations/v1/transfer-groups/*");
 
     /** The public handshake route (no token). */
