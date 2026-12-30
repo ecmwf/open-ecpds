@@ -108,6 +108,8 @@ final class Tools implements AutoCloseable {
                 "true for the enabled ones only, false for the disabled ones only");
         var page = Map.<String, Object> of("type", "integer", "minimum", 1, "maximum", 100, "description",
                 "Rows per page, default 50");
+        var hostPage = Map.<String, Object> of("type", "integer", "minimum", 1, "maximum", 500, "description",
+                "Rows per page, default 50, at most 500");
         var offset = Map.<String, Object> of("type", "integer", "minimum", 0, "maximum", 100000, "description",
                 "Rows to skip, default 0");
         var cursor = Map.<String, Object> of("type", "string", "maxLength", 512, "pattern", "^[A-Za-z0-9_-]+$",
@@ -428,7 +430,7 @@ final class Tools implements AutoCloseable {
                                 "enabled", enabled, "hasLocation",
                                 Map.of("type", "boolean", "description",
                                         "true for the hosts with a known location, false for the others"),
-                                "limit", page, "offset", offset),
+                                "limit", hostPage, "offset", offset),
                         List.of(), annotations, this::hostList),
                 tool("ecpds_list_data_movers",
                         "List the Data Movers (the servers that receive, store and send the data files), by "

@@ -22,11 +22,26 @@ final class AppModel {
     var report: DiagnosticReport?
     /// The version of each server and when this app last got an answer from it, shown in Settings.
     private(set) var readings: [UUID: ServerReading] = [:]
+    /// Whether each server answered the last time it was asked (this run of the app).
+    private(set) var serverStates: [UUID: ServerState] = [:]
+
+    var serverState: ServerState? { active.flatMap { serverStates[$0.id] } }
 
     /// Notes that the active server just answered (its version, when it says it).
     func noteReading(build: String?) {
         guard let id = active?.id else { return }
         readings[id] = ServerReading(build: build ?? readings[id]?.build, at: Date())
+        serverStates[id] = .answering(Date())
+    }
+
+    /// A request to the active server failed: note it when the server did not answer (not for a refusal), and see
+    /// whether the access is still held.
+    func requestFailed(_ error: Error) {
+        refreshToken()
+        guard let id = active?.id, ServerOutage.isOutage(error) else { return }
+        var since = Date()
+        if case let .notAnswering(first, _)? = serverStates[id] { since = first }
+        serverStates[id] = .notAnswering(since: since, reason: error.localizedDescription)
     }
     var connectState = ConnectState.idle
     var connectRequest: ConnectRequest?
@@ -67,8 +82,13 @@ final class AppModel {
         }
         busy = true
         defer { busy = false; refreshToken() }
-        do { report = DiagnosticReport(title: title, text: try await work(instance), failed: false) }
-        catch { report = DiagnosticReport(title: title, text: "Error: \(error.localizedDescription)", failed: true) }
+        do {
+            report = DiagnosticReport(title: title, text: try await work(instance), failed: false)
+            noteReading(build: nil)
+        } catch {
+            report = DiagnosticReport(title: title, text: "Error: \(error.localizedDescription)", failed: true)
+            requestFailed(error)
+        }
     }
 
     // MARK: Instances
@@ -88,6 +108,7 @@ final class AppModel {
         if book.instances.first(where: { $0.id == id })?.address != old.address {
             // A different server must never receive the token that was meant for the old one.
             store(for: old).delete()
+            HostCache.standard.remove(for: id)
             sessions[id] = nil
         }
         book.save()
@@ -97,6 +118,7 @@ final class AppModel {
     func remove(_ id: UUID) {
         guard let removed = book.remove(id) else { return }
         store(for: removed).delete()
+        HostCache.standard.remove(for: id)
         sessions[id] = nil
         book.save()
         output = "“\(removed.name)” was removed from this phone. Its access stays valid on the server until it is revoked there."
@@ -130,6 +152,7 @@ final class AppModel {
     func forget() {
         guard let instance = active else { return }
         store(for: instance).delete()
+        HostCache.standard.remove(for: instance.id)
         sessions[instance.id] = nil
         output = "Disconnected from “\(instance.name)”."
         refreshToken()
@@ -181,9 +204,20 @@ final class AppModel {
             abandoned = (client, started.requestId, keys)
             connectState = .waiting(code: started.userCode, page: address + "/do/mobilepairing")
             let deadline = Date().addingTimeInterval(TimeInterval(started.expiresIn))
+            var missed = 0
             while Date() < deadline {
                 try await Task.sleep(for: .seconds(max(started.interval, 2)))
-                if let redeemed = try await client.redeem(requestId: started.requestId, keys: keys) {
+                let answer: Redeemed?
+                do {
+                    answer = try await client.redeem(requestId: started.requestId, keys: keys)
+                    missed = 0
+                } catch where ServerOutage.isOutage(error) && missed < 10 {
+                    // The person may be approving in the browser of this phone, which puts this app in the
+                    // background: a request that was cut then is not the end of the pairing. Ask again.
+                    missed += 1
+                    continue
+                }
+                if let redeemed = answer {
                     abandoned = nil
                     let token = try keys.open(redeemed.sealed, requestId: started.requestId)
                     try await session(for: instance).begin(token: token, expiresAt: redeemed.expiresAt)
@@ -215,6 +249,12 @@ struct DiagnosticReport: Equatable {
     let text: String
     let failed: Bool
     let at = Date()
+}
+
+/// Whether a server answered the last time the app asked it.
+enum ServerState: Equatable {
+    case answering(Date)
+    case notAnswering(since: Date, reason: String)
 }
 
 /// What the app knows of a server from its last answer.

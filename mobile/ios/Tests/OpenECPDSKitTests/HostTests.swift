@@ -76,7 +76,7 @@ struct HostTests {
         ])
         let result = try await session(net).loadHosts()
         #expect(result.hosts.map(\.id) == ["1", "2", "3"] && !result.truncated, "a host seen twice is kept once")
-        #expect(net.requests.map { $0.url?.query } == ["limit=100&offset=0", "limit=100&offset=2"])
+        #expect(net.requests.map { $0.url?.query } == ["limit=100&offset=0", "limit=500&offset=2"], "a small first page, then the big ones")
         #expect(net.requests.allSatisfy { $0.url?.path == "/api/operations/v1/hosts" })
     }
 
@@ -89,6 +89,64 @@ struct HostTests {
         let result = try await session(net).loadHosts(maxHosts: 250)
         #expect(result.hosts.count == 300 && result.truncated)
         #expect(net.requests.count == 3)
+    }
+
+    @Test func showsTheFirstHostsBeforeTheOthersHaveArrived() async throws {
+        let net = FakeNetwork(script: [
+            (200, Self.page([Self.host(1, "a"), Self.host(2, "b")], offset: 0, hasMore: true)),
+            (200, Self.page([Self.host(3, "c")], offset: 2, hasMore: false)),
+        ])
+        var steps: [HostProgress] = []
+        for try await step in await session(net).hostPages() { steps.append(step) }
+        #expect(steps.map { $0.hosts.map(\.id) } == [["1", "2"], ["1", "2", "3"]], "the list grows page by page")
+        #expect(steps.map(\.finished) == [false, true] && steps.allSatisfy { !$0.truncated })
+    }
+
+    @Test func aServerThatOnlyKnowsPagesOf100IsStillRead() async throws {
+        let net = FakeNetwork { request in
+            let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!.queryItems!
+            let limit = Int(items.first { $0.name == "limit" }!.value!)!
+            let offset = Int(items.first { $0.name == "offset" }!.value!)!
+            if limit > 100 { return (400, "{\"error\":{\"code\":\"INVALID_ARGUMENT\"}}") }
+            let page = (offset..<min(offset + 100, 230)).map { Self.host($0, "h\($0)") }
+            return (200, Self.page(page, offset: offset, hasMore: offset + 100 < 230))
+        }
+        let result = try await session(net).loadHosts()
+        #expect(result.hosts.count == 230 && !result.truncated)
+        let limits = net.requests.map { $0.url?.query ?? "" }
+        #expect(limits == ["limit=100&offset=0", "limit=500&offset=100", "limit=100&offset=100", "limit=100&offset=200"],
+                "one refused big page, then 100 at a time without trying again")
+    }
+
+    @Test func aRefusalOfASmallPageIsAnError() async {
+        let net = FakeNetwork { _ in (400, "{}") }
+        await #expect(throws: PairingError.self) { _ = try await session(net).loadHosts() }
+    }
+
+    @Test func theLastListIsKeptOnThePhoneForEachServer() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = HostCache(directory: directory)
+        let a = UUID(), b = UUID()
+        let page = try JSONDecoder().decode(HostPage.self, from: Data(Self.page([Self.host(1, "a", lat: 51.5, lon: -0.1, errors: 2), Self.host(2, "b", errors: nil)], offset: 0, hasMore: false).utf8))
+        #expect(cache.load(for: a) == nil)
+        cache.save(HostSnapshot(hosts: page.items, truncated: true), for: a)
+        let back = try #require(cache.load(for: a))
+        #expect(back.hosts == page.items && back.truncated, "what was saved is what comes back, with the unknown error count kept unknown")
+        #expect(cache.load(for: b) == nil, "another server has its own copy")
+        cache.remove(for: a)
+        #expect(cache.load(for: a) == nil)
+    }
+
+    @Test func aCopyThatCannotBeReadIsIgnored() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("hosts-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let id = UUID()
+        try Data("not json".utf8).write(to: directory.appendingPathComponent("\(id.uuidString).json"))
+        #expect(HostCache(directory: directory).load(for: id) == nil)
+        try Data("{\"version\":99,\"hosts\":[],\"truncated\":false,\"savedAt\":0}".utf8).write(to: directory.appendingPathComponent("\(id.uuidString).json"))
+        #expect(HostCache(directory: directory).load(for: id) == nil, "a newer layout is not guessed at")
     }
 
     @Test func anEmptyPageEndsTheLoop() async throws {
@@ -108,7 +166,8 @@ struct HostTests {
                 && path.contains("enabled=false") && path.contains("limit=50"), Comment(rawValue: path))
         #expect(throws: ToolError.self) { _ = try ToolCatalogue.path(forTool: "ecpds_list_hosts", input: ["type": "a;b"]) }
         #expect(throws: ToolError.self) { _ = try ToolCatalogue.path(forTool: "ecpds_list_hosts", input: ["limit": 101]) }
-        #expect(APIPaths.hostList(limit: 500, offset: -4) == "/api/operations/v1/hosts?limit=100&offset=0")
+        #expect(APIPaths.hostList(limit: 900, offset: -4) == "/api/operations/v1/hosts?limit=500&offset=0")
+        #expect(APIPaths.hostList(limit: 0) == "/api/operations/v1/hosts?limit=1&offset=0")
     }
 
     @Test func theCountryComesFromThePlaceText() throws {

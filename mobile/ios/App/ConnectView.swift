@@ -95,9 +95,17 @@ struct ConnectView: View {
     private func approval(code: String, page: String) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text("Approve this phone on a computer").font(.title3.bold())
-                step(1, "On a computer, open this page and sign in:")
-                Text(page).font(.footnote.monospaced()).textSelection(.enabled).padding(.leading, 36)
+                Text("Approve this phone").font(.title3.bold())
+                step(1, "Open this page and sign in. You can do it on this phone, or on a computer:")
+                // Only a secure web address is opened from here, in the browser of the phone.
+                if let link = URL(string: page), link.scheme == "https" {
+                    Link(destination: link) { Text(page).font(.footnote.monospaced()).multilineTextAlignment(.leading) }
+                        .padding(.leading, 36)
+                    Link(destination: link) { Label("Open it on this phone", systemImage: "safari") }
+                        .buttonStyle(.borderedProminent).padding(.leading, 36)
+                } else {
+                    Text(page).font(.footnote.monospaced()).textSelection(.enabled).padding(.leading, 36)
+                }
                 HStack(spacing: 12) {
                     if let link = URL(string: page) {
                         ShareLink(item: link) { Label("Send the link", systemImage: "square.and.arrow.up") }
@@ -105,12 +113,14 @@ struct ConnectView: View {
                     Button("Copy", systemImage: "doc.on.doc") { UIPasteboard.general.string = page }
                 }
                 .buttonStyle(.bordered).padding(.leading, 36)
-                step(2, "Type this code:")
+                step(2, "Type or paste this code on that page:")
                 Text(code)
                     .font(.system(size: 44, weight: .bold, design: .monospaced))
                     .frame(maxWidth: .infinity).padding().background(.quaternary, in: RoundedRectangle(cornerRadius: 12))
                     .accessibilityLabel("Code \(code.map(String.init).joined(separator: " "))")
-                step(3, "Check the device name, then choose Approve.")
+                Button("Copy the code", systemImage: "doc.on.doc") { UIPasteboard.general.string = code }
+                    .buttonStyle(.bordered).padding(.leading, 36)
+                step(3, "Check the device name, then choose Approve. If you used this phone, come back to this app.")
                 HStack { ProgressView(); Text("Waiting for approval…").foregroundStyle(.secondary) }
                 Text("Never type a code that someone else sent you. It would give them access as you.")
                     .font(.footnote).foregroundStyle(.secondary)

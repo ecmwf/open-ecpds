@@ -35,6 +35,11 @@ struct HostsScreen: View {
     @State private var layout = Layout.list
     @State private var mapStyle = HostMapStyle.standard
     @State private var selected: String?
+    /// The server the hosts on screen were loaded from, to start from nothing when another server is chosen.
+    @State private var loadedFor: UUID?
+    /// When the list on screen is a saved copy that is being refreshed; nil once it comes from the server.
+    @State private var savedAt: Date?
+    @State private var refreshing = false
 
     private var shown: [HostEntry] { filter.apply(to: hosts) }
 
@@ -45,7 +50,9 @@ struct HostsScreen: View {
                     NotPairedView(model: model)
                 } else if let problem, hosts.isEmpty {
                     ProblemView(text: problem) { Task { await reload() } }
-                } else if loaded && hosts.isEmpty {
+                } else if !loaded {
+                    ProgressView("Loading hosts…")
+                } else if hosts.isEmpty {
                     ContentUnavailableView("No hosts", systemImage: "server.rack",
                                            description: Text("This account cannot open any host."))
                 } else {
@@ -65,7 +72,8 @@ struct HostsScreen: View {
             }
             .navigationDestination(for: HostEntry.self) { HostDetailScreen(host: $0) }
         }
-        .task(id: model.active?.id) { await reload() }
+        // Again when another server is chosen, and when this phone gets its token (pairing) for the one shown.
+        .task(id: "\(model.active?.id.uuidString ?? "-")/\(model.hasToken)") { await reload() }
     }
 
     /// The top right menu: List or Map, the map style on the map, then the filters.
@@ -104,10 +112,24 @@ struct HostsScreen: View {
         }
     }
 
+    /// What is still going on, after the count.
+    private var status: String {
+        if let savedAt {
+            return ". Saved list from \(savedAt.formatted(.relative(presentation: .named)))" + (refreshing ? ", updating…" : "")
+        }
+        return refreshing ? ". Loading more…" : ""
+    }
+
     private var filtering: Bool { filter.state != .all || filter.type != nil }
 
     private var list: some View {
         List {
+            if let problem, !hosts.isEmpty {
+                Section {
+                    Label("Could not update the list: \(problem)", systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.orange)
+                }
+            }
             Section {
                 ForEach(shown) { host in
                     NavigationLink(value: host) { HostRowView(host: host) }
@@ -115,7 +137,8 @@ struct HostsScreen: View {
             } footer: {
                 if loaded {
                     Text("\(shown.count) of \(hosts.count) hosts shown"
-                         + (truncated ? ". Only the first \(hosts.count) are loaded." : ""))
+                         + (truncated ? ". Only the first \(hosts.count) are loaded." : "")
+                         + status)
                 }
             }
             if loaded && shown.isEmpty {
@@ -159,15 +182,52 @@ struct HostsScreen: View {
     }
 
     private func reload() async {
+        let server = model.active?.id
+        if loadedFor != server {
+            // Another server: never keep showing the hosts (or the filters and the selection) of the previous one.
+            hosts = []; truncated = false; problem = nil; loaded = false; selected = nil; savedAt = nil
+            filter = HostFilter(); loadedFor = server
+            // The copy of the last visit is shown at once, while the server is asked again.
+            if let server, model.hasToken {
+                let copy = await Task.detached(priority: .userInitiated) { HostCache.standard.load(for: server) }.value
+                if let copy, server == model.active?.id, hosts.isEmpty {
+                    hosts = copy.hosts; truncated = copy.truncated; savedAt = copy.savedAt; loaded = true
+                }
+            }
+        }
         guard model.hasToken, let (_, tokens) = model.tokenContext() else { return }
+        refreshing = true
+        defer { refreshing = false }
+        // With nothing on screen the list grows page by page; otherwise it is replaced when it is complete, so that
+        // a list already shown does not shrink to the first page and grow again.
+        let growing = hosts.isEmpty
         do {
-            let result = try await tokens.loadHosts()
-            hosts = result.hosts
-            truncated = result.truncated
-            problem = nil
-            if let selected, !hosts.contains(where: { $0.id == selected }) { self.selected = nil }
+            for try await step in await tokens.hostPages() {
+                // The person may have switched server while this was loading: the answer is then for the wrong one.
+                guard server == model.active?.id else { return }
+                if growing || step.finished {
+                    hosts = step.hosts
+                    loaded = true
+                    if step.finished { truncated = step.truncated }
+                }
+                if step.finished {
+                    model.noteReading(build: nil)
+                    savedAt = nil
+                    problem = nil
+                    if let server {
+                        let snapshot = HostSnapshot(hosts: step.hosts, truncated: step.truncated)
+                        Task.detached(priority: .utility) { HostCache.standard.save(snapshot, for: server) }
+                    }
+                }
+            }
+            // The consumer was cancelled (a newer reload, or the screen went away): not a failure.
+            if Task.isCancelled { return }
+            if selected.map({ id in !hosts.contains { $0.id == id } }) == true { selected = nil }
         } catch {
-            model.refreshToken()
+            // A reload that was replaced by a newer one (server switch, leaving the tab) is not a failure.
+            if Task.isCancelled || error is CancellationError || (error as? URLError)?.code == .cancelled { return }
+            guard server == model.active?.id else { return }
+            model.requestFailed(error)
             problem = error.localizedDescription
         }
         loaded = true

@@ -127,9 +127,10 @@ struct DestinationsScreen: View {
             total = page.total
             nextCursor = page.truncated ? page.nextCursor : nil
             problem = nil
+            model.noteReading(build: nil)
             remember(page.destinations)
         } catch {
-            model.refreshToken()
+            model.requestFailed(error)
             problem = error.localizedDescription
         }
     }
@@ -147,7 +148,7 @@ struct DestinationsScreen: View {
             remember(page.destinations)
             nextCursor = page.truncated ? page.nextCursor : nil
         } catch {
-            model.refreshToken()
+            model.requestFailed(error)
             problem = error.localizedDescription
             nextCursor = nil
         }
@@ -261,7 +262,7 @@ struct DestinationDetailScreen: View {
             model.noteReading(build: nil)
             problem = nil
         } catch {
-            model.refreshToken()
+            model.requestFailed(error)
             problem = error.localizedDescription
         }
         // The hosts are extra detail: if they cannot be read, the rest of the screen still shows.
