@@ -132,7 +132,8 @@ The [Destinations](monitor-ui/destinations.md) page of the Monitor describes the
 
 Touch a row to open it.
 
-- **Status**: the status, whether it is enabled, and the country.
+- **Destination**: the first section, headed with the kind of page so you know where you are after coming from a host:
+  the status, whether it is enabled, and the country.
 - **Transfers now**: queued transfers, running transfers, how long the oldest due transfer has waited, and the number of
   bad transfers. If your account may not read the failure details of this destination, a note says so.
 - **Hosts**: the hosts of the destination in priority order. A green dot means the host is activated. A red crossed
@@ -177,7 +178,7 @@ marker to see a card with the host, and touch the card to open its detail. The m
 
 The map shows the hosts, not your phone, so the application never asks for your location.
 
-The **host detail** shows: enabled or not, type, errors in the last 24 hours and the time of the latest error, a small map
+The **host detail** starts with a section headed **Host** and shows: enabled or not, type, errors in the last 24 hours and the time of the latest error, a small map
 and the place with a link **Open in Maps**, and the connection details your account may read (address, network, transfer
 method, cloud provider, number of destinations that use it, comment).
 
@@ -293,16 +294,26 @@ in them.
 
 Open the **Assistant** tab. With a new conversation you see **Suggested questions**. They come from your server, so they
 are the same as the [prompts](mcp.md#prompts) of the MCP service (a daily check, destinations with problems, why a
-destination is late, what changed, whether a file was delivered, and so on). A question that needs a value, such as a
-destination name, opens a small form first. The application hides a suggestion that its source cannot answer, for example
+destination is late, what changed, whether a file was delivered, and so on). A question that needs a value opens a small form first.
+For a destination you choose from a searchable list of the destinations your account can see, so you do not have to
+type the name; other values, such as a file name, are typed. The application hides a suggestion that its source cannot answer, for example
 those that need more than the two on-device tools. Or type your own question in the box at the bottom and send it with the
 arrow button.
 
-Under each answer, **Used N tools** unfolds the list of read-only calls made to answer it. Check it if an answer
-looks surprising. The assistant describes what the system recorded; it does not decide a cause, and the model can make
+Under each answer, a pill **Evidence** holds what the answer rests on when you touch it: the evidence the model wrote, in
+plain words (the server's prompt asks the model to end its answer with a line `Evidence:` and the application moves that part
+into the pill; a model that words it as `Sources:` or `Based on:` is recognised too, any other wording stays in the answer), then, under **Technical details**, the
+read-only calls made to your server. Check it if an answer looks surprising. To hide the pill, switch off **Show evidence** in the top-right menu or in the
+Assistant settings (Settings tab); the choice is kept on the phone. The assistant describes what the system recorded; it does not decide a cause, and the model can make
 mistakes.
 
-The top-right menu has **New conversation** and **Assistant settings**. A conversation belongs to one server: switching
+The keyboard covers the tab bar while you type. To get it out of the way, pull the conversation down, touch the
+conversation, or choose the keyboard button at the right of the question box; then the tabs are reachable again.
+
+The suggested questions are not lost once a conversation has started: touch the lightbulb next to the question box, or
+**Suggested questions** in the top-right menu, to see the list again and pick one.
+
+The top-right menu has **New conversation**, **Suggested questions**, **Show evidence** and **Assistant settings**. A conversation belongs to one server: switching
 server starts a new one. At most 8 tool calls are made for one answer by default; the server can change this.
 
 With a provider, the application can use 16 read-only tools: the overview, the list of destinations and of hosts, the settings of a

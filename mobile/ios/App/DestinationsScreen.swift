@@ -197,7 +197,7 @@ struct DestinationDetailScreen: View {
 
     var body: some View {
         List {
-            Section("Status") {
+            Section("Destination") {
                 LabeledContent("Status") { StatusPill(code: row.schedulerStatus, user: row.userStatus, active: row.active) }
                 Metric(title: "Enabled", symbol: row.active ? "checkmark.circle.fill" : "xmark.circle.fill",
                        value: row.active ? "Yes" : "No", tint: row.active ? .green : .red)
