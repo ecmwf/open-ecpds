@@ -267,8 +267,8 @@ that can be called. It grants nothing and a client must still handle `FORBIDDEN`
 `ecpds_get_overview` takes no argument and returns the counts for everything
 the owner may read: `destinations`, `enabled`, `disabled`, `withBadTransfers`,
 `withQueuedTransfers`, `stuck` (oldest due queued transfer waiting 60 minutes
-or more), `queuedTransfers`, `runningTransfers` and the number of destinations
-per scheduler status. It is the natural first call for "is everything fine?";
+or more), `queuedTransfers`, `runningTransfers`, `standbyTransfers` (transfers on stand-by)
+and the number of destinations per scheduler status. It is the natural first call for "is everything fine?";
 `ecpds_list_destinations` then shows which destinations.
 
 `ecpds_get_queue` takes a `destination`. Per status that is not final

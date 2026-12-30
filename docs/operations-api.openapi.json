@@ -67,6 +67,7 @@
                   "stuckMeans": "oldest due queued transfer waiting for at least 60 minutes",
                   "queuedTransfers": 55,
                   "runningTransfers": 7,
+                  "standbyTransfers": 6,
                   "bySchedulerStatus": [
                     {
                       "status": "EXEC",
@@ -4521,6 +4522,7 @@
           "stuckMeans",
           "queuedTransfers",
           "runningTransfers",
+          "standbyTransfers",
           "bySchedulerStatus",
           "observedAt",
           "build"
@@ -4554,6 +4556,10 @@
           },
           "runningTransfers": {
             "type": "integer"
+          },
+          "standbyTransfers": {
+            "type": "integer",
+            "description": "Transfers on stand-by (held), over the destinations the owner may read"
           },
           "bySchedulerStatus": {
             "type": "array",

@@ -17,6 +17,8 @@ public struct Overview: Decodable, Sendable, Equatable {
     public let stuckMeans: String?
     public let queuedTransfers: Int
     public let runningTransfers: Int
+    /// Transfers on stand-by; nil from a server that does not count them yet.
+    public let standbyTransfers: Int?
     public let bySchedulerStatus: [StatusCount]
     public let observedAt: String?
     public let build: String?
