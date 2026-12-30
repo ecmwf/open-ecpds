@@ -1533,6 +1533,50 @@ public final class OperationalService implements OperationalApi {
 
     /** How many hosts one call looks at; the hosts the caller may not open are skipped among them. */
     private static final int HOST_CANDIDATES = 5000;
+    /** The largest page of the host list: the whole list of a big site takes a handful of calls. */
+    static final int HOST_PAGE_MAX = 500;
+    /** How long the hosts a user may open are kept, so that the pages of one list do not repeat the work. */
+    private static final long HOST_LIST_KEPT_MILLIS = 30_000;
+    private static final int HOST_LISTS_KEPT = 32;
+
+    private record HostListKey(String subject, Object search, Object type, Object network, Object enabled) {
+    }
+
+    private record HostListKept(long at, List<Map<String, Object>> rows) {
+    }
+
+    private final Map<HostListKey, HostListKept> hostLists = new LinkedHashMap<>();
+
+    /**
+     * The hosts that match the filter and that the subject may open, in name order. Each host costs one permission
+     * query, so the answer is kept for a short time: the next pages of the same list (and a refresh) are then served
+     * without asking the database again. A change of rights is therefore seen after at most
+     * {@value #HOST_LIST_KEPT_MILLIS} milliseconds on this list.
+     */
+    private List<Map<String, Object>> openHosts(final String subject, final Map<String, Object> values)
+            throws Exception {
+        final var key = new HostListKey(subject, values.get("search"), values.get("type"), values.get("network"),
+                values.get("enabled"));
+        final var now = clock.millis();
+        synchronized (hostLists) {
+            final var known = hostLists.get(key);
+            if (known != null && now - known.at() < HOST_LIST_KEPT_MILLIS)
+                return known.rows();
+        }
+        final var open = new ArrayList<Map<String, Object>>();
+        for (final var row : backend.rows("getOperationalHostList", values)) {
+            if (backend.permitted(subject, "/do/transfer/host/" + number(row, "HOST_ID")))
+                open.add(row);
+        }
+        final var kept = new HostListKept(now, List.copyOf(open));
+        synchronized (hostLists) {
+            hostLists.values().removeIf(old -> now - old.at() >= HOST_LIST_KEPT_MILLIS);
+            while (hostLists.size() >= HOST_LISTS_KEPT)
+                hostLists.remove(hostLists.keySet().iterator().next());
+            hostLists.put(key, kept);
+        }
+        return kept.rows();
+    }
 
     /** What the Master knows about all hosts at one time, kept for a minute: places and the errors of the day. */
     private record HostFacts(long at, Map<String, ecmwf.common.database.HostMapData> places,
@@ -1574,7 +1618,7 @@ public final class OperationalService implements OperationalApi {
      * that is listed has its address shown. Hosts without a location are listed too, with no coordinates.
      */
     private Map<String, Object> hostList(final Caller caller, final Map<String, Object> args) {
-        final var limit = number(args, "limit", 50, 1, 100);
+        final var limit = number(args, "limit", 50, 1, HOST_PAGE_MAX);
         final var offset = number(args, "offset", 0, 0, 100_000);
         final var located = triState(args, "hasLocation");
         final var values = new HashMap<String, Object>();
@@ -1584,7 +1628,7 @@ public final class OperationalService implements OperationalApi {
         values.put("enabled", enabled(args));
         values.put("limit", HOST_CANDIDATES);
         return unavailable(() -> {
-            final var rows = backend.rows("getOperationalHostList", values);
+            final var rows = openHosts(caller.subject(), values);
             final var facts = hostFacts();
             final var items = new ArrayList<Map<String, Object>>();
             var skipped = 0;
@@ -1593,8 +1637,6 @@ public final class OperationalService implements OperationalApi {
                 final var id = String.valueOf(number(row, "HOST_ID"));
                 final var place = facts.places().get(id);
                 if (located >= 0 && (place != null) != (located == 1))
-                    continue;
-                if (!backend.permitted(caller.subject(), "/do/transfer/host/" + id))
                     continue;
                 if (skipped < offset) {
                     skipped++;

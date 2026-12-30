@@ -187,6 +187,13 @@ RUN sed -i 's/^\(\[Server\]\)$/\1\nallowPasswordOn=.*/' \
 # Older staged RPMs may still contain the former shared standalone API client.
 RUN sed -i '/^api=api2021:\.\*$/d' /usr/local/ecpds/master/conf/ecmwf.properties
 
+# ── Pairing of the mobile application is on, so that a new user can try it ───
+# The shipped Master configuration has it off. The standalone image is for evaluation: a user pairs the iPhone
+# application by device code against MONITOR_PUBLIC_URL. Set pairingEnabled=no in the Master configuration to
+# switch it off. The build stops if the option is not found, so a change of the shipped file is not missed.
+RUN sed -i 's/^pairingEnabled=no$/pairingEnabled=yes/' /usr/local/ecpds/master/conf/ecmwf.properties && \
+    grep -q '^pairingEnabled=yes$' /usr/local/ecpds/master/conf/ecmwf.properties
+
 # ── Only the Mover serves FTP/FTPS ────────────────────────────────────────────
 RUN sed -i 's/^ftp=ecmwf\.common\.ftpd\.FtpPlugin/#ftp=ecmwf.common.ftpd.FtpPlugin/' \
         /usr/local/ecpds/master/conf/ecmwf.properties

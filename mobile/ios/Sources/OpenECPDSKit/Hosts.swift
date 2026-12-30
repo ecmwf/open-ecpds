@@ -1,8 +1,8 @@
 import Foundation
 
 /// One host of the whole system, as `/hosts` lists it: only the hosts the user may open.
-public struct HostEntry: Decodable, Sendable, Equatable, Hashable, Identifiable {
-    public struct Recent: Decodable, Sendable, Equatable, Hashable {
+public struct HostEntry: Codable, Sendable, Equatable, Hashable, Identifiable {
+    public struct Recent: Codable, Sendable, Equatable, Hashable {
         public let historyEntries: Int?
         public let errors: Int?
         public let lastErrorAt: String?
@@ -95,24 +95,140 @@ public struct HostFilter: Equatable, Sendable {
 extension APIPaths {
     /// One page of `/hosts`. The filters are applied on the phone, so the page only needs its size and place.
     public static func hostList(limit: Int = 100, offset: Int = 0) -> String {
-        "/api/operations/v1/hosts?limit=\(min(max(limit, 1), 100))&offset=\(min(max(offset, 0), 100_000))"
+        "/api/operations/v1/hosts?limit=\(min(max(limit, 1), HostPaging.nextPage))&offset=\(min(max(offset, 0), 100_000))"
     }
 }
 
+/// How the host list is fetched. A server that is not up to date accepts pages of 100 only.
+public enum HostPaging {
+    /// The first page is small, so that the list appears at once.
+    public static let firstPage = 100
+    /// The next pages: the server allows 500, so a big site is a handful of calls.
+    public static let nextPage = 500
+    /// The most hosts loaded (the server lists at most 5000).
+    public static let maxHosts = 5000
+}
+
+/// The hosts known after a page has arrived.
+public struct HostProgress: Sendable, Equatable {
+    public let hosts: [HostEntry]
+    /// True for the last step.
+    public let finished: Bool
+    /// True when the limit was reached and the server had more.
+    public let truncated: Bool
+}
+
 extension TokenSession {
-    /// Every host the user may open, page by page, up to `maxHosts`. `truncated` tells that there were more.
-    public func loadHosts(maxHosts: Int = 1000) async throws -> (hosts: [HostEntry], truncated: Bool) {
-        var all: [HostEntry] = []
-        var known = Set<String>()
-        var offset = 0
-        while all.count < maxHosts {
-            let page = try await load(APIPaths.hostList(limit: 100, offset: offset), as: HostPage.self)
-            for host in page.items where known.insert(host.id).inserted { all.append(host) }
-            if !page.hasMore || page.items.isEmpty { return (all, false) }
-            offset += page.items.count
+    /// Every host the user may open, page by page: one value after each page, so a screen can show the first hosts at
+    /// once and add the others as they arrive. The last value has `finished` set. Cancelling the consumer stops it.
+    public func hostPages(maxHosts: Int = HostPaging.maxHosts) -> AsyncThrowingStream<HostProgress, Error> {
+        AsyncThrowingStream { continuation in
+            let work = Task {
+                do {
+                    var all: [HostEntry] = []
+                    var known = Set<String>()
+                    var offset = 0
+                    var size = HostPaging.firstPage
+                    var bigPages = true
+                    while all.count < maxHosts {
+                        try Task.checkCancellation()
+                        let want = min(size, maxHosts - all.count)
+                        let page: HostPage
+                        do {
+                            page = try await self.load(APIPaths.hostList(limit: want, offset: offset), as: HostPage.self)
+                        } catch PairingError.server(let status, _) where status == 400 && want > HostPaging.firstPage {
+                            // A server that does not know the bigger pages yet: carry on with pages of 100.
+                            bigPages = false
+                            size = HostPaging.firstPage
+                            continue
+                        }
+                        for host in page.items where known.insert(host.id).inserted { all.append(host) }
+                        // A server that says there is more but sends none cannot loop forever.
+                        if !page.hasMore || page.items.isEmpty {
+                            continuation.yield(HostProgress(hosts: all, finished: true, truncated: false))
+                            continuation.finish()
+                            return
+                        }
+                        continuation.yield(HostProgress(hosts: all, finished: false, truncated: false))
+                        offset += page.items.count
+                        size = bigPages ? HostPaging.nextPage : HostPaging.firstPage
+                    }
+                    continuation.yield(HostProgress(hosts: all, finished: true, truncated: true))
+                    continuation.finish()
+                } catch {
+                    continuation.finish(throwing: error)
+                }
+            }
+            continuation.onTermination = { _ in work.cancel() }
         }
-        return (all, true)
     }
+
+    /// Every host the user may open, up to `maxHosts`. `truncated` tells that there were more.
+    public func loadHosts(maxHosts: Int = HostPaging.maxHosts) async throws -> (hosts: [HostEntry], truncated: Bool) {
+        var last: HostProgress?
+        for try await step in hostPages(maxHosts: maxHosts) { last = step }
+        guard let last, last.finished else { throw CancellationError() }
+        return (last.hosts, last.truncated)
+    }
+}
+
+/// The last host list of each server, kept on the phone so that the screen has something to show at once. It is
+/// only a copy: the screen always asks the server again. It lives in the system's cache folder (the system may empty
+/// it) and is protected while the phone is locked.
+public struct HostSnapshot: Codable, Sendable, Equatable {
+    public static let currentVersion = 1
+    public let version: Int
+    public let hosts: [HostEntry]
+    public let truncated: Bool
+    public let savedAt: Date
+
+    public init(hosts: [HostEntry], truncated: Bool, savedAt: Date = Date()) {
+        self.version = Self.currentVersion
+        self.hosts = hosts
+        self.truncated = truncated
+        self.savedAt = savedAt
+    }
+}
+
+public struct HostCache: Sendable {
+    private let directory: URL
+
+    public init(directory: URL) { self.directory = directory }
+
+    /// The cache folder of the app.
+    public static var standard: HostCache {
+        let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return HostCache(directory: base.appendingPathComponent("hosts", isDirectory: true))
+    }
+
+    private func file(for server: UUID) -> URL { directory.appendingPathComponent("\(server.uuidString).json") }
+
+    /// Nil when there is no copy, or one this version of the app cannot read.
+    public func load(for server: UUID) -> HostSnapshot? {
+        guard let data = try? Data(contentsOf: file(for: server)),
+              let snapshot = try? JSONDecoder().decode(HostSnapshot.self, from: data),
+              snapshot.version == HostSnapshot.currentVersion else { return nil }
+        return snapshot
+    }
+
+    /// A copy that cannot be written is not an error: the screen just has nothing to show next time.
+    public func save(_ snapshot: HostSnapshot, for server: UUID) {
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let data = try JSONEncoder().encode(snapshot)
+            #if os(iOS)
+            try data.write(to: file(for: server), options: [.atomic, .completeFileProtection])
+            #else
+            try data.write(to: file(for: server), options: .atomic)
+            #endif
+        } catch {
+            // Nothing to do.
+        }
+    }
+
+    /// For a server that was removed or changed, and when the phone is disconnected from it.
+    public func remove(for server: UUID) { try? FileManager.default.removeItem(at: file(for: server)) }
 }
 
 extension HostEntry {

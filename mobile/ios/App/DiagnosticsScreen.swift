@@ -15,10 +15,11 @@ struct DiagnosticsScreen: View {
                         if let build = reading.build { LabeledContent("Version", value: build) }
                         LastReadRow(reading: reading)
                     }
-                    LabeledContent("Access") {
-                        Text(model.hasToken ? "Connected" : "Not connected")
-                            .foregroundStyle(model.hasToken ? Color.green : Color.secondary)
+                    LabeledContent("This phone") {
+                        Text(model.hasToken ? "Paired" : "Not paired")
+                            .foregroundStyle(model.hasToken ? Color.primary : Color.secondary)
                     }
+                    ServerStateRow(state: model.serverState)
                 }
             }
             Section("Run") {
@@ -58,6 +59,26 @@ struct DiagnosticsScreen: View {
     private func action(_ title: String, systemImage: String, run: @escaping () async -> Void) -> some View {
         Button(title, systemImage: systemImage) { Task { await run() } }
             .disabled(model.busy)
+    }
+}
+
+/// Whether the server answered the last time the app asked it, and if not since when and why.
+private struct ServerStateRow: View {
+    let state: ServerState?
+
+    var body: some View {
+        switch state {
+        case .answering?:
+            LabeledContent("Server") { Text("Answering").foregroundStyle(.green) }
+        case let .notAnswering(since, reason)?:
+            VStack(alignment: .leading, spacing: 2) {
+                LabeledContent("Server") { Text("Not answering").foregroundStyle(.orange) }
+                Text("Since \(since.formatted(.relative(presentation: .named))): \(reason)")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        case nil:
+            LabeledContent("Server") { Text("Not asked yet").foregroundStyle(.secondary) }
+        }
     }
 }
 

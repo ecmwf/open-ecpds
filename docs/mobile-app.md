@@ -59,6 +59,13 @@ page of the Monitor, where you can revoke it. See [Personal access tokens](mcp.m
 While the code is shown, the phone also offers **Send the link** and **Copy**, to move the address of the pairing page to
 the computer.
 
+**Everything on the phone, without a computer.** Step 1 and the QR code are not needed if you know the address of the
+Monitor: type it in step 2. When the code is shown, choose **Open it on this phone** (the address of the page is a link
+too). The page opens in the browser of the phone. Sign in, choose **Copy the code** in the application and paste it in
+the box of the pairing page (or type it), check the device name, choose **Approve**, and go back to the application. It
+keeps waiting while you are in the browser, and it shows **Connected** when you return. The browser of the phone must
+trust the certificate of the Monitor, as the application does. Only an `https` address is opened from the application.
+
 The application can keep up to 10 servers. A server you have already added is not added twice: connecting again with
 the same address reuses it.
 
@@ -174,7 +181,10 @@ settings**. See [The assistant](#the-assistant) below.
 - **Server**: the name and address of the active server, **Add a server**, and **Edit servers**. If the server has not
   answered for more than an hour, an orange warning says so and points to Diagnostics.
 - **Assistant**: which model answers (see below).
-- **This phone**: shows **Connected** or **Not connected**. **Disconnect from this server** asks for confirmation. The
+- **This phone**: shows **Connected** (green) when the phone holds access and the server answered the last time the
+  application asked it, **Paired** (grey) when the phone holds access but the server has not been asked yet since the
+  application started, **Paired, but the server is not answering** (orange) when the last request got no answer, and
+  **Not connected** when the phone holds no access. **Disconnect from this server** asks for confirmation. The
   phone then forgets its access and you pair again to use it. The access itself stays valid on the server until you revoke
   it on the access tokens page. **Connect** starts pairing again.
 - **Diagnostics**: tests and information about the connection (see below).
@@ -194,7 +204,10 @@ name, for example `https://monitor.example.org:8443`. If you type it without `ht
 The **Diagnostics** page helps when something does not work, and gives your administrator facts to work with.
 
 - **Server**: the name, the software version the server reported, **Last read** (how long ago the application last got an
-  answer; orange after an hour) and **Access** (Connected or Not connected).
+  answer; orange after an hour), **This phone** (Paired or Not paired: whether the phone holds access) and **Server**
+  (Answering, or Not answering with the time since and the reason, for example that the server cannot be reached; **Not asked yet**
+  right after the application starts). A server that is down does not remove the access: the phone stays paired and
+  recovers by itself when the server answers again.
 - **Test the connection**: contacts the server without signing in and shows the product, the version and whether pairing
   is available.
 - With an access: **Renew access now** (the server accepts it only late in the life of the access; otherwise it answers

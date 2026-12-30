@@ -74,7 +74,7 @@ struct OverviewScreen: View {
             model.noteReading(build: loaded.build)
             problem = nil
         } catch {
-            model.refreshToken()
+            model.requestFailed(error)
             if overview == nil { problem = error.localizedDescription }
         }
     }

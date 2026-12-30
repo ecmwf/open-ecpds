@@ -37,7 +37,7 @@ struct SettingsScreen: View {
                 if let server = model.active {
                     Section {
                         if model.hasToken {
-                            Label("Connected", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+                            AccessStatus(state: model.serverState)
                             Button("Disconnect from this server", role: .destructive) { confirmDisconnect = true }
                         } else {
                             Label("Not connected", systemImage: "link.badge.plus").foregroundStyle(.secondary)
@@ -74,6 +74,28 @@ struct SettingsScreen: View {
 }
 
 /// Shown only when the server has not answered for over an hour; the details are in Diagnostics.
+/// This phone holds access to the server. It is green only when the server answered the last time it was asked: the
+/// access is kept on the phone, so it says nothing about the server itself.
+struct AccessStatus: View {
+    let state: ServerState?
+
+    var body: some View {
+        switch state {
+        case .answering?:
+            Label("Connected", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
+        case let .notAnswering(since, _)?:
+            VStack(alignment: .leading, spacing: 2) {
+                Label("Paired, but the server is not answering", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                Text("Since \(since.formatted(.relative(presentation: .named))). See Diagnostics.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        case nil:
+            Label("Paired", systemImage: "checkmark.seal").foregroundStyle(.secondary)
+        }
+    }
+}
+
 private struct StaleHint: View {
     var body: some View {
         Label("No answer from this server for over an hour. See Diagnostics.", systemImage: "exclamationmark.triangle.fill")

@@ -46,6 +46,8 @@ external identity or model provider. The image sets
 `MONITOR_PUBLIC_URL=https://localhost:8443`; override it with
 `-e MONITOR_PUBLIC_URL=https://<host>:8443` when you browse from another name
 or port. Build with `MCP=false` to leave the runtime out.
+[Pairing of the iPhone application](../mobile-app.md) is on in this image (`pairingEnabled=yes` in the Master's
+`ecmwf.properties`), so a new user can try it with the address above; set it to `no` to switch it off.
 An optional [local-model assistant](../assistant.md#standalone-with-a-local-model)
 can connect the Monitor to an existing Ollama or other OpenAI-compatible server
 on the container host. It runs in a separate JVM and is disabled by default;
