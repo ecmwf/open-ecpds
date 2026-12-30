@@ -84,6 +84,13 @@ custom MQTT notifications, S3 access and the Monitor UI.
     read-only and limited to what the user can already see in the Monitor.
     See [Operate with an AI client](mcp.md).
 
+- :material-cellphone: **Follow your servers from an iPhone**
+
+    The read-only [OpenECPDS iPhone application](mobile-app.md) shows the overview,
+    destinations and their queues, bad transfers, hosts on a list or a map, and the
+    settings of a destination or a host. An optional assistant answers questions in plain
+    language. A Web User pairs the phone with their account without typing the password.
+
 - :material-docker: **Container-native**
 
     The [standalone image](getting-started/standalone.md) runs the full stack on a
@@ -232,9 +239,9 @@ geographically distributed dissemination.
   [Operate with an AI client](mcp.md) and [Web User Options](concepts/web-user-options.md).
 - **Operational REST API and mobile application** — the same read-only observations are
   available as HTTP routes under `/api/operations/v1/`, described by an
-  [OpenAPI file](operations-api.openapi.json). A Web User can also pair the OpenECPDS mobile
-  application with their account without typing the password into the phone; pairing is off
-  by default. See [Operate with an AI client](mcp.md) and
+  [OpenAPI file](operations-api.openapi.json). A Web User can also pair the [OpenECPDS iPhone
+  application](mobile-app.md) with their account without typing the password into the phone; pairing is off
+  by default, except in the standalone image. See [Operate with an AI client](mcp.md) and
   [Pairing a mobile application](mcp.md#pairing-a-mobile-application).
 - **Optional Model and Chat Assistant** — a separate service, used inside the Monitor and linked to the web
   user's session, uses read-only observations to provide operator-facing chat without placing model

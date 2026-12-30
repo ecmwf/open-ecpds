@@ -70,7 +70,7 @@ struct HostsScreen: View {
                 InstanceToolbar(model: model, manage: manage)
                 tools
             }
-            .navigationDestination(for: HostEntry.self) { HostDetailScreen(host: $0) }
+            .navigationDestination(for: HostEntry.self) { HostDetailScreen(model: model, host: $0) }
         }
         // Again when another server is chosen, and when this phone gets its token (pairing) for the one shown.
         .task(id: "\(model.active?.id.uuidString ?? "-")/\(model.hasToken)") { await reload() }
@@ -285,6 +285,7 @@ struct SelectedHostCard: View {
 }
 
 struct HostDetailScreen: View {
+    let model: AppModel
     let host: HostEntry
 
     var body: some View {
@@ -334,6 +335,17 @@ struct HostDetailScreen: View {
                 if let cloud = host.cloud { LabeledContent("Cloud", value: cloud) }
                 if let count = host.destinations {
                     LabeledContent("Used by", value: count == 1 ? "1 destination" : "\(count) destinations")
+                }
+            }
+            if APIPaths.hostSetting(of: host.hostId) != nil {
+                Section {
+                    NavigationLink {
+                        HostSettingsLoader(model: model, host: host)
+                    } label: {
+                        Label("Setup", systemImage: "slider.horizontal.3")
+                    }
+                } footer: {
+                    Text("Login, directory, limits, connection check, options and script of this host.")
                 }
             }
             if let comment = host.comment, !comment.isEmpty {

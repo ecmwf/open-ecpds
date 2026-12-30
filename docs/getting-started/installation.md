@@ -77,9 +77,9 @@ AWS credentials are mounted from the host's `~/.aws`, not supplied by the image.
 If `~/.aws/credentials` is missing, `make .run` initializes it with the repository's
 local test credentials without overwriting an existing file.
 
-`make rm-dev` removes a running or stopped dev container and its local image.
-Run in the development container, `make clean` leaves the dev image untouched.
-It also removes the local OpenECPDS service images for the selected `ARCH`
+`make rm-dev`, run on the host, removes a running or stopped dev container and its
+local image. `make clean`, run in the development
+container, leaves the dev image untouched. It removes the local OpenECPDS service images for the selected `ARCH`
 (images in use by a container are skipped), the built JARs and RPMs and the
 generated documentation site. It permanently deletes application runtime data
 and the selected development Compose project's named volumes, including FDB archives and **OpenBao vault

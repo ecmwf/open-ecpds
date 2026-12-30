@@ -222,6 +222,15 @@ struct DestinationDetailScreen: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            Section {
+                NavigationLink {
+                    DestinationSetupScreen(model: model, destination: row.destination)
+                } label: {
+                    Label("Setup", systemImage: "slider.horizontal.3")
+                }
+            } footer: {
+                Text("Settings, limits, hosts, options and script of this destination.")
+            }
             if let hosts, !hosts.isEmpty {
                 Section("Hosts") {
                     ForEach(hosts) { HostRow(host: $0) }

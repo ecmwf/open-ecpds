@@ -365,6 +365,7 @@ public final class OperationalService implements OperationalApi {
         case TOPOLOGY -> executeAll(bearer, correlation, "topology.read", caller -> topology(caller));
         case MOVERS -> executeAll(bearer, correlation, "movers.read", caller -> movers(caller, args));
         case HOST_LIST -> executeAll(bearer, correlation, "hosts.read", caller -> hostList(caller, args));
+        case HOST_SETTINGS -> executeAll(bearer, correlation, "host.settings.read", caller -> hostSettings(caller, args));
         case TRANSFER_GROUPS -> executeAll(bearer, correlation, "transfer.groups.read",
                 caller -> transferGroups(caller, args));
         default -> throw new ApiException(Error.INVALID_ARGUMENT);
@@ -573,27 +574,8 @@ public final class OperationalService implements OperationalApi {
                 // The Monitor shows a host's properties only to those allowed to open it: so does this.
                 final var readable = backend.permitted(caller.subject(), "/do/transfer/host/" + id);
                 host.put("propertiesReadable", readable);
-                if (readable) {
-                    host.put("address", text(row.get("HOS_HOST"), 255));
-                    host.put("login", text(row.get("HOS_LOGIN"), 128));
-                    host.put("directory", block(row.get("HOS_DIR"), 2000));
-                    host.put("maxConnections", count(row, "HOS_MAX_CONNECTIONS"));
-                    host.put("retryCount", count(row, "HOS_RETRY_COUNT"));
-                    host.put("retryFrequency", count(row, "HOS_RETRY_FREQUENCY"));
-                    host.put("connectionCheck",
-                            fields("enabled", flag(row, "HOS_CHECK"), "frequency", count(row, "HOS_CHECK_FREQUENCY"),
-                                    "fileName", text(row.get("HOS_CHECK_FILENAME"), 255) == null ? ""
-                                            : text(row.get("HOS_CHECK_FILENAME"), 255)));
-                    host.put("notifications", fields("onceOnly", flag(row, "HOS_NOTIFY_ONCE"), "onError",
-                            flag(row, "HOS_MAIL_ON_ERROR"), "onSuccess", flag(row, "HOS_MAIL_ON_SUCCESS")));
-                    host.put("acquisitionFrequencySeconds", seconds(row, "HOS_ACQUISITION_FREQUENCY"));
-                    host.put("filter", text(row.get("HOS_FILTER_NAME"), 16));
-                    host.put("transferGroup", text(row.get("TRG_NAME"), 32));
-                    host.put("network", text(row.get("HOS_NETWORK_NAME"), 128));
-                    host.put("comment", block(row.get("HOS_COMMENT"), 1000));
-                    host.put("options", row.get("HOS_OPTIONS"));
-                    host.put("script", source(row.get("HOS_SCRIPT"), MAX_SCRIPT));
-                }
+                if (readable)
+                    addHostProperties(host, row);
                 items.add(host);
             }
             final var body = new LinkedHashMap<String, Object>();
@@ -604,6 +586,61 @@ public final class OperationalService implements OperationalApi {
                     + "(secured options and anything that looks like a credential) script is the host's script as stored. "
                     + "A host with propertiesReadable=false is one the user may not open in the Monitor.");
             return observed(body);
+        });
+    }
+
+    /** What a host's properties page shows, for a caller who may open the host. Never the password. */
+    private static void addHostProperties(final Map<String, Object> host, final Map<String, Object> row) {
+        host.put("address", text(row.get("HOS_HOST"), 255));
+        host.put("login", text(row.get("HOS_LOGIN"), 128));
+        host.put("directory", block(row.get("HOS_DIR"), 2000));
+        host.put("maxConnections", count(row, "HOS_MAX_CONNECTIONS"));
+        host.put("retryCount", count(row, "HOS_RETRY_COUNT"));
+        host.put("retryFrequency", count(row, "HOS_RETRY_FREQUENCY"));
+        host.put("connectionCheck",
+                fields("enabled", flag(row, "HOS_CHECK"), "frequency", count(row, "HOS_CHECK_FREQUENCY"), "fileName",
+                        text(row.get("HOS_CHECK_FILENAME"), 255) == null ? "" : text(row.get("HOS_CHECK_FILENAME"), 255)));
+        host.put("notifications", fields("onceOnly", flag(row, "HOS_NOTIFY_ONCE"), "onError",
+                flag(row, "HOS_MAIL_ON_ERROR"), "onSuccess", flag(row, "HOS_MAIL_ON_SUCCESS")));
+        host.put("acquisitionFrequencySeconds", seconds(row, "HOS_ACQUISITION_FREQUENCY"));
+        host.put("filter", text(row.get("HOS_FILTER_NAME"), 16));
+        host.put("transferGroup", text(row.get("TRG_NAME"), 32));
+        host.put("network", text(row.get("HOS_NETWORK_NAME"), 128));
+        host.put("comment", block(row.get("HOS_COMMENT"), 1000));
+        host.put("options", row.get("HOS_OPTIONS"));
+        host.put("script", source(row.get("HOS_SCRIPT"), MAX_SCRIPT));
+    }
+
+    /**
+     * One host by its identifier, with the same properties as {@code hostProperties} gives for the hosts of a
+     * destination: only for a caller who may open the host in the Monitor ({@code /do/transfer/host/<id>}). A host
+     * the caller may not open is refused as FORBIDDEN, and an unknown one is NOT_FOUND.
+     */
+    private Map<String, Object> hostSettings(final Caller caller, final Map<String, Object> args) {
+        if (!(args.get("host") instanceof Number number) || number.doubleValue() != number.longValue()
+                || number.longValue() < 1 || number.longValue() > 999_999_999_999_999L)
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        final var id = number.longValue();
+        requirePath(caller, "/do/transfer/host/" + id);
+        return unavailable(() -> {
+            final var found = backend.rows("getOperationalHostSettings", Map.of("host", String.valueOf(id)));
+            if (found.isEmpty())
+                throw new ApiException(Error.NOT_FOUND);
+            final var row = found.getFirst();
+            final var host = new LinkedHashMap<String, Object>();
+            host.put("hostId", id);
+            host.put("name", text(row.get("HOS_NICKNAME"), 64));
+            host.put("type", text(row.get("HOS_TYPE"), 32));
+            host.put("enabled", flag(row, "HOS_ACTIVE"));
+            host.put("propertiesReadable", true);
+            addHostProperties(host, row);
+            host.put("transferMethod", text(row.get("TME_NAME"), 128));
+            host.put("destinations", count(row, "DESTINATIONS"));
+            host.put("note", "The settings of one host as the Monitor's host page shows them, for a user who may open "
+                    + "the host. Passwords are never shown; option values shown as ******** are hidden (secured "
+                    + "options and anything that looks like a credential). destinations is the number of destinations "
+                    + "the host is allocated to; ecpds_get_host_properties shows the hosts of one destination.");
+            return observed(host);
         });
     }
 
