@@ -288,6 +288,8 @@ struct HostDetailScreen: View {
     let model: AppModel
     let host: HostEntry
 
+    @State private var uses: HostDestinations?
+
     var body: some View {
         List {
             Section("Status") {
@@ -348,10 +350,12 @@ struct HostDetailScreen: View {
                     Text("Login, directory, limits, connection check, options and script of this host.")
                 }
             }
+            HostDestinationsSection(model: model, uses: uses)
             if let comment = host.comment, !comment.isEmpty {
                 Section("Comment") { Text(comment).textSelection(.enabled) }
             }
         }
+        .task { uses = await HostDestinationsSection.load(model: model, host: host) }
         .navigationTitle(host.name)
         .navigationBarTitleDisplayMode(.inline)
     }

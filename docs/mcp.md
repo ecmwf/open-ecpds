@@ -49,7 +49,7 @@ questions to ask and how to read the answers.
 
 ## What you get
 
-The service offers 51 read-only tools, grouped here by the question they
+The service offers 52 read-only tools, grouped here by the question they
 answer. The [tool reference](#tools) lists them one by one.
 
 | Theme | What it covers |
@@ -171,6 +171,7 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_get_product_steps` | Personal tokens | The steps of the products with their status, scheduled and arrival times, minutes ahead of the schedule and Monitor colour band, the latest scheduled first, a page at a time. |
 | `ecpds_get_system_topology` | Personal tokens | The system as the System Topology page shows it, read live: Master, connected Monitors, database nodes and Data Movers with host, network services, connection state and physical location. |
 | `ecpds_list_hosts` | Personal tokens | The hosts the user may open, a page at a time: name, type, enabled, address, network, transfer method, cloud provider, comment, number of destinations, place and coordinates (null if unknown) and the history entries and errors of the last 24 hours. Filter by name or address, type, network, enabled or `hasLocation`. Pages of up to 500 hosts. |
+| `ecpds_get_host_destinations` | Personal tokens | The destinations that use one host (`hostId` from `ecpds_list_hosts`), as delivery host with its priority or as acquisition source, with their enabled state and scheduler status. Only destinations the user may read are listed, and only for a host the user may open; destinations left out are not counted. At most 200 are returned, and `truncated` says if there were more. |
 | `ecpds_get_option_help` | Personal tokens | What one option of a destination or a host means, as the Monitor's editors explain it, for example `acquisition.fileage`: the same text for every user, with no destination or host data. Take the name from the options of `ecpds_get_destination_properties` or `ecpds_get_host_settings`. |
 | `ecpds_get_host_settings` | Personal tokens | The settings of one host by its identifier (`hostId` from `ecpds_list_hosts`), for a host the user may open: address, login, remote directory, limits, connection check, notifications, filter, transfer group, comment, options (hidden values as `********`), script and the number of destinations that use it. Never the password. |
 | `ecpds_list_data_movers` | Personal tokens | The Data Movers, a page at a time: transfer group, host and port, enabled, replicate and check flags, the transfer limit, last update, whether it is available now and the share of the last 24 hours. |
@@ -860,6 +861,7 @@ GET /api/operations/v1/categories?search=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/data-files/{id}
 GET /api/operations/v1/hosts?search=...&type=...&network=...&enabled=...&hasLocation=...&limit=...&offset=...
 GET /api/operations/v1/hosts/{id}
+GET /api/operations/v1/hosts/{id}/destinations
 GET /api/operations/v1/option-help/{option}
 GET /api/operations/v1/movers?search=...&group=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/transfer-groups?search=...&enabled=...&disk=...&limit=...&offset=...
@@ -889,7 +891,7 @@ the tools `ecpds_get_capabilities` (route `capabilities`, no parameters), `ecpds
 `ecpds_rank_web_user_events`, `ecpds_list_data_events`, `ecpds_rank_data_events`,
 `ecpds_list_api_events`, `ecpds_rank_api_events`, `ecpds_get_product_summary`,
 `ecpds_get_product_steps`, `ecpds_get_system_topology` (route `topology`, no parameters),
-`ecpds_list_hosts` (route `hosts`), `ecpds_get_host_settings` (route `hosts/{id}`, no query parameters), `ecpds_get_option_help` (route `option-help/{option}`, no query parameters), `ecpds_list_data_movers` (route `movers`), `ecpds_list_transfer_groups` (route `transfer-groups`),
+`ecpds_list_hosts` (route `hosts`), `ecpds_get_host_settings` (route `hosts/{id}`, no query parameters), `ecpds_get_host_destinations` (route `hosts/{id}/destinations`, no query parameters), `ecpds_get_option_help` (route `option-help/{option}`, no query parameters), `ecpds_list_data_movers` (route `movers`), `ecpds_list_transfer_groups` (route `transfer-groups`),
 `ecpds_list_transfer_methods` (route `transfer-methods`), `ecpds_list_transfer_modules` (route `transfer-modules`),
 `ecpds_list_policies` (route `policies`), `ecpds_list_categories` (route `categories`) and
 `ecpds_get_destination_metadata` (route `destinations/{destination}/metadata`) and `ecpds_get_data_file` (route
@@ -994,6 +996,7 @@ page permission; there is nothing to change on the token.
 | Tool | The owner must be allowed to open |
 |---|---|
 | `ecpds_get_assistant_config` | Nothing: it returns only text and limits. |
+| `ecpds_get_host_destinations` | The page of the host, `/do/transfer/host/<id>`, and for each destination listed the page of the destination, `/do/transfer/destination/<name>`: a destination is listed only if the user may open it. |
 | `ecpds_get_option_help` | Nothing more: it is documentation and reveals nothing about any destination or host. |
 | `ecpds_get_capabilities` | Nothing more: it reports the permissions the owner already has (the same Monitor pages as the tools it lists). |
 | `ecpds_list_destinations`, `ecpds_get_overview` | Nothing more: only the destinations the owner may open are counted. |

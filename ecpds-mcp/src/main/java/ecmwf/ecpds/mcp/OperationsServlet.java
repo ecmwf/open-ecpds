@@ -247,9 +247,10 @@ final class OperationsServlet extends HttpServlet {
         respond(request, response, token -> tools.optionHelpData(token, args));
     }
 
-    private static final java.util.regex.Pattern HOST_ROUTE = java.util.regex.Pattern.compile("/([0-9]{1,15})");
+    private static final java.util.regex.Pattern HOST_ROUTE = java.util.regex.Pattern
+            .compile("/([0-9]{1,15})(?:/(destinations))?");
 
-    /** {@code GET /api/operations/v1/hosts/{id}}: the settings of one host. */
+    /** {@code GET /api/operations/v1/hosts/{id}} and {@code .../{id}/destinations}: one host. */
     private void host(HttpServletRequest request, HttpServletResponse response) throws IOException {
         var matcher = HOST_ROUTE.matcher(request.getPathInfo());
         if (!matcher.matches() || !request.getParameterMap().isEmpty() || request.getContentLengthLong() > 0
@@ -259,7 +260,10 @@ final class OperationsServlet extends HttpServlet {
         }
         var args = new HashMap<String, Object>();
         args.put("host", Long.valueOf(matcher.group(1)));
-        respond(request, response, token -> tools.hostSettingsData(token, args));
+        if ("destinations".equals(matcher.group(2)))
+            respond(request, response, token -> tools.hostDestinationsData(token, args));
+        else
+            respond(request, response, token -> tools.hostSettingsData(token, args));
     }
 
     private static final java.util.regex.Pattern FILE_ROUTE = java.util.regex.Pattern.compile("/([0-9]{1,10})");
