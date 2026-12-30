@@ -366,6 +366,7 @@ public final class OperationalService implements OperationalApi {
         case MOVERS -> executeAll(bearer, correlation, "movers.read", caller -> movers(caller, args));
         case HOST_LIST -> executeAll(bearer, correlation, "hosts.read", caller -> hostList(caller, args));
         case HOST_SETTINGS -> executeAll(bearer, correlation, "host.settings.read", caller -> hostSettings(caller, args));
+        case OPTION_HELP -> executeAny(bearer, correlation, "option.help.read", caller -> optionHelp(args));
         case TRANSFER_GROUPS -> executeAll(bearer, correlation, "transfer.groups.read",
                 caller -> transferGroups(caller, args));
         default -> throw new ApiException(Error.INVALID_ARGUMENT);
@@ -609,6 +610,28 @@ public final class OperationalService implements OperationalApi {
         host.put("comment", block(row.get("HOS_COMMENT"), 1000));
         host.put("options", row.get("HOS_OPTIONS"));
         host.put("script", source(row.get("HOS_SCRIPT"), MAX_SCRIPT));
+    }
+
+    private static final java.util.regex.Pattern OPTION_NAME = java.util.regex.Pattern
+            .compile("[A-Za-z][A-Za-z0-9._-]{0,99}");
+
+    /**
+     * The help text of one option, as the Monitor's editors show it. It is documentation, the same for everyone: it
+     * needs a valid token and nothing else, and it says nothing about any destination or host.
+     */
+    private Map<String, Object> optionHelp(final Map<String, Object> args) {
+        if (!(args.get("option") instanceof String name) || !OPTION_NAME.matcher(name).matches())
+            throw new ApiException(Error.INVALID_ARGUMENT);
+        final var tips = ecmwf.common.ectrans.ECtransOption.tipsOf(name);
+        if (tips == null)
+            throw new ApiException(Error.NOT_FOUND);
+        final var body = new LinkedHashMap<String, Object>();
+        body.put("option", name);
+        body.put("help", block(tips, 4000));
+        final var dot = name.indexOf('.');
+        body.put("group", dot > 0 ? name.substring(0, dot) : null);
+        body.put("groupNote", block(ecmwf.common.ectrans.ECtransOption.groupCommentOf(dot > 0 ? name.substring(0, dot) : null), 600));
+        return observed(body);
     }
 
     /**

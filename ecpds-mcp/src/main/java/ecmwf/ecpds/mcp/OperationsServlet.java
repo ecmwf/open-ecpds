@@ -105,6 +105,10 @@ final class OperationsServlet extends HttpServlet {
             dataFile(request, response);
             return;
         }
+        if (request.getServletPath().endsWith("/option-help")) {
+            optionHelp(request, response);
+            return;
+        }
         if (request.getServletPath().endsWith("/topology")) {
             accounts(request, response, Set.of(), OperationalApi.TOPOLOGY);
             return;
@@ -224,6 +228,23 @@ final class OperationsServlet extends HttpServlet {
         else {
             write(response, status(result.error()), Map.of("error", Map.of("code", result.error())));
         }
+    }
+
+    private static final java.util.regex.Pattern OPTION_ROUTE = java.util.regex.Pattern
+            .compile("/([A-Za-z][A-Za-z0-9._-]{0,99})");
+
+    /** {@code GET /api/operations/v1/option-help/{option}}: what one option of a destination or host means. */
+    private void optionHelp(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String path = request.getPathInfo();
+        var matcher = path == null ? null : OPTION_ROUTE.matcher(path);
+        if (matcher == null || !matcher.matches() || !request.getParameterMap().isEmpty()
+                || request.getContentLengthLong() > 0 || request.getHeader("Transfer-Encoding") != null) {
+            write(response, 400, Map.of("error", Map.of("code", "INVALID_ARGUMENT")));
+            return;
+        }
+        var args = new HashMap<String, Object>();
+        args.put("option", matcher.group(1));
+        respond(request, response, token -> tools.optionHelpData(token, args));
     }
 
     private static final java.util.regex.Pattern HOST_ROUTE = java.util.regex.Pattern.compile("/([0-9]{1,15})");

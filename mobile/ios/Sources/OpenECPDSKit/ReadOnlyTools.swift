@@ -89,6 +89,9 @@ public enum ToolCatalogue {
         ToolSpec(name: "ecpds_get_host_settings", description: "The settings of one host (address, login, directory, limits, connection check, options and script, never the password), for a host the user may open. Take the number from ecpds_list_hosts.",
                  route: "/hosts/{host}", parameters: [
                     ToolParameter(name: "host", kind: .integer, description: "The host number (hostId in ecpds_list_hosts).", inPath: true, required: true, range: 1...999_999_999_999_999)]),
+        ToolSpec(name: "ecpds_get_option_help", description: "What one option of a destination or a host means, as the Monitor's editors explain it, for example acquisition.fileage. Take the name from the options of a destination or a host.",
+                 route: "/option-help/{option}", parameters: [
+                    ToolParameter(name: "option", kind: .string, description: "The option name, such as acquisition.fileage.", inPath: true, required: true)]),
         ToolSpec(name: "ecpds_get_destination_status", description: "Whether one destination is enabled and its scheduler status.",
                  route: "/destinations/{destination}", parameters: [destination]),
         ToolSpec(name: "ecpds_get_queue", description: "Queued and running transfers of a destination, how long the oldest due one waited, and what finished in the last 24 hours.",

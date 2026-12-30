@@ -3107,6 +3107,56 @@
         }
       }
     },
+    "/option-help/{option}": {
+      "get": {
+        "summary": "What one option of a destination or host means",
+        "x-ecpds-tool": "ecpds_get_option_help",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Option"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
     "/topology": {
       "get": {
         "summary": "System topology",
@@ -3926,6 +3976,15 @@
         "required": true,
         "schema": {
           "type": "integer"
+        }
+      },
+      "Option": {
+        "name": "option",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9._-]{0,99}$"
         }
       }
     },

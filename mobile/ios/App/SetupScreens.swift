@@ -20,20 +20,94 @@ private struct SetupRow: View {
 
 /// The options (name and value) of a destination or a host. Hidden values arrive as ******** and stay so.
 private struct OptionsSection: View {
+    let model: AppModel
     let options: [String: String]?
+
+    @State private var explained: SetupOption?
 
     var body: some View {
         let sorted = SetupLabels.sortedOptions(options)
         if !sorted.isEmpty {
-            Section("Options") {
+            Section {
                 ForEach(sorted) { option in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(option.name).font(.footnote.monospaced()).foregroundStyle(.secondary)
-                        Text(option.value.isEmpty ? "(empty)" : option.value).font(.footnote.monospaced()).textSelection(.enabled)
+                    HStack(alignment: .top, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(option.name).font(.footnote.monospaced()).foregroundStyle(.secondary)
+                            Text(option.value.isEmpty ? "(empty)" : option.value).font(.footnote.monospaced()).textSelection(.enabled)
+                        }
+                        Spacer(minLength: 0)
+                        // A borderless button, so that touching it does not select the whole row.
+                        Button { explained = option } label: {
+                            Image(systemName: "info.circle").imageScale(.large)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("What \(option.name) means")
                     }
                 }
+            } header: {
+                Text("Options")
+            } footer: {
+                Text("Touch the information button of an option to read what it does.")
+            }
+            .sheet(item: $explained) { option in
+                OptionHelpSheet(model: model, option: option)
             }
         }
+    }
+}
+
+/// What one option means, from the server (the same text as the Monitor's editors), with the value it has here.
+private struct OptionHelpSheet: View {
+    let model: AppModel
+    let option: SetupOption
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var help: OptionHelp?
+    @State private var finished = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text(option.name).font(.headline.monospaced()).textSelection(.enabled)
+                    if let note = help?.groupNote, !note.isEmpty {
+                        Text(note).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Section("What it does") {
+                    if let text = help?.help, !text.isEmpty {
+                        Text(text).textSelection(.enabled)
+                    } else if finished {
+                        Text("No explanation is available for this option on this server.").foregroundStyle(.secondary)
+                    } else {
+                        HStack { Spacer(); ProgressView(); Spacer() }
+                    }
+                }
+                Section("Value here") {
+                    Text(option.value.isEmpty ? "(empty)" : option.value).font(.body.monospaced()).textSelection(.enabled)
+                }
+            }
+            .navigationTitle("Option")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+            .task { await load() }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func load() async {
+        guard let path = APIPaths.optionHelp(of: option.name), let (_, tokens) = model.tokenContext() else {
+            finished = true
+            return
+        }
+        do {
+            help = try await tokens.load(path, as: OptionHelp.self)
+        } catch let PairingError.server(status, _) where status == 404 || status == 400 {
+            // The server has no text for it (or does not know the route yet): the sheet says so.
+        } catch {
+            model.requestFailed(error)
+        }
+        finished = true
     }
 }
 
@@ -131,7 +205,7 @@ struct DestinationSetupScreen: View {
             Section {
                 ForEach(hosts) { host in
                     if host.readable {
-                        NavigationLink { HostSetupScreen(host: host) } label: { HostSetupRow(host: host) }
+                        NavigationLink { HostSetupScreen(model: model, host: host) } label: { HostSetupRow(host: host) }
                     } else {
                         HostSetupRow(host: host)
                     }
@@ -144,7 +218,7 @@ struct DestinationSetupScreen: View {
                 }
             }
         }
-        OptionsSection(options: setup.options)
+        OptionsSection(model: model, options: setup.options)
         if setup.script?.isEmpty == false {
             Section { ScriptLink(title: "Script", script: setup.script) }
         }
@@ -188,6 +262,7 @@ private struct HostSetupRow: View {
 
 /// The settings of one host of a destination: address, login, directory, limits and connection check. Never a password.
 struct HostSetupScreen: View {
+    let model: AppModel
     let host: DestinationHostSetups.Host
 
     var body: some View {
@@ -225,7 +300,7 @@ struct HostSetupScreen: View {
                     SetupRow("On success", SetupLabels.yesNo(notifications.onSuccess))
                 }
             }
-            OptionsSection(options: host.options)
+            OptionsSection(model: model, options: host.options)
             if host.script?.isEmpty == false {
                 Section { ScriptLink(title: "Script", script: host.script) }
             }
@@ -247,7 +322,7 @@ struct HostSettingsLoader: View {
     var body: some View {
         Group {
             if let setup {
-                HostSetupScreen(host: setup)
+                HostSetupScreen(model: model, host: setup)
             } else if loaded {
                 ContentUnavailableView("Setup not available", systemImage: "lock",
                                        description: Text(problem ?? "The settings of this host could not be read."))

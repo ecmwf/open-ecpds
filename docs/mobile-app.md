@@ -96,7 +96,7 @@ The list of destinations, with a search box and a filter button at the top right
 
 Each row shows the country flag, the name, the number of queued and running transfers, the number of bad transfers
 in red, and the **status** on the right. A disabled destination has a red crossed circle and its name is struck through.
-At the bottom, the list says how many destinations are shown out of the total. More destinations load as you scroll.
+At the bottom, the list says how many destinations are shown out of the total. The application loads every destination of the list, 100 at a time, as soon as the screen opens, so the footer count grows until it reaches the total; a site with more than 5000 destinations says in the footer that only the first ones are loaded.
 
 **Search** matches part of the destination name. Only letters, digits, `.`, `_` and `-` are used, up to 64 characters.
 
@@ -146,7 +146,11 @@ Touch a row to open it.
   seconds, minutes or hours, and **Off** means the limit is switched off), **Notifications**, **Hosts**, **Options** and
   the **Script**. Choose a host to see its address, login, directory, limits, connection check, options and script. A host
   your account may not open is listed without settings. Passwords are never shown, and option values that look like
-  credentials appear as `********`. Pull down to refresh.
+  credentials appear as `********`; options that the Monitor does not show at all (the values the system keeps itself)
+  are left out. Touch the information button (an **i** in a circle) next to an option to read what it does: a sheet shows
+  the option name, the explanation the Monitor's editors give, and the value it has here. The text comes from the server
+  (route `GET /api/operations/v1/option-help/{option}`, tool `ecpds_get_option_help`), so it matches the server's own
+  version; if a server has no text for an option, the sheet says so. Pull down to refresh.
 
 ### Hosts
 
@@ -161,7 +165,7 @@ to filter:
 
 In the list, a host is green when it is enabled and has no errors in the last 24 hours, red when it has errors (the number
 is shown), and grey with a **Disabled** label when it is switched off. The footer says how many hosts are shown. The
-application loads up to 1000 hosts; if there are more, the footer says that only the first ones are loaded.
+application loads up to 5000 hosts; if there are more, the footer says that only the first ones are loaded.
 
 On the **map**, each host with a known location is a marker, coloured the same way. A line at the top gives the legend
 (OK, Errors, Disabled) and how many hosts are on the map. Hosts with no known location are only in the list. Touch a

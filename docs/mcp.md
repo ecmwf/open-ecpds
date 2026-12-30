@@ -49,7 +49,7 @@ questions to ask and how to read the answers.
 
 ## What you get
 
-The service offers 50 read-only tools, grouped here by the question they
+The service offers 51 read-only tools, grouped here by the question they
 answer. The [tool reference](#tools) lists them one by one.
 
 | Theme | What it covers |
@@ -171,6 +171,7 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_get_product_steps` | Personal tokens | The steps of the products with their status, scheduled and arrival times, minutes ahead of the schedule and Monitor colour band, the latest scheduled first, a page at a time. |
 | `ecpds_get_system_topology` | Personal tokens | The system as the System Topology page shows it, read live: Master, connected Monitors, database nodes and Data Movers with host, network services, connection state and physical location. |
 | `ecpds_list_hosts` | Personal tokens | The hosts the user may open, a page at a time: name, type, enabled, address, network, transfer method, cloud provider, comment, number of destinations, place and coordinates (null if unknown) and the history entries and errors of the last 24 hours. Filter by name or address, type, network, enabled or `hasLocation`. Pages of up to 500 hosts. |
+| `ecpds_get_option_help` | Personal tokens | What one option of a destination or a host means, as the Monitor's editors explain it, for example `acquisition.fileage`: the same text for every user, with no destination or host data. Take the name from the options of `ecpds_get_destination_properties` or `ecpds_get_host_settings`. |
 | `ecpds_get_host_settings` | Personal tokens | The settings of one host by its identifier (`hostId` from `ecpds_list_hosts`), for a host the user may open: address, login, remote directory, limits, connection check, notifications, filter, transfer group, comment, options (hidden values as `********`), script and the number of destinations that use it. Never the password. |
 | `ecpds_list_data_movers` | Personal tokens | The Data Movers, a page at a time: transfer group, host and port, enabled, replicate and check flags, the transfer limit, last update, whether it is available now and the share of the last 24 hours. |
 | `ecpds_get_data_file` | Personal tokens | One data file as its Data File page shows it (source, size, checksum, arrival, product metadata, retrieval) and its transfers to the destinations the user may read, with the number of the others. |
@@ -395,8 +396,9 @@ or find its directory, or when a module option looks wrong.
 What is never returned or is hidden:
 
 - **Passwords** are never returned.
-- **Options** declared `secured` or `visible=false` in
-  `ectrans-options.properties` show `********`, as in the Monitor. So does any
+- **Options** marked `visible=false` in `ectrans-options.properties` (values the
+  system keeps itself, such as `ectrans.lastupdate`) are left out, as the Monitor
+  does not show them. Options declared `secured` show `********`, and so does any
   option whose name says it holds a credential (`password`, `passphrase`,
   `secret`, `token`, `privatekey`, ...) unless its value is a plain switch or
   number, such as `ftp.nopassword=yes`, and a `password=`, `secret=` or
@@ -858,6 +860,7 @@ GET /api/operations/v1/categories?search=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/data-files/{id}
 GET /api/operations/v1/hosts?search=...&type=...&network=...&enabled=...&hasLocation=...&limit=...&offset=...
 GET /api/operations/v1/hosts/{id}
+GET /api/operations/v1/option-help/{option}
 GET /api/operations/v1/movers?search=...&group=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/transfer-groups?search=...&enabled=...&disk=...&limit=...&offset=...
 ```
@@ -886,7 +889,7 @@ the tools `ecpds_get_capabilities` (route `capabilities`, no parameters), `ecpds
 `ecpds_rank_web_user_events`, `ecpds_list_data_events`, `ecpds_rank_data_events`,
 `ecpds_list_api_events`, `ecpds_rank_api_events`, `ecpds_get_product_summary`,
 `ecpds_get_product_steps`, `ecpds_get_system_topology` (route `topology`, no parameters),
-`ecpds_list_hosts` (route `hosts`), `ecpds_get_host_settings` (route `hosts/{id}`, no query parameters), `ecpds_list_data_movers` (route `movers`), `ecpds_list_transfer_groups` (route `transfer-groups`),
+`ecpds_list_hosts` (route `hosts`), `ecpds_get_host_settings` (route `hosts/{id}`, no query parameters), `ecpds_get_option_help` (route `option-help/{option}`, no query parameters), `ecpds_list_data_movers` (route `movers`), `ecpds_list_transfer_groups` (route `transfer-groups`),
 `ecpds_list_transfer_methods` (route `transfer-methods`), `ecpds_list_transfer_modules` (route `transfer-modules`),
 `ecpds_list_policies` (route `policies`), `ecpds_list_categories` (route `categories`) and
 `ecpds_get_destination_metadata` (route `destinations/{destination}/metadata`) and `ecpds_get_data_file` (route
@@ -991,6 +994,7 @@ page permission; there is nothing to change on the token.
 | Tool | The owner must be allowed to open |
 |---|---|
 | `ecpds_get_assistant_config` | Nothing: it returns only text and limits. |
+| `ecpds_get_option_help` | Nothing more: it is documentation and reveals nothing about any destination or host. |
 | `ecpds_get_capabilities` | Nothing more: it reports the permissions the owner already has (the same Monitor pages as the tools it lists). |
 | `ecpds_list_destinations`, `ecpds_get_overview` | Nothing more: only the destinations the owner may open are counted. |
 | `ecpds_get_queue`, `ecpds_search_transfers`, `ecpds_get_transfer`, `ecpds_get_destination_status`, `ecpds_get_destination_properties`, `ecpds_get_destination_traffic`, `ecpds_get_change_log`, `ecpds_get_acquisition` | The destination page, `/do/transfer/destination/<destination>`. |
@@ -1516,8 +1520,8 @@ or transfer options.
   return no runtime data.
 - Host properties (address, login, directory, options, script) are returned only
   for hosts the token's owner may open in the Monitor. The host password column
-  is never read into a result, and secured, invisible and credential-like option
-  values are masked before the Master returns them. The change log is read from
+  is never read into a result, secured and credential-like option values are
+  masked, and invisible options are left out, before the Master returns them. The change log is read from
   the stored before and after objects in the Master, which returns only the
   fields the Monitor shows, never the value of a password, and masks hidden
   options the same way.

@@ -189,6 +189,7 @@ public interface OperationalApi {
     String MOVERS = "movers";
     String HOST_LIST = "hostList";
     String HOST_SETTINGS = "hostSettings";
+    String OPTION_HELP = "optionHelp";
     String TOPOLOGY = "topology";
     String TRANSFER_METHODS = "transferMethods";
     String TRANSFER_MODULES = "transferModules";
