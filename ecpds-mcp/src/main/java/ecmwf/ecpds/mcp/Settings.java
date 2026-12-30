@@ -32,6 +32,11 @@ final class Settings {
     }
 
     final String publicUrl, resource, authority;
+    /**
+     * The OAuth authorization server (issuer) clients are sent to, empty when OAuth is off, and the scope they ask for.
+     * The Master decides whether a token is valid; these only describe the server to clients.
+     */
+    final String oauthIssuer, oauthScope;
     final boolean knowledgeEnabled, assistantEnabled;
     /** The oldest mobile app versions this server accepts, advertised by {@code GET /api/operations/v1/server}. */
     final String minimumIos, minimumAndroid;
@@ -60,6 +65,10 @@ final class Settings {
         }
         authority = url.getRawAuthority();
         resource = publicUrl + "/mcp/";
+        oauthIssuer = oauthIssuer(properties.getProperty("oauth.issuer", "").trim());
+        oauthScope = properties.getProperty("oauth.scope", "ecpds:read").trim();
+        if (!oauthScope.matches("[\\x21\\x23-\\x5B\\x5D-\\x7E]{1,255}"))
+            throw new IllegalArgumentException("oauth.scope must be a single scope name");
         idle = number(properties, "idleTimeoutSeconds", 300, 1, 86400);
         maxSessions = number(properties, "maxSessions", 128, 1, 10000);
         maxConcurrent = number(properties, "maxConcurrent", 32, 1, 256);
@@ -82,7 +91,7 @@ final class Settings {
      * known to this Monitor and bound to a web session that is still signed in.
      */
     Principal authenticate(String token) {
-        if (authCacheSeconds == 0 || token == null || token.length() > 128 || !token.startsWith(PersonalTokens.PREFIX))
+        if (authCacheSeconds == 0 || token == null || token.length() > 8200)
             return verify(token);
         var key = fingerprint(token);
         var now = System.nanoTime();
@@ -115,7 +124,49 @@ final class Settings {
         }
     }
 
+    private static final java.util.regex.Pattern JWT = java.util.regex.Pattern
+            .compile("[A-Za-z0-9_-]{1,8192}\\.[A-Za-z0-9_-]{1,8192}\\.[A-Za-z0-9_-]{1,8192}");
+
+    /** The issuer of OAuth access tokens: empty (off) or an HTTPS address without user information, query or fragment. */
+    private static String oauthIssuer(String value) {
+        if (value.isEmpty())
+            return value;
+        URI uri = URI.create(value);
+        if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getUserInfo() != null
+                || uri.getRawQuery() != null || uri.getRawFragment() != null || value.length() > 2048)
+            throw new IllegalArgumentException("oauth.issuer must be an HTTPS address");
+        return value;
+    }
+
+    /** The address of the metadata that tells clients which authorization server to use (RFC 9728). */
+    String oauthMetadataUrl() {
+        return publicUrl + OAuthMetadataServlet.PATH + "/mcp/";
+    }
+
+    /**
+     * An OAuth access token of the identity provider of the Monitor: the Master validates it (signature, audience,
+     * scope, expiry) and names the local user. Sessions are bound to the user, not to the token, as such tokens are
+     * short-lived and renewed by the client during a session.
+     */
+    private Principal verifyOAuth(String token) {
+        var identity = operations.authenticatePersonalToken(token);
+        if (identity == null || !identifier(identity.subject()) || !PersonalTokens.OAUTH_CLIENT.equals(identity.clientId())
+                || !resource.equals(identity.resource()) || identity.tokenId() == null
+                || !identity.tokenId().matches("oauth-[0-9a-f]{16}") || identity.expiresAt() == null
+                || !identity.expiresAt().isAfter(Instant.now()) || identity.scopes() == null
+                || identity.scopes().isEmpty() || !READ_SCOPES.containsAll(identity.scopes()))
+            throw new IllegalArgumentException("Invalid token identity");
+        var scopes = new HashSet<>(identity.scopes());
+        if (knowledgeEnabled)
+            scopes.add(KNOWLEDGE_SCOPE);
+        return new Principal(identity.subject(), identity.clientId(), identity.tokenId(),
+                "oauth:" + identity.subject(), scopes, identity.expiresAt(), false);
+    }
+
     private Principal verify(String token) {
+        if (token != null && !token.startsWith(PersonalTokens.PREFIX) && !oauthIssuer.isEmpty()
+                && JWT.matcher(token).matches())
+            return verifyOAuth(token);
         if (token == null || !token.matches("ecpds_pat_[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}"))
             throw new IllegalArgumentException("Invalid token");
         var identity = operations.authenticatePersonalToken(token);

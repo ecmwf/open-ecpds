@@ -13,6 +13,7 @@ a common task below, or browse the section summaries to see what each area cover
 | Find out why a transfer failed or took too long | [Data transfers](monitor-ui/data-transfers.md) (status, history and delivery trace of one transfer), [Transfer history](monitor-ui/transfer-history.md), then [transfer network statistics](monitoring/transfer-statistics.md) |
 | Look inside a file without downloading it | [Inspecting files in the Data Portal](use-cases/data-portal.md#inspecting-files) or the [File Inspector in the Monitor](monitor-ui/data-files.md#file-inspector) |
 | Ask an AI client which destinations need attention, or why a transfer is late | [Operate with an AI client](mcp.md), [daily operations](use-cases/ai-operations.md) and the [personal access tokens](mcp.md#personal-access-tokens) |
+| Let AI clients sign in with the identity provider used by the Monitor (Keycloak) | [Sign in with OAuth 2.0](mcp.md#sign-in-with-oauth-20-keycloak) |
 | Use the OpenECPDS iPhone application, or let users pair it with their account | [iPhone application](mobile-app.md) and [Pairing a mobile application](mcp.md#pairing-a-mobile-application) |
 | Look up the meaning of a word used in the documentation | [Glossary](glossary.md) |
 | Notify consumers, replay events, or replicate a destination | [MQTT dissemination](notifications/mqtt-dissemination.md), [notification history and replay](notifications/history.md), or [one-way replication with Aviso](notifications/aviso-acquisition.md) |

@@ -3810,7 +3810,7 @@
       "personalToken": {
         "type": "http",
         "scheme": "bearer",
-        "description": "A personal access token (ecpds_pat_...) of a Web User."
+        "description": "A personal access token (ecpds_pat_...) of a Web User. When the server accepts OAuth 2.0 (see the MCP guide), an access token (JWT) of its identity provider is accepted in the same Authorization header."
       }
     },
     "parameters": {

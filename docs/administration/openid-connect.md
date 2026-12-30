@@ -224,3 +224,10 @@ session. A subsequent sign-in may therefore complete without prompting for
 credentials. Disable query-string logging for callback requests in reverse
 proxies and access logs: the callback URL contains a short-lived authorization
 code. Error messages deliberately do not include provider responses or tokens.
+
+## Access tokens for AI clients and scripts
+
+The same identity provider can also sign in AI clients and scripts that call the MCP endpoint and the operations API,
+without a personal token: the Master then validates the OAuth 2.0 access token and maps it to the same local account.
+It reuses the `issuer`, `jwksUri` and `userIdClaim` options above and the `[InteractiveLoginMapping]` entries. See
+[Sign in with OAuth 2.0](../mcp.md#sign-in-with-oauth-20-keycloak).

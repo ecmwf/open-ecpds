@@ -8,6 +8,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 ## open-ecpds 8.6.0-21122026
 
 - **OpenECPDS application for iPhone**: A read-only application (source in `mobile/ios`) shows the overview, destinations and hosts as a list or map, with an assistant that uses the iPhone's own model, Claude, ChatGPT, Mistral or a compatible server.
+- **OAuth 2.0 sign-in for MCP and the operations API**: With `oauthEnabled` on the Master and `oauth.issuer` in `mcp.properties`, AI clients sign in through the Monitor's identity provider (for example Keycloak) instead of a personal token. The Master checks signature, audience, scope and account.
 - **Typed REST responses and test vectors for mobile applications**: The OpenAPI file describes the responses of the main routes (overview, destinations, status, failures, queue, transfers, hosts) with examples checked against the code, and `mobile-test-vectors.json` supports pairing tests.
 - **Renewal of the token of a paired mobile application**: `POST /api/operations/v1/token/renew` replaces the token near the end of its life, so the user does not pair again. A pairing ends after a year (`mobileChainDays`).
 - **User status in the destination list**: Each entry of `ecpds_list_destinations` and `GET /api/operations/v1/destinations` has a `userStatus` field, the label an operator set by hand, so a client can show "Stopped-admin" as the Monitor does.

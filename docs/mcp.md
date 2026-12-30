@@ -655,6 +655,8 @@ The optional settings of `mcp.properties` have these defaults:
 | `assistantConfig.toolCallsPerReply` | `8` | 1 to 20 | The number of tool calls one assistant reply may make, as advised to applications. |
 | `assistantConfig.resultBytes` | `32768` | 1024 to 131072 | The largest tool result an application should pass to a model, in bytes. |
 | `minimumApp.ios`, `minimumApp.android` | `1.0.0` | up to three numbers, such as `1.2.0` | The oldest version of the [mobile application](mobile-app.md) that this Monitor accepts, per platform, shown by `GET /api/operations/v1/server`. Only the iPhone application exists, so `minimumApp.ios` is the one that matters. |
+| `oauth.issuer` | Empty (off) | HTTPS address | The OAuth authorization server (for example your Keycloak realm) that clients are sent to. Setting it switches on the [protected resource metadata](#sign-in-with-oauth-20-keycloak) and the sign-in hint in the `401` answer. The Master must accept the tokens too (`[OperationalApi] oauthEnabled`). Without a file entry, the environment variable `MCP_OAUTH_ISSUER` is used. |
+| `oauth.scope` | `ecpds:read` | One scope name | The scope advertised to clients; it must be the Master's `oauthScope`. Without a file entry, the environment variable `MCP_OAUTH_SCOPE` is used. |
 
 The Master's `[OperationalApi]` section has these settings:
 
@@ -1061,6 +1063,145 @@ Administrators must keep the database schema aligned with the application.
 The Master never creates or alters credential storage and does not need schema
 creation privileges. On first enabled use it performs a read-only ownership
 constraint check; missing or incompatible storage fails closed without repair.
+
+## Sign in with OAuth 2.0 (Keycloak)
+
+Besides personal access tokens, the MCP endpoint (`/mcp/`) and the operations API (`/api/operations/v1/`) can accept
+**OAuth 2.0 access tokens** from the identity provider that already signs people in to the Monitor (the
+[OpenID Connect login](administration/openid-connect.md), for example a Keycloak realm). An AI client then opens your
+organisation's normal sign-in page in the browser, and nobody has to create, copy or renew a token by hand.
+
+It is off by default. Personal tokens keep working whatever you choose, and so does the mobile application.
+
+### What the user sees
+
+1. The AI client calls `/mcp/` without a token and receives `401` with a pointer to the server's metadata.
+2. The client reads that metadata, finds your identity provider and opens its sign-in page in the browser.
+3. The user signs in as usual (password, multi-factor, single sign-on).
+4. The client receives an access token and calls `/mcp/` with it. The client renews the token by itself.
+
+The user is the **local Web User** that the identity provider's account maps to, exactly as for the Monitor login. The
+caller sees only what that Web User may already see, with the same read-only scopes as a personal token. Nothing is
+created and no permission is granted by signing in.
+
+### What is checked on every token
+
+The Master accepts a token only when all of these hold:
+
+| Check | Meaning |
+|-------|---------|
+| Signature | Signed with RS256 by a key published by the identity provider (`jwksUri`). Other algorithms, and unsigned tokens, are refused. |
+| Issuer | The `iss` claim equals the configured issuer exactly. |
+| Audience | The `aud` claim contains the address of this server's MCP endpoint, for example `https://monitor.example.org/mcp/` (with the final slash). A token made for another application, and an ID token, are refused. |
+| Time | Not expired, not issued in the future, and lives at most `oauthMaxTokenSeconds` (one hour by default). |
+| Scope | The `scope` claim contains the required scope, `ecpds:read` by default. |
+| Account | The identity maps to a local Web User that is active and whose `monitor.apiEnabled` is not `no`. |
+
+### Step 1: prepare Keycloak
+
+Use the realm that the Monitor login already uses.
+
+1. **Create a client scope** named `ecpds:read` (type *Optional*, protocol OpenID Connect, *Include in token scope* on).
+2. **Add an audience** to it: in the scope, *Mappers* → *Configure a new mapper* → *Audience*. Set *Included Custom
+   Audience* to the MCP address of your Monitor, **exactly** as it appears in the metadata (step 4), for example
+   `https://monitor.example.org/mcp/`. Turn *Add to access token* on.
+3. **Check the user claim.** The access token must carry the claim that names the local Web User. Keycloak puts
+   `preferred_username` in the access token by default. If the Monitor login uses another claim (`userIdClaim`),
+   add a *User Attribute* mapper for it with *Add to access token* on.
+4. **Let the AI clients register.** MCP clients usually register themselves with the realm
+   (*Clients* → *Client registration*, anonymous access is controlled by the registration policies: allow the
+   `ecpds:read` scope and the redirect addresses of your clients, such as `http://localhost`). If your policy does not
+   allow that, create a *public* client with *Standard flow* and *PKCE S256* for each tool, and give the client's
+   identifier to its users.
+5. Keep the access token lifespan short (the Keycloak default of five minutes is fine) and never above one hour unless
+   you also raise `oauthMaxTokenSeconds`.
+
+### Step 2: configure the Master
+
+In the Master's `ecmwf.properties`, section `[OperationalApi]`:
+
+```properties
+[OperationalApi]
+oauthEnabled=yes
+```
+
+The issuer, the signing keys and the user claim are taken from the `[InteractiveLoginExtension]` section that the
+Monitor login already uses, so the two trust the same identity provider. Accounts are matched the same way as for the
+login: an exact `[InteractiveLoginMapping]` entry first, then the claim named by `userIdClaim`. Set `oauthIssuer`,
+`oauthJwksUri` or `oauthUserIdClaim` only if the tokens differ from the login's ID tokens. All options are listed in the
+[Master reference](configuration/master.md#operationalapi). Restart the Master.
+
+### Step 3: configure the Monitor
+
+Give the issuer so that the Monitor can point clients to it, either in `mcp.properties` (see
+[Quick start](#quick-start-personal-tokens-only)):
+
+```properties
+oauth.issuer=https://sso.example.org/realms/ecpds
+```
+
+or, where the Monitor is configured through its environment file (next to `MONITOR_PUBLIC_URL`), with
+`export MCP_OAUTH_ISSUER="https://sso.example.org/realms/ecpds"`.
+
+The value must be the same issuer as on the Master. `oauth.scope` (or `MCP_OAUTH_SCOPE`) is only needed if you changed `oauthScope`. Restart
+the Monitor.
+
+### Step 4: check it
+
+The metadata is public:
+
+```bash
+curl -s https://monitor.example.org/.well-known/oauth-protected-resource/mcp/
+```
+
+```json
+{"resource":"https://monitor.example.org/mcp/","authorization_servers":["https://sso.example.org/realms/ecpds"],
+ "scopes_supported":["ecpds:read"],"bearer_methods_supported":["header"],"resource_name":"OpenECPDS"}
+```
+
+`resource` is the value to put in the Keycloak audience mapper. Then connect a client and sign in:
+
+```bash
+claude mcp add --transport http ecpds https://monitor.example.org/mcp/
+```
+
+Start the client, run `/mcp`, choose **ecpds** and follow the browser sign-in. A call that works shows the destinations
+of the signed-in user. The operations audit log records the call with the client `oauth-access-token`.
+
+For a script, take a token from Keycloak and send it as a bearer token, as with a personal token:
+
+```bash
+curl -H "Authorization: Bearer $ACCESS_TOKEN" https://monitor.example.org/api/operations/v1/overview
+```
+
+A script that signs in as a Keycloak *service account* (client credentials) gets a token whose subject is the service
+account. Map that subject to a local Web User with an `[InteractiveLoginMapping]` entry; a personal token is simpler
+when the script belongs to one person.
+
+### If it does not work
+
+The Monitor answers only `401` and never says why. The reason is logged by the Master, in the operations audit log
+(`ecmwf.ecpds.operations.audit`), without any part of the token:
+
+| Logged reason | What to check |
+|---------------|---------------|
+| `signature, issuer or time check failed` | The issuer differs from `oauthIssuer`; the token expired; the clocks of Keycloak and the Master differ by more than a minute; the token is signed with another algorithm than RS256 or by a key the issuer does not publish. |
+| `the token is not addressed to this server` | The Keycloak audience mapper is missing or has another address. It must equal the `resource` of the metadata, including the final `/`. |
+| `the required scope is missing` | The client did not ask for `ecpds:read`, or the scope is not allowed for the client in Keycloak. |
+| `the identity is not mapped to a local account` | No `[InteractiveLoginMapping]` entry matches, and the access token has no valid user claim. |
+| `the token lives longer than allowed` | Shorten the access token lifespan in Keycloak, or raise `oauthMaxTokenSeconds`. |
+| `the local account is not active or may not use the API` | The Web User is disabled, or has `monitor.apiEnabled="no"`. |
+
+`503` means the Master cannot read the issuer's signing keys (it must reach the `jwksUri` address and trust its certificate) or its OAuth configuration is invalid: see the Master log.
+
+### Limits to know
+
+- **No revocation by OpenECPDS.** An access token is valid until it expires. Keep it short; disabling the Web User, or
+  setting `monitor.apiEnabled="no"`, stops it within seconds because the account is checked on every call.
+- **Not for the Monitor assistant widget or the mobile pairing.** Those keep their own short-lived tokens.
+- **Both sides must agree.** `oauthEnabled=yes` on the Master without `oauth.issuer` on the Monitor works for scripts that
+  already have a token, but clients cannot discover where to sign in. `oauth.issuer` without `oauthEnabled=yes` makes
+  clients sign in and then be refused.
 
 ## Pairing a mobile application
 
