@@ -114,6 +114,15 @@ public final class InteractiveLogins implements AutoCloseable {
             throws IOException {
         this.provider = provider;
         this.clock = clock;
+        users.putAll(parseMappings(mappings));
+    }
+
+    /**
+     * Parses the {@code [InteractiveLoginMapping]} entries (local user to issuer and subject), refusing blank or
+     * duplicate ones. Shared by the interactive login and the validation of OAuth access tokens.
+     */
+    public static Map<ExternalIdentity, String> parseMappings(final Map<String, String> mappings) throws IOException {
+        final var result = new HashMap<ExternalIdentity, String>();
         final var json = new ObjectMapper();
         for (final var entry : mappings.entrySet()) {
             try {
@@ -121,13 +130,14 @@ public final class InteractiveLogins implements AutoCloseable {
                 final var mappingIdentity = identity == null ? null
                         : new ExternalIdentity(identity.issuer(), identity.subject());
                 if (entry.getKey().isBlank() || mappingIdentity == null
-                        || users.put(mappingIdentity, entry.getKey()) != null) {
+                        || result.put(mappingIdentity, entry.getKey()) != null) {
                     throw new IOException("Invalid or duplicate interactive login identity mapping");
                 }
             } catch (IllegalArgumentException e) {
                 throw new IOException("Invalid interactive login identity mapping", e);
             }
         }
+        return result;
     }
 
     public String displayName() {

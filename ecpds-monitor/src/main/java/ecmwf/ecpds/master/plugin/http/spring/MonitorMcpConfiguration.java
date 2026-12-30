@@ -93,6 +93,14 @@ public final class MonitorMcpConfiguration {
             }
             settings.setProperty("publicUrl", url.endsWith("/") ? url.substring(0, url.length() - 1) : url);
         }
+        // OAuth sign-in: the issuer and the scope can also come from MCP_OAUTH_ISSUER and MCP_OAUTH_SCOPE (system
+        // properties mcp.oauthIssuer and mcp.oauthScope), so that a deployment needs no configuration file for it.
+        for (final var key : new String[] { "issuer", "scope" }) {
+            final var value = System.getProperty("mcp.oauth" + Character.toUpperCase(key.charAt(0)) + key.substring(1), "")
+                    .trim();
+            if (settings.getProperty("oauth." + key, "").isBlank() && !value.isEmpty())
+                settings.setProperty("oauth." + key, value);
+        }
         final var hostClass = Class.forName("ecmwf.ecpds.mcp.McpHost");
         final var owner = new MonitorMcpConfiguration();
         final var host = Proxy.newProxyInstance(hostClass.getClassLoader(), new Class<?>[] { hostClass },

@@ -136,7 +136,7 @@ public final class McpBootstrap {
                 var headers = java.util.Collections.list(req.getHeaders("Authorization"));
                 if (headers.size() != 1 || !headers.getFirst().startsWith("Bearer ")
                         || headers.getFirst().length() > 8200) {
-                    unauthorized(res);
+                    unauthorized(res, settings);
                     return;
                 }
                 String bearer = headers.getFirst().substring(7);
@@ -148,10 +148,10 @@ public final class McpBootstrap {
                             || failure.error() == OperationalApi.Error.TIMEOUT)
                         reject(res, 503);
                     else
-                        unauthorized(res);
+                        unauthorized(res, settings);
                     return;
                 } catch (RuntimeException invalid) {
-                    unauthorized(res);
+                    unauthorized(res, settings);
                     return;
                 }
                 req.setAttribute(Tools.ACCESS, new Tools.Access(bearer, principal.scopes()));
@@ -258,6 +258,12 @@ public final class McpBootstrap {
             // Renewal of the token of a paired application: the token to renew is the bearer, the Master decides.
             web.addServlet(new ServletHolder("ecpds-token-renew", new TokenRenewServlet(operations, settings.resource)),
                     TokenRenewServlet.PATH);
+            // The metadata that sends an OAuth client to the identity provider: public, only when OAuth is on.
+            if (!settings.oauthIssuer.isEmpty()) {
+                var metadata = new ServletHolder("ecpds-oauth-metadata", new OAuthMetadataServlet(settings));
+                web.addServlet(metadata, OAuthMetadataServlet.PATH);
+                web.addServlet(metadata, OAuthMetadataServlet.PATH + "/*");
+            }
             web.setAttribute("ecpds.mcp.personalTokens", Boolean.TRUE);
             if (settings.assistantEnabled)
                 web.addServlet(new ServletHolder("ecpds-assistant-session", new AssistantSessionServlet(settings,
@@ -373,6 +379,17 @@ public final class McpBootstrap {
 
     static void unauthorized(HttpServletResponse response) throws IOException {
         response.setHeader("WWW-Authenticate", "Bearer realm=\"ecpds-mcp\"");
+        reject(response, 401);
+    }
+
+    /** The refusal of a missing or invalid token, which points an OAuth client to the metadata of this server. */
+    static void unauthorized(HttpServletResponse response, Settings settings) throws IOException {
+        if (settings.oauthIssuer.isEmpty()) {
+            unauthorized(response);
+            return;
+        }
+        response.setHeader("WWW-Authenticate",
+                "Bearer realm=\"ecpds-mcp\", resource_metadata=\"" + settings.oauthMetadataUrl() + "\"");
         reject(response, 401);
     }
 

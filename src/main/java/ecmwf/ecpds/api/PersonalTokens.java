@@ -15,6 +15,9 @@ public final class PersonalTokens {
     /** Client recorded on the short-lived tokens the Monitor mints for the signed-in web session. */
     public static final String ASSISTANT_CLIENT = "monitor-assistant-sessions";
 
+    /** Client recorded for a caller who presents an OAuth access token from the identity provider of the Monitor. */
+    public static final String OAUTH_CLIENT = "oauth-access-token";
+
     private PersonalTokens() {
     }
 

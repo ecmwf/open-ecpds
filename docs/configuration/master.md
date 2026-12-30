@@ -276,6 +276,12 @@ Values outside the stated range are silently moved to the nearest allowed value.
 | `pairingPerAddressPerHour` | `10` | Count, 1 to 1000 | Maximum pairing requests from one network address in one hour. |
 | `mobileRenewPercent` | `30` | Percent, 1 to 90 | A paired application may renew its token during the last part of the token's life; this is the size of that part. |
 | `mobileChainDays` | `365` | Days, 30 to 1095 | Longest time an application stays paired by renewal alone. After that the user pairs again. |
+| `oauthEnabled` | `no` | `yes` or `no` | Accepts OAuth 2.0 access tokens of your identity provider (for example Keycloak) on the MCP endpoint and the operations API, next to personal tokens. Needs the API to be active. See [Sign in with OAuth 2.0](../mcp.md#sign-in-with-oauth-20-keycloak). |
+| `oauthIssuer` | The `issuer` of `[InteractiveLoginExtension]` | HTTPS address | The exact `iss` value of the access tokens. |
+| `oauthJwksUri` | The `jwksUri` of `[InteractiveLoginExtension]` | HTTPS address | Where the Master reads the public keys that sign the tokens (RS256 only). |
+| `oauthUserIdClaim` | The `userIdClaim` of `[InteractiveLoginExtension]` | Claim name | The claim of the access token that holds the local Web User ID, used when no `[InteractiveLoginMapping]` entry matches the issuer and subject. |
+| `oauthScope` | `ecpds:read` | One scope name | The scope a token must carry. |
+| `oauthMaxTokenSeconds` | `3600` | Seconds, 60 to 86400 | The longest life of an accepted token (`exp` minus `iat`). A longer-lived token is refused. |
 
 #### [HostPasswordRotation]
 

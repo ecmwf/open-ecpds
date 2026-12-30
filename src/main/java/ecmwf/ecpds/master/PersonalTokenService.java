@@ -22,6 +22,8 @@ import ecmwf.common.database.ECpdsBase.PersonalTokenRow;
 import ecmwf.common.technical.Cnf;
 import ecmwf.ecpds.api.OperationalApi;
 import ecmwf.ecpds.api.PersonalTokens;
+import ecmwf.ecpds.extension.InteractiveLogins;
+import ecmwf.ecpds.extension.oidc.OAuthAccessTokenVerifier;
 
 /** Persistent personal credentials; only complete-token digests reach storage. */
 final class PersonalTokenService {
@@ -73,6 +75,9 @@ final class PersonalTokenService {
     private final java.util.concurrent.Callable<ClientPolicy> clientSource;
     private final java.util.function.UnaryOperator<String> issuerSource;
     private volatile boolean schemaChecked;
+    private volatile java.util.function.BooleanSupplier oauthSwitch = PersonalTokenService::oauthEnabled;
+    private volatile OAuthSource oauthSource = PersonalTokenService::configuredOAuthVerifier;
+    private volatile OAuthChecker oauthVerifier;
 
     PersonalTokenService(final ECpdsBase base, final Clock clock) {
         this(new Store() {
@@ -258,13 +263,13 @@ final class PersonalTokenService {
     }
 
     /** A token for a paired mobile application: the same token, marked with the start of its renewal chain. */
-    PersonalTokens.Issued createMobile(final String owner, final String label, final int days,
-            final String requested) throws Exception {
+    PersonalTokens.Issued createMobile(final String owner, final String label, final int days, final String requested)
+            throws Exception {
         return issue(owner, label, days, requested, clock.millis());
     }
 
-    private PersonalTokens.Issued issue(final String owner, final String label, final int days,
-            final String requested, final Long chain) throws Exception {
+    private PersonalTokens.Issued issue(final String owner, final String label, final int days, final String requested,
+            final Long chain) throws Exception {
         requireEnabled();
         final var policy = policy(owner);
         if (!policy.enabled())
@@ -293,9 +298,9 @@ final class PersonalTokenService {
         final var scopes = new java.util.TreeSet<>(client.scopes());
         if (chain != null)
             scopes.add(MOBILE_SCOPE + chain);
-        final var row = new PersonalTokenRow(id, owner, name, digest(secret), client.id(),
-                String.join(" ", scopes), client.destinations().stream().sorted().collect(Collectors.joining(" ")),
-                issuerSource.apply(resource), resource, created, expires, 0, false);
+        final var row = new PersonalTokenRow(id, owner, name, digest(secret), client.id(), String.join(" ", scopes),
+                client.destinations().stream().sorted().collect(Collectors.joining(" ")), issuerSource.apply(resource),
+                resource, created, expires, 0, false);
         store.insert(row);
         AUDIT.info("Personal token issued: subject={} tokenId={}", owner, id);
         return new PersonalTokens.Issued(metadata(row), secret);
@@ -342,7 +347,8 @@ final class PersonalTokenService {
         if (!policy.enabled())
             throw forbidden();
         final var percent = Math.clamp(Cnf.at("OperationalApi", "mobileRenewPercent", 30), 1, 90);
-        final var chainEnd = chain + Math.clamp(Cnf.at("OperationalApi", "mobileChainDays", 365), 30, 1095) * 86_400_000L;
+        final var chainEnd = chain
+                + Math.clamp(Cnf.at("OperationalApi", "mobileChainDays", 365), 30, 1095) * 86_400_000L;
         final var client = clientSource.call();
         synchronized (LOCKS[(owner.hashCode() & Integer.MAX_VALUE) % LOCKS.length]) {
             requireEnabled();
@@ -357,8 +363,8 @@ final class PersonalTokenService {
                 if (!other.id().equals(old.id()) && !other.revoked() && other.name().equals(old.name())
                         && chain.equals(mobileChain(other)))
                     store.revoke(owner, other.id());
-            if (store.list(owner).stream().filter(row -> !isSession(row) && !row.id().equals(old.id())).count() >= policy
-                    .maxActive())
+            if (store.list(owner).stream().filter(row -> !isSession(row) && !row.id().equals(old.id()))
+                    .count() >= policy.maxActive())
                 throw new OperationalApi.ApiException(OperationalApi.Error.INVALID_ARGUMENT);
             final var days = Math.min(policy.maxDays(), PairingService.Settings.configured().days());
             final var issued = insert(owner, old.name(), client, old.resource(), now,
@@ -484,6 +490,9 @@ final class PersonalTokenService {
     }
 
     private Verified verify(final String bearer) throws Exception {
+        if (bearer != null && !bearer.startsWith(PersonalTokens.PREFIX)
+                && OAuthAccessTokenVerifier.looksLikeJwt(bearer))
+            return verifyOAuth(bearer);
         requireEnabled();
         if (bearer == null || !bearer.matches("ecpds_pat_[A-Za-z0-9_-]{22}\\.[A-Za-z0-9_-]{43}"))
             throw forbidden();
@@ -511,6 +520,92 @@ final class PersonalTokenService {
             throw forbidden();
         return new Verified(new PersonalTokens.Identity(row.owner(), row.client(), scopes,
                 Instant.ofEpochMilli(row.expires()), id, row.resource()), destinations);
+    }
+
+    /** Builds the verifier of OAuth access tokens; replaced in tests. */
+    interface OAuthSource {
+        OAuthChecker create() throws Exception;
+    }
+
+    /** Validates an OAuth access token for one of the resources; the real one is {@link OAuthAccessTokenVerifier}. */
+    interface OAuthChecker {
+        OAuthAccessTokenVerifier.Verified verify(String bearer, java.util.Collection<String> audiences)
+                throws java.io.IOException;
+    }
+
+    /** Replaces the switch and the way the verifier of OAuth access tokens is built (tests). */
+    void oauthSource(final java.util.function.BooleanSupplier enabled, final OAuthSource source) {
+        oauthSwitch = enabled;
+        oauthSource = source;
+        oauthVerifier = null;
+    }
+
+    /**
+     * True when OAuth access tokens are accepted: the operational API is on and {@code [OperationalApi] oauthEnabled}
+     * is set. Independent of personal tokens, so an installation can accept only the tokens of its identity provider.
+     */
+    static boolean oauthEnabled() {
+        return operationalEnabled() && Cnf.at("OperationalApi", "oauthEnabled", false);
+    }
+
+    /**
+     * The verifier configured in {@code [OperationalApi]}, completed by the options of the interactive login
+     * ({@code [InteractiveLoginExtension]} issuer, jwksUri and userIdClaim), so that the Monitor login and the tokens
+     * presented to the MCP endpoint trust exactly the same identity provider and match the same accounts.
+     */
+    private static OAuthChecker configuredOAuthVerifier() throws Exception {
+        final var login = Cnf.at("InteractiveLoginExtension", java.util.Map.<String, String> of());
+        final var userClaim = firstNonBlank(Cnf.at("OperationalApi", "oauthUserIdClaim", ""),
+                login.getOrDefault("userIdClaim", ""));
+        final var verifier = new OAuthAccessTokenVerifier(new OAuthAccessTokenVerifier.Config(
+                firstNonBlank(Cnf.at("OperationalApi", "oauthIssuer", ""), login.getOrDefault("issuer", "")),
+                firstNonBlank(Cnf.at("OperationalApi", "oauthJwksUri", ""), login.getOrDefault("jwksUri", "")),
+                userClaim.isEmpty() ? null : userClaim, Cnf.at("OperationalApi", "oauthScope", "ecpds:read").trim(),
+                Math.clamp(Cnf.at("OperationalApi", "oauthMaxTokenSeconds", 3600), 60, 86400), InteractiveLogins
+                        .parseMappings(Cnf.at("InteractiveLoginMapping", java.util.Map.<String, String> of()))));
+        return verifier::verify;
+    }
+
+    private static String firstNonBlank(final String first, final String second) {
+        return first != null && !first.isBlank() ? first.trim() : second == null ? "" : second.trim();
+    }
+
+    private synchronized OAuthChecker oauthVerifier() throws Exception {
+        if (oauthVerifier == null)
+            oauthVerifier = oauthSource.create();
+        return oauthVerifier;
+    }
+
+    /**
+     * An OAuth access token from the identity provider of the Monitor: valid when the issuer signed it for this
+     * installation and it names an active local account. The caller gets the read-only scopes of personal tokens, still
+     * narrowed on every call by what the account itself may see.
+     */
+    private Verified verifyOAuth(final String bearer) throws Exception {
+        if (!oauthSwitch.getAsBoolean())
+            throw forbidden();
+        final OAuthAccessTokenVerifier.Verified token;
+        try {
+            token = oauthVerifier().verify(bearer, policySource.get().resources());
+        } catch (final OAuthAccessTokenVerifier.Rejected e) {
+            AUDIT.info("OAuth access token refused: {}", e.getMessage());
+            throw forbidden();
+        } catch (final java.io.IOException e) {
+            // The configuration or the signing keys cannot be used: an outage, not a refusal of the caller.
+            AUDIT.warn("OAuth access tokens cannot be verified: {}", e.getMessage());
+            throw new OperationalApi.ApiException(OperationalApi.Error.UNAVAILABLE);
+        }
+        final var plain = clientSource.call();
+        final var client = new ClientPolicy(PersonalTokens.OAUTH_CLIENT, plain.scopes(), plain.destinations());
+        if (!policySource.get().resources().contains(token.audience()) || !store.active(token.user())
+                || !WebUserApiLimits.of(store.properties(token.user())).enabled()) {
+            AUDIT.info("OAuth access token refused: the local account is not active or may not use the API");
+            throw forbidden();
+        }
+        if (client.scopes().isEmpty() || client.destinations().isEmpty())
+            throw forbidden();
+        return new Verified(new PersonalTokens.Identity(token.user(), client.id(), client.scopes(), token.expiresAt(),
+                token.tokenId(), token.audience()), client.destinations());
     }
 
     record ClientPolicy(String id, Set<String> scopes, Set<String> destinations) {

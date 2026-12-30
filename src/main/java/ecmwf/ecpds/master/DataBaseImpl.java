@@ -315,8 +315,9 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
                                         limit);
                             }
                         }, (bearer, correlation) -> {
-                            // Only personal and assistant-session tokens exist: anything else is refused.
-                            if (bearer == null || !bearer.startsWith(ecmwf.ecpds.api.PersonalTokens.PREFIX))
+                            // Personal and assistant-session tokens, and OAuth access tokens: anything else is refused.
+                            if (bearer == null || !bearer.startsWith(ecmwf.ecpds.api.PersonalTokens.PREFIX)
+                                    && !ecmwf.ecpds.extension.oidc.OAuthAccessTokenVerifier.looksLikeJwt(bearer))
                                 throw new ecmwf.ecpds.api.OperationalApi.ApiException(
                                         ecmwf.ecpds.api.OperationalApi.Error.FORBIDDEN);
                             return master.personalTokens().caller(bearer, correlation);
