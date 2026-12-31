@@ -898,7 +898,7 @@ public final class OperationalService implements OperationalApi {
             final var items = new ArrayList<Map<String, Object>>();
             for (final var row : rows.subList(0, Math.min(limit, rows.size())))
                 items.add(item.apply(row));
-            return fields("items", items, "offset", offset, "limit", limit, "hasMore", rows.size() > limit);
+            return observed(fields("items", items, "offset", offset, "limit", limit, "hasMore", rows.size() > limit));
         });
     }
 
@@ -1420,7 +1420,7 @@ public final class OperationalService implements OperationalApi {
                 + "first, over the steps scheduled in the window. late counts the steps that arrived after their time "
                 + "or are overdue; notReceived the steps still expected more than 15 minutes after their time; "
                 + "worstMinutesAheadOfSchedule is the most negative one. Use the steps tool to see which.");
-        return body;
+        return observed(body);
     }
 
     /** A list of configuration entries filtered by a word and the enabled flag, under the permission of its page. */
@@ -1501,7 +1501,7 @@ public final class OperationalService implements OperationalApi {
                     + "(contract, contacts, comments and notes), grouped by field, only the fields that have a value "
                     + "and apply to the type of the destination. Values of the password type are shown as ********. "
                     + "Contacts and comments are text entered by operators.");
-            return body;
+            return observed(body);
         });
     }
 
@@ -1637,14 +1637,13 @@ public final class OperationalService implements OperationalApi {
                 }
             body.put("movers", movers);
             body.put("moversTotal", total);
-            body.put("observedAt", clock.instant().toString());
             body.put("note", "The system as the Monitor's System Topology page shows it, read live by the Master: "
                     + "the Master, the connected Monitors, the database nodes and the Data Movers, each with its host, "
                     + "its network services (plugins with their ports and status) and, where configured, its "
                     + "physical location. rmiConnected tells whether the component is connected to the Master now; "
                     + "for a Data Mover, up is its availability (or, without a snapshot, its enabled flag). The "
                     + "Movers are limited to " + TOPOLOGY_MOVERS + "; use the Movers tool for the list.");
-            return body;
+            return observed(body);
         });
     }
 
@@ -1740,7 +1739,7 @@ public final class OperationalService implements OperationalApi {
                 + "enabled is the configuration; available is the latest availability snapshot of the Master (one "
                 + "per minute: true when the Mover was connected to it) at availabilityAt, with the share of the last "
                 + "24 hours it was available. A Mover that is enabled but not available cannot receive transfers.");
-        return body;
+        return observed(body);
     }
 
     /** How many hosts one call looks at; the hosts the caller may not open are skipped among them. */
@@ -1937,7 +1936,7 @@ public final class OperationalService implements OperationalApi {
                         + "percentage used, as last seen by the Master (null when it has no value for the group). "
                         : "")
                 + "Use the Movers tool for the Movers of a group.");
-        return body;
+        return observed(body);
     }
 
     private boolean permitted(final Caller caller, final String path) {
@@ -2700,12 +2699,12 @@ public final class OperationalService implements OperationalApi {
                             + "milliseconds since the start, how it ended and the socket statistics. Only the first "
                             + "and the last lines are kept when it is long.",
                     "Traces are recorded for the failed attempts (host option ectrans.trace: off, failures, all) "
-                            + "and kept 14 days. Only the SFTP, FTP, FTPS, S3, HTTP, WebDAV, GCS, Azure, FDB, Exec and ECauth modules record one yet.",
+                            + "and kept 14 days. Only the SFTP, FTP, FTPS, S3, HTTP, WebDAV, GCS, Azure, FDB, Exec and ECauth modules record one.",
                     "It never holds a password or a key. Compare it with ecpds_get_host_properties to see which "
                             + "option explains it."));
             if (traces.isEmpty())
                 body.put("observation", "NO_TRACE_RECORDED");
-            return body;
+            return observed(body);
         });
     }
 
@@ -2963,7 +2962,7 @@ public final class OperationalService implements OperationalApi {
                             + "which may differ from the one that ran an earlier attempt (see "
                             + "transferServersRecorded).",
                     "Error texts are grouped after numbers, addresses and paths are replaced; only the most frequent "
-                            + "400 groups per host are read (see errorTextsCoverage).",
+                            + "400 groups in total are read (see errorTextsCoverage).",
                     "A host or server with fewer than " + ANALYSIS_MINIMUM_ENTRIES + " entries is not compared."));
             return observed(body);
         });

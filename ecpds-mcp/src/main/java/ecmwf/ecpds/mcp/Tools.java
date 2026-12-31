@@ -130,6 +130,10 @@ final class Tools implements AutoCloseable {
                 "string", "maxLength", 16, "pattern", "^[a-z]+$", "description", "One of: " + values);
         var webUser = Map.<String, Object> of("type", "string", "minLength", 1, "maxLength", 128, "pattern",
                 "^[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}$", "description", "Identifier");
+        var categoryName = Map.<String, Object> of("type", "string", "maxLength", 64, "description",
+                "Part of the category name to look for (not case sensitive), empty for any");
+        var apiClientId = Map.<String, Object> of("type", "string", "minLength", 1, "maxLength", 128, "pattern",
+                "^[A-Za-z0-9_][A-Za-z0-9_.@+=-]{0,127}$", "description", "API client identifier");
         var annotations = McpSchema.ToolAnnotations.builder().readOnlyHint(true).destructiveHint(false)
                 .idempotentHint(true).openWorldHint(false).build();
         return List.of(
@@ -291,7 +295,7 @@ final class Tools implements AutoCloseable {
                                 + "categories. Filter by part of the identifier or name, category name or enabled. "
                                 + "hasMore tells whether another page follows (use offset). Needs the permission to "
                                 + "open the web users page.",
-                        Map.of("search", search, "category", search, "enabled", enabled, "limit", page, "offset",
+                        Map.of("search", search, "category", categoryName, "enabled", enabled, "limit", page, "offset",
                                 offset),
                         List.of(), annotations, this::webUsers),
                 tool("ecpds_get_web_user",
@@ -314,7 +318,7 @@ final class Tools implements AutoCloseable {
                         "Show an API client: comment, whether enabled, country, creation time, last use and the "
                                 + "permission patterns of the operations it may call. The secret is never shown. "
                                 + "Needs the permission to open the API client's page.",
-                        Map.of("client", webUser), List.of("client"), annotations, this::apiClient),
+                        Map.of("client", apiClientId), List.of("client"), annotations, this::apiClient),
                 tool("ecpds_list_web_user_events",
                         "List what the web users did in the Monitor (the Web User Events page), newest first, a "
                                 + "page at a time: time, user, action, comment and whether it failed. Logins and "
@@ -583,7 +587,7 @@ final class Tools implements AutoCloseable {
                                 + "methods offered and tried), the steps with their time in milliseconds, the failure "
                                 + "with its causes and the socket statistics (round trip time, congestion window). "
                                 + "Give host (its name as ecpds_get_hosts shows it) and/or transfer (the id) to focus, "
-                                + "and limit (1 to 10, 3 by default). SFTP, FTP, FTPS, S3, HTTP, WebDAV, GCS, Azure, FDB, Exec and ECauth for now; kept 14 days. Needs the "
+                                + "and limit (1 to 10, 3 by default). Recorded by the SFTP, FTP, FTPS, S3, HTTP, WebDAV, GCS, Azure, FDB, Exec and ECauth modules; kept 14 days. Needs the "
                                 + "permission to open the unsuccessful-transfers page. Use it after "
                                 + "ecpds_analyze_failures points at a host, then compare it with "
                                 + "ecpds_get_host_properties and the code (ecpds_search_source).",
