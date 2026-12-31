@@ -38,6 +38,16 @@ The screenshots show a test installation. Names, addresses and the colours of th
 This page is the user guide. Administrators who must switch pairing on for their users read
 [Pairing a mobile application](mcp.md#pairing-a-mobile-application).
 
+## How it works
+
+The application is one more client of the OpenECPDS read-only [operations API](architecture/components.md#operations-api).
+It reads the system through the REST routes described in the [OpenAPI file](operations-api.openapi.json), the same service
+that AI clients reach through MCP. Pairing gives it no permission beyond what your account may read in the Monitor.
+
+The assistant uses a read-only selection of the tools that MCP clients use. The application gives the model their names and
+descriptions. When the model asks for one, the application makes the matching REST request and hands the result back to the
+model. See [What is sent where](#what-is-sent-where).
+
 ## What you need
 
 | You need | Details |

@@ -80,6 +80,22 @@ The **Monitor Server** provides the web-based monitoring and management interfac
   an operational REST API and, when an administrator switches it on, the
   [pairing of the OpenECPDS mobile application](../mcp.md#pairing-a-mobile-application) with a user account.
 
+### Operations API
+
+The Monitor offers one **read-only operations API** to everything that is not a person at the web interface. It has
+two doors that lead to the same place:
+
+| Client | How it connects | Where it is described |
+|---|---|---|
+| The [OpenECPDS iPhone application](../mobile-app.md) | REST routes under `/api/operations/v1/` | [OpenAPI file](../operations-api.openapi.json) |
+| Your own scripts | The same REST routes | [OpenAPI file](../operations-api.openapi.json) |
+| AI clients (for example Claude Code) | MCP tools | [MCP and the Operations API](../mcp.md) |
+
+Both doors ask the same operations service, which builds each answer from the data of the Master and applies the
+permissions of the user. A route and the MCP tool that matches it therefore return the same result, and
+[each field is described once](../responses/index.md). Nothing in the API changes the system, and a personal access
+token never gives more than its owner may already read in the Monitor.
+
 ## Data Portal
 
 The **Data Portal** is a passive service that provides interactive, incoming access to
