@@ -70,9 +70,12 @@ final class Prompts {
                                 + "the last complete day and the last week compare with the week before, for "
                                 + "dissemination and for the Data Portal. Call ecpds_get_overview, then "
                                 + "ecpds_list_destinations with badTransfers=true and sort=bad for the worst ones (at "
-                                + "most ten). For the three worst, call ecpds_get_destination_traffic with days=14 and "
-                                + "ecpds_get_change_log with days=7. End with what needs attention first. If a section "
-                                + "is not open to me, say so and carry on." + RULES),
+                                + "most ten). For the three worst, call ecpds_get_destination_traffic with days=14, "
+                                + "ecpds_get_change_log with days=7 and ecpds_get_hosts, and name the hosts that had "
+                                + "errors in the last 24 hours: a host that failed and was retried is an early warning "
+                                + "even when the transfer was delivered, and the overview does not count it. End with "
+                                + "what needs attention first. If a section is not open to me, say so and carry on."
+                                + RULES),
                 prompt("was_it_delivered", "Was a file delivered?",
                         "Search the transfers of a destination for a file name.",
                         List.of(argument("destination", "The destination name"),

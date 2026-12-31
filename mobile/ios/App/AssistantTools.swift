@@ -7,6 +7,8 @@ import Foundation
 @Observable
 final class ToolLog {
     var entries: [String] = []
+    /// The destination and host names the tools returned, so that the same names in an answer can open their pages.
+    let names = NameBook()
     func add(_ entry: String) { entries.append(entry) }
 }
 
@@ -24,6 +26,7 @@ struct OverviewTool: Tool {
     func call(arguments: Arguments) async throws -> String {
         let path = try ToolCatalogue.path(forTool: name, input: [:])
         let text = try await ToolCatalogue.fetch(path, tokens: tokens)
+        log.names.learn(from: text)
         await log.add("overview: \(text.count) characters")
         return text
     }
@@ -63,6 +66,7 @@ struct DestinationsTool: Tool {
         if let sort = arguments.sort, ["bad", "stuck"].contains(sort.lowercased()) { input["sort"] = sort.lowercased() }
         let path = try ToolCatalogue.path(forTool: name, input: input)
         let text = try await ToolCatalogue.fetch(path, tokens: tokens)
+        log.names.learn(from: text)
         await log.add("destinations (\(path.split(separator: "?").last ?? "")): \(text.count) characters")
         return text
     }

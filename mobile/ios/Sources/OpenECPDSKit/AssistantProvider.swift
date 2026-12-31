@@ -73,9 +73,18 @@ public enum ProviderEndpoint {
     /// https is required, so a key is never sent in clear over the internet; plain http is accepted only for this
     /// device, a `.local` name or a private network address, where people run their own servers.
     public static func chatCompletions(base: String) throws -> URL {
+        try address(base: base, ending: "/chat/completions")
+    }
+
+    /// The address of the list of models the server offers, from the same API address.
+    public static func models(base: String) throws -> URL {
+        try address(base: base, ending: "/models")
+    }
+
+    private static func address(base: String, ending: String) throws -> URL {
         var text = base.trimmingCharacters(in: .whitespacesAndNewlines)
         while text.hasSuffix("/") { text.removeLast() }
-        if text.hasSuffix("/chat/completions") { text.removeLast("/chat/completions".count) }
+        for known in ["/chat/completions", "/models"] where text.hasSuffix(known) { text.removeLast(known.count) }
         guard !text.isEmpty else { throw Problem.empty }
         guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), let host = url.host, !host.isEmpty,
               url.user == nil, url.password == nil, url.query == nil, url.fragment == nil
@@ -85,7 +94,7 @@ public enum ProviderEndpoint {
         case "http": guard isLocal(host: host) else { throw Problem.notHTTPS }
         default: throw Problem.notHTTPS
         }
-        guard let full = URL(string: text + "/chat/completions") else { throw Problem.malformed }
+        guard let full = URL(string: text + ending) else { throw Problem.malformed }
         return full
     }
 

@@ -107,7 +107,7 @@ import Testing
             Issue.record("two rounds of tools are the limit")
         } catch { #expect(String(describing: error) == "tooManyToolRounds") }
         #expect(provider.requests.count == 2, "the server's limit of tool rounds")
-        #expect(FakeNetwork.body(provider.requests[0])["system"] as? String == "SERVER PROMPT")
+        #expect((FakeNetwork.body(provider.requests[0])["system"] as? String)?.hasPrefix("SERVER PROMPT") == true, "the server's prompt, then the time")
         #expect(net.requests.first?.url?.path == "/api/operations/v1/destinations/d1/queue")
         let messages = try #require(FakeNetwork.body(provider.requests[1])["messages"] as? [[String: Any]])
         let result = try #require((messages.last?["content"] as? [[String: Any]])?.first?["content"] as? String)

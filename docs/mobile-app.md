@@ -266,7 +266,11 @@ For a provider, set up three things in the same screen:
    only while the phone is unlocked, and it is never copied to other devices or to backups. **Remove key** deletes it.
    For **Other**, the key is optional if your own server does not need one.
 3. **Model name.** The default for Claude is `claude-opus-5-6` and for Mistral `mistral-large-latest`. For ChatGPT and
-   for **Other**, type the name of the model you want to use. You can change it at any time.
+   for **Other**, type the name of the model you want to use, or touch **Choose from the server**: the application asks
+   the server for its list of models (`GET <server address>/models`, with your API key if you saved one, sent to that
+   server only) and you pick one from a searchable list. Models that cannot answer questions, such as embedding models,
+   are left out. If the server has no list or refuses the key, the screen says so and you type the name. You can change
+   it at any time.
 
 For **Other**, also enter the **Server address**: the address of the compatible service up to its version, for example
 `https://host/v1`. It must start with `https://`. `http://` is accepted only for a server on your own network (this
@@ -302,17 +306,26 @@ arrow button.
 Under each answer, a pill **Evidence** holds what the answer rests on when you touch it: the evidence the model wrote, in
 plain words (the server's prompt asks the model to end its answer with a line `Evidence:` and the application moves that part
 into the pill; a model that words it as `Sources:` or `Based on:` is recognised too, any other wording stays in the answer), then, under **Technical details**, the
-read-only calls made to your server. Check it if an answer looks surprising. To hide the pill, switch off **Show evidence** in the top-right menu or in the
+read-only calls made to your server, each with the arguments the model sent. Check it if an answer looks surprising. To hide the pill, switch off **Show evidence** in the top-right menu or in the
 Assistant settings (Settings tab); the choice is kept on the phone. The assistant describes what the system recorded; it does not decide a cause, and the model can make
 mistakes.
 
 The keyboard covers the tab bar while you type. To get it out of the way, pull the conversation down, touch the
 conversation, or choose the keyboard button at the right of the question box; then the tabs are reachable again.
 
+In an answer, the names of destinations and hosts that your server returned during the conversation are underlined.
+Touch one to open its page, with a back button to return to the answer; the same permissions apply as in the
+Destinations and Hosts tabs, and a page your account may not open says so. A name is underlined only if it appears
+whole, with the same capitals, and has at least 3 characters, and only if the server returned it: a name the model
+wrote from memory is not a link. A host name that two hosts share is not a link either.
+
 The suggested questions are not lost once a conversation has started: touch the lightbulb next to the question box, or
 **Suggested questions** in the top-right menu, to see the list again and pick one.
 
-The top-right menu has **New conversation**, **Suggested questions**, **Show evidence** and **Assistant settings**. A conversation belongs to one server: switching
+The top-right menu has **Stop waiting** (while an answer is awaited), **Copy conversation**, **Clear conversation**, **Suggested questions**, **Show evidence**
+and **Assistant settings**. Copy puts every question and answer on the clipboard as plain text, with the evidence only if it is shown. Clear removes the whole
+conversation from the screen and from the model's memory. While the model is answering, the send button becomes a stop button: touch it, or **Stop waiting**,
+to give up; the question stays on the screen marked as stopped and the conversation continues as if it had not been asked. A conversation belongs to one server: switching
 server starts a new one. At most 8 tool calls are made for one answer by default; the server can change this.
 
 With a provider, the application can use 18 read-only tools: the overview, the list of destinations and of hosts, the settings of a
@@ -379,7 +392,8 @@ Make changes in the [Monitor](monitor-ui/overview.md) or with the [command-line 
 | "Apple Intelligence is turned off" | Turn it on in the iPhone Settings, under Apple Intelligence & Siri. |
 | "The built-in Apple model is still being downloaded or prepared" | Wait a few minutes and try again, or choose a provider. |
 | "The provider rejected the API key" | The key is wrong, expired or has no credit. Remove it and save a correct one. |
-| "Enter the name of the model first" | For ChatGPT and **Other**, type a model name in **Settings > Assistant**. |
+| "Enter the name of the model first" | For ChatGPT and **Other**, type a model name in **Settings > Assistant**, or choose **Choose from the server** to pick one from the list. |
+| "This server does not offer a list of its models" | The server has no models list (`GET <address>/models`). Type the model name yourself. |
 | An answer is missing or says the model stopped asking for tools | The question needed too many steps. Ask a narrower question. |
 
 If the problem stays, send your administrator the text from **Settings > Diagnostics** (use **Copy** or **Share**). The

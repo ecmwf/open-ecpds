@@ -20,13 +20,14 @@ public actor OpenAICompatibleConversation {
 
     /// `url` is the chat completions address (see `ProviderEndpoint`); `apiKey` may be empty for a local server.
     public func ask(_ question: String, url: URL, apiKey: String, model: String, tokens: TokenSession,
-                    config: AssistantConfig? = nil, log: @Sendable (String) async -> Void) async throws -> String {
+                    config: AssistantConfig? = nil, names: NameBook? = nil,
+                    log: @Sendable (String) async -> Void) async throws -> String {
         let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let model = model.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !model.isEmpty else { throw AssistantError.noModel }
         let checkpoint = messages.count
         messages.append(["role": "user", "content": question])
-        let system = config?.systemPrompt ?? AnthropicSettings.instructions
+        let system = AnthropicSettings.withTime(config?.systemPrompt ?? AnthropicSettings.instructions)
         let rounds = max(1, min(config?.limits?.toolCallsPerReply ?? AnthropicSettings.maxToolRounds, 20))
         let resultLimit = max(1000, min(config?.limits?.resultBytes ?? 32_768, 100_000))
         do {
@@ -44,7 +45,7 @@ public actor OpenAICompatibleConversation {
                         let function = call["function"] as? [String: Any] ?? [:]
                         let name = function["name"] as? String ?? ""
                         let result = await run(name: name, arguments: function["arguments"], tokens: tokens,
-                                               limit: resultLimit, log: log)
+                                               limit: resultLimit, names: names, log: log)
                         messages.append(["role": "tool", "tool_call_id": id, "content": result])
                     }
                     continue
@@ -61,16 +62,19 @@ public actor OpenAICompatibleConversation {
     }
 
     /// Runs one tool the model asked for. A bad call is reported back to the model, not run; only a revoked token stops.
-    private func run(name: String, arguments: Any?, tokens: TokenSession, limit: Int,
+    private func run(name: String, arguments: Any?, tokens: TokenSession, limit: Int, names: NameBook?,
                      log: @Sendable (String) async -> Void) async -> String {
+        var shown = ""
         do {
             let input = try Self.arguments(arguments)
+            shown = AnthropicSettings.describe(input)
             let path = try ToolCatalogue.path(forTool: name, input: input)
             let text = try await ToolCatalogue.fetch(path, tokens: tokens, limit: limit)
-            await log("\(name): \(text.count) characters")
+            names?.learn(from: text)
+            await log("\(name)\(shown): \(text.count) characters")
             return text
         } catch {
-            await log("\(name): failed (\(error.localizedDescription))")
+            await log("\(name)\(shown): failed (\(error.localizedDescription))")
             return "Error: \(error.localizedDescription)"
         }
     }

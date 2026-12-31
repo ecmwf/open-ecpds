@@ -264,7 +264,8 @@ final class Tools implements AutoCloseable {
                         "Show the totals of the whole system, as the Monitor's Data Rates and Portal Traffic pages do: "
                                 + "per day the bytes and files delivered to all destinations with the average rate, and "
                                 + "the Data Portal connections, denials, uploads and downloads, each with a trend. A "
-                                + "section the user may not open is null. Use it for 'is the whole system slow, or only this destination?'.",
+                                + "section the user may not open is null (and named in sectionsNotOpen); an open section with no "
+                                + "traffic has empty days and a summary saying so, which is not a lack of access. Use it for 'is the whole system slow, or only this destination?'.",
                         Map.of("days", days(90, "Number of days, default 14")), List.of(), annotations,
                         this::globalTraffic),
                 tool("ecpds_list_data_users",
@@ -579,16 +580,18 @@ final class Tools implements AutoCloseable {
                 tool("ecpds_get_destination_status", "Get the current status of an authorized destination.",
                         Map.of("destination", destination), List.of("destination"), annotations, this::status),
                 tool("ecpds_get_recent_failures",
-                        "Get a page of recent failures. The window is at most 24 hours within the last seven days.",
+                        "Get a page of recent failures. The window is at most 24 hours within the last seven days; "
+                                + "without from and until it is the last 24 hours, and without limit a page has 20 entries. "
+                                + "Times are ISO 8601 in UTC ending in Z; until must not be in the future.",
                         Map.of("destination", destination, "from", timestamp, "until", timestamp, "limit",
                                 Map.of("type", "integer", "minimum", 1, "maximum", 100), "cursor",
                                 Map.of("type", "string", "maxLength", 512)),
-                        List.of("destination", "from", "until", "limit"), annotations, this::failures),
+                        List.of("destination"), annotations, this::failures),
                 tool("ecpds_diagnose_destination",
                         "Report deterministic observations from destination status and a bounded first page of recorded problems; does not determine causes.",
                         Map.of("destination", destination, "from", timestamp, "until", timestamp, "limit",
                                 Map.of("type", "integer", "minimum", 1, "maximum", 100)),
-                        List.of("destination", "from", "until", "limit"), annotations, this::diagnose));
+                        List.of("destination"), annotations, this::diagnose));
     }
 
     private SyncToolSpecification tool(String name, String description, Map<String, Object> properties,
@@ -1284,22 +1287,60 @@ final class Tools implements AutoCloseable {
                 data.schedulerStatus(), "observedAt", data.observedAt().toString(), "build", data.build());
     }
 
-    Map<String, Object> failureData(String token, Map<String, Object> args) {
-        var from = Instant.parse(string(args, "from", 64));
-        var until = Instant.parse(string(args, "until", 64));
-        var now = Instant.now();
-        if (!from.isBefore(until) || Duration.between(from, until).compareTo(Duration.ofDays(1)) > 0
-                || from.isBefore(now.minus(Duration.ofDays(7))) || until.isAfter(now.plusSeconds(30))) {
-            throw new IllegalArgumentException();
+    /** An argument the caller got wrong, with what to change: shown to the caller so that it can correct itself. */
+    static final class InvalidArgument extends IllegalArgumentException {
+        private static final long serialVersionUID = 1L;
+
+        InvalidArgument(String reason) {
+            super(reason);
         }
-        if (!(args.get("limit") instanceof Number number) || number.doubleValue() != number.intValue()
-                || number.intValue() < 1 || number.intValue() > 100)
-            throw new IllegalArgumentException();
+    }
+
+    /** The entries of a page of failures when the caller gives no limit. */
+    static final int DEFAULT_FAILURE_LIMIT = 20;
+
+    private static Instant windowTime(Map<String, Object> args, String key, Instant now) {
+        try {
+            return Instant.parse(string(args, key, 64));
+        } catch (RuntimeException e) {
+            throw new InvalidArgument(key + " must be an ISO 8601 time in UTC ending in Z, for example "
+                    + now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS) + " (now)");
+        }
+    }
+
+    /**
+     * The window and the limit of a page of failures. Without {@code from} and {@code until} the window is the last 24
+     * hours; without {@code limit} a page has 20 entries. A mistake is explained, with the time of the server.
+     */
+    Map<String, Object> failureData(String token, Map<String, Object> args) {
+        var now = Instant.now();
+        var stamp = now.truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+        boolean hasFrom = args.get("from") != null, hasUntil = args.get("until") != null;
         String cursor = args.containsKey("cursor") ? string(args, "cursor", 512) : null;
         if (cursor != null && !cursor.matches("[A-Za-z0-9_-]+"))
-            throw new IllegalArgumentException();
-        var page = operations.recentFailures(token, destination(args), from, until, number.intValue(), cursor,
-                correlation());
+            throw new InvalidArgument("cursor must be the nextCursor of the previous page");
+        if (cursor != null && !(hasFrom && hasUntil))
+            throw new InvalidArgument("with a cursor, give the same from and until as for the first page "
+                    + "(the first page returns them)");
+        var until = hasUntil ? windowTime(args, "until", now) : stamp;
+        var from = hasFrom ? windowTime(args, "from", now) : until.minus(Duration.ofHours(24));
+        if (!from.isBefore(until))
+            throw new InvalidArgument("from must be before until (now is " + stamp + ")");
+        if (Duration.between(from, until).compareTo(Duration.ofDays(1)) > 0)
+            throw new InvalidArgument("the window must be at most 24 hours: use a from less than 24 hours before until "
+                    + "(now is " + stamp + ")");
+        if (from.isBefore(now.minus(Duration.ofDays(7))))
+            throw new InvalidArgument("from must be within the last 7 days (now is " + stamp + ")");
+        if (until.isAfter(now.plusSeconds(30)))
+            throw new InvalidArgument("until is in the future: it must not be later than now (" + stamp + ")");
+        int limit = DEFAULT_FAILURE_LIMIT;
+        if (args.get("limit") != null) {
+            if (!(args.get("limit") instanceof Number number) || number.doubleValue() != number.intValue()
+                    || number.intValue() < 1 || number.intValue() > 100)
+                throw new InvalidArgument("limit must be a whole number from 1 to 100");
+            limit = number.intValue();
+        }
+        var page = operations.recentFailures(token, destination(args), from, until, limit, cursor, correlation());
         var items = new ArrayList<Map<String, Object>>();
         for (var problem : page.problems()) {
             items.add(Map.of("transferId", problem.transferId(), "lastProblemAt", problem.lastProblemAt().toString(),
@@ -1319,7 +1360,16 @@ final class Tools implements AutoCloseable {
         return result;
     }
 
-    record Outcome(Map<String, Object> data, String error) {
+    record Outcome(Map<String, Object> data, String error, String reason) {
+        Outcome(Map<String, Object> data, String error) {
+            this(data, error, null);
+        }
+
+        /** The body of an error: its code, and what to change when the caller can fix it. */
+        Map<String, Object> errorBody() {
+            return reason == null ? Map.of("error", Map.of("code", error))
+                    : Map.of("error", Map.of("code", error, "reason", reason));
+        }
     }
 
     /** Gives up a call: stops it and, when it was still waiting for a slot, takes it out of the queue. */
@@ -1352,6 +1402,8 @@ final class Tools implements AutoCloseable {
             Throwable cause = e.getCause();
             if (cause instanceof OperationalApi.ApiException api)
                 return new Outcome(null, api.error().name());
+            if (cause instanceof InvalidArgument invalid)
+                return new Outcome(null, "INVALID_ARGUMENT", invalid.getMessage());
             if (cause instanceof IllegalArgumentException)
                 return new Outcome(null, "INVALID_ARGUMENT");
             return new Outcome(null, "UNAVAILABLE");
@@ -1371,13 +1423,24 @@ final class Tools implements AutoCloseable {
                 return error("FORBIDDEN");
             var result = execute(operation);
             if (result.error() != null)
-                return error(result.error());
+                return error(result);
             return McpSchema.CallToolResult.builder().addTextContent(JSON.writeValueAsString(result.data()))
                     .structuredContent(result.data()).isError(false).build();
         } catch (IllegalArgumentException e) {
             return error("INVALID_ARGUMENT");
         } catch (Exception e) {
             return error("UNAVAILABLE");
+        }
+    }
+
+    private static McpSchema.CallToolResult error(Outcome outcome) {
+        if (outcome.reason() == null)
+            return error(outcome.error());
+        try {
+            return McpSchema.CallToolResult.builder().addTextContent(JSON.writeValueAsString(outcome.errorBody()))
+                    .structuredContent(outcome.errorBody()).isError(true).build();
+        } catch (Exception e) {
+            return error(outcome.error());
         }
     }
 

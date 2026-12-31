@@ -1,6 +1,7 @@
 import OpenECPDSKit
 import FoundationModels
 import SwiftUI
+import UIKit
 
 @MainActor
 @Observable
@@ -13,6 +14,10 @@ final class AssistantModel {
     var turns: [AssistantTurn] = []
     var config: AssistantConfig?
     var busy = false
+    /// The question being answered, so that it can be stopped; and which one is current, so that a stopped one that
+    /// finishes late does not touch the next.
+    private var running: Task<Void, Never>?
+    private var runID = UUID()
     /// Whether each answer shows the evidence (the tools it used). Kept on the phone; on unless switched off.
     var showEvidence: Bool = (UserDefaults.standard.object(forKey: "assistant.showEvidence") as? Bool) ?? true {
         didSet { UserDefaults.standard.set(showEvidence, forKey: "assistant.showEvidence") }
@@ -145,6 +150,16 @@ final class AssistantModel {
         do { _ = try endpoint(provider); return nil } catch { return error.localizedDescription }
     }
 
+    /// The models the server of the chosen provider offers, for the picker. The key is read from the Keychain and sent
+    /// to that server only.
+    func availableModels() async throws -> [String] {
+        guard let provider, provider.isOpenAICompatible else { throw AssistantError.noModelList }
+        let key = KeychainSecret(account: provider.keyAccount).load() ?? ""
+        if key.isEmpty && provider.keyRequired { throw AssistantError.noKey }
+        return try await ModelCatalogue.load(base: provider == .custom ? customBaseURL : (provider.defaultBaseURL ?? ""),
+                                             apiKey: key)
+    }
+
     private func endpoint(_ provider: AssistantProvider) throws -> URL {
         try ProviderEndpoint.chatCompletions(base: provider == .custom ? customBaseURL : (provider.defaultBaseURL ?? ""))
     }
@@ -177,7 +192,22 @@ final class AssistantModel {
         resetConversation()
     }
 
-    func resetConversation() {
+    /// The answers are often Markdown: bold, lists and code instead of the symbols.
+    static func markdown(_ text: String) -> AttributedString {
+        let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        return (try? AttributedString(markdown: text, options: options)) ?? AttributedString(text)
+    }
+
+    /// Starts again. A question being answered is stopped, unless it is that very question which starts the
+    /// conversation (`stopping: false`): it must not cancel itself.
+    func resetConversation(stopping: Bool = true) {
+        if stopping {
+            running?.cancel()
+            running = nil
+        }
+        runID = UUID()
+        busy = false
+        log.names.reset()
         turns = []
         session = nil
         claude = AnthropicConversation()
@@ -237,24 +267,47 @@ final class AssistantModel {
         config?.suggestions(usingOnly: source == .onDevice ? ToolCatalogue.onDevice : ToolCatalogue.names) ?? []
     }
 
+    /// Starts a question that can be stopped.
+    func start(_ question: String, label: String? = nil, using model: AppModel) {
+        guard !busy else { return }
+        running = Task { await ask(question, label: label, using: model) }
+    }
+
+    /// Stops the question being answered; its turn then says so.
+    func stop() { running?.cancel() }
+
+    /// The whole conversation as text.
+    var conversationText: String {
+        ConversationText.make(turns.map { ($0.question, $0.answer) }, showEvidence: showEvidence)
+    }
+
     func ask(_ question: String, label: String? = nil, using model: AppModel) async {
         guard canAsk, let (instance, tokens) = model.tokenContext() else { return }
         // One conversation belongs to one instance: a switch starts a new one.
         if instanceID != instance.id {
-            resetConversation()
+            resetConversation(stopping: false)
             instanceID = instance.id
         }
         let turn = AssistantTurn(question: label ?? question, toolStart: log.entries.count)
         turns.append(turn)
         busy = true
-        defer { busy = false }
-        let text: String
+        let mine = UUID()
+        runID = mine
+        defer { if runID == mine { busy = false; running = nil } }
+        var text: String
         switch source {
         case .onDevice: text = await askOnDevice(question, tokens: tokens)
         default: text = await askProvider(question, tokens: tokens)
         }
+        if Task.isCancelled {
+            // Stopped by the person: the conversation went back to where it was before this question.
+            text = "Stopped before an answer arrived."
+            session = nil
+        }
+        guard runID == mine else { return }
         if let index = turns.firstIndex(where: { $0.id == turn.id }) {
             turns[index].answer = text
+            turns[index].linked = log.names.link(Self.markdown(AnswerEvidence.split(text).answer))
             turns[index].toolEnd = log.entries.count
         }
     }
@@ -281,12 +334,13 @@ final class AssistantModel {
         let logger = log
         do {
             if provider == .claude {
-                return try await claude.ask(question, apiKey: key, model: modelName, tokens: tokens, config: config) { entry in
+                return try await claude.ask(question, apiKey: key, model: modelName, tokens: tokens, config: config,
+                                            names: log.names) { entry in
                     await logger.add(entry)
                 }
             }
             return try await compatible.ask(question, url: try endpoint(provider), apiKey: key, model: modelName,
-                                            tokens: tokens, config: config) { entry in await logger.add(entry) }
+                                            tokens: tokens, config: config, names: log.names) { entry in await logger.add(entry) }
         } catch {
             return "Error: \(error.localizedDescription)"
         }
@@ -298,6 +352,9 @@ struct AssistantTurn: Identifiable {
     let id = UUID()
     let question: String
     var answer: String?
+    /// The answer without its evidence section, with the names of destinations and hosts made links. Built once, when
+    /// the answer arrives.
+    var linked: AttributedString?
     /// The part of the tool log that belongs to this turn.
     let toolStart: Int
     var toolEnd: Int?
@@ -315,6 +372,8 @@ struct AssistantView: View {
     @FocusState private var typing: Bool
     /// The suggested questions, opened from the question box during a conversation.
     @State private var showSuggestions = false
+    /// The destination or host whose page a touched name opens.
+    @State private var opened: AssistantLink?
     /// A suggestion that needs values: its form opens once the list has closed.
     @State private var pendingForm: AssistantConfig.Suggestion?
 
@@ -343,8 +402,12 @@ struct AssistantView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    if assistant.busy {
+                        Button("Stop waiting", systemImage: "stop.circle") { assistant.stop() }
+                    }
                     if !assistant.turns.isEmpty {
-                        Button("New conversation", systemImage: "square.and.pencil") { assistant.resetConversation() }
+                        Button("Copy conversation", systemImage: "doc.on.doc") { UIPasteboard.general.string = assistant.conversationText }
+                        Button("Clear conversation", systemImage: "trash", role: .destructive) { assistant.resetConversation() }
                     }
                     if !assistant.suggestions.isEmpty {
                         Button("Suggested questions", systemImage: "lightbulb") { typing = false; showSuggestions = true }
@@ -363,6 +426,19 @@ struct AssistantView: View {
         // The keyboard covers the tab bar: it goes away by pulling the conversation down, by touching it, or with the
         // keyboard button in the question box (not an accessory bar above the keyboard, which hid the box).
         .scrollDismissesKeyboard(.interactively)
+        // A touched name in an answer opens its page here, in this tab; any other link goes to the system.
+        .environment(\.openURL, OpenURLAction { url in
+            guard let link = AssistantLink(url: url) else { return .systemAction }
+            typing = false
+            opened = link
+            return .handled
+        })
+        .navigationDestination(item: $opened) { link in
+            switch link {
+            case let .destination(name): DestinationLookupScreen(model: model, name: name)
+            case let .host(id, name): HostLookupScreen(model: model, hostId: id, name: name)
+            }
+        }
         .task(id: model.active?.id) { await assistant.loadConfig(using: model) }
         .onChange(of: model.active?.id) { assistant.resetConversation() }
         .sheet(isPresented: $showSuggestions, onDismiss: {
@@ -386,7 +462,7 @@ struct AssistantView: View {
         .sheet(item: $chosen) { suggestion in
             SuggestionForm(model: model, suggestion: suggestion) { text in
                 chosen = nil
-                Task { await assistant.ask(text, label: suggestion.title, using: model) }
+                assistant.start(text, label: suggestion.title, using: model)
             }
         }
     }
@@ -414,7 +490,7 @@ struct AssistantView: View {
     /// Asks a suggested question, or opens its form when it needs values.
     private func pick(_ suggestion: AssistantConfig.Suggestion) {
         if suggestion.arguments.isEmpty, let text = suggestion.question([:]) {
-            Task { await assistant.ask(text, label: suggestion.title, using: model) }
+            assistant.start(text, label: suggestion.title, using: model)
         } else if showSuggestions {
             pendingForm = suggestion
         } else {
@@ -462,14 +538,15 @@ struct AssistantView: View {
                 .textFieldStyle(.roundedBorder)
                 .focused($typing)
             Button {
+                if assistant.busy { assistant.stop(); return }
                 let text = question
                 question = ""
-                Task { await assistant.ask(text, using: model) }
+                assistant.start(text, using: model)
             } label: {
-                Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
+                Image(systemName: assistant.busy ? "stop.circle.fill" : "arrow.up.circle.fill").font(.system(size: 32))
             }
-            .disabled(assistant.busy || question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            .accessibilityLabel("Ask")
+            .disabled(!assistant.busy && question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            .accessibilityLabel(assistant.busy ? "Stop waiting" : "Ask")
             if typing {
                 Button { typing = false } label: {
                     Image(systemName: "keyboard.chevron.compact.down").font(.system(size: 24)).frame(height: 32)
@@ -567,7 +644,7 @@ private struct TurnView: View {
             if let answer = turn.answer {
                 // The evidence the model wrote after its answer goes into the pill, with the reads; the answer stays short.
                 let parts = AnswerEvidence.split(answer)
-                Text(Self.formatted(parts.answer))
+                Text(turn.linked ?? Self.formatted(parts.answer))
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if showEvidence, parts.evidence != nil || !tools.isEmpty {

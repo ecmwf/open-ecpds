@@ -1886,6 +1886,18 @@ public final class OperationalService implements OperationalApi {
      * Compares the latest complete day with the average of the days before it: a hint, not a verdict. Today is left out
      * because it is not over. {@code dates} and {@code values} are newest first.
      */
+    /** Says in words what an open section holds, so that an empty one is not taken for a refusal. */
+    private static void describe(final Map<String, Object> section, final int daysWithTraffic, final int period,
+            final Map<String, Object> trend) {
+        section.put("summary", daysWithTraffic == 0
+                ? "Open to this user. No traffic was recorded in the last " + period + " days."
+                : "Open to this user. Traffic was recorded on " + daysWithTraffic + " of the last " + period
+                        + " days.");
+        if (trend == null)
+            section.put("trendNote", "No trend: it needs at least 4 days with traffic and earlier days to compare "
+                    + "with. This is not a lack of access.");
+    }
+
     private Map<String, Object> trend(final List<String> dates, final List<Long> values) {
         final var start = !dates.isEmpty() && today().equals(dates.getFirst()) ? 1 : 0;
         if (dates.size() - start < 4)
@@ -2003,6 +2015,7 @@ public final class OperationalService implements OperationalApi {
             throw new ApiException(Error.FORBIDDEN);
         return unavailable(() -> {
             final var body = new LinkedHashMap<String, Object>();
+            final var notOpen = new ArrayList<String>();
             body.put("days", days);
             if (rates) {
                 final var items = new ArrayList<Map<String, Object>>();
@@ -2021,10 +2034,14 @@ public final class OperationalService implements OperationalApi {
                 }
                 final var section = new LinkedHashMap<String, Object>();
                 section.put("days", items);
-                section.put("trend", trend(dates, bytes));
+                final var trend = trend(dates, bytes);
+                section.put("trend", trend);
+                describe(section, items.size(), days, trend);
                 body.put("dissemination", section);
-            } else
+            } else {
                 body.put("dissemination", null);
+                notOpen.add("dissemination");
+            }
             if (portal) {
                 final var dates = new ArrayList<String>();
                 final var totals = new ArrayList<Long>();
@@ -2032,13 +2049,20 @@ public final class OperationalService implements OperationalApi {
                         Map.of("since", firstDay(days), "limit", days)), dates, totals);
                 final var section = new LinkedHashMap<String, Object>();
                 section.put("days", items);
-                section.put("trend", trend(dates, totals));
+                final var trend = trend(dates, totals);
+                section.put("trend", trend);
+                describe(section, items.size(), days, trend);
                 body.put("dataPortal", section);
-            } else
+            } else {
                 body.put("dataPortal", null);
+                notOpen.add("dataPortal");
+            }
+            body.put("sectionsNotOpen", notOpen);
             body.put("note", "Totals over every destination (dissemination) and every data user (Data Portal), as "
-                    + "the Monitor's Data Rates and Portal Traffic pages. A section that is null is not open to this "
-                    + "user. Newest day first. " + PORTAL_NOTE);
+                    + "the Monitor's Data Rates and Portal Traffic pages. A section that is null (listed in "
+                    + "sectionsNotOpen) is not open to this user. A section that is present with no days is open: "
+                    + "nothing was recorded in the period, which is not a lack of access. Newest day first. "
+                    + PORTAL_NOTE);
             return observed(body);
         });
     }
