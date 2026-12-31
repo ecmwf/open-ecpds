@@ -94,7 +94,7 @@ recently, their rate and the recent changes on that host.
 ## Weekly review
 
 Use `weekly_report`, or type: *"Summarise the traffic of the last weeks, the
-destinations with the most problems and what changed on them."*
+destinations with the most problems, what changed on them and their hosts that had errors."*
 
 ## Is a product on time?
 

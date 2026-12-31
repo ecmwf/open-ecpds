@@ -79,7 +79,7 @@ assistant which tools to call and in which order; it grants nothing.
 | `why_is_it_late` | `destination` | Status, queue, hosts, destination and host properties and failures of one destination, then a summary. |
 | `what_changed` | `destination` | The change log of the last 30 days and whether the volume changed after the latest change. |
 | `acquisition_check` | `destination` | The source host, the latest files acquired, their rate and the host's recent changes. |
-| `weekly_report` | none | System traffic of the last weeks, the worst destinations and what changed on them. |
+| `weekly_report` | none | System traffic of the last weeks, the worst destinations, what changed on them and which of their hosts had errors in the last 24 hours. |
 | `was_it_delivered` | `destination`, `file` | A search for a file name over the last 24 hours, widened step by step up to 7 days. |
 
 The arguments are checked before they are put in the text: a destination is up
@@ -186,7 +186,7 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_get_delivery_trace` | Personal tokens | What the transfer module reported about the recent failed delivery attempts of a destination or host: protocol versions, negotiated algorithms, authentication methods tried, steps with their timing, how it ended and the socket statistics (SFTP), or the FTP control commands and replies with their timing, the data connection and the socket statistics (FTP). |
 | `ecpds_analyze_failures` | Personal tokens | The failures of a destination over a period: by host (errors, first and last error, last delivery), the most frequent error texts, the transfer servers, the errors hour by hour, and plain observations. Never a cause. |
 | `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
-| `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. |
+| `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. Without `from` and `until` the window is the last 24 hours, and without `limit` a page has 20 entries. |
 | `ecpds_diagnose_destination` | Personal tokens and the assistant widget | Deterministic status and recorded-problem observations, checks and limitations; no cause determination. |
 | `ecpds_search_documentation` | Personal tokens and the assistant widget | Ranked search of the OpenECPDS documentation of the running version. |
 | `ecpds_read_documentation` | Personal tokens and the assistant widget | Lines of one documentation page (or selected source file) returned by a search. |
@@ -456,7 +456,10 @@ the Monitor pages and use the same permissions.
 - `ecpds_get_global_traffic` takes optional `days` (1 to 90, default 14) and
   returns the totals of every destination and of the Data Portal, with a trend
   for each. A section is `null` if the user may not open the matching page
-  (`/do/datafile/datarates`, `/do/datafile/portaltraffic`).
+  (`/do/datafile/datarates`, `/do/datafile/portaltraffic`) and is then named in `sectionsNotOpen`. A section the
+  user may open but that has no traffic in the period is not `null`: its `days` list is empty and its `summary` says
+  that nothing was recorded. A `trend` that cannot be computed (fewer than 4 days with traffic) is `null` with a
+  `trendNote`.
 
 `ecpds_get_portal_traffic`, `ecpds_get_data_user` and `ecpds_get_global_traffic` are not about one
 destination, so there is no destination to check: each needs the permission to open the matching Monitor page (see
@@ -823,7 +826,7 @@ GET /api/operations/v1/overview
 GET /api/operations/v1/capabilities
 GET /api/operations/v1/assistant-config
 GET /api/operations/v1/destinations/{destination}
-GET /api/operations/v1/destinations/{destination}/failures?from=...&until=...&limit=...
+GET /api/operations/v1/destinations/{destination}/failures?from=...&until=...&limit=...&cursor=...
 GET /api/operations/v1/destinations/{destination}/queue
 GET /api/operations/v1/destinations/{destination}/transfers?from=...&until=...&target=...&status=...&limit=...&cursor=...
 GET /api/operations/v1/destinations/{destination}/transfers/{transfer}
@@ -983,7 +986,8 @@ request with the same parameters plus `cursor=<nextCursor>`. Errors return
 `{"error": {"code": "<CODE>"}}` with HTTP status 400 (`INVALID_ARGUMENT`),
 403 (`FORBIDDEN`), 404 (`NOT_FOUND`), 429 (`RATE_LIMITED`, with `Retry-After`),
 504 (`TIMEOUT`) or 503 (`UNAVAILABLE`, with `Retry-After`). A missing or invalid
-token returns HTTP 401 with a `WWW-Authenticate` header.
+token returns HTTP 401 with a `WWW-Authenticate` header. For the failures window an `INVALID_ARGUMENT` error also
+carries `"reason"` in `error`: what to change, with the time of the server (for example `until is in the future`).
 
 ## Permissions of each tool
 
@@ -1024,7 +1028,7 @@ page permission; there is nothing to change on the token.
 | `ecpds_list_hosts` | The page of each host, `/do/transfer/host/<id>`: a host is listed only if the user may open it, and then its address is shown too. The hosts a user may open are kept for 30 seconds, so the next pages of a list are served without checking every host again; a change of rights shows on this list within 30 seconds. |
 | `ecpds_list_data_movers` | The Data Movers page, `/do/datafile/transferserver`. |
 | `ecpds_list_transfer_groups` | The Transfer Groups page, `/do/datafile/transfergroup`; the storage volumes also need the disk usage page the Monitor uses, `/do/datafile/diskusage`, and are left out without it. |
-| `ecpds_get_global_traffic` | `/do/datafile/datarates` for the delivery totals and `/do/datafile/portaltraffic` for the Data Portal totals; a section that is not open comes back as `null`. |
+| `ecpds_get_global_traffic` | `/do/datafile/datarates` for the delivery totals and `/do/datafile/portaltraffic` for the Data Portal totals; a section that is not open comes back as `null` and is named in `sectionsNotOpen`. An open section with no traffic in the period has an empty `days` list and a `summary` saying so; a missing `trend` comes with a `trendNote`. |
 | The documentation tools | Nothing: they return only the packaged documentation. |
 
 Comments and error texts of transfers appear only if the owner may also open the
@@ -1569,7 +1573,7 @@ its supported persistent storage so recreation keeps the data.
 | `403` | The request host or port differs from the public URL, or the `Origin` header is not the public URL. Connect to the advertised origin, and keep a reverse proxy from rewriting `Host`. A destination the token's owner cannot access in the Monitor is also refused. |
 | A tool returns `FORBIDDEN` | The owner may not open the Monitor page that the tool reads: see [Permissions of each tool](#permissions-of-each-tool). Ask a Monitor administrator for that page. |
 | A tool returns `NOT_FOUND` | The destination, data user or transfer does not exist, or the transfer belongs to another destination. Check the spelling with `ecpds_list_destinations`. |
-| A tool returns `INVALID_ARGUMENT` | An argument is missing, has the wrong type or is out of range, for example `days` above its maximum (365, or 90 for `ecpds_get_global_traffic`) or a window longer than allowed. |
+| A tool returns `INVALID_ARGUMENT` | An argument is missing, has the wrong type or is out of range, for example `days` above its maximum (365, or 90 for `ecpds_get_global_traffic`) or a window longer than allowed. For `ecpds_get_recent_failures` the error contains a `reason` that says which rule was broken and the time of the server. |
 | A tool returns `TIMEOUT` or `UNAVAILABLE`, or HTTP `504`/`503` | The Master took too long or is busy. Retry, or ask for less: fewer `days`, a smaller `limit`, a shorter search window. The change log and the global traffic read large tables and are the slowest. |
 | `429` or `RATE_LIMITED` | The user already has as many calls running at the same time as its limit allows (`userMaxConcurrent`, or `monitor.apiMaxConcurrent` in its properties), on the whole system. Wait for `Retry-After`, send fewer requests at once, or ask an administrator to raise the limit of the user. |
 | `503` | The Master is unreachable or timed out, or the MCP session or concurrency capacity is full (`maxConcurrent` and `maxQueue` are shared by all users of the Monitor; the Master has its own `maxConcurrent`). The body is a short `{"error":{"code":"UNAVAILABLE"}}` and `Retry-After` is set. Retry later, call less in parallel, check the Master connection, or raise `maxSessions`, `maxConcurrent` or `maxQueue` (Monitor), or `maxConcurrent` in `[OperationalApi]` (Master). The Monitor log reports refused calls once a minute (`WARN`, with the reason) and each one at `DEBUG`. |

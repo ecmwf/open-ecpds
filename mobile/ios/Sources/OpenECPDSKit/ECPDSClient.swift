@@ -78,7 +78,7 @@ public struct ECPDSClient: Sendable {
     }
 
     private func fail(_ status: Int, _ data: Data) -> PairingError {
-        .server(status, String(decoding: data.prefix(200), as: UTF8.self))
+        .server(status, String(decoding: data.prefix(400), as: UTF8.self))
     }
 
     public func server() async throws -> ServerInfo {

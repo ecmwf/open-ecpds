@@ -9,6 +9,8 @@ struct AssistantSettingsScreen: View {
     @State private var keyField = ""
     /// A provider the person picked and has not allowed yet: asked about before it is used.
     @State private var pending: AssistantSource?
+    /// The list of models of the server, opened from the Model name field.
+    @State private var choosingModel = false
 
     var body: some View {
         Form {
@@ -38,6 +40,9 @@ struct AssistantSettingsScreen: View {
                 Text("The evidence is a pill under each answer; touch it to see which reads of your server the answer rests on.")
             }
             allowedSection
+        }
+        .sheet(isPresented: $choosingModel) {
+            ModelPicker(assistant: assistant)
         }
         .confirmationDialog("Send your questions to \(pending?.provider?.company ?? "this provider")?",
                             isPresented: asking, titleVisibility: .visible, presenting: pending) { source in
@@ -124,6 +129,10 @@ struct AssistantSettingsScreen: View {
                 TextField("Model name", text: $assistant.apiModel)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
+                if provider.isOpenAICompatible {
+                    Button("Choose from the server", systemImage: "list.bullet") { choosingModel = true }
+                        .disabled(provider == .custom && assistant.endpointProblem != nil)
+                }
             }
         }
     }

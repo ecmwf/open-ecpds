@@ -78,7 +78,7 @@ import Testing
             ("ecpds_get_queue", [:]), ("ecpds_get_queue", ["destination": "a b"]), ("ecpds_get_queue", ["destination": "../x?y"]),
             ("ecpds_get_queue", ["destination": "d", "extra": "x"]), ("ecpds_get_transfer", ["destination": "d", "transfer": "1; drop"]),
             ("ecpds_get_transfer", ["destination": "d", "transfer": -1]), ("ecpds_list_destinations", ["limit": 1.5]), ("ecpds_list_destinations", ["minQueued": 0]), ("ecpds_list_destinations", ["sort": "queue"]),
-            ("ecpds_list_destinations", ["status": "ST OP"]), ("ecpds_get_recent_failures", ["destination": "d"]), ("ecpds_get_recent_failures", ["destination": "d", "from": "a", "until": "b", "limit": 500]),
+            ("ecpds_list_destinations", ["status": "ST OP"]), ("ecpds_get_recent_failures", ["destination": "d", "from": "a", "until": "b", "limit": 500]),
             ("ecpds_get_destination_traffic", ["destination": "d", "days": 400]),
             ("ecpds_list_destinations", ["badTransfers": "yes"]), ("ecpds_list_destinations", ["contains": ""]),
             ("ecpds_search_transfers", ["destination": "d", "target": String(repeating: "x", count: 201)]),

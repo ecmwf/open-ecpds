@@ -173,8 +173,8 @@ final class OperationsServlet extends HttpServlet {
             }
             args.put(entry.getKey(), entry.getValue()[0]);
         }
-        // failures need a limit; the search has a default one.
-        if (args.containsKey("limit") || route.equals("failures")) {
+        // the limit is optional on every route: failures and the search have a default one.
+        if (args.containsKey("limit")) {
             try {
                 args.put("limit", Integer.parseInt((String) args.get("limit")));
             } catch (RuntimeException invalid) {
@@ -415,7 +415,7 @@ final class OperationsServlet extends HttpServlet {
         if (result.error() == null)
             write(response, 200, result.data());
         else
-            write(response, status(result.error()), Map.of("error", Map.of("code", result.error())));
+            write(response, status(result.error()), result.errorBody());
     }
 
     /** {@code GET /api/operations/v1/capabilities}: what the token's owner may use. */

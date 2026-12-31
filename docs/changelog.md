@@ -7,6 +7,12 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **Copy, clear and stop in the iPhone Assistant**: The top-right menu can copy the whole conversation as text and clear it, and an answer being awaited can be stopped with the send button or the menu.
+- **Host errors in the weekly report**: The `weekly_report` prompt now also asks for the hosts of the worst destinations, so a host that failed and was retried in the last 24 hours is reported even when its transfers were delivered.
+- **Failures that explain themselves**: `ecpds_get_recent_failures` and its REST route now default to the last 24 hours and 20 entries, and a refused window says why and gives the server time; the iPhone Assistant tells the model the current time and records the arguments of each call.
+- **Touchable names in the iPhone Assistant**: The destination and host names that the server returned during the conversation are underlined in the answers; touching one opens its page.
+- **Choose the model from the server in the iPhone application**: For ChatGPT, Mistral and any OpenAI-compatible server, **Choose from the server** next to the model name lists the models the server offers and fills in the one you pick.
+- **Clearer global traffic result**: `ecpds_get_global_traffic` and `GET /api/operations/v1/traffic` name the sections the user may not open in `sectionsNotOpen`, and an open section with no traffic says so in a `summary` (a missing `trend` has a `trendNote`), so an empty period is not mistaken for a lack of access.
 - **Stand-by transfers in the overview**: `ecpds_get_overview` and `GET /api/operations/v1/overview` return `standbyTransfers`, the number of transfers on stand-by (held) over the destinations the user may read. The iPhone **Transfers** card shows it next to **Queued** and **Running**.
 - **Evidence pill in the iPhone Assistant**: Each answer shows an **Evidence** pill that unfolds to the evidence the model wrote and, under **Technical details**, the tools it used. **Show evidence** switches it off.
 - **Suggestions and keyboard in the iPhone Assistant**: Suggested questions open at any time from the lightbulb or the menu, a destination is picked from a searchable list, and the keyboard closes by pulling the conversation down, touching it or using the keyboard button.
