@@ -7,7 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
-- **OpenECPDS application for iPhone**: A read-only application (source in `mobile/ios`) for one or several servers, each with its icon. It shows the overview, the destinations with their setup pages, the hosts as a list or a map, the transfers of a destination with their history and the errors of a host. It says when a server does not answer.
+- **OpenECPDS application for iPhone**: A read-only application (source in `mobile/ios`) that connects to one or several servers and switches between them. It shows the overview, the destinations with their setup pages, the hosts as a list or a map, the transfers of a destination with their history and the errors of a host. It says when a server does not answer.
 - **Assistant in the iPhone application**: A conversation set up in **Settings > Assistant**, using the server's assistant configuration and read-only tools, with the iPhone's own model, Claude, ChatGPT, Mistral or any OpenAI-compatible server (the consent names the recipient). Answers show their evidence and touchable names; the conversation can be copied, cleared or stopped.
 - **Pairing of mobile applications**: A user pairs an application with its code (or a QR code) on the `/do/mobilepairing` page, opened from the user menu or the access tokens page; the iPhone can do it on the phone itself. The access token is encrypted and never shown. Off by default (`pairingEnabled`), on in the standalone image.
 - **Renewal of the token of a paired mobile application**: `POST /api/operations/v1/token/renew` replaces the token near the end of its life, so the user does not pair again. A pairing ends after a year (`mobileChainDays`).
