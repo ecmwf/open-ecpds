@@ -94,6 +94,7 @@ public class TransferProgressController {
         result.put("formattedTransferRate", metric(transfer::getFormattedTransferRate, ""));
         result.put("formattedTransferRateInMBitsPerSeconds",
                 metric(transfer::getFormattedTransferRateInMBitsPerSeconds, 0d));
+        result.put("formattedTransferRateText", metric(transfer::getFormattedTransferRateInMBitsPerSecondsText, ""));
         result.put("formattedStatus", privileged ? metric(transfer::getFormattedStatus, "")
                 : metric(transfer::getMemberStateFormattedStatus, ""));
         result.put("detailedStatus", privileged ? metric(transfer::getDetailedStatus, "")

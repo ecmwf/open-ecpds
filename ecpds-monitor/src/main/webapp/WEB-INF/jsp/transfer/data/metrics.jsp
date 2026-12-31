@@ -18,7 +18,7 @@
   </div></div>
   <div class="col-6 col-sm-3"><div class="card border-0 shadow-sm text-center py-2 h-100 d-flex flex-column justify-content-center">
     <div class="text-muted small fw-semibold text-uppercase" style="font-size:0.7rem;letter-spacing:0.04em">Rate</div>
-    <div id="dt-rate-val" class="fw-bold fs-6" title="<c:if test='${datatransfer.transferRate > 0}'>Rate: <c:out value='${datatransfer.formattedTransferRate}'/></c:if>"><c:choose><c:when test="${datatransfer.transferRate > 0}"><c:out value="${datatransfer.formattedTransferRateInMBitsPerSeconds}"/> Mbits/s</c:when><c:otherwise>—</c:otherwise></c:choose></div>
+    <div id="dt-rate-val" class="fw-bold fs-6" title="<c:if test='${datatransfer.transferRate > 0}'>Rate: <c:out value='${datatransfer.formattedTransferRate}'/></c:if>"><c:choose><c:when test="${datatransfer.transferRate > 0}"><c:out value="${datatransfer.formattedTransferRateInMBitsPerSecondsText}"/> Mbits/s</c:when><c:otherwise>—</c:otherwise></c:choose></div>
   </div></div>
   <div class="col-6 col-sm-3"><div class="card border-0 shadow-sm text-center py-2 h-100 d-flex flex-column justify-content-center">
     <div class="text-muted small fw-semibold text-uppercase" style="font-size:0.7rem;letter-spacing:0.04em">Priority</div>

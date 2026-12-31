@@ -1563,7 +1563,7 @@ final class DataFileAccessImpl extends CallBackObject implements DataAccessInter
                             : TransferTracing.portalTransfer(transfers.get(0), event, success);
                     TransferMetrics.portalTransfer(event.getUpload(), success, event.getDuration(), event.getSent(),
                             portalContext);
-                    final var transferRate = Format.getMBitsPerSeconds(event.getSent(), event.getDuration());
+                    final var transferRate = Format.formatMBitsPerSecond(event.getSent(), event.getDuration());
                     final var mover = master.getDataBase(ECpdsBase.class).getTransferServerObject(event.getLocalHost());
                     final var message = event.getSent() + " byte(s) "
                             + (inspection ? "inspected" : event.getUpload() ? "uploaded" : "downloaded")

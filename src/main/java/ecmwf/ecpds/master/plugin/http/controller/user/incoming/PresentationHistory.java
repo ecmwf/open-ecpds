@@ -149,6 +149,15 @@ public class PresentationHistory {
     }
 
     /**
+     * Tells if bytes were transferred at a rate too small to be shown as a number.
+     *
+     * @return true if the rate rounds to zero while some bytes were transferred
+     */
+    public boolean isRateNegligible() {
+        return Format.isNegligibleRate(history.getSent(), history.getDuration());
+    }
+
+    /**
      * Gets the formatted rate.
      *
      * @return the formatted rate

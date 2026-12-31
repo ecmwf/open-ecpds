@@ -951,7 +951,7 @@ public abstract class DownloadScheduler extends MBeanScheduler {
                         transfer.setComment("Retrieved " + (index > 0 ? index : 1) + " file(s)"
                                 + (isNotEmpty(remoteHost) ? " from " + remoteHost : "") + " on DataMover="
                                 + dataFile.getGetHost() + " ("
-                                + Format.getMBitsPerSeconds(dataFile.getSize(), dataFile.getGetDuration()) + " Mbits/s)"
+                                + Format.formatMBitsPerSecond(dataFile.getSize(), dataFile.getGetDuration()) + " Mbits/s)"
                                 + (dr.dataFile.isRetrievalSizeVerificationBypassed() ? " - Size verification bypassed"
                                         : ""));
                         _master.addTransferHistory(transfer, _source, transfer.getStatusCode(), transfer.getComment(),

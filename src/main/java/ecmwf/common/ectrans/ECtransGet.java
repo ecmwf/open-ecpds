@@ -328,7 +328,7 @@ public final class ECtransGet extends ECtransAction {
                 _log.info("Filtering effect of {}: {}>{} (only sent {})", initialFilter, size, sentSize, progress);
                 history.setComment(
                         source + " (network rate: " + monitor.getSimplifiedRate() + ", virtual " + initialFilter
-                                + " rate: " + Format.getMBitsPerSeconds(size, monitor.getDuration()) + " Mbits/s)");
+                                + " rate: " + Format.formatMBitsPerSecond(size, monitor.getDuration()) + " Mbits/s)");
             } else {
                 history.setComment(source + " (" + monitor.getSimplifiedRate() + ")");
             }

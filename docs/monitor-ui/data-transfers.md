@@ -81,7 +81,7 @@ interval. The default is **Off**.
 | **Target** | The requested file name. Click it to open the transfer detail page. A red name means that the transfer was deleted. Hover over it to see the file size. |
 | **Delivered** | The file name recorded after a successful delivery. Hidden by default (see below). |
 | **%** | Progress, from 0 to 100. |
-| **Mbits/s** | Transfer rate in megabits per second. A dash means that the rate does not apply. |
+| **Mbits/s** | Transfer rate in megabits per second. A dash means that the rate does not apply, and `< 0.01` means that some bytes were transferred but too slowly to give a rate, which is normal for a very small file (the time is the connection, not the data). Hover over the value for the exact rate. |
 | **Prior** | Priority of the transfer, from 0 to 99. |
 
 Click a column title to sort. The page-size menu offers 10, 25, 50, 100 or 250 rows.

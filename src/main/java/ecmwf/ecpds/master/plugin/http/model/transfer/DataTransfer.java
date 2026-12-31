@@ -468,6 +468,17 @@ public interface DataTransfer extends CollectionSizeBean, ArrivalMonitoringParam
     double getFormattedTransferRateInMBitsPerSeconds() throws TransferException;
 
     /**
+     * Gets the transfer rate in M bits per seconds as text: "&lt; 0.01" when bytes were transferred but the rate rounds
+     * to zero.
+     *
+     * @return the transfer rate text
+     *
+     * @throws ecmwf.ecpds.master.plugin.http.model.transfer.TransferException
+     *             the transfer exception
+     */
+    String getFormattedTransferRateInMBitsPerSecondsText() throws TransferException;
+
+    /**
      * Gets the copy.
      *
      * @return the copy

@@ -55,7 +55,7 @@
                 text('dt-duration-val', data.formattedDuration || '—');
                 var rate = document.getElementById('dt-rate-val');
                 if (rate) {
-                    rate.textContent = data.transferRate > 0 ? data.formattedTransferRateInMBitsPerSeconds + ' Mbits/s' : '—';
+                    rate.textContent = data.transferRate > 0 ? (data.formattedTransferRateText || data.formattedTransferRateInMBitsPerSeconds) + ' Mbits/s' : '—';
                     rate.title = data.transferRate > 0 ? 'Rate: ' + data.formattedTransferRate : '';
                 }
                 var delivered = document.getElementById('dt-delivered-name');

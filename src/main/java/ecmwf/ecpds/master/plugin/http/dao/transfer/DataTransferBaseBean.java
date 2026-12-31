@@ -976,6 +976,16 @@ public class DataTransferBaseBean extends ModelBeanBase implements DataTransfer,
     /**
      * {@inheritDoc}
      *
+     * Gets the transfer rate in M bits per seconds as text.
+     */
+    @Override
+    public String getFormattedTransferRateInMBitsPerSecondsText() throws TransferException {
+        return Format.formatMBitsPerSecond(getSent(), getDuration());
+    }
+
+    /**
+     * {@inheritDoc}
+     *
      * Gets the formatted duration.
      */
     @Override

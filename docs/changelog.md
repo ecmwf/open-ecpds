@@ -7,6 +7,7 @@ Releases use a `MAJOR.MINOR.PATCH-DDMMYYYY` build identifier (e.g. `8.6.0-211220
 
 ## open-ecpds 8.6.0-21122026
 
+- **Small files no longer show a zero rate**: Transfer history comments and the Monitor (destination and transfer lists, transfer page, Data Portal history) show `< 0.01` instead of `0.0` when a few bytes were transferred in a time too long to give a rate.
 - **Copy, clear and stop in the iPhone Assistant**: The top-right menu can copy the whole conversation as text and clear it, and an answer being awaited can be stopped with the send button or the menu.
 - **Live figures of the system, hosts with errors, and a better weekly report**: The new tool `ecpds_get_live_kpis` (REST route `live-kpis`) gives the figures of the Live Earth page: the bytes of the last 24 hours by host type, the Data Portal activity and the storage of the Data Movers. `ecpds_list_hosts` and its REST route accept `withErrors=true` to list only the hosts that had errors in the last 24 hours, the worst first. The `weekly_report` prompt uses both, names the components that are not connected, checks an empty traffic against the bytes of the last 24 hours and on destinations that have activity, and mentions large stand-by counts.
 - **Failures that explain themselves**: `ecpds_get_recent_failures` and its REST route now default to the last 24 hours and 20 entries, and a refused window says why and gives the server time; the iPhone Assistant tells the model the current time and records the arguments of each call.
