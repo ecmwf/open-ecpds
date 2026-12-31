@@ -19,6 +19,9 @@ other server and needs no model provider: the model is the one of the client you
 choose. Terms such as destination, host, Data Mover and delivery trace are
 explained in the [glossary](glossary.md).
 
+The MCP tools and the operational REST routes are two doors to the same read-only operations service; see
+[Operations API](architecture/components.md#operations-api).
+
 Where to go on this page:
 
 | You are... | Read |
