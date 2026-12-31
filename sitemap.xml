@@ -393,6 +393,34 @@
          <lastmod>2026-12-31</lastmod>
     </url>
     <url>
+         <loc>https://ecmwf.github.io/open-ecpds/responses/</loc>
+         <lastmod>2026-12-31</lastmod>
+    </url>
+    <url>
+         <loc>https://ecmwf.github.io/open-ecpds/responses/events-and-products/</loc>
+         <lastmod>2026-12-31</lastmod>
+    </url>
+    <url>
+         <loc>https://ecmwf.github.io/open-ecpds/responses/overview-and-destinations/</loc>
+         <lastmod>2026-12-31</lastmod>
+    </url>
+    <url>
+         <loc>https://ecmwf.github.io/open-ecpds/responses/reference-lists-and-documentation/</loc>
+         <lastmod>2026-12-31</lastmod>
+    </url>
+    <url>
+         <loc>https://ecmwf.github.io/open-ecpds/responses/system-and-hosts/</loc>
+         <lastmod>2026-12-31</lastmod>
+    </url>
+    <url>
+         <loc>https://ecmwf.github.io/open-ecpds/responses/traffic-and-failures/</loc>
+         <lastmod>2026-12-31</lastmod>
+    </url>
+    <url>
+         <loc>https://ecmwf.github.io/open-ecpds/responses/users-and-clients/</loc>
+         <lastmod>2026-12-31</lastmod>
+    </url>
+    <url>
          <loc>https://ecmwf.github.io/open-ecpds/transfer-modules/</loc>
          <lastmod>2026-12-31</lastmod>
     </url>
