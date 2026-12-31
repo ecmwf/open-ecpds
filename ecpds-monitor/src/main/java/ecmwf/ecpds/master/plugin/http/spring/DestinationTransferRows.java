@@ -213,7 +213,9 @@ public final class DestinationTransferRows {
             }
             final var mbit = dt.getFormattedTransferRateInMBitsPerSeconds();
             final var rate = escapeHtml(dt.getFormattedTransferRate());
-            return "<span title=\"Rate: " + rate + "\">" + String.format("%.3f", mbit) + "</span>";
+            final var shown = Format.isNegligibleRate(dt.getSent(), dt.getDuration()) ? "&lt; 0.01"
+                    : String.format("%.3f", mbit);
+            return "<span title=\"Rate: " + rate + "\">" + shown + "</span>";
         } catch (final Exception _) {
             return "";
         }

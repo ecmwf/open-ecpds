@@ -167,8 +167,11 @@ public class TransferListRowsController {
                                 ? "<i class=\"bi bi-dash text-muted\" title=\"Not applicable\"></i>"
                                 : "<span title=\"Rate: "
                                         + TransferHistoryRowsController.escape(transfer.getFormattedTransferRate())
-                                        + "\">" + String.format(Locale.ROOT, "%.3f",
-                                                transfer.getFormattedTransferRateInMBitsPerSeconds())
+                                        + "\">"
+                                        + (ecmwf.common.text.Format.isNegligibleRate(transfer.getSent(),
+                                                transfer.getDuration()) ? "&lt; 0.01"
+                                                        : String.format(Locale.ROOT, "%.3f",
+                                                                transfer.getFormattedTransferRateInMBitsPerSeconds()))
                                         + "</span>");
                     } catch (final Exception e) {
                         row.add("");

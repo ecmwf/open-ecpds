@@ -482,7 +482,9 @@ final class MoverCallback implements ProgressHandler, ECtransCallback {
                     }
                     comment = "Sent" + compression + " from " + from + source + " to "
                             + (isNotEmpty(hostName) ? hostName + " at " : "") + targetName
-                            + (rate == -1 ? "" : " (" + rate + " Mbits/s)")
+                            + (rate == -1 ? ""
+                                    : " (" + Format.formatMBitsPerSecond(_transfer.getSent(), _transfer.getDuration())
+                                            + " Mbits/s)")
                             + (module.getAttribute("s3.discoveredRegion") instanceof final String r
                                     ? " [s3.region=" + r + "]" : "");
                 }

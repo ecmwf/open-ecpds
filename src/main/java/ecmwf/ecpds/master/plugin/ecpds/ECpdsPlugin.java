@@ -1874,7 +1874,7 @@ public final class ECpdsPlugin extends SimplePlugin implements ProgressInterface
             final var command = version.indexOf("cmd=mspds") != -1 ? "mspds" : "ecpds";
             final var uploadMessage = (groupBy == null ? "Uploaded" : "Scheduled") + " by " + userName + " from "
                     + getRemoteHost() + " using " + command + " command " + version + " ("
-                    + Format.getMBitsPerSeconds(currentSize, duration) + " Mbits/s)";
+                    + Format.formatMBitsPerSecond(currentSize, duration) + " Mbits/s)";
             final var portalContext = groupBy == null && transfersList.length > 0 ? TransferTracing.portalTransfer(
                     transfersList[0], true, command, MASTER.getRoot(), start, duration, currentSize, true) : null;
             if (groupBy == null) {

@@ -148,7 +148,7 @@ and the **Filter** button work as on the [Data Transfers](data-transfers.md#sear
 | **Delivered** | See [Delivered filename](#delivered-filename). Available in **Custom** mode only. |
 | **TS** | The size of the transfer. |
 | **%** | The progress. |
-| **Mbits/s** | The rate. |
+| **Mbits/s** | The rate in megabits per second; `< 0.01` for a very small file transferred too slowly to give a rate. Hover over the value for the exact rate. |
 | **Size** | The size of the file (hidden by default). |
 | **Status** | The status as a coloured badge. A person icon means that a user triggered the change. |
 | **Tries** | See [Transfer tries](#transfer-tries). Available in **Custom** mode only. |

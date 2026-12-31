@@ -524,6 +524,37 @@ public final class Format {
     }
 
     /**
+     * Get the transfer rate in Mbits/s as text for a comment. A transfer that moved some bytes but whose rate rounds
+     * to zero (a very small file, where the time is the connection and not the data) gives "&lt; 0.01" instead of "0.0",
+     * which would read as no speed at all.
+     *
+     * @param size
+     *            the size
+     * @param duration
+     *            the duration
+     *
+     * @return the rate as text
+     */
+    public static String formatMBitsPerSecond(final long size, final long duration) {
+        return isNegligibleRate(size, duration) ? "< 0.01" : String.valueOf(getMBitsPerSeconds(size, duration));
+    }
+
+    /**
+     * Tells if some bytes were transferred but at a rate that rounds to zero Mbits/s (below 0.005): a very small file,
+     * where the time is the connection and not the data.
+     *
+     * @param size
+     *            the size
+     * @param duration
+     *            the duration
+     *
+     * @return true if the rate is too small to be shown as a number
+     */
+    public static boolean isNegligibleRate(final long size, final long duration) {
+        return size > 0 && getMBitsPerSeconds(size, duration) < 0.01;
+    }
+
+    /**
      * Format percentage.
      *
      * @param size

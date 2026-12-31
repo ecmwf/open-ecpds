@@ -124,8 +124,11 @@ public class IncomingHistoryController {
                         : "<span class=\"text-danger\" title=\"Size: " + size + "\">" + name + "</span>");
                 row.add(time(event.getStartTime()));
                 row.add(event.getStartTime() == null ? "" : time(event.getFinishTime()));
-                row.add(event.getRate() == 0 ? "<span class=\"text-muted\">[n/a]</span>" : "<span title=\"Rate: "
-                        + escape(event.getFormattedRate()) + "\">" + event.getRate() + "</span>");
+                row.add(event.isRateNegligible()
+                        ? "<span title=\"Rate: " + escape(event.getFormattedRate()) + "\">&lt; 0.01</span>"
+                        : event.getRate() == 0 ? "<span class=\"text-muted\">[n/a]</span>"
+                                : "<span title=\"Rate: " + escape(event.getFormattedRate()) + "\">" + event.getRate()
+                                        + "</span>");
                 row.add(event.getUpload() ? "upload" : "download");
             }
         } catch (final Exception e) {
