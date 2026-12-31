@@ -14,6 +14,8 @@ final class AssistantModel {
     var turns: [AssistantTurn] = []
     var config: AssistantConfig?
     var busy = false
+    /// A question another screen asks the assistant to answer; the Assistant tab takes it as soon as it is shown.
+    var pendingQuestion: String?
     /// The question being answered, so that it can be stopped; and which one is current, so that a stopped one that
     /// finishes late does not touch the next.
     private var running: Task<Void, Never>?
@@ -441,6 +443,7 @@ struct AssistantView: View {
         }
         .task(id: model.active?.id) { await assistant.loadConfig(using: model) }
         .onChange(of: model.active?.id) { assistant.resetConversation() }
+        .onChange(of: assistant.pendingQuestion, initial: true) { takePendingQuestion() }
         .sheet(isPresented: $showSuggestions, onDismiss: {
             // A second sheet cannot open while the first is closing: the form waits for the list to be gone.
             if let next = pendingForm { pendingForm = nil; chosen = next }
@@ -487,6 +490,18 @@ struct AssistantView: View {
         }
     }
 
+    /// A question handed over by another screen: asked at once when the assistant is ready, else placed in the box.
+    private func takePendingQuestion() {
+        guard let text = assistant.pendingQuestion else { return }
+        assistant.pendingQuestion = nil
+        if assistant.setupProblem == nil && !assistant.busy {
+            typing = false
+            assistant.start(text, using: model)
+        } else {
+            question = text
+        }
+    }
+
     /// Asks a suggested question, or opens its form when it needs values.
     private func pick(_ suggestion: AssistantConfig.Suggestion) {
         if suggestion.arguments.isEmpty, let text = suggestion.question([:]) {
@@ -525,17 +540,27 @@ struct AssistantView: View {
 
     // MARK: Question box
 
+    /// The height of the text box with one line, and of each button beside it: the same, so they line up (they stay at
+    /// the bottom when the box grows to several lines). It follows the text size of the phone.
+    @ScaledMetric(relativeTo: .body) private var barHeight: CGFloat = 38
+
+    private func barIcon(_ name: String, size: CGFloat = 26) -> some View {
+        Image(systemName: name).font(.system(size: size)).frame(width: barHeight, height: barHeight)
+    }
+
     private var inputBar: some View {
         HStack(alignment: .bottom, spacing: 8) {
             if !assistant.suggestions.isEmpty {
                 Button { typing = false; showSuggestions = true } label: {
-                    Image(systemName: "lightbulb").font(.system(size: 24)).frame(height: 32)
+                    barIcon("lightbulb", size: 22)
                 }
                 .accessibilityLabel("Suggested questions")
             }
             TextField("Ask about this server", text: $question, axis: .vertical)
                 .lineLimit(1...4)
-                .textFieldStyle(.roundedBorder)
+                .padding(.horizontal, 12).padding(.vertical, 8)
+                .frame(minHeight: barHeight)
+                .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: barHeight / 2, style: .continuous))
                 .focused($typing)
             Button {
                 if assistant.busy { assistant.stop(); return }
@@ -543,13 +568,13 @@ struct AssistantView: View {
                 question = ""
                 assistant.start(text, using: model)
             } label: {
-                Image(systemName: assistant.busy ? "stop.circle.fill" : "arrow.up.circle.fill").font(.system(size: 32))
+                barIcon(assistant.busy ? "stop.circle.fill" : "arrow.up.circle.fill", size: 32)
             }
             .disabled(!assistant.busy && question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             .accessibilityLabel(assistant.busy ? "Stop waiting" : "Ask")
             if typing {
                 Button { typing = false } label: {
-                    Image(systemName: "keyboard.chevron.compact.down").font(.system(size: 24)).frame(height: 32)
+                    barIcon("keyboard.chevron.compact.down", size: 22)
                 }
                 .accessibilityLabel("Hide the keyboard")
             }

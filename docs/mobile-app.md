@@ -135,12 +135,14 @@ Touch a row to open it.
 - **Destination**: the first section, headed with the kind of page so you know where you are after coming from a host:
   the status, whether it is enabled, and the country.
 - **Transfers now**: queued transfers, running transfers, how long the oldest due transfer has waited, and the number of
-  bad transfers. If your account may not read the failure details of this destination, a note says so.
+  bad transfers (touch it, when it is not zero, to see the failed transfers of the last 7 days). If your account may not read the
+  failure details of this destination, a note says so.
 - **Hosts**: the hosts of the destination in priority order. A green dot means the host is activated. A red crossed
-  circle and a struck-through name mean it is disabled. Errors of the last 24 hours appear in red. A host your account
+  circle and a struck-through name mean it is disabled. Errors of the last 24 hours appear in red, with the text of the last error under the host. A host your account
   may open has an arrow: touch it to open the page of the host. The other hosts are shown for information only.
 - **Standby and done**: the transfers on stand-by (with their data size), the counts of other non-final statuses, and what
   was completed in the last 24 hours (number, data size and time of the latest one).
+- **Transfers**: opens the list of the data transfers of the destination (see [Transfers of a destination](#transfers-of-a-destination)).
 - **Setup**: opens the settings of the destination, read only, as its Parameters page shows them in the Monitor:
   **General** (data user, comment, transfer group, filter, last update), **Delivery** (on host failure, if target
   exists, delete from spool, group by date, force proxy, acquisition and the other switches), **Limits** (connections,
@@ -152,6 +154,23 @@ Touch a row to open it.
   the option name, the explanation the Monitor's editors give, and the value it has here. The text comes from the server
   (route `GET /api/operations/v1/option-help/{option}`, tool `ecpds_get_option_help`), so it matches the server's own
   version; if a server has no text for an option, the sheet says so. Pull down to refresh.
+
+#### Transfers of a destination
+
+**Transfers**, on the destination detail, lists the data transfers of the destination, newest first, under a heading per day.
+
+- **A line** shows the file name, a coloured status (Done, Queued, Transferring, Requeued, Failed, Stopped and the others),
+  the size, and when the transfer finished, started or was scheduled.
+- **Search**: type a part of the file name in the search box and press search on the keyboard. Use letters, digits, spaces
+  and `. _ / @ = + , : ~ -`, up to 128 characters.
+- **Filter**: the filter button at the top right selects one status and the period (last 24 hours, 3 days or 7 days). The
+  period applies to the product time, the date the Monitor shows, not to the time of delivery.
+- **Long lists**: 50 transfers load at a time as you scroll, up to 1,000. When more match, the footer says that only the
+  newest are shown: narrow the search. Pull down to refresh.
+- **Transfer detail**: touch a line to see the number, size, times, number of starts and requeues, and the history step by
+  step, newest first (the 50 newest steps of a long history). The host, the comments and the error texts appear only if
+  your account may read the failure details of the destination.
+- **Ask the assistant about this transfer** opens the Assistant tab with the question already asked.
 
 ### Hosts
 
@@ -182,6 +201,8 @@ The **host detail** starts with a section headed **Host** and shows: enabled or 
 and the place with a link **Open in Maps**, and the connection details your account may read (address, network, transfer
 method, cloud provider, number of destinations that use it, comment).
 
+When a host has errors in the last 24 hours, **What are the errors?** explains them (see [Errors of a host](#errors-of-a-host)).
+
 The **Setup** row on the host detail opens the settings of the host, read only: connection (type, address, network,
 login, directory), limits (connections, retries, transfer group, filter, acquisition frequency), connection check,
 notifications, options and script. It uses the server route `GET /api/operations/v1/hosts/{id}` (tool
@@ -193,6 +214,23 @@ The **Destinations** section of the host detail lists the destinations that use 
 priority) or as acquisition source, each with its status. Only the destinations your account may read are listed, and
 nothing says how many others there are. Touch one to open its page. The list comes from the server route
 `GET /api/operations/v1/hosts/{id}/destinations` (tool `ecpds_get_host_destinations`) and shows at most 200.
+
+#### Errors of a host
+
+**What are the errors?**, on the host detail, appears when the host had errors in the last 24 hours. The page checks each
+destination that uses the host (the first 10 that your account may read) and fills in as the answers arrive. For each
+destination it shows:
+
+- **The error texts**, grouped: an example of the text, how many times it happened, its share of the errors, and when it
+  first and last happened.
+- **The recent failed attempts**: touch one to read its **trace**, what the transfer module reported during that attempt
+  (a long trace keeps its first and last lines), and to open the transfer itself.
+
+A destination whose failures your account may not read says so. A host name that the server cannot use in a search (unusual
+characters) says that its errors cannot be listed here: open the destination in the Monitor. **Ask the assistant about
+these errors** opens the Assistant tab with the question. The texts describe what the system recorded, not the cause.
+Traces are written for failed attempts by default and kept 14 days; the host option `ectrans.trace` can switch them off or
+record every attempt (see [ECtrans common options](transfer-modules/ectrans.md)).
 
 ### Assistant
 
@@ -285,7 +323,7 @@ stops using that provider immediately. The saved key stays on the phone until yo
 | What | Goes to |
 |---|---|
 | The read requests (overview, destinations, hosts, queues and so on) | Your OpenECPDS server, with your access. Always. |
-| Your question, and what the tools returned (destination names, counts, states, and for some tools host settings or the change log) | The provider you chose, over the internet, together with your API key. Nothing is sent to a provider you have not allowed. |
+| Your question, and what the tools returned (destination names, counts, states, the file names and error texts of transfers, and for some tools host settings, delivery traces or the change log) | The provider you chose, over the internet, together with your API key. Nothing is sent to a provider you have not allowed. |
 | Your API key | Only the provider it belongs to. It is kept in the Keychain and is never sent to your OpenECPDS server. |
 | Your question, with the **On this iPhone** source | Nobody. It stays on the phone. |
 
@@ -328,9 +366,9 @@ conversation from the screen and from the model's memory. While the model is ans
 to give up; the question stays on the screen marked as stopped and the conversation continues as if it had not been asked. A conversation belongs to one server: switching
 server starts a new one. At most 8 tool calls are made for one answer by default; the server can change this.
 
-With a provider, the application can use 18 read-only tools: the overview, the list of destinations and of hosts, the settings of a
-host and the destinations that use it, the explanation of an option, a destination's status, queue, hosts and recent failures, its change log, destination and host properties, a transfer and a
-search of transfers, and the traffic and acquisition figures. These are a subset of the [MCP tools](mcp.md#tools). Their
+With a provider, the application can use 21 read-only tools: the overview, the list of destinations and of hosts, the settings of a
+host and the destinations that use it, the explanation of an option, a destination's status, queue, hosts and recent failures, the analysis of its failures and the trace of a failed attempt, its change log, destination and host properties, a transfer and a
+search of transfers, the traffic and acquisition figures, and the live figures of the system (bytes of the last 24 hours, Data Portal activity, storage). These are a subset of the [MCP tools](mcp.md#tools). Their
 results are limited to 32 KB each by default.
 
 ## Access, renewal and revocation
@@ -349,7 +387,7 @@ results are limited to 32 KB each by default.
 
 | It can | It cannot |
 |---|---|
-| Show the overview, destinations, hosts and the places of hosts | Start, stop, retry or delete a transfer |
+| Show the overview, destinations, hosts, the places of hosts, the transfers of a destination and the errors of a host | Start, stop, retry or delete a transfer |
 | Show queues, standby and completed transfers and recent errors | Change a destination, a host, a user or any setting |
 | Search and filter the destinations and hosts | Show passwords, keys or tokens, which the server never returns |
 | Answer questions with an assistant | Show more than your account can read in the Monitor |
@@ -395,6 +433,10 @@ Make changes in the [Monitor](monitor-ui/overview.md) or with the [command-line 
 | "Enter the name of the model first" | For ChatGPT and **Other**, type a model name in **Settings > Assistant**, or choose **Choose from the server** to pick one from the list. |
 | "This server does not offer a list of its models" | The server has no models list (`GET <address>/models`). Type the model name yourself. |
 | An answer is missing or says the model stopped asking for tools | The question needed too many steps. Ask a narrower question. |
+| An answer ends with "The answer reached the length limit." | The model stopped because it reached its maximum answer length. With Claude the application allows 4,096 tokens (about 3,000 words); another server uses its own maximum, which also depends on the context size it is configured with. Ask a narrower question or split it. For your own server, raise its maximum output or its context length. |
+| **Transfers** says "The server refused this search. Try a shorter period or another file name." | The server did not accept the search. Use a shorter period or another part of the file name, then choose **Try again**. |
+| **Transfers** says "Your account may not list the transfers of this destination." | Your account cannot open the transfers of this destination in the Monitor. Ask an administrator for access. |
+| **Transfers** shows "The next transfers could not be loaded" under the list | The transfers already shown are valid; only the next page failed. Choose **Load more**. |
 
 If the problem stays, send your administrator the text from **Settings > Diagnostics** (use **Copy** or **Share**). The
 administrator can also check [Troubleshooting pairing](mcp.md#troubleshooting-pairing) and the

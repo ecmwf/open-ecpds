@@ -309,6 +309,17 @@ struct HostDetailScreen: View {
                     Text("The errors of the last 24 hours could not be counted.").font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            if host.hasErrors {
+                Section {
+                    NavigationLink {
+                        HostErrorsScreen(model: model, host: host)
+                    } label: {
+                        Label("What are the errors?", systemImage: "list.bullet.clipboard")
+                    }
+                } footer: {
+                    Text("The error texts of the last 24 hours, how often and when, and the failed attempts.")
+                }
+            }
             if let coordinate = host.coordinate {
                 Section("Where") {
                     HostLocationMap(host: host, latitude: coordinate.latitude, longitude: coordinate.longitude)

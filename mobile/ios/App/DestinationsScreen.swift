@@ -213,12 +213,30 @@ struct DestinationDetailScreen: View {
                 if let waiting = row.oldestDueQueuedSeconds {
                     Metric(title: "Oldest due, waiting", symbol: "hourglass", value: Format.waiting(waiting), tint: .orange)
                 }
-                Metric(title: "Bad transfers", symbol: "exclamationmark.triangle.fill", value: "\(row.badTransferCount)",
-                       tint: row.hasBadTransfers ? .red : .secondary, emphasised: row.hasBadTransfers)
+                if row.hasBadTransfers {
+                    NavigationLink {
+                        TransfersScreen(model: model, destination: row.destination, status: "FAIL", window: .week)
+                    } label: {
+                        Metric(title: "Bad transfers", symbol: "exclamationmark.triangle.fill", value: "\(row.badTransferCount)",
+                               tint: .red, emphasised: true)
+                    }
+                } else {
+                    Metric(title: "Bad transfers", symbol: "exclamationmark.triangle.fill", value: "\(row.badTransferCount)",
+                           tint: .secondary)
+                }
                 if row.hasBadTransfers && !row.failuresReadable {
                     Text("Your account cannot read the failure details of this destination.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+            }
+            Section {
+                NavigationLink {
+                    TransfersScreen(model: model, destination: row.destination)
+                } label: {
+                    Label("Transfers", systemImage: "list.bullet.rectangle")
+                }
+            } footer: {
+                Text("The data transfers of this destination: search by file name, filter by status, see what happened to each.")
             }
             Section {
                 NavigationLink {
@@ -308,6 +326,9 @@ struct HostRow: View {
                     .foregroundStyle(host.enabled ? Color.primary : Color.secondary)
                 Text([host.type, host.priority.map { "priority \($0)" }].compactMap { $0 }.joined(separator: " · "))
                     .font(.footnote).foregroundStyle(.secondary)
+                if let error = host.lastError, !error.isEmpty, (host.last24Hours?.errors ?? 0) > 0 {
+                    Text(error).font(.footnote).foregroundStyle(.red).lineLimit(3)
+                }
             }
             Spacer()
             if let errors = host.last24Hours?.errors, errors > 0 {

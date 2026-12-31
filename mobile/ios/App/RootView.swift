@@ -36,6 +36,10 @@ struct RootView: View {
                 .tabItem { Label("Settings", systemImage: "gearshape") }
                 .tag(Tab.settings)
         }
+        .environment(\.askAssistant, { text in
+            assistant.pendingQuestion = text
+            selection = .assistant
+        })
         .sheet(isPresented: $showInstances) { ManageInstancesView(model: model) }
         .sheet(item: $model.connectRequest) { ConnectView(model: model, request: $0) }
         .onOpenURL { model.handle(url: $0) }
