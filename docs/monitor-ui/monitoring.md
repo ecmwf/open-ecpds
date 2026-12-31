@@ -161,6 +161,16 @@ Live Earth places transfer endpoints on a globe and draws directional routes
 between them and the OpenECPDS origin. The KPI panel combines current transfer
 activity, 24-hour volume, Data Portal activity and storage usage.
 
+The 24-hour volume, the Data Portal activity and the storage are always known to the Master. The transfers in progress and
+their rates are different: the Data Movers report them only while at least one Live Earth page is open, and stop about 15
+seconds after the last page closes. Other readers of these figures, such as the
+[MCP tool `ecpds_get_live_kpis`](../mcp.md#tools), therefore see no transfers in progress when no page is open. To report
+them all the time, set `liveTransferMonitoringForceEnabled=yes` in the `[Server]` section of the Master's `ecmwf.properties`
+and restart the Master (see [Master configuration](../configuration/master.md)). Every Data Mover then sends the state of
+its transfers to the Master every 2 seconds, so the cost grows with the number of transfers running at the same time:
+measure it on your system before using it in production. Several people watching the page at once add almost nothing, because the
+Monitor asks the Master once every 3 seconds and shares the answer.
+
 ![Live Earth with acquisition and dissemination routes in dark theme](img/live-earth.png)
 
 Use the **Transfer Host type** filter to focus on acquisition, dissemination

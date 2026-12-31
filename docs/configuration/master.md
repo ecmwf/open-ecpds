@@ -1330,7 +1330,7 @@ Meaning of the `[Server]` options:
 | `sendMailNotificationsForTransfers` | `yes` (default) sends e-mail notifications for transfers; `no` turns them off. |
 | `monitoring` | Base web address of the Monitor, used to build the links in notification e-mails (shipped: `https://` followed by the Master's host name). Empty gives links without a prefix. |
 | `geoip2DataFile` | Path of the GeoLite2 City database used to locate network addresses (shipped: `${master.conf}/GeoLite2-City.mmdb`). |
-| `liveTransferMonitoringForceEnabled` | `yes` keeps the live transfer feed of the Live Earth page on even when no browser is connected. Default `no`. |
+| `liveTransferMonitoringForceEnabled` | `yes` keeps the live transfer feed of the Live Earth page on even when no browser is connected: every Data Mover then sends the state of its transfers to the Master every 2 seconds, and the transfers in progress are always available (for example to `ecpds_get_live_kpis`). The cost grows with the number of simultaneous transfers. Default `no`: the feed runs only while a Live Earth page is open. See [Live Earth](../monitor-ui/monitoring.md#live-earth). |
 | `maxIncomingConnections` | Default number of simultaneous connections allowed for a Data User when the user has no setting of its own (`10`). |
 | `providerMBeanTimeout` | Time, in milliseconds, after which a connected Monitor or Data Mover that has sent no update is considered gone (code default `120000`, shipped `180000`). |
 | `systemTopologyProbeTimeout` | Duration to wait for each live check of a Data Mover or Monitor when the System Topology is built (`3s` by default; the Master then gives up on that component instead of blocking the page). |
