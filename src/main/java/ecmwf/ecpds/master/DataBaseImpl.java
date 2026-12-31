@@ -304,6 +304,50 @@ final class DataBaseImpl extends CallBackObject implements DataBaseInterface {
                                 return master.getManagementInterface().getSystemTopology();
                             }
 
+                            public java.util.Map<String, Object> liveKpis() throws Exception {
+                                final var kpis = new java.util.LinkedHashMap<String, Object>();
+                                kpis.put("traffic24h", master.getActualTrafficTotals());
+                                final var portal = master.getManagementInterface().getDataPortalActivity();
+                                if (portal != null && portal.length == 3) {
+                                    kpis.put("portalSessions", portal[0]);
+                                    kpis.put("portalBytesInPerSecond", portal[1]);
+                                    kpis.put("portalBytesOutPerSecond", portal[2]);
+                                }
+                                var used = 0L;
+                                var capacity = 0L;
+                                var movers = 0L;
+                                for (final var volumes : master.getMoverVolumeSnapshot(null).values()) {
+                                    if (volumes == null || volumes.length != 2 || volumes[0] == null
+                                            || volumes[1] == null)
+                                        continue;
+                                    movers++;
+                                    final var count = Math.min(volumes[0].length, volumes[1].length);
+                                    for (var index = 0; index < count; index++) {
+                                        if (volumes[0][index] >= 0)
+                                            used = Math.addExact(used, volumes[0][index]);
+                                        if (volumes[1][index] >= 0)
+                                            capacity = Math.addExact(capacity, volumes[1][index]);
+                                    }
+                                }
+                                kpis.put("storageUsed", used);
+                                kpis.put("storageCapacity", capacity);
+                                kpis.put("storageMovers", movers);
+                                // Never touch() the registry: that would switch the sampling on for every Data Mover.
+                                final var registry = LiveTransferRegistry.getInstance();
+                                if (registry.isEnabled()) {
+                                    final var active = new java.util.LinkedHashMap<String, long[]>();
+                                    for (final var sample : registry.getActiveTransfers()) {
+                                        final var pair = active.computeIfAbsent(
+                                                sample.getHostType() == null ? "Unknown" : sample.getHostType(),
+                                                type -> new long[2]);
+                                        pair[0]++;
+                                        pair[1] += Math.max(0L, Math.round(sample.getRateBitsPerSecond()));
+                                    }
+                                    kpis.put("active", active);
+                                }
+                                return kpis;
+                            }
+
                             public java.util.Map<String, long[][]> volumes(final String group) {
                                 return ecmwf.ecpds.master.transfer.TransferServerProvider.getVolumeSnapshot(group);
                             }

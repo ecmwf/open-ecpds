@@ -419,7 +419,8 @@ final class Tools implements AutoCloseable {
                                 + "network, transfer method, cloud provider, comment, the number of destinations that use "
                                 + "it, its place and coordinates (null if unknown) and the history entries and errors of "
                                 + "the last 24 hours over all destinations (null if they could not be counted in time). "
-                                + "Filter by part of the name or address, type, network, enabled, or hasLocation=true for "
+                                + "Filter by part of the name or address, type, network, enabled, withErrors=true for the "
+                                + "hosts that had errors in the last 24 hours (the worst first), or hasLocation=true for "
                                 + "the hosts that can be put on a map. hasMore tells whether another page follows (use "
                                 + "offset). Use it for 'which hosts are disabled or failing?' or 'where are the hosts?'. "
                                 + "To see one destination's hosts in priority order use ecpds_get_hosts.",
@@ -431,6 +432,9 @@ final class Tools implements AutoCloseable {
                                 "enabled", enabled, "hasLocation",
                                 Map.of("type", "boolean", "description",
                                         "true for the hosts with a known location, false for the others"),
+                                "withErrors",
+                                Map.of("type", "boolean", "description",
+                                        "true for only the hosts that had errors in the last 24 hours, the worst first"),
                                 "limit", hostPage, "offset", offset),
                         List.of(), annotations, this::hostList),
                 tool("ecpds_get_option_help",
@@ -525,6 +529,18 @@ final class Tools implements AutoCloseable {
                                 + "not connected?'. Needs the permission to open the System Topology page, "
                                 + "/do/monitoring/topology.",
                         Map.of(), List.of(), annotations, this::systemTopology),
+                tool("ecpds_get_live_kpis",
+                        "Show how the system is doing now, with the figures of the Live Earth page: the bytes "
+                                + "actually transferred in the last 24 hours (total and by host type: Dissemination, "
+                                + "Acquisition, Replication, Source, Backup, Proxy), the Data Portal activity (open "
+                                + "sessions, upload and download rates), the storage of the Data Movers (used, "
+                                + "capacity, percent) and, only while a Live Earth page is open, the transfers in "
+                                + "progress (null otherwise, which does not mean that nothing is transferring). Read "
+                                + "from the Master's memory; takes no arguments. Use it for 'how much was "
+                                + "transferred in the last 24 hours?', 'is the storage filling up?', 'is the Data "
+                                + "Portal busy?' and to check an empty traffic report. Needs the permission to open "
+                                + "the Live Earth page, /do/monitoring/globe.",
+                        Map.of(), List.of(), annotations, this::liveKpis),
                 tool("ecpds_list_transfer_groups",
                         "List the transfer groups (the sets of Data Movers that share the storage of the data "
                                 + "files), sorted by name, a page at a time: comment, whether enabled, the roles "
@@ -660,6 +676,7 @@ final class Tools implements AutoCloseable {
             Map.entry("dataMovers", List.of("ecpds_list_data_movers")),
             Map.entry("transferGroups", List.of("ecpds_list_transfer_groups")),
             Map.entry("topology", List.of("ecpds_get_system_topology")),
+            Map.entry("liveKpis", List.of("ecpds_get_live_kpis")),
             Map.entry("transferMethods", List.of("ecpds_list_transfer_methods")),
             Map.entry("transferModules", List.of("ecpds_list_transfer_modules")),
             Map.entry("policies", List.of("ecpds_list_policies")),
@@ -821,6 +838,10 @@ final class Tools implements AutoCloseable {
         return list(exchange, request, Set.of(), OperationalApi.TOPOLOGY);
     }
 
+    private McpSchema.CallToolResult liveKpis(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
+        return list(exchange, request, Set.of(), OperationalApi.LIVE_KPIS);
+    }
+
     private McpSchema.CallToolResult hostList(McpSyncServerExchange exchange, McpSchema.CallToolRequest request) {
         return list(exchange, request, HOST_KEYS, OperationalApi.HOST_LIST);
     }
@@ -909,7 +930,8 @@ final class Tools implements AutoCloseable {
     static final Set<String> API_EVENT_KEYS = Set.of("client", "success", "service", "search", "from", "until", "limit",
             "cursor");
     static final Set<String> CONFIGURATION_KEYS = Set.of("search", "enabled", "limit", "offset");
-    static final Set<String> HOST_KEYS = Set.of("search", "type", "network", "enabled", "hasLocation", "limit", "offset");
+    static final Set<String> HOST_KEYS = Set.of("search", "type", "network", "enabled", "hasLocation", "withErrors", "limit",
+            "offset");
     static final Set<String> MOVER_KEYS = Set.of("search", "group", "enabled", "limit", "offset");
     static final Set<String> TRANSFER_GROUP_KEYS = Set.of("search", "enabled", "disk", "limit", "offset");
     static final Set<String> PRODUCT_STEP_KEYS = Set.of("product", "time", "type", "step", "status", "late", "from",
@@ -937,7 +959,8 @@ final class Tools implements AutoCloseable {
             if (!args.containsKey(key))
                 continue;
             switch (key) {
-            case "enabled", "failed", "upload", "success", "late", "disk", "hasLocation" -> query.put(key, bool(args, key));
+            case "enabled", "failed", "upload", "success", "late", "disk", "hasLocation", "withErrors" -> query.put(key,
+                    bool(args, key));
             case "step" -> query.put(key, bounded(args, key, 0, 1_000_000));
             case "limit" -> query.put(key, bounded(args, key, 1, 100));
             case "offset" -> query.put(key, bounded(args, key, 0, 100_000));

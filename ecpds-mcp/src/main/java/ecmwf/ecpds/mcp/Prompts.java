@@ -64,18 +64,29 @@ final class Prompts {
                                 + "downloads take. If the source host has errors or the connection check fails, say so "
                                 + "and check ecpds_get_change_log for a recent change of that host." + RULES),
                 prompt("weekly_report", "Weekly report",
-                        "A summary of the week: system traffic, destinations needing attention and recent changes.",
+                        "A summary of the week: system traffic, the last 24 hours, storage and components, destinations needing attention and recent changes.",
                         List.of(),
                         arguments -> "Write a weekly report. Call ecpds_get_global_traffic with days=14 and say how "
                                 + "the last complete day and the last week compare with the week before, for "
                                 + "dissemination and for the Data Portal. Call ecpds_get_overview, then "
                                 + "ecpds_list_destinations with badTransfers=true and sort=bad for the worst ones (at "
-                                + "most ten). For the three worst, call ecpds_get_destination_traffic with days=14, "
-                                + "ecpds_get_change_log with days=7 and ecpds_get_hosts, and name the hosts that had "
-                                + "errors in the last 24 hours: a host that failed and was retried is an early warning "
-                                + "even when the transfer was delivered, and the overview does not count it. End with "
-                                + "what needs attention first. If a section is not open to me, say so and carry on."
-                                + RULES),
+                                + "most ten). For the three worst, call ecpds_get_destination_traffic with days=14 and "
+                                + "ecpds_get_change_log with days=7. Then call ecpds_list_hosts with withErrors=true "
+                                + "and limit=10 and name the hosts that had errors in the last 24 hours, with their "
+                                + "number of errors, even when no transfer failed: a host that failed and was retried "
+                                + "is an early warning, and the overview does not count it. Call ecpds_get_live_kpis "
+                                + "and say how many bytes were transferred in the last 24 hours (total and by host "
+                                + "type), how full the storage of the Data Movers is (flag more than 85 percent) and "
+                                + "how busy the Data Portal is. Call ecpds_get_system_topology and name any component "
+                                + "that is not connected. If the global traffic shows nothing, do not guess why: the "
+                                + "bytes of the last 24 hours from ecpds_get_live_kpis already say whether anything "
+                                + "was transferred (bytes there contradict an empty history); then call "
+                                + "ecpds_list_destinations with limit=20, pick up to three that show queued, running "
+                                + "or stand-by transfers (any if none does), call ecpds_get_destination_traffic with "
+                                + "days=14 for each, and say whether the empty result is confirmed (nothing was "
+                                + "delivered) or contradicted (transfers exist). Mention a large stand-by count from "
+                                + "the overview: those transfers wait for a download. End with what needs attention "
+                                + "first. If a section is not open to me, say so and carry on." + RULES),
                 prompt("was_it_delivered", "Was a file delivered?",
                         "Search the transfers of a destination for a file name.",
                         List.of(argument("destination", "The destination name"),

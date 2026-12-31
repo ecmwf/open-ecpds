@@ -113,6 +113,10 @@ final class OperationsServlet extends HttpServlet {
             accounts(request, response, Set.of(), OperationalApi.TOPOLOGY);
             return;
         }
+        if (request.getServletPath().endsWith("/live-kpis")) {
+            accounts(request, response, Set.of(), OperationalApi.LIVE_KPIS);
+            return;
+        }
         if (request.getServletPath().endsWith("/movers")) {
             accounts(request, response, Tools.MOVER_KEYS, OperationalApi.MOVERS);
             return;
@@ -340,7 +344,7 @@ final class OperationsServlet extends HttpServlet {
             var value = entry.getValue()[0];
             try {
                 switch (entry.getKey()) {
-                case "enabled", "failed", "upload", "success", "late", "disk", "hasLocation" -> {
+                case "enabled", "failed", "upload", "success", "late", "disk", "hasLocation", "withErrors" -> {
                     if (!value.equals("true") && !value.equals("false"))
                         throw new IllegalArgumentException();
                     args.put(entry.getKey(), Boolean.valueOf(value));

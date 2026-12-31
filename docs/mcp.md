@@ -49,7 +49,7 @@ questions to ask and how to read the answers.
 
 ## What you get
 
-The service offers 52 read-only tools, grouped here by the question they
+The service offers 53 read-only tools, grouped here by the question they
 answer. The [tool reference](#tools) lists them one by one.
 
 | Theme | What it covers |
@@ -59,7 +59,7 @@ answer. The [tool reference](#tools) lists them one by one.
 | Transfers and delivery evidence | Search of transfers, one transfer with its history, one data file with its transfers, delivery traces and the analysis of failures |
 | Configuration as the Monitor shows it | Destination and host properties, destination metadata, the hosts of a destination, the change log; credentials are never returned |
 | Traffic | Destination traffic, Data Portal traffic and system-wide traffic, with trends |
-| System and storage | The system topology (Master, Monitors, database, Data Movers), the Data Movers with their availability, and the transfer groups with the storage used |
+| System and storage | The system topology (Master, Monitors, database, Data Movers), the live figures of the Live Earth page (bytes of the last 24 hours, Data Portal activity, storage), the Data Movers with their availability, and the transfer groups with the storage used |
 | Transfer and access configuration | The transfer methods and modules, the policies of the data users and the categories of the web users, without their options or rules |
 | Products and acquisition | Product runs and steps against the schedule, the source host and the files acquired |
 | Accounts | Data users, web users and API clients: state, permissions, options and last use |
@@ -79,7 +79,7 @@ assistant which tools to call and in which order; it grants nothing.
 | `why_is_it_late` | `destination` | Status, queue, hosts, destination and host properties and failures of one destination, then a summary. |
 | `what_changed` | `destination` | The change log of the last 30 days and whether the volume changed after the latest change. |
 | `acquisition_check` | `destination` | The source host, the latest files acquired, their rate and the host's recent changes. |
-| `weekly_report` | none | System traffic of the last weeks, the worst destinations, what changed on them and which of their hosts had errors in the last 24 hours. |
+| `weekly_report` | none | System traffic of the last weeks (an empty result is checked on a few destinations), the live figures of the last 24 hours, storage and components that are not connected, the worst destinations, what changed on them and the hosts that had errors in the last 24 hours. |
 | `was_it_delivered` | `destination`, `file` | A search for a file name over the last 24 hours, widened step by step up to 7 days. |
 
 The arguments are checked before they are put in the text: a destination is up
@@ -170,7 +170,8 @@ The service offers a fixed set of read-only tools, plus [ready-made prompts](#pr
 | `ecpds_get_product_summary` | Personal tokens | One row per run of a product (a product at a cycle time for a product time): steps, completed, started, expected, late and not received, the worst delay and the first and last arrival. |
 | `ecpds_get_product_steps` | Personal tokens | The steps of the products with their status, scheduled and arrival times, minutes ahead of the schedule and Monitor colour band, the latest scheduled first, a page at a time. |
 | `ecpds_get_system_topology` | Personal tokens | The system as the System Topology page shows it, read live: Master, connected Monitors, database nodes and Data Movers with host, network services, connection state and physical location. |
-| `ecpds_list_hosts` | Personal tokens | The hosts the user may open, a page at a time: name, type, enabled, address, network, transfer method, cloud provider, comment, number of destinations, place and coordinates (null if unknown) and the history entries and errors of the last 24 hours. Filter by name or address, type, network, enabled or `hasLocation`. Pages of up to 500 hosts. |
+| `ecpds_get_live_kpis` | Personal tokens | The figures of the Live Earth page, read from the Master's memory: the bytes actually transferred in the last 24 hours (total and by host type), the Data Portal activity (open sessions, upload and download rates), the storage of the Data Movers (used, capacity, percent) and the transfers in progress, which the Data Movers report only while a Live Earth page is open (otherwise `null`, which does not mean that nothing is transferring) unless the Master option `liveTransferMonitoringForceEnabled` is on, see [Live Earth](monitor-ui/monitoring.md#live-earth). |
+| `ecpds_list_hosts` | Personal tokens | The hosts the user may open, a page at a time: name, type, enabled, address, network, transfer method, cloud provider, comment, number of destinations, place and coordinates (null if unknown) and the history entries and errors of the last 24 hours. Filter by name or address, type, network, enabled, `hasLocation`, or `withErrors` (only the hosts that had errors in the last 24 hours, the worst first). Pages of up to 500 hosts. |
 | `ecpds_get_host_destinations` | Personal tokens | The destinations that use one host (`hostId` from `ecpds_list_hosts`), as delivery host with its priority or as acquisition source, with their enabled state and scheduler status. Only destinations the user may read are listed, and only for a host the user may open; destinations left out are not counted. At most 200 are returned, and `truncated` says if there were more. |
 | `ecpds_get_option_help` | Personal tokens | What one option of a destination or a host means, as the Monitor's editors explain it, for example `acquisition.fileage`: the same text for every user, with no destination or host data. Take the name from the options of `ecpds_get_destination_properties` or `ecpds_get_host_settings`. |
 | `ecpds_get_host_settings` | Personal tokens | The settings of one host by its identifier (`hostId` from `ecpds_list_hosts`), for a host the user may open: address, login, remote directory, limits, connection check, notifications, filter, transfer group, comment, options (hidden values as `********`), script and the number of destinations that use it. Never the password. |
@@ -256,7 +257,7 @@ until then. The REST route is `GET /api/operations/v1/assistant-config`.
 `ecpds_get_capabilities` takes no argument and tells a client what to offer. `features` has one entry for each
 family of tools (`overview`, `destinations`, `hosts`, `failures`, `traffic`, `dataUsers`, `webUsers`, `apiClients`,
 `webUserEvents`, `dataEvents`, `apiEvents`, `products`, `dataMovers`, `transferGroups`, `topology`,
-`transferMethods`, `transferModules`, `policies`, `categories` and `dataFile`) and is `true` only if a call can
+`liveKpis`, `transferMethods`, `transferModules`, `policies`, `categories` and `dataFile`) and is `true` only if a call can
 succeed now: the token has the scope, and the owner may open the Monitor page the tools need (the same check each
 call makes). Operations on one destination are checked for each destination, so `destinations` and `failures` do
 not promise a particular one. It also returns the token's `expiresAt`, the limit of simultaneous calls
@@ -857,12 +858,13 @@ GET /api/operations/v1/api-events/ranking?by=...&client=...&success=...&service=
 GET /api/operations/v1/products?product=...&time=...&type=...&from=...&until=...&limit=...&offset=...
 GET /api/operations/v1/products/steps?product=...&time=...&type=...&step=...&status=...&late=...&from=...&until=...&limit=...&cursor=...
 GET /api/operations/v1/topology
+GET /api/operations/v1/live-kpis
 GET /api/operations/v1/transfer-methods?search=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/transfer-modules?search=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/policies?search=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/categories?search=...&enabled=...&limit=...&offset=...
 GET /api/operations/v1/data-files/{id}
-GET /api/operations/v1/hosts?search=...&type=...&network=...&enabled=...&hasLocation=...&limit=...&offset=...
+GET /api/operations/v1/hosts?search=...&type=...&network=...&enabled=...&hasLocation=...&withErrors=...&limit=...&offset=...
 GET /api/operations/v1/hosts/{id}
 GET /api/operations/v1/hosts/{id}/destinations
 GET /api/operations/v1/option-help/{option}
@@ -893,7 +895,7 @@ the tools `ecpds_get_capabilities` (route `capabilities`, no parameters), `ecpds
 `ecpds_list_api_clients`, `ecpds_get_api_client`, `ecpds_list_web_user_events`,
 `ecpds_rank_web_user_events`, `ecpds_list_data_events`, `ecpds_rank_data_events`,
 `ecpds_list_api_events`, `ecpds_rank_api_events`, `ecpds_get_product_summary`,
-`ecpds_get_product_steps`, `ecpds_get_system_topology` (route `topology`, no parameters),
+`ecpds_get_product_steps`, `ecpds_get_system_topology` (route `topology`, no parameters), `ecpds_get_live_kpis` (route `live-kpis`, no parameters),
 `ecpds_list_hosts` (route `hosts`), `ecpds_get_host_settings` (route `hosts/{id}`, no query parameters), `ecpds_get_host_destinations` (route `hosts/{id}/destinations`, no query parameters), `ecpds_get_option_help` (route `option-help/{option}`, no query parameters), `ecpds_list_data_movers` (route `movers`), `ecpds_list_transfer_groups` (route `transfer-groups`),
 `ecpds_list_transfer_methods` (route `transfer-methods`), `ecpds_list_transfer_modules` (route `transfer-modules`),
 `ecpds_list_policies` (route `policies`), `ecpds_list_categories` (route `categories`) and
@@ -1018,6 +1020,7 @@ page permission; there is nothing to change on the token.
 | `ecpds_list_api_events`, `ecpds_rank_api_events` | The API events page, `/do/user/api/events`. |
 | `ecpds_get_product_summary`, `ecpds_get_product_steps` | The product summary page, `/do/monitoring/summary`; when a product is asked for, its page `/do/monitoring/summary/<product>`, with a cycle `/do/monitoring/summary/<product>/<time>` and with a step and a type `/do/monitoring/summary/<product>/<time>/<step>/<type>`. |
 | `ecpds_get_system_topology` | The System Topology page, `/do/monitoring/topology`. |
+| `ecpds_get_live_kpis` | The Live Earth page, `/do/monitoring/globe`. |
 | `ecpds_list_transfer_methods` | The Transfer Methods page, `/do/transfer/method`. |
 | `ecpds_list_transfer_modules` | The Transfer Modules page, `/do/transfer/module`. |
 | `ecpds_get_data_file` | The Data File page, `/do/datafile/datafile/<id>`. Each transfer of the file is listed only if the token covers its destination and the user may open that destination's page (`/do/transfer/destination/<destination>`); the others are only counted. Comments of a transfer follow the rule of `ecpds_get_transfer`. Like the other tools that span destinations, it needs a token that covers every destination. |
@@ -1505,7 +1508,7 @@ The operations are `destination.list.read`, `destination.overview.read`,
 `data.events.ranking.read`, `api.events.read`, `api.events.ranking.read`, `product.summary.read`,
 `product.steps.read`, `hosts.read`, `movers.read`, `transfer.groups.read`,
 `transfer.methods.read`, `transfer.modules.read`, `policies.read`, `categories.read`,
-`topology.read`, `host.settings.read`, `host.destinations.read`, `option.help.read`, `data.file.read` and `capabilities.read`.
+`topology.read`, `live.kpis.read`, `host.settings.read`, `host.destinations.read`, `option.help.read`, `data.file.read` and `capabilities.read`.
 Many `TIMEOUT` or `UNAVAILABLE` results on one operation show that its queries
 are too heavy for the load; many `FORBIDDEN` results show users asking for
 destinations they cannot read. The same counts are exported as the
