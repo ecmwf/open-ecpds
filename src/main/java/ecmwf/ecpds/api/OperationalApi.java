@@ -192,6 +192,7 @@ public interface OperationalApi {
     String HOST_DESTINATIONS = "hostDestinations";
     String OPTION_HELP = "optionHelp";
     String TOPOLOGY = "topology";
+    String LIVE_KPIS = "liveKpis";
     String TRANSFER_METHODS = "transferMethods";
     String TRANSFER_MODULES = "transferModules";
     String POLICIES = "policies";

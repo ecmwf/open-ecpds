@@ -88,6 +88,16 @@ public final class OperationalService implements OperationalApi {
         default Map<String, Object> topology() throws Exception {
             return Map.of();
         }
+
+        /**
+         * The live figures of the Live Earth page, read from what the Master already keeps in memory: "traffic24h"
+         * (bytes by host type), "portalSessions", "portalBytesInPerSecond", "portalBytesOutPerSecond",
+         * "storageUsed", "storageCapacity", "storageMovers" and "active" (the count and the bits per second of the
+         * active transfers by host type, or null while no Live Earth page keeps the sampling on).
+         */
+        default Map<String, Object> liveKpis() throws Exception {
+            return Map.of();
+        }
     }
 
     @FunctionalInterface
@@ -363,6 +373,7 @@ public final class OperationalService implements OperationalApi {
         case DESTINATION_METADATA -> execute(bearer, destination(args), correlation, DESTINATION_SCOPE,
                 "destination.metadata.read", caller -> destinationMetadata(caller, destination(args)));
         case TOPOLOGY -> executeAll(bearer, correlation, "topology.read", caller -> topology(caller));
+        case LIVE_KPIS -> executeAll(bearer, correlation, "live.kpis.read", caller -> liveKpis(caller));
         case MOVERS -> executeAll(bearer, correlation, "movers.read", caller -> movers(caller, args));
         case HOST_LIST -> executeAll(bearer, correlation, "hosts.read", caller -> hostList(caller, args));
         case HOST_SETTINGS -> executeAll(bearer, correlation, "host.settings.read", caller -> hostSettings(caller, args));
@@ -758,6 +769,7 @@ public final class OperationalService implements OperationalApi {
     private static final String PAGE_DATA_EVENTS = "/do/user/history";
     private static final String PAGE_API_EVENTS = "/do/user/api/events";
     private static final String PAGE_TOPOLOGY = "/do/monitoring/topology";
+    private static final String PAGE_LIVE_KPIS = "/do/monitoring/globe";
     private static final String PAGE_MOVERS = "/do/datafile/transferserver";
     private static final String PAGE_TRANSFER_GROUPS = "/do/datafile/transfergroup";
     private static final String PAGE_TRANSFER_METHODS = "/do/transfer/method";
@@ -777,7 +789,7 @@ public final class OperationalService implements OperationalApi {
     private static final Map<String, String> PAGE_FEATURES = orderedMap("dataUsers", PAGE_DATA_USERS, "webUsers",
             PAGE_WEB_USERS, "apiClients", PAGE_API_CLIENTS, "webUserEvents", PAGE_WEB_EVENTS, "dataEvents",
             PAGE_DATA_EVENTS, "apiEvents", PAGE_API_EVENTS, "products", PAGE_PRODUCTS, "dataMovers", PAGE_MOVERS,
-            "transferGroups", PAGE_TRANSFER_GROUPS, "topology", PAGE_TOPOLOGY, "transferMethods",
+            "transferGroups", PAGE_TRANSFER_GROUPS, "topology", PAGE_TOPOLOGY, "liveKpis", PAGE_LIVE_KPIS, "transferMethods",
             PAGE_TRANSFER_METHODS, "transferModules", PAGE_TRANSFER_MODULES, "policies", PAGE_POLICIES, "categories",
             PAGE_CATEGORIES, "dataFile", PAGE_DATA_FILES + "0");
 
@@ -1636,6 +1648,77 @@ public final class OperationalService implements OperationalApi {
         });
     }
 
+    /** The most host types reported by the live figures: the Master knows six. */
+    private static final int KPI_HOST_TYPES = 16;
+
+    private static long nonNegative(final Object value) {
+        return value instanceof Number number ? Math.max(0L, number.longValue()) : 0L;
+    }
+
+    private static long saturatedSum(final long first, final long second) {
+        return first > Long.MAX_VALUE - second ? Long.MAX_VALUE : first + second;
+    }
+
+    /**
+     * The figures of the Live Earth page that say how the system is doing now: the bytes of the last 24 hours, the Data
+     * Portal activity, the storage of the Data Movers and, when a Live Earth page keeps the sampling on, the transfers
+     * in progress. Everything is read from memory by the Master: no query, and the sampling is never switched on by
+     * this call.
+     */
+    private Map<String, Object> liveKpis(final Caller caller) {
+        requirePath(caller, PAGE_LIVE_KPIS);
+        return unavailable(() -> {
+            final var raw = backend.liveKpis();
+            if (raw == null || raw.isEmpty())
+                throw new ApiException(Error.UNAVAILABLE);
+            final var byType = new LinkedHashMap<String, Object>();
+            var total = 0L;
+            if (raw.get("traffic24h") instanceof Map<?, ?> traffic)
+                for (final var entry : traffic.entrySet()) {
+                    if (byType.size() >= KPI_HOST_TYPES)
+                        break;
+                    final var bytes = nonNegative(entry.getValue());
+                    byType.put(text(String.valueOf(entry.getKey()), 32), bytes);
+                    total = saturatedSum(total, bytes);
+                }
+            final var used = nonNegative(raw.get("storageUsed"));
+            final var capacity = nonNegative(raw.get("storageCapacity"));
+            final var storage = new LinkedHashMap<String, Object>(fields("usedBytes", used, "capacityBytes", capacity,
+                    "percentUsed", capacity > 0 ? Math.round(used * 1000.0 / capacity) / 10.0 : null,
+                    "dataMoversReporting", nonNegative(raw.get("storageMovers"))));
+            Object active = null;
+            if (raw.get("active") instanceof Map<?, ?> samples) {
+                final var types = new LinkedHashMap<String, Object>();
+                var count = 0L;
+                var rate = 0L;
+                for (final var entry : samples.entrySet()) {
+                    if (!(entry.getValue() instanceof long[] pair) || pair.length != 2)
+                        continue;
+                    count = saturatedSum(count, Math.max(0L, pair[0]));
+                    rate = saturatedSum(rate, Math.max(0L, pair[1]));
+                    if (types.size() < KPI_HOST_TYPES)
+                        types.put(text(String.valueOf(entry.getKey()), 32),
+                                fields("count", Math.max(0L, pair[0]), "bitsPerSecond", Math.max(0L, pair[1])));
+                }
+                active = fields("total", count, "bitsPerSecond", rate, "byHostType", types);
+            }
+            final var body = new LinkedHashMap<String, Object>();
+            body.put("bytesLast24Hours", fields("total", total, "byHostType", byType));
+            body.put("dataPortal", fields("openSessions", nonNegative(raw.get("portalSessions")),
+                    "uploadBytesPerSecond", nonNegative(raw.get("portalBytesInPerSecond")), "downloadBytesPerSecond",
+                    nonNegative(raw.get("portalBytesOutPerSecond"))));
+            body.put("storage", storage);
+            body.put("activeTransfers", active);
+            body.put("note", "The figures of the Live Earth page, read from the Master's memory. bytesLast24Hours counts "
+                    + "the bytes actually transferred in the rolling last 24 hours by host type (a retried transfer "
+                    + "is not counted twice). dataPortal is what users do on the Data Portal now (rates are averaged "
+                    + "over a few seconds). storage is the last report of the Data Movers. activeTransfers is null "
+                    + "when no Live Earth page is open, because the transfers in progress are only sampled while "
+                    + "one is: null does not mean that nothing is transferring.");
+            return observed(body);
+        });
+    }
+
     private static final String MOVER_NAME = "[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}";
 
     private Map<String, Object> movers(final Caller caller, final Map<String, Object> args) {
@@ -1742,6 +1825,12 @@ public final class OperationalService implements OperationalApi {
         return facts;
     }
 
+    /** The errors of the last 24 hours of a host of the list, 0 when none were counted. */
+    private static long errorsOf(final HostFacts facts, final Map<String, Object> row) {
+        final var recent = facts.recent() == null ? null : facts.recent().get(String.valueOf(number(row, "HOST_ID")));
+        return recent != null && recent.get("errors") instanceof Number errors ? errors.longValue() : 0L;
+    }
+
     /**
      * The hosts the caller may open in the Monitor, a page at a time: the same rule as the host properties, so a host
      * that is listed has its address shown. Hosts without a location are listed too, with no coordinates.
@@ -1750,6 +1839,7 @@ public final class OperationalService implements OperationalApi {
         final var limit = number(args, "limit", 50, 1, HOST_PAGE_MAX);
         final var offset = number(args, "offset", 0, 0, 100_000);
         final var located = triState(args, "hasLocation");
+        final var failing = triState(args, "withErrors") == 1;
         final var values = new HashMap<String, Object>();
         values.put("search", search(args, "search"));
         values.put("type", code(args, "type", "[A-Za-z]{1,32}"));
@@ -1759,10 +1849,21 @@ public final class OperationalService implements OperationalApi {
         return unavailable(() -> {
             final var rows = openHosts(caller.subject(), values);
             final var facts = hostFacts();
+            var source = rows;
+            if (failing) {
+                // Only the hosts with errors in the last 24 hours, the worst first: from the counts already made for
+                // the whole list, so this costs nothing more. Without the counts, the filter cannot be applied.
+                if (facts.recent() == null)
+                    throw new ApiException(Error.UNAVAILABLE);
+                source = rows.stream().filter(row -> errorsOf(facts, row) > 0)
+                        .sorted(java.util.Comparator.comparingLong((Map<String, Object> row) -> errorsOf(facts, row))
+                                .reversed())
+                        .toList();
+            }
             final var items = new ArrayList<Map<String, Object>>();
             var skipped = 0;
             var more = false;
-            for (final var row : rows) {
+            for (final var row : source) {
                 final var id = String.valueOf(number(row, "HOST_ID"));
                 final var place = facts.places().get(id);
                 if (located >= 0 && (place != null) != (located == 1))
@@ -1803,7 +1904,8 @@ public final class OperationalService implements OperationalApi {
                     + "host without a known location. last24Hours counts the history entries of the host over all "
                     + "destinations, and is null when the count could not be made in time. destinations is the "
                     + "number of destinations the host is allocated to. Use hasLocation to list only the hosts "
-                    + "that can be put on a map.");
+                    + "that can be put on a map, and withErrors=true to list only the hosts that had errors in the "
+                    + "last 24 hours, the worst first.");
             return observed(body);
         });
     }

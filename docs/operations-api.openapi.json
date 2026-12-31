@@ -2982,6 +2982,14 @@
             }
           },
           {
+            "name": "withErrors",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "limit",
             "in": "query",
             "required": false,
@@ -3212,6 +3220,51 @@
       "get": {
         "summary": "System topology",
         "x-ecpds-tool": "ecpds_get_system_topology",
+        "security": [
+          {
+            "personalToken": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The data, as the matching MCP tool returns it (see docs/mcp.md).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "400": {
+            "$ref": "#/components/responses/InvalidArgument"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/Unavailable"
+          },
+          "504": {
+            "$ref": "#/components/responses/Timeout"
+          }
+        }
+      }
+    },
+    "/live-kpis": {
+      "get": {
+        "summary": "Live figures of the Live Earth page",
+        "x-ecpds-tool": "ecpds_get_live_kpis",
         "security": [
           {
             "personalToken": []
@@ -4141,6 +4194,9 @@
                 "type": "boolean"
               },
               "topology": {
+                "type": "boolean"
+              },
+              "liveKpis": {
                 "type": "boolean"
               },
               "transferMethods": {

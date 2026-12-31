@@ -93,8 +93,8 @@ recently, their rate and the recent changes on that host.
 
 ## Weekly review
 
-Use `weekly_report`, or type: *"Summarise the traffic of the last weeks, the
-destinations with the most problems, what changed on them and their hosts that had errors."*
+Use `weekly_report`, or type: *"Summarise the traffic of the last weeks and the last 24 hours, the
+storage, the destinations with the most problems, what changed on them and the hosts that had errors."*
 
 ## Is a product on time?
 
@@ -113,12 +113,17 @@ is the last 24 hours; a run summary covers at most 7 days and a step list at mos
 
 ## Check the system and its storage
 
-Three kinds of question need the pages **System Topology**, **Data Movers** and
-**Transfer Groups**:
+Four kinds of question need the pages **System Topology**, **Data Movers**,
+**Transfer Groups** and **Live Earth**:
 
 - *"What does the system consist of, and is any component not connected?"* The
   topology lists the Master, the connected Monitors, the database nodes and the
   Data Movers, with host, network services and connection state.
+- *"How much was transferred in the last 24 hours, and is the Data Portal
+  busy?"* The live figures of the Live Earth page give the bytes by host type,
+  the open Data Portal sessions with their upload and download rates and the
+  storage used. They come from the Master's memory, so the answer is immediate.
+  The transfers in progress are only known while a Live Earth page is open.
 - *"Is a Data Mover down?"* Each Data Mover shows whether it is enabled, whether
   it was available at the last one-minute check and the share of the last 24
   hours it was available.
