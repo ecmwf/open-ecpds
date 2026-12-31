@@ -34,3 +34,47 @@
 .md-typeset table:not([class]) td:first-child > code:only-child {
   white-space: nowrap;
 }
+
+/* Screenshots of the iPhone application: narrow and tall, shown side by side */
+.md-typeset .ios-icon {
+  width: 96px;
+  height: 96px;
+  margin: 0 0 0.5rem 1rem;
+  border-radius: 22%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+.md-typeset .ios-gallery {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.md-typeset .ios-gallery figure {
+  flex: 1 1 140px;
+  max-width: 220px;
+  margin: 0;
+}
+
+.md-typeset .ios-single {
+  width: 220px;
+  margin: 1rem auto;
+}
+
+.md-typeset .ios-gallery img,
+.md-typeset .ios-single img {
+  width: 100%;
+  height: auto;
+  border: 1px solid rgba(128, 128, 128, 0.4);
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.md-typeset .ios-gallery figcaption,
+.md-typeset .ios-single figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.7rem;
+  text-align: center;
+}
