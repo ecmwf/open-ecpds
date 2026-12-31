@@ -4,12 +4,36 @@ title: OpenECPDS mobile application (iPhone)
 
 # OpenECPDS mobile application (iPhone)
 
+![OpenECPDS application icon](img/mobile/ios-app-icon.png){ .ios-icon align=right }
+
 The OpenECPDS application lets you follow your OpenECPDS system from an iPhone. It shows which
 [destinations](glossary.md) are running, which have problems, which [hosts](glossary.md) are failing and where they
 are, and it can answer questions in plain language through an optional assistant. It is **read-only**: it never starts,
 stops or changes anything.
 
-The application exists for the iPhone only. There is no version for other devices.
+The application is open source. It is not yet published in the App Store: until it is, you build it yourself from the
+[source code](https://github.com/ecmwf/open-ecpds/tree/master/mobile/ios) with Xcode and install it on your own iPhone.
+
+<div class="ios-gallery" markdown>
+<figure markdown>
+![The Overview tab](img/mobile/ios-overview.webp)
+<figcaption>Overview: counts and what needs a look</figcaption>
+</figure>
+<figure markdown>
+![The Destinations tab](img/mobile/ios-destinations.webp)
+<figcaption>Destinations: state of each one</figcaption>
+</figure>
+<figure markdown>
+![The Hosts tab with the map](img/mobile/ios-hosts-map.webp)
+<figcaption>Hosts: where they are, and which fail</figcaption>
+</figure>
+<figure markdown>
+![The Assistant tab](img/mobile/ios-assistant.webp)
+<figcaption>Assistant: questions in plain language</figcaption>
+</figure>
+</div>
+
+The screenshots show a test installation. Names, addresses and the colours of the system appearance can differ on your phone.
 
 This page is the user guide. Administrators who must switch pairing on for their users read
 [Pairing a mobile application](mcp.md#pairing-a-mobile-application).
@@ -281,6 +305,11 @@ The result appears at the bottom with the time. You can **Copy** or **Share** it
 ## The assistant
 
 ### Choosing what answers
+
+<figure class="ios-single" markdown>
+![Settings > Assistant, with an OpenAI-compatible source](img/mobile/ios-assistant-settings.webp)
+<figcaption>Settings &gt; Assistant, here with an OpenAI-compatible source</figcaption>
+</figure>
 
 Open **Settings > Assistant**. The **Source** menu offers:
 
