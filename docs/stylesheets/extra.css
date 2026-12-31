@@ -29,3 +29,8 @@
   box-shadow: none;
   background: transparent;
 }
+
+/* A field name alone in the first column of a table stays on one line */
+.md-typeset table:not([class]) td:first-child > code:only-child {
+  white-space: nowrap;
+}

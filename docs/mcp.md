@@ -136,63 +136,63 @@ and the [troubleshooting table](#troubleshooting) lists the usual errors.
 
 ## Tools
 
-The service offers a fixed set of read-only tools, plus [ready-made prompts](#prompts). The tools marked "Personal tokens" are for MCP clients; the Monitor's chat widget has its own, shorter list. What each tool needs is in [Permissions](#permissions-of-each-tool).
+The service offers a fixed set of read-only tools, plus [ready-made prompts](#prompts). The tools marked "Personal tokens" are for MCP clients; the Monitor's chat widget has its own, shorter list. What each tool returns, field by field, is in [Responses of the tools](responses/index.md). What each tool needs is in [Permissions](#permissions-of-each-tool).
 
 | Tool | Available to | Result |
 |---|---|---|
-| `ecpds_list_destinations` | Personal tokens | The destinations the token's owner may read, each with its enabled flag, scheduler status, country, queued and running transfers, age of the oldest due queued transfer, bad transfer count and whether its failures may be read, plus the total number. Filters by name, country, enabled state, scheduler status, bad transfers, queue size and stuck time; sorted by name or worst first. |
-| `ecpds_get_capabilities` | Personal tokens | What the owner may use: for each family of tools whether a call can succeed now, the token expiry, the limit of simultaneous calls and the names of the tools that can be called. It grants nothing; every call is checked again. |
-| `ecpds_get_assistant_config` | Personal tokens | What an application needs to run the assistant itself on these tools: the system prompt, the suggested questions (the prompts below, each with its text, arguments and the tools it uses), the limits of one reply and a version that changes whenever any of it changes. It holds no data and no secret. |
-| `ecpds_get_overview` | Personal tokens | One summary of all the destinations the owner may read: how many are enabled, have bad transfers, have a queue or are stuck, and the number per scheduler status. |
-| `ecpds_get_queue` | Personal tokens | The backlog of one destination: transfers, bytes and oldest scheduled time per status that is not final, how long the oldest due queued transfer has waited, and the Done transfers of the last 24 hours. |
-| `ecpds_search_transfers` | Personal tokens | The transfers of one destination in a period, by part of the file name and by status, newest first, with sizes and times. |
-| `ecpds_get_transfer` | Personal tokens | One transfer with its history: each status change, bytes sent and whether it was an error. |
-| `ecpds_get_destination_properties` | Personal tokens | The settings of a destination as its Parameters page shows them: retry and start counts and frequencies, connection limits, host-failure and target-exists codes, filter, transfer group, source host, notification switches, options and script. |
-| `ecpds_get_host_properties` | Personal tokens | The properties of a destination's hosts (delivery hosts in priority order and the acquisition source host): address, login, remote directory, limits, connection check, options and script. Never the password. |
-| `ecpds_get_destination_traffic` | Personal tokens | The daily traffic of a destination (bytes, files, average rate) as its Traffic page shows it, with a trend. |
-| `ecpds_get_change_log` | Personal tokens | What changed on a destination and its hosts: who, when, and the before and after of each field. |
-| `ecpds_get_acquisition` | Personal tokens | The source host of a destination and the files recently acquired from it. |
-| `ecpds_get_portal_traffic` | Personal tokens | The Data Portal traffic of one data user, as its Portal Traffic page shows it. |
-| `ecpds_get_data_user` | Personal tokens | A data user: state, last login, destinations, policies, permissions and recent Portal traffic. |
-| `ecpds_get_global_traffic` | Personal tokens | The totals of the Data Rates and Portal Traffic pages, with a trend. |
-| `ecpds_list_data_users` | Personal tokens | The data users, a page at a time: state, comment, country, portal service, last login and number of destinations; filters by text, country, destination and state. |
-| `ecpds_get_data_user_properties` | Personal tokens | The options of a data user as the Monitor shows them, with hidden values masked, and the number of its authorized SSH keys. |
-| `ecpds_list_web_users` | Personal tokens | The web users (Monitor accounts), a page at a time: name, state, last login and categories; filters by text, category and state. |
-| `ecpds_get_web_user` | Personal tokens | A web user: categories, the Monitor pages they give access to, and its options such as the limits of its access tokens. |
-| `ecpds_list_api_clients` | Personal tokens | The command-line and REST API clients, a page at a time: comment, state, country, creation and last use, number of permissions. |
-| `ecpds_get_api_client` | Personal tokens | An API client: state, creation and last use, and its permission patterns. |
-| `ecpds_list_web_user_events` | Personal tokens | What the web users did in the Monitor, newest first, a page at a time, in a window of at most 3 days; filters by user, text and failure. |
-| `ecpds_rank_web_user_events` | Personal tokens | The web users, or the actions, with the most events in a window of at most 7 days, with the failed ones. |
-| `ecpds_list_data_events` | Personal tokens | The files data users uploaded or downloaded, newest first, a page at a time, in a window of at most 3 days; filters by user, destination, protocol, direction and file name. |
-| `ecpds_rank_data_events` | Personal tokens | The data users, destinations, protocols, transfer servers or directions with the most files or bytes in a window of at most 3 days. |
-| `ecpds_list_api_events` | Personal tokens | The calls of the API clients, newest first, a page at a time, in a window of at most 3 days; filters by client, outcome, service and message. |
-| `ecpds_rank_api_events` | Personal tokens | The API clients, services or outcomes with the most calls in a window of at most 7 days, with the refused calls. |
-| `ecpds_get_product_summary` | Personal tokens | One row per run of a product (a product at a cycle time for a product time): steps, completed, started, expected, late and not received, the worst delay and the first and last arrival. |
-| `ecpds_get_product_steps` | Personal tokens | The steps of the products with their status, scheduled and arrival times, minutes ahead of the schedule and Monitor colour band, the latest scheduled first, a page at a time. |
-| `ecpds_get_system_topology` | Personal tokens | The system as the System Topology page shows it, read live: Master, connected Monitors, database nodes and Data Movers with host, network services, connection state and physical location. |
-| `ecpds_get_live_kpis` | Personal tokens | The figures of the Live Earth page, read from the Master's memory: the bytes actually transferred in the last 24 hours (total and by host type), the Data Portal activity (open sessions, upload and download rates), the storage of the Data Movers (used, capacity, percent) and the transfers in progress, which the Data Movers report only while a Live Earth page is open (otherwise `null`, which does not mean that nothing is transferring) unless the Master option `liveTransferMonitoringForceEnabled` is on, see [Live Earth](monitor-ui/monitoring.md#live-earth). |
-| `ecpds_list_hosts` | Personal tokens | The hosts the user may open, a page at a time: name, type, enabled, address, network, transfer method, cloud provider, comment, number of destinations, place and coordinates (null if unknown) and the history entries and errors of the last 24 hours. Filter by name or address, type, network, enabled, `hasLocation`, or `withErrors` (only the hosts that had errors in the last 24 hours, the worst first). Pages of up to 500 hosts. |
-| `ecpds_get_host_destinations` | Personal tokens | The destinations that use one host (`hostId` from `ecpds_list_hosts`), as delivery host with its priority or as acquisition source, with their enabled state and scheduler status. Only destinations the user may read are listed, and only for a host the user may open; destinations left out are not counted. At most 200 are returned, and `truncated` says if there were more. |
-| `ecpds_get_option_help` | Personal tokens | What one option of a destination or a host means, as the Monitor's editors explain it, for example `acquisition.fileage`: the same text for every user, with no destination or host data. Take the name from the options of `ecpds_get_destination_properties` or `ecpds_get_host_settings`. |
-| `ecpds_get_host_settings` | Personal tokens | The settings of one host by its identifier (`hostId` from `ecpds_list_hosts`), for a host the user may open: address, login, remote directory, limits, connection check, notifications, filter, transfer group, comment, options (hidden values as `********`), script and the number of destinations that use it. Never the password. |
-| `ecpds_list_data_movers` | Personal tokens | The Data Movers, a page at a time: transfer group, host and port, enabled, replicate and check flags, the transfer limit, last update, whether it is available now and the share of the last 24 hours. |
-| `ecpds_get_data_file` | Personal tokens | One data file as its Data File page shows it (source, size, checksum, arrival, product metadata, retrieval) and its transfers to the destinations the user may read, with the number of the others. |
-| `ecpds_get_destination_metadata` | Personal tokens | The metadata of a destination as its Metadata page shows it: contract, contacts, comments and notes by field. Password-type values are always hidden. |
-| `ecpds_list_transfer_methods` | Personal tokens | The transfer methods, a page at a time: module, enabled, restrict and resolve flags, comment and number of hosts. The options are not shown. |
-| `ecpds_list_transfer_modules` | Personal tokens | The transfer modules, a page at a time: class, enabled and number of methods that use it. |
-| `ecpds_list_policies` | Personal tokens | The policies of the data users, a page at a time: enabled, comment and number of destinations and users. The rules are not shown. |
-| `ecpds_list_categories` | Personal tokens | The categories of the web users, a page at a time: name, description, enabled and number of resources and web users. |
-| `ecpds_list_transfer_groups` | Personal tokens | The transfer groups, a page at a time: comment, enabled, roles (replicate, filter, backup) and minimum counts, cluster, the Data Movers and the bytes used and total of each storage volume. |
-| `ecpds_get_hosts` | Personal tokens | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
-| `ecpds_get_delivery_trace` | Personal tokens | What the transfer module reported about the recent failed delivery attempts of a destination or host: protocol versions, negotiated algorithms, authentication methods tried, steps with their timing, how it ended and the socket statistics (SFTP), or the FTP control commands and replies with their timing, the data connection and the socket statistics (FTP). |
-| `ecpds_analyze_failures` | Personal tokens | The failures of a destination over a period: by host (errors, first and last error, last delivery), the most frequent error texts, the transfer servers, the errors hour by hour, and plain observations. Never a cause. |
-| `ecpds_get_destination_status` | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
-| `ecpds_get_recent_failures` | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. Without `from` and `until` the window is the last 24 hours, and without `limit` a page has 20 entries. |
-| `ecpds_diagnose_destination` | Personal tokens and the assistant widget | Deterministic status and recorded-problem observations, checks and limitations; no cause determination. |
-| `ecpds_search_documentation` | Personal tokens and the assistant widget | Ranked search of the OpenECPDS documentation of the running version. |
-| `ecpds_read_documentation` | Personal tokens and the assistant widget | Lines of one documentation page (or selected source file) returned by a search. |
-| `ecpds_list_documentation` | Personal tokens | The pages and source files that can be searched and read. |
-| `ecpds_search_source` | Personal tokens and the assistant widget | Ranked search of the packaged transfer, scheduling and protocol source files. |
+| [`ecpds_list_destinations`](responses/overview-and-destinations.md#ecpds_list_destinations) | Personal tokens | The destinations the token's owner may read, each with its enabled flag, scheduler status, country, queued and running transfers, age of the oldest due queued transfer, bad transfer count and whether its failures may be read, plus the total number. Filters by name, country, enabled state, scheduler status, bad transfers, queue size and stuck time; sorted by name or worst first. |
+| [`ecpds_get_capabilities`](responses/overview-and-destinations.md#ecpds_get_capabilities) | Personal tokens | What the owner may use: for each family of tools whether a call can succeed now, the token expiry, the limit of simultaneous calls and the names of the tools that can be called. It grants nothing; every call is checked again. |
+| [`ecpds_get_assistant_config`](responses/overview-and-destinations.md#ecpds_get_assistant_config) | Personal tokens | What an application needs to run the assistant itself on these tools: the system prompt, the suggested questions (the prompts below, each with its text, arguments and the tools it uses), the limits of one reply and a version that changes whenever any of it changes. It holds no data and no secret. |
+| [`ecpds_get_overview`](responses/overview-and-destinations.md#ecpds_get_overview) | Personal tokens | One summary of all the destinations the owner may read: how many are enabled, have bad transfers, have a queue or are stuck, and the number per scheduler status. |
+| [`ecpds_get_queue`](responses/overview-and-destinations.md#ecpds_get_queue) | Personal tokens | The backlog of one destination: transfers, bytes and oldest scheduled time per status that is not final, how long the oldest due queued transfer has waited, and the Done transfers of the last 24 hours. |
+| [`ecpds_search_transfers`](responses/overview-and-destinations.md#ecpds_search_transfers) | Personal tokens | The transfers of one destination in a period, by part of the file name and by status, newest first, with sizes and times. |
+| [`ecpds_get_transfer`](responses/overview-and-destinations.md#ecpds_get_transfer) | Personal tokens | One transfer with its history: each status change, bytes sent and whether it was an error. |
+| [`ecpds_get_destination_properties`](responses/overview-and-destinations.md#ecpds_get_destination_properties) | Personal tokens | The settings of a destination as its Parameters page shows them: retry and start counts and frequencies, connection limits, host-failure and target-exists codes, filter, transfer group, source host, notification switches, options and script. |
+| [`ecpds_get_host_properties`](responses/overview-and-destinations.md#ecpds_get_host_properties) | Personal tokens | The properties of a destination's hosts (delivery hosts in priority order and the acquisition source host): address, login, remote directory, limits, connection check, options and script. Never the password. |
+| [`ecpds_get_destination_traffic`](responses/traffic-and-failures.md#ecpds_get_destination_traffic) | Personal tokens | The daily traffic of a destination (bytes, files, average rate) as its Traffic page shows it, with a trend. |
+| [`ecpds_get_change_log`](responses/traffic-and-failures.md#ecpds_get_change_log) | Personal tokens | What changed on a destination and its hosts: who, when, and the before and after of each field. |
+| [`ecpds_get_acquisition`](responses/traffic-and-failures.md#ecpds_get_acquisition) | Personal tokens | The source host of a destination and the files recently acquired from it. |
+| [`ecpds_get_portal_traffic`](responses/traffic-and-failures.md#ecpds_get_portal_traffic) | Personal tokens | The Data Portal traffic of one data user, as its Portal Traffic page shows it. |
+| [`ecpds_get_data_user`](responses/users-and-clients.md#ecpds_get_data_user) | Personal tokens | A data user: state, last login, destinations, policies, permissions and recent Portal traffic. |
+| [`ecpds_get_global_traffic`](responses/traffic-and-failures.md#ecpds_get_global_traffic) | Personal tokens | The totals of the Data Rates and Portal Traffic pages, with a trend. |
+| [`ecpds_list_data_users`](responses/users-and-clients.md#ecpds_list_data_users) | Personal tokens | The data users, a page at a time: state, comment, country, portal service, last login and number of destinations; filters by text, country, destination and state. |
+| [`ecpds_get_data_user_properties`](responses/users-and-clients.md#ecpds_get_data_user_properties) | Personal tokens | The options of a data user as the Monitor shows them, with hidden values masked, and the number of its authorized SSH keys. |
+| [`ecpds_list_web_users`](responses/users-and-clients.md#ecpds_list_web_users) | Personal tokens | The web users (Monitor accounts), a page at a time: name, state, last login and categories; filters by text, category and state. |
+| [`ecpds_get_web_user`](responses/users-and-clients.md#ecpds_get_web_user) | Personal tokens | A web user: categories, the Monitor pages they give access to, and its options such as the limits of its access tokens. |
+| [`ecpds_list_api_clients`](responses/users-and-clients.md#ecpds_list_api_clients) | Personal tokens | The command-line and REST API clients, a page at a time: comment, state, country, creation and last use, number of permissions. |
+| [`ecpds_get_api_client`](responses/users-and-clients.md#ecpds_get_api_client) | Personal tokens | An API client: state, creation and last use, and its permission patterns. |
+| [`ecpds_list_web_user_events`](responses/events-and-products.md#ecpds_list_web_user_events) | Personal tokens | What the web users did in the Monitor, newest first, a page at a time, in a window of at most 3 days; filters by user, text and failure. |
+| [`ecpds_rank_web_user_events`](responses/events-and-products.md#ecpds_rank_web_user_events) | Personal tokens | The web users, or the actions, with the most events in a window of at most 7 days, with the failed ones. |
+| [`ecpds_list_data_events`](responses/events-and-products.md#ecpds_list_data_events) | Personal tokens | The files data users uploaded or downloaded, newest first, a page at a time, in a window of at most 3 days; filters by user, destination, protocol, direction and file name. |
+| [`ecpds_rank_data_events`](responses/events-and-products.md#ecpds_rank_data_events) | Personal tokens | The data users, destinations, protocols, transfer servers or directions with the most files or bytes in a window of at most 3 days. |
+| [`ecpds_list_api_events`](responses/events-and-products.md#ecpds_list_api_events) | Personal tokens | The calls of the API clients, newest first, a page at a time, in a window of at most 3 days; filters by client, outcome, service and message. |
+| [`ecpds_rank_api_events`](responses/events-and-products.md#ecpds_rank_api_events) | Personal tokens | The API clients, services or outcomes with the most calls in a window of at most 7 days, with the refused calls. |
+| [`ecpds_get_product_summary`](responses/events-and-products.md#ecpds_get_product_summary) | Personal tokens | One row per run of a product (a product at a cycle time for a product time): steps, completed, started, expected, late and not received, the worst delay and the first and last arrival. |
+| [`ecpds_get_product_steps`](responses/events-and-products.md#ecpds_get_product_steps) | Personal tokens | The steps of the products with their status, scheduled and arrival times, minutes ahead of the schedule and Monitor colour band, the latest scheduled first, a page at a time. |
+| [`ecpds_get_system_topology`](responses/system-and-hosts.md#ecpds_get_system_topology) | Personal tokens | The system as the System Topology page shows it, read live: Master, connected Monitors, database nodes and Data Movers with host, network services, connection state and physical location. |
+| [`ecpds_get_live_kpis`](responses/system-and-hosts.md#ecpds_get_live_kpis) | Personal tokens | The figures of the Live Earth page, read from the Master's memory: the bytes actually transferred in the last 24 hours (total and by host type), the Data Portal activity (open sessions, upload and download rates), the storage of the Data Movers (used, capacity, percent) and the transfers in progress, which the Data Movers report only while a Live Earth page is open (otherwise `null`, which does not mean that nothing is transferring) unless the Master option `liveTransferMonitoringForceEnabled` is on, see [Live Earth](monitor-ui/monitoring.md#live-earth). |
+| [`ecpds_list_hosts`](responses/system-and-hosts.md#ecpds_list_hosts) | Personal tokens | The hosts the user may open, a page at a time: name, type, enabled, address, network, transfer method, cloud provider, comment, number of destinations, place and coordinates (null if unknown) and the history entries and errors of the last 24 hours. Filter by name or address, type, network, enabled, `hasLocation`, or `withErrors` (only the hosts that had errors in the last 24 hours, the worst first). Pages of up to 500 hosts. |
+| [`ecpds_get_host_destinations`](responses/system-and-hosts.md#ecpds_get_host_destinations) | Personal tokens | The destinations that use one host (`hostId` from `ecpds_list_hosts`), as delivery host with its priority or as acquisition source, with their enabled state and scheduler status. Only destinations the user may read are listed, and only for a host the user may open; destinations left out are not counted. At most 200 are returned, and `truncated` says if there were more. |
+| [`ecpds_get_option_help`](responses/system-and-hosts.md#ecpds_get_option_help) | Personal tokens | What one option of a destination or a host means, as the Monitor's editors explain it, for example `acquisition.fileage`: the same text for every user, with no destination or host data. Take the name from the options of `ecpds_get_destination_properties` or `ecpds_get_host_settings`. |
+| [`ecpds_get_host_settings`](responses/system-and-hosts.md#ecpds_get_host_settings) | Personal tokens | The settings of one host by its identifier (`hostId` from `ecpds_list_hosts`), for a host the user may open: address, login, remote directory, limits, connection check, notifications, filter, transfer group, comment, options (hidden values as `********`), script and the number of destinations that use it. Never the password. |
+| [`ecpds_list_data_movers`](responses/system-and-hosts.md#ecpds_list_data_movers) | Personal tokens | The Data Movers, a page at a time: transfer group, host and port, enabled, replicate and check flags, the transfer limit, last update, whether it is available now and the share of the last 24 hours. |
+| [`ecpds_get_data_file`](responses/reference-lists-and-documentation.md#ecpds_get_data_file) | Personal tokens | One data file as its Data File page shows it (source, size, checksum, arrival, product metadata, retrieval) and its transfers to the destinations the user may read, with the number of the others. |
+| [`ecpds_get_destination_metadata`](responses/reference-lists-and-documentation.md#ecpds_get_destination_metadata) | Personal tokens | The metadata of a destination as its Metadata page shows it: contract, contacts, comments and notes by field. Password-type values are always hidden. |
+| [`ecpds_list_transfer_methods`](responses/reference-lists-and-documentation.md#ecpds_list_transfer_methods) | Personal tokens | The transfer methods, a page at a time: module, enabled, restrict and resolve flags, comment and number of hosts. The options are not shown. |
+| [`ecpds_list_transfer_modules`](responses/reference-lists-and-documentation.md#ecpds_list_transfer_modules) | Personal tokens | The transfer modules, a page at a time: class, enabled and number of methods that use it. |
+| [`ecpds_list_policies`](responses/reference-lists-and-documentation.md#ecpds_list_policies) | Personal tokens | The policies of the data users, a page at a time: enabled, comment and number of destinations and users. The rules are not shown. |
+| [`ecpds_list_categories`](responses/reference-lists-and-documentation.md#ecpds_list_categories) | Personal tokens | The categories of the web users, a page at a time: name, description, enabled and number of resources and web users. |
+| [`ecpds_list_transfer_groups`](responses/system-and-hosts.md#ecpds_list_transfer_groups) | Personal tokens | The transfer groups, a page at a time: comment, enabled, roles (replicate, filter, backup) and minimum counts, cluster, the Data Movers and the bytes used and total of each storage volume. |
+| [`ecpds_get_hosts`](responses/overview-and-destinations.md#ecpds_get_hosts) | Personal tokens | The hosts of a destination in priority order: type, enabled state, last connection check, recent errors and the last error text. No addresses or credentials. |
+| [`ecpds_get_delivery_trace`](responses/traffic-and-failures.md#ecpds_get_delivery_trace) | Personal tokens | What the transfer module reported about the recent failed delivery attempts of a destination or host: protocol versions, negotiated algorithms, authentication methods tried, steps with their timing, how it ended and the socket statistics (SFTP), or the FTP control commands and replies with their timing, the data connection and the socket statistics (FTP). |
+| [`ecpds_analyze_failures`](responses/traffic-and-failures.md#ecpds_analyze_failures) | Personal tokens | The failures of a destination over a period: by host (errors, first and last error, last delivery), the most frequent error texts, the transfer servers, the errors hour by hour, and plain observations. Never a cause. |
+| [`ecpds_get_destination_status`](responses/overview-and-destinations.md#ecpds_get_destination_status) | Personal tokens and the assistant widget | Destination identifier, enabled flag, recorded scheduler status, observation time and software version. |
+| [`ecpds_get_recent_failures`](responses/overview-and-destinations.md#ecpds_get_recent_failures) | Personal tokens and the assistant widget | A bounded page of transfer identifiers, last recorded problem times and current statuses. Without `from` and `until` the window is the last 24 hours, and without `limit` a page has 20 entries. |
+| [`ecpds_diagnose_destination`](responses/overview-and-destinations.md#ecpds_diagnose_destination) | Personal tokens and the assistant widget | Deterministic status and recorded-problem observations, checks and limitations; no cause determination. |
+| [`ecpds_search_documentation`](responses/reference-lists-and-documentation.md#ecpds_search_documentation) | Personal tokens and the assistant widget | Ranked search of the OpenECPDS documentation of the running version. |
+| [`ecpds_read_documentation`](responses/reference-lists-and-documentation.md#ecpds_read_documentation) | Personal tokens and the assistant widget | Lines of one documentation page (or selected source file) returned by a search. |
+| [`ecpds_list_documentation`](responses/reference-lists-and-documentation.md#ecpds_list_documentation) | Personal tokens | The pages and source files that can be searched and read. |
+| [`ecpds_search_source`](responses/reference-lists-and-documentation.md#ecpds_search_source) | Personal tokens and the assistant widget | Ranked search of the packaged transfer, scheduling and protocol source files. |
 
 The last four tools are described in [Documentation tools](#documentation-tools).
 
@@ -423,7 +423,7 @@ the Monitor pages and use the same permissions.
   bytes, files and average rate in Mbit/s, as the destination's Traffic page
   (`/do/transfer/destination/<name>?mode=traffic`). A day without transfers has
   no entry. The `trend` compares the latest complete day (today is left out)
-  with the average of the up to seven days before it (no trend is given when fewer than three earlier days have data) and says whether it is
+  with the average of the up to seven days before it (no trend is given when fewer than four earlier days have data) and says whether it is
   *much lower* (down 50% or more), *much higher* (up 100% or more) or *within
   the usual range*. It is a hint, not a verdict. It needs only the permission to
   open the destination.
@@ -459,7 +459,7 @@ the Monitor pages and use the same permissions.
   for each. A section is `null` if the user may not open the matching page
   (`/do/datafile/datarates`, `/do/datafile/portaltraffic`) and is then named in `sectionsNotOpen`. A section the
   user may open but that has no traffic in the period is not `null`: its `days` list is empty and its `summary` says
-  that nothing was recorded. A `trend` that cannot be computed (fewer than 4 days with traffic) is `null` with a
+  that nothing was recorded. A `trend` that cannot be computed (fewer than four earlier days with traffic) is `null` with a
   `trendNote`.
 
 `ecpds_get_portal_traffic`, `ecpds_get_data_user` and `ecpds_get_global_traffic` are not about one
@@ -513,7 +513,7 @@ The event tools read the three logs of the Monitor and rank them:
   `action` for web user events; `user`, `destination`, `protocol`, `server` or
   `direction` for data events, with `metric` `files` (default) or `bytes`;
   `client`, `service` or `outcome` for API events. The window is at most 7 days
-  (3 days for data events) and the filters of the list apply. A ranking returns
+  (3 days for data events). A ranking takes only some of the filters of the list: `user` for web user events; `user`, `destination`, `protocol` and `upload` for data events; `client`, `success` and `service` for API events. A ranking returns
   the number of events and the last time for each name, and for data events the
   bytes sent, the transfer time and the average rate.
 - Addresses of web users, data users and API clients are shown with their
@@ -557,8 +557,8 @@ Monitoring Overview and Product Summary pages:
   with the same arithmetic; the tools do not need the Monitor's own calculated grid.
   The queries need the index `productStatusSchedule` of `PRODUCT_STATUS`.
 
-`ecpds_diagnose_destination` requires `destination`, `from`, `until` and
-`limit`, with the same window and page-size bounds as recent failures. It
+`ecpds_diagnose_destination` requires only `destination`; `from`, `until` and
+`limit` are optional (the last 24 hours and 20 entries by default), with the same window and page-size bounds as recent failures. It
 reads only the first page: use the returned `failures.nextCursor` with
 `ecpds_get_recent_failures` to request more. It also names the documentation
 pages worth reading (`documentation`) and the tools to call next (`next`). The result's top-level
@@ -873,7 +873,7 @@ GET /api/operations/v1/transfer-groups?search=...&enabled=...&disk=...&limit=...
 ```
 
 Send `Authorization: Bearer <personal-access-token>`.
-The [OpenAPI file](operations-api.openapi.json) describes the responses of the overview, destination list, destination status, failures, queue, transfers, transfer and hosts routes exactly (together with the capabilities, assistant configuration, server and pairing routes), with an example for each, and a test keeps them in step with the code; the other routes return the object of the matching MCP tool.
+The [OpenAPI file](operations-api.openapi.json) describes the responses of the overview, destination list, destination status, failures, queue, transfers, transfer and hosts routes exactly (together with the capabilities, assistant configuration, server and pairing routes), with an example for each, and a test keeps them in step with the code; the other routes return the object of the matching MCP tool. The fields of every tool and route are described in [Responses of the tools](responses/index.md).
 This adapter and the MCP tools invoke the same authorized Master operations.
 It is separate from the Basic-authenticated `/ecpds/v1/` [REST API](rest-api.md).
 A parameter that a route does not accept, or that is given twice, is refused with
@@ -1366,10 +1366,10 @@ works instead of guessing.
 
 | Tool | Arguments | Result |
 |---|---|---|
-| `ecpds_search_documentation` | `query` (up to 256 characters), `limit` (1–10, default 5), optional `cursor` | The best matching passages, ranked by relevance, each with its path, page title, section, line range and text. |
-| `ecpds_search_source` | the same | The same for the packaged Java source files. |
-| `ecpds_read_documentation` | `path`, optional `startLine` and `lineCount` (at most 200 lines) | The requested lines of one packaged file, with `nextStartLine` when more follow. |
-| `ecpds_list_documentation` | none | Every packaged path with its title and line count. |
+| `ecpds_search_documentation` | `query` (up to 256 characters), `limit` (1–10, default 5), optional `cursor` (a whole number, 0 by default: pass the `nextCursor` of the previous answer) | The best matching passages, ranked by relevance, each with its path, page title, section, line range and text. |
+| `ecpds_search_source` | the same | The same for the packaged Java source files. The tool exists only when the source files are packaged with the build. |
+| `ecpds_read_documentation` | `path`, optional `startLine` and `lineCount` (at most 200 lines) | The requested lines of one packaged file, with `nextStartLine` when more follow. The answer is also limited to 24 KB and each line to 4,000 characters, so it can end before the last line asked for. |
+| `ecpds_list_documentation` | none | Every packaged path with its kind (`documentation` or `source`), its title and its line count. |
 
 The search looks at whole words, so a question such as "how does the mover
 wait for source completion" works as well as an option name such as

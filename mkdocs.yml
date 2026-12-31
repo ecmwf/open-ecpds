@@ -90,6 +90,14 @@ nav:
       - ECPDS CLI: getting-started/ecpds-cli.md
   - Operate with an AI Client:
       - Overview and Reference (MCP): mcp.md
+      - Responses of the Tools:
+          - Conventions and Index: responses/index.md
+          - Overview and Destinations: responses/overview-and-destinations.md
+          - Traffic and Failures: responses/traffic-and-failures.md
+          - Users and API Clients: responses/users-and-clients.md
+          - Events and Products: responses/events-and-products.md
+          - System and Hosts: responses/system-and-hosts.md
+          - Lists, Files and Documentation: responses/reference-lists-and-documentation.md
       - Daily Operations: use-cases/ai-operations.md
   - Architecture:
       - Overview: architecture/overview.md
